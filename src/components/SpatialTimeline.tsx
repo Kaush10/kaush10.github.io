@@ -137,7 +137,7 @@ const entries: Entry[] = [
     glyph: <StevensonGlyph />,
     org: "Adlai E. Stevenson High School",
     summary:
-      "Oversaw 400+ members, fundraising and event budgets, and was the lead executive and coordinator for a winter dance with 2,400 students.",
+      "Oversaw 400+ members, fundraising and event budgets, and led the design and production of a winter dance that drew a record 2,400 students.",
   },
 ];
 
