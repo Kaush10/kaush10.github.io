@@ -84,7 +84,9 @@ export function ResumeDrop({ href }: { href: string }) {
       setPool(widen(inStage(scene.pool(), canvas)));
       scene.render(start);
       return scene;
-    });
+    })
+      // No WebGL: no paper, but the link below still has to appear.
+      .catch(() => null);
 
     const play = async () => {
       if (started) return;
@@ -92,7 +94,11 @@ export function ResumeDrop({ href }: { href: string }) {
       timelineLit.set(1);
       setLit(true);
       const s = await load;
-      if (!s || disposed) return;
+      if (disposed) return;
+      if (!s) {
+        setLanded(true);
+        return;
+      }
       if (reduceMotion) {
         s.render(duration);
         setLanded(true);
