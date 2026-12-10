@@ -32,7 +32,7 @@ export function ShaderTuner({ targetRef }: { targetRef: RefObject<ShaderTuning> 
   };
 
   return (
-    <div className="fixed right-3 bottom-3 z-50 w-60 rounded-lg border border-white/10 bg-[#141413]/90 p-3 font-mono text-[10px] text-[#f0efe9] shadow-xl backdrop-blur">
+    <div data-tuner className="fixed right-3 bottom-3 z-50 w-60 rounded-lg border border-white/10 bg-[#141413]/90 p-3 font-mono text-[10px] text-[#f0efe9] shadow-xl backdrop-blur">
       <p className="mb-2 tracking-[0.2em] uppercase opacity-60">shader tuner</p>
       {CONTROLS.map(({ key, label, min, max, step }) => (
         <label key={key} className="mb-1.5 block">

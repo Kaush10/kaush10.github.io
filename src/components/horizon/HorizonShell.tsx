@@ -1,19 +1,24 @@
 "use client";
 
 import {
+  animate,
   type MotionValue,
   motion,
+  useMotionValue,
+  useMotionValueEvent,
   useReducedMotion,
   useScroll,
   useSpring,
   useTransform,
+  useVelocity,
 } from "motion/react";
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { ROOMS } from "@/components/rooms";
 import { HorizonCanvas } from "./HorizonCanvas";
 import { ECLIPSE, frameWidth, litDistance, poseAt } from "./horizon-pose";
 import { DEFAULT_TUNING, type ShaderTuning } from "./horizon-shader";
 import { ShaderTuner } from "./ShaderTuner";
+import { useScrollWells } from "./scroll-wells";
 
 const INK = "#141413";
 const INK_SOFT = "#8a8984";
@@ -36,17 +41,18 @@ function darknessAt(p: number, points: readonly (readonly [number, number])[]): 
   return inside.reduce((a, b) => a + b, 0) / inside.length;
 }
 
-// Act 2's beats sit inside the eclipse, so its text only ever shows on midnight.
+// Act 2's beats sit inside the eclipse, so its text only ever shows on
+// midnight, and are all fully in before p=0.5, the eclipse's gravity well.
 const ACT_TWO = {
   start: ECLIPSE.start,
-  shown: ECLIPSE.start + 0.095,
+  shown: ECLIPSE.start + 0.075,
   leaving: ECLIPSE.end - 0.04,
   gone: ECLIPSE.end - 0.008,
 };
-/** The scroll stop for each act: where its text is fully in place. */
+/** The scroll stop for each act; the scroll's gravity wells draw into these. */
 const ACT_STOPS = [
   { p: 0, label: "Act 1: Kaush Rajesh" },
-  { p: (ACT_TWO.shown + ACT_TWO.leaving) / 2, label: "Act 2: enter the room" },
+  { p: 0.5, label: "Act 2: enter the room" },
   { p: 1, label: "Act 3: field notes and links" },
 ] as const;
 
@@ -69,18 +75,10 @@ export function HorizonShell() {
   const smoothed = useSpring(scrollYProgress, { stiffness: 115, damping: 26, mass: 0.65, restDelta: 0.0001 });
   const progress = reduceMotion ? scrollYProgress : smoothed;
 
-  const scrollToProgress = useCallback(
-    (p: number, behavior: ScrollBehavior) => {
-      const track = trackRef.current;
-      if (!track) return;
-      const top = track.getBoundingClientRect().top + window.scrollY;
-      const target = top + p * (track.offsetHeight - window.innerHeight);
-      if (Math.abs(window.scrollY - target) > 4) window.scrollTo({ top: target, behavior: reduceMotion ? "auto" : behavior });
-    },
-    [reduceMotion],
-  );
+  // In tuning mode the scroll stays parked wherever it is left.
+  const goTo = useScrollWells(trackRef, { pull: !reduceMotion && !tune, reduceMotion });
   // Keyboard focus on a link in a hidden act jumps that act into view.
-  const revealAt = (p: number) => scrollToProgress(p, "auto");
+  const revealAt = (p: number) => goTo(p, "jump");
 
   return (
     <div ref={trackRef} className="relative h-[380vh]">
@@ -91,7 +89,12 @@ export function HorizonShell() {
         <ActOne progress={progress} />
         <ActTwo progress={progress} onFocusLink={() => revealAt(ACT_STOPS[1].p)} />
         <ActThree progress={progress} onFocusLink={() => revealAt(1)} />
-        <ActRail progress={progress} onSeek={(p) => scrollToProgress(p, "smooth")} />
+        <ActRail
+          progress={progress}
+          raw={scrollYProgress}
+          reduceMotion={reduceMotion}
+          onSeek={(p) => goTo(p, "glide")}
+        />
         {tune && <ShaderTuner targetRef={tuning} />}
       </div>
     </div>
@@ -173,10 +176,10 @@ function ActTwo({ progress, onFocusLink }: ProgressProps & { onFocusLink: () => 
   const firstY = useTransform(progress, [start + 0.006, start + 0.04], [14, 0]);
   const firstOpacity = useTransform(() => firstIn.get() * out.get());
   // The second line rises out from behind a feathered edge.
-  const secondY = useTransform(progress, [start + 0.025, start + 0.085], ["72%", "0%"]);
+  const secondY = useTransform(progress, [start + 0.02, start + 0.07], ["72%", "0%"]);
   const secondIn = useTransform(progress, [start + 0.02, start + 0.035], [0, 1]);
   const secondOpacity = useTransform(() => secondIn.get() * out.get());
-  const linkIn = useTransform(progress, [shown - 0.025, shown], [0, 1]);
+  const linkIn = useTransform(progress, [shown - 0.02, shown], [0, 1]);
   const linkOpacity = useTransform(() => linkIn.get() * out.get());
   const pointerEvents = useTransform(linkOpacity, (o) => (o > 0.6 ? "auto" : "none"));
 
@@ -260,18 +263,25 @@ function ActThree({ progress, onFocusLink }: ProgressProps & { onFocusLink: () =
 
 /**
  * The way through: a hairline on the right margin with a stop per act and a
- * dot riding at the current scroll. Its ink follows the light under it. At
- * the very top a quiet "scroll" cue hangs below it, gone once scrolling starts.
+ * lean pill riding at the current scroll. Its ink follows the light under it.
+ * At the very top a quiet "scroll" cue hangs below it, gone once scrolling starts.
  */
-function ActRail({ progress, onSeek }: ProgressProps & { onSeek: (p: number) => void }) {
+function ActRail({
+  progress,
+  raw,
+  reduceMotion,
+  onSeek,
+}: ProgressProps & { raw: MotionValue<number>; reduceMotion: boolean; onSeek: (p: number) => void }) {
   const darkness = useTransform(progress, (p) => darknessAt(p, [[0.48, 0.44], [0.48, 0.5], [0.48, 0.56]]));
   const color = useTransform(darkness, [0, 1], [INK, PAPER_INK]);
   const top = useTransform(progress, (p) => `${Math.min(1, Math.max(0, p)) * 100}%`);
   const cueOpacity = useTransform(progress, [0, 0.06], [1, 0]);
+  const thumb = usePillPhysics(progress, raw, reduceMotion);
 
   return (
     <motion.nav
       aria-label="Acts"
+      data-scroll-rail
       style={{ color }}
       className="absolute top-1/2 right-[calc(var(--m)-10px)] z-20 h-[clamp(72px,12vh,120px)] w-5 -translate-y-1/2"
     >
@@ -289,11 +299,13 @@ function ActRail({ progress, onSeek }: ProgressProps & { onSeek: (p: number) => 
           <span className="h-px w-[7px] bg-current opacity-45 transition-all duration-300 group-hover:w-[11px] group-hover:opacity-100" />
         </button>
       ))}
-      <motion.span
-        aria-hidden
-        style={{ top }}
-        className="pointer-events-none absolute left-1/2 h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current"
-      />
+      <motion.span aria-hidden style={{ top }} className="pointer-events-none absolute left-1/2 h-[11px] w-[3px] -translate-x-1/2 -translate-y-1/2">
+        <motion.span
+          data-rail-thumb
+          style={thumb}
+          className="block h-full w-full rounded-full bg-current"
+        />
+      </motion.span>
       <motion.span
         aria-hidden
         style={{ opacity: cueOpacity }}
@@ -306,4 +318,66 @@ function ActRail({ progress, onSeek }: ProgressProps & { onSeek: (p: number) => 
       </motion.span>
     </motion.nav>
   );
+}
+
+/** Near a stop, within this much progress, the pill is "at" the end of the rail. */
+const RAIL_END = 0.005;
+
+/**
+ * The rail pill's body language. It stretches along the rail with scroll
+ * speed and slims to keep its area, and when it reaches either end carrying
+ * momentum (or the visitor keeps pushing into an end) it squashes against it
+ * and springs back. Reduced motion: it just slides.
+ */
+function usePillPhysics(progress: MotionValue<number>, raw: MotionValue<number>, reduceMotion: boolean) {
+  const velocity = useVelocity(progress);
+  const rawVelocity = useVelocity(raw);
+  const stretch = useTransform(velocity, (v) => (reduceMotion ? 1 : 1 + Math.min(0.9, Math.abs(v) * 0.6)));
+  const squash = useMotionValue(1);
+  const scaleY = useTransform(() => stretch.get() * squash.get());
+  // Area kept: the stretch thins as 1/sqrt, the squash widens a touch more (0.7 -> 1.26).
+  const scaleX = useTransform(() => Math.pow(stretch.get(), -0.5) * Math.pow(squash.get(), -0.65));
+  // Pinned to the wall it meets: the top edge at the top, the bottom edge at the bottom.
+  const originY = useTransform(progress, [0, RAIL_END, 0.03, 0.97, 1 - RAIL_END, 1], [0, 0, 0.5, 0.5, 1, 1]);
+
+  const lastImpact = useRef(0);
+  const pendingImpact = useRef<{ edge: "top" | "bottom"; at: number } | null>(null);
+
+  const impact = useCallback(() => {
+    const now = performance.now();
+    if (reduceMotion || now - lastImpact.current < 450) return;
+    lastImpact.current = now;
+    animate(squash, 0.71, { duration: 0.085, ease: [0.3, 0, 0.6, 1] }).then(() =>
+      animate(squash, 1, { type: "spring", stiffness: 520, damping: 30, mass: 0.6 }),
+    );
+  }, [reduceMotion, squash]);
+
+  // The real scroll reaches an end with speed: the pill, which trails it on
+  // the smoothed progress, squashes when it gets there too.
+  useMotionValueEvent(raw, "change", (p) => {
+    const speed = Math.abs(rawVelocity.get());
+    if (speed < 0.35) return;
+    if (p <= RAIL_END) pendingImpact.current = { edge: "top", at: performance.now() };
+    if (p >= 1 - RAIL_END) pendingImpact.current = { edge: "bottom", at: performance.now() };
+  });
+  useMotionValueEvent(progress, "change", (p) => {
+    const pending = pendingImpact.current;
+    if (!pending || performance.now() - pending.at > 1200) return;
+    if ((pending.edge === "top" && p <= RAIL_END) || (pending.edge === "bottom" && p >= 1 - RAIL_END)) {
+      pendingImpact.current = null;
+      impact();
+    }
+  });
+
+  // Pushing a wheel into an end that can't scroll further.
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      const p = raw.get();
+      if ((e.deltaY < 0 && p <= 0.001) || (e.deltaY > 0 && p >= 0.999)) impact();
+    };
+    window.addEventListener("wheel", onWheel, { passive: true });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, [raw, impact]);
+
+  return { scaleX, scaleY, originY };
 }
