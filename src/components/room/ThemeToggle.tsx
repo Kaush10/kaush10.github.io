@@ -69,7 +69,7 @@ export function ThemeToggle() {
       <span
         key={pulls}
         aria-hidden
-        className={`theme-lamp-hang ${pulls ? "is-pulled" : ""}`}
+        className={`theme-lamp-hang room-chrome [--chrome-delay:0.5s] ${pulls ? "is-pulled" : ""}`}
       >
         <span className="theme-lamp-cord" />
         <span className="theme-lamp-bulb" />

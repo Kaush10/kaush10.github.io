@@ -4,7 +4,7 @@ import { ThemeToggle } from "@/components/room/ThemeToggle";
 import "./room.css";
 
 // The room is the original "hey, its kaush" site. It has its own root layout,
-// so its lamp toggle, page-wide invert filter and grain never reach the other
+// so its lamp toggle and page-wide invert filter never reach the other
 // rooms: moving between root layouts is a full page load.
 
 export const metadata: Metadata = {
@@ -36,10 +36,10 @@ export default function RoomLayout({ children }: { children: React.ReactNode }) 
       <body className="flex min-h-full flex-col">
         {children}
         <ThemeToggle />
-        <div
-          aria-hidden
-          className="grain pointer-events-none fixed inset-0 z-50"
-        />
+        {/* The chrome waits for the scene (see .room-chrome); without script there is no scene to wait for. */}
+        <noscript>
+          <style>{".room-chrome{opacity:1;translate:none}"}</style>
+        </noscript>
       </body>
     </html>
   );

@@ -44,7 +44,7 @@ export default function Room() {
 
         <a
           href="/"
-          className="absolute top-[calc(env(safe-area-inset-top)+1.15rem)] left-[var(--frame-x)] z-10 font-mono text-[10px] tracking-[0.2em] text-white/35 uppercase transition-colors hover:text-white/80 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white/60"
+          className="room-chrome absolute top-[calc(env(safe-area-inset-top)+1.15rem)] left-[var(--frame-x)] z-10 font-mono text-[10px] tracking-[0.2em] text-white/35 uppercase transition-colors hover:text-white/80 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white/60"
         >
           ← horizon
         </a>
