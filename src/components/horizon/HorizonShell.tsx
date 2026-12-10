@@ -299,11 +299,11 @@ function ActRail({
           <span className="h-px w-[7px] bg-current opacity-45 transition-all duration-300 group-hover:w-[11px] group-hover:opacity-100" />
         </button>
       ))}
-      <motion.span aria-hidden style={{ top }} className="pointer-events-none absolute left-1/2 h-[11px] w-[3px] -translate-x-1/2 -translate-y-1/2">
+      <motion.span aria-hidden style={{ top }} className="pointer-events-none absolute left-1/2 h-0 w-0">
         <motion.span
           data-rail-thumb
           style={thumb}
-          className="block h-full w-full rounded-full bg-current"
+          className="absolute top-0 left-0 block -translate-x-1/2 -translate-y-1/2 rounded-full bg-current"
         />
       </motion.span>
       <motion.span
@@ -320,52 +320,113 @@ function ActRail({
   );
 }
 
-/** Near a stop, within this much progress, the pill is "at" the end of the rail. */
-const RAIL_END = 0.005;
+/**
+ * The rail pill, in px. At rest it is the active tick thickened: a short
+ * horizontal bar. Moving, it turns into a vertical droplet along the rail;
+ * hitting an end, it flattens and spreads against it.
+ */
+const PILL = {
+  rest: { width: 12, height: 3 },
+  moving: { width: 4.5, height: 13 },
+  crash: { width: 17.5, height: 1.7 },
+};
+/** Scroll speed (progress per second) at which the pill is fully stretched. */
+const FULL_STRETCH_SPEED = 1.4;
+/** Within this much of an end, the pill has arrived there. */
+const ARRIVAL = 0.02;
+const IMPACT_COOLDOWN_MS = 280;
+/**
+ * How long a hard hit by the real scroll stays owed to the pill. The pill
+ * rides the smoothed progress, which reaches an end ~0.4s after the real
+ * scroll and slowed almost to rest, so it carries the hit until it arrives.
+ */
+const OWED_MS = 900;
 
 /**
- * The rail pill's body language. It stretches along the rail with scroll
- * speed and slims to keep its area, and when it reaches either end carrying
- * momentum (or the visitor keeps pushing into an end) it squashes against it
- * and springs back. Reduced motion: it just slides.
+ * The rail pill's body language, as real width and height (so its rounded
+ * caps stay exact): stretched along the rail by speed, squashed flat against
+ * an end on impact, pressed 1px into that end, and sprung back. It stays
+ * centred on its point of the rail throughout. Reduced motion: it just slides.
  */
 function usePillPhysics(progress: MotionValue<number>, raw: MotionValue<number>, reduceMotion: boolean) {
   const velocity = useVelocity(progress);
-  const rawVelocity = useVelocity(raw);
-  const stretch = useTransform(velocity, (v) => (reduceMotion ? 1 : 1 + Math.min(0.9, Math.abs(v) * 0.6)));
-  const squash = useMotionValue(1);
-  const scaleY = useTransform(() => stretch.get() * squash.get());
-  // Area kept: the stretch thins as 1/sqrt, the squash widens a touch more (0.7 -> 1.26).
-  const scaleX = useTransform(() => Math.pow(stretch.get(), -0.5) * Math.pow(squash.get(), -0.65));
-  // Pinned to the wall it meets: the top edge at the top, the bottom edge at the bottom.
-  const originY = useTransform(progress, [0, RAIL_END, 0.03, 0.97, 1 - RAIL_END, 1], [0, 0, 0.5, 0.5, 1, 1]);
+  // Damped so frame-to-frame noise in the measured speed never reaches the pill.
+  const speed = useSpring(
+    useTransform(velocity, (v) => Math.abs(v)),
+    { stiffness: 320, damping: 40, mass: 0.5 },
+  );
+  const stretch = useTransform(speed, (v) => {
+    if (reduceMotion) return 0;
+    const f = Math.min(1, v / FULL_STRETCH_SPEED);
+    return 1 - (1 - f) * (1 - f);
+  });
+  // 0 at rest, up to 1 at the deepest crash; the rebound spring dips it a little below 0.
+  const squash = useMotionValue(0);
+  const wall = useMotionValue(0);
+
+  const { rest, moving, crash } = PILL;
+  // An impact absorbs the stretch: while squashed the pill is flat, not long.
+  const carried = useTransform(() => stretch.get() * (1 - Math.min(1, Math.max(0, squash.get()) * 2.2)));
+  const width = useTransform(
+    () => rest.width + (moving.width - rest.width) * carried.get() + (crash.width - rest.width) * squash.get(),
+  );
+  const height = useTransform(() =>
+    Math.max(1.2, rest.height + (moving.height - rest.height) * carried.get() + (crash.height - rest.height) * squash.get()),
+  );
+  const y = useTransform(() => wall.get() * Math.max(0, squash.get()));
 
   const lastImpact = useRef(0);
-  const pendingImpact = useRef<{ edge: "top" | "bottom"; at: number } | null>(null);
-
-  const impact = useCallback(() => {
-    const now = performance.now();
-    if (reduceMotion || now - lastImpact.current < 450) return;
-    lastImpact.current = now;
-    animate(squash, 0.71, { duration: 0.085, ease: [0.3, 0, 0.6, 1] }).then(() =>
-      animate(squash, 1, { type: "spring", stiffness: 520, damping: 30, mass: 0.6 }),
-    );
-  }, [reduceMotion, squash]);
-
-  // The real scroll reaches an end with speed: the pill, which trails it on
-  // the smoothed progress, squashes when it gets there too.
-  useMotionValueEvent(raw, "change", (p) => {
-    const speed = Math.abs(rawVelocity.get());
-    if (speed < 0.35) return;
-    if (p <= RAIL_END) pendingImpact.current = { edge: "top", at: performance.now() };
-    if (p >= 1 - RAIL_END) pendingImpact.current = { edge: "bottom", at: performance.now() };
+  const owed = useRef<{ top: { at: number; speed: number }; bottom: { at: number; speed: number } }>({
+    top: { at: -Infinity, speed: 0 },
+    bottom: { at: -Infinity, speed: 0 },
   });
+
+  /** Squash against an end; `strength` 0..1 from a gentle tap to a hard flick. */
+  const impact = useCallback(
+    (edge: "top" | "bottom", strength: number) => {
+      const now = performance.now();
+      if (reduceMotion || now - lastImpact.current < IMPACT_COOLDOWN_MS) return;
+      lastImpact.current = now;
+      wall.set(edge === "top" ? -1 : 1);
+      const depth = 0.45 + 0.55 * Math.min(1, Math.max(0, strength));
+      animate(squash, depth, { duration: 0.07, ease: [0.3, 0, 0.6, 1] }).then(() =>
+        animate(squash, 0, { type: "spring", stiffness: 460, damping: 24, mass: 0.55 }),
+      );
+    },
+    [reduceMotion, squash, wall],
+  );
+
+  // The real scroll hitting an end with speed: the hit is owed to the pill.
+  // Speed comes from consecutive scroll positions; a lone jump (a fast wheel
+  // notch, a scrollbar drop) happened within one frame, so its time is
+  // floored at a frame and capped so a long-idle gap doesn't dilute it.
+  const lastRaw = useRef({ p: raw.get(), at: 0 });
+  useMotionValueEvent(raw, "change", (p) => {
+    const now = performance.now();
+    const dt = Math.min(50, Math.max(16, now - lastRaw.current.at)) / 1000;
+    const speed = Math.abs(p - lastRaw.current.p) / dt;
+    lastRaw.current = { p, at: now };
+    if (speed < 0.35) return;
+    if (p <= 0.002) owed.current.top = { at: performance.now(), speed };
+    if (p >= 0.998) owed.current.bottom = { at: performance.now(), speed };
+  });
+  // The pill crossing into an end's arrival zone with momentum (its own, or
+  // a hit it is owed): crash there and then.
+  const previous = useRef(progress.get());
   useMotionValueEvent(progress, "change", (p) => {
-    const pending = pendingImpact.current;
-    if (!pending || performance.now() - pending.at > 1200) return;
-    if ((pending.edge === "top" && p <= RAIL_END) || (pending.edge === "bottom" && p >= 1 - RAIL_END)) {
-      pendingImpact.current = null;
-      impact();
+    const before = previous.current;
+    previous.current = p;
+    const v = Math.abs(velocity.get());
+    const now = performance.now();
+    for (const edge of ["top", "bottom"] as const) {
+      const crossed = edge === "top" ? p <= ARRIVAL && before > ARRIVAL : p >= 1 - ARRIVAL && before < 1 - ARRIVAL;
+      if (!crossed) continue;
+      const hit = owed.current[edge];
+      const owedSpeed = now - hit.at < OWED_MS ? hit.speed : 0;
+      if (v > 0.25 || owedSpeed > 0) {
+        owed.current[edge] = { at: -Infinity, speed: 0 };
+        impact(edge, Math.max(v, owedSpeed * 0.5) / FULL_STRETCH_SPEED);
+      }
     }
   });
 
@@ -373,11 +434,13 @@ function usePillPhysics(progress: MotionValue<number>, raw: MotionValue<number>,
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       const p = raw.get();
-      if ((e.deltaY < 0 && p <= 0.001) || (e.deltaY > 0 && p >= 0.999)) impact();
+      const strength = Math.abs(e.deltaY) / 120;
+      if (e.deltaY < 0 && p <= 0.002) impact("top", strength);
+      if (e.deltaY > 0 && p >= 0.998) impact("bottom", strength);
     };
     window.addEventListener("wheel", onWheel, { passive: true });
     return () => window.removeEventListener("wheel", onWheel);
   }, [raw, impact]);
 
-  return { scaleX, scaleY, originY };
+  return { width, height, y };
 }

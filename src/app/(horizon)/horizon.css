@@ -28,6 +28,14 @@ html {
   background: #eeeeea;
 }
 
+/* No rubber-band at either end: on a Mac the overscroll bounce would drag the
+   whole stage and rail out of frame. Wheel events still arrive, and push the
+   rail's pill into its end. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 body {
   background: #eeeeea;
   color: #141413;
