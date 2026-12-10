@@ -1,0 +1,56 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../components/horizon";
+
+/* The horizon at `/`. Its own sheet: no theme filter, no grain, nothing from
+   the other rooms. */
+
+:root {
+  /* One margin for every edge, matching the reference's ~2.85% inset. */
+  --m: clamp(16px, 2.85vw, 48px);
+  --act1-top: 56px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --act1-top: clamp(22px, 2.6vw, 44px);
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-eb-garamond);
+}
+
+html {
+  color-scheme: light;
+  background: #eeeeea;
+}
+
+body {
+  background: #eeeeea;
+  color: #141413;
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+::selection {
+  background: #141413;
+  color: #eeeeea;
+}
+
+/* The serif headings in every act. */
+.horizon-display {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 400;
+  font-size: clamp(2.6rem, 4.65vw, 5.25rem);
+  line-height: 0.9;
+  letter-spacing: -0.028em;
+}
+
+/* Act 2's second line rises from behind this soft lower edge. */
+.horizon-feather {
+  padding-bottom: 0.3em;
+  margin-bottom: -0.3em;
+  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 88%);
+}
