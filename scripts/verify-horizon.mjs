@@ -101,7 +101,7 @@ const samplePill = (page, ms) =>
           const r = pill.getBoundingClientRect();
           const rail_ = rail.getBoundingClientRect();
           const cy = r.top + r.height / 2;
-          out.push({ t: now - t0, w: r.width, h: r.height, fromTop: cy - rail_.top, fromBottom: cy - rail_.bottom });
+          out.push({ t: now - t0, w: r.width, h: r.height, fromTop: cy - rail_.top, fromBottom: cy - rail_.bottom, p: (cy - rail_.top) / rail_.height });
           if (now - t0 < ms) requestAnimationFrame(tick);
           else done(out);
         };
@@ -110,6 +110,7 @@ const samplePill = (page, ms) =>
     ms,
   );
 const fmt = (n) => n.toFixed(2);
+const PILL_REST = { w: 12, h: 3 };
 
 const tag = (p) => `p${String(Math.round(p * 100)).padStart(3, "0")}`;
 
@@ -420,6 +421,62 @@ try {
     if (Math.abs(c.end.w - 12) > 0.3 || Math.abs(c.end.h - 3) > 0.3) problems.push(`pill did not settle after the ${edge} crash: ${fmt(c.end.w)}x${fmt(c.end.h)}`);
   }
   if (Number.isNaN(lag) || lag > 80) problems.push(`flick into the top: squash ${Number.isNaN(lag) ? "never came" : `came ${lag.toFixed(0)}ms late`}`);
+
+  // Mac trackpad regression: a fast flick lands the real scroll at the bottom
+  // while the pill is still mid-rail, and the trackpad's inertia keeps sending
+  // decaying wheel events for ~0.9s. One crash, at the end, and a clean return.
+  {
+    const mac = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    watch(mac, "trackpad /");
+    await mac.goto(`${origin}/?tune=1`, { waitUntil: "networkidle" });
+    await placeAt(mac, 0.5);
+    await mac.waitForTimeout(1800);
+    const frames = samplePill(mac, 2200);
+    await placeAt(mac, 1);
+    await mac.evaluate(
+      () =>
+        new Promise((done) => {
+          const t0 = performance.now();
+          const id = setInterval(() => {
+            const t = performance.now() - t0;
+            if (t > 900) return clearInterval(id), done();
+            window.dispatchEvent(new WheelEvent("wheel", { deltaY: 70 * Math.exp(-t / 280) + 1, bubbles: true }));
+          }, 16);
+        }),
+    );
+    const f = await frames;
+    const midRail = f.filter((x) => x.p > 0.05 && x.p < 0.95);
+    const widest = Math.max(...midRail.map((x) => x.w));
+    // An impact is the height dropping into a squash after being at rest or stretched.
+    let impacts = 0;
+    let armed = true;
+    for (const x of f) {
+      if (armed && x.h < 2.4) impacts++, (armed = false);
+      if (!armed && x.h > 2.85) armed = true;
+    }
+    const firstSquash = f.findIndex((x) => x.h < 2.4);
+    const recovery = firstSquash >= 0 ? f.slice(firstSquash) : [];
+    const puff = recovery.length ? Math.max(...recovery.map((x) => x.h)) : NaN;
+    const end = f[f.length - 1];
+
+    // After a 250ms pause, a fresh push into the same end squashes once more.
+    await mac.waitForTimeout(250);
+    const fresh = samplePill(mac, 700);
+    await mac.waitForTimeout(40);
+    await mac.evaluate(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, bubbles: true })));
+    const g = await fresh;
+    const freshFlat = g.reduce((a, b) => (b.h < a.h ? b : a));
+    const freshEnd = g[g.length - 1];
+    await mac.close();
+
+    wellLog.push(`trackpad flick: widest mid-rail ${fmt(widest)}px, impacts ${impacts}, tallest in recovery ${fmt(puff)}px, rests ${fmt(end.w)}x${fmt(end.h)}`);
+    wellLog.push(`trackpad fresh push after 250ms: ${fmt(freshFlat.w)}x${fmt(freshFlat.h)}px, back to ${fmt(freshEnd.w)}x${fmt(freshEnd.h)}`);
+    if (widest > PILL_REST.w + 0.5) problems.push(`trackpad flick: crashed mid-rail (width ${fmt(widest)}px)`);
+    if (impacts !== 1) problems.push(`trackpad flick: ${impacts} impacts, expected exactly 1`);
+    if (!(puff <= PILL_REST.h + 0.4)) problems.push(`trackpad flick: rebound puffed to ${fmt(puff)}px tall`);
+    if (Math.abs(end.w - 12) > 0.3 || Math.abs(end.h - 3) > 0.3) problems.push(`trackpad flick: did not settle (${fmt(end.w)}x${fmt(end.h)})`);
+    if (freshFlat.h > 2.4 || Math.abs(freshEnd.w - 12) > 0.3) problems.push(`fresh push after a pause: ${fmt(freshFlat.w)}x${fmt(freshFlat.h)}, ended ${fmt(freshEnd.w)}x${fmt(freshEnd.h)}`);
+  }
   await wells.close();
 
   // Tuning mode parks wherever it is left.

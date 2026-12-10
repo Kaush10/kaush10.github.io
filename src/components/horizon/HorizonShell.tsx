@@ -341,6 +341,13 @@ const IMPACT_COOLDOWN_MS = 280;
  * scroll and slowed almost to rest, so it carries the hit until it arrives.
  */
 const OWED_MS = 900;
+/**
+ * A trackpad keeps sending wheel events for about a second after the fingers
+ * lift. Wheel events into an end that has already crashed belong to the same
+ * gesture until they pause this long, or spike back up as a new push.
+ */
+const GESTURE_GAP_MS = 180;
+const NEW_PUSH = { ratio: 1.8, min: 18 };
 
 /**
  * The rail pill's body language, as real width and height (so its rounded
@@ -360,22 +367,31 @@ function usePillPhysics(progress: MotionValue<number>, raw: MotionValue<number>,
     const f = Math.min(1, v / FULL_STRETCH_SPEED);
     return 1 - (1 - f) * (1 - f);
   });
-  // 0 at rest, up to 1 at the deepest crash; the rebound spring dips it a little below 0.
+  // 0 at rest, up to 1 at the deepest crash. Read through `flat`, which never
+  // goes below 0, so a rebound can't swell the pill past its rest shape.
   const squash = useMotionValue(0);
   const wall = useMotionValue(0);
+  const flat = () => Math.max(0, squash.get());
 
   const { rest, moving, crash } = PILL;
-  // An impact absorbs the stretch: while squashed the pill is flat, not long.
-  const carried = useTransform(() => stretch.get() * (1 - Math.min(1, Math.max(0, squash.get()) * 2.2)));
+  // An impact absorbs the stretch, and arriving at an end tapers it out, so
+  // the spring's last bit of speed can't puff the pill up against the wall.
+  const carried = useTransform(() => {
+    const p = progress.get();
+    const atEnd = Math.min(1, Math.max(0, Math.min(p, 1 - p) / ARRIVAL));
+    return stretch.get() * atEnd * (1 - Math.min(1, flat() * 2.2));
+  });
   const width = useTransform(
-    () => rest.width + (moving.width - rest.width) * carried.get() + (crash.width - rest.width) * squash.get(),
+    () => rest.width + (moving.width - rest.width) * carried.get() + (crash.width - rest.width) * flat(),
   );
   const height = useTransform(() =>
-    Math.max(1.2, rest.height + (moving.height - rest.height) * carried.get() + (crash.height - rest.height) * squash.get()),
+    Math.max(1.2, rest.height + (moving.height - rest.height) * carried.get() + (crash.height - rest.height) * flat()),
   );
-  const y = useTransform(() => wall.get() * Math.max(0, squash.get()));
+  const y = useTransform(() => wall.get() * flat());
 
   const lastImpact = useRef(0);
+  // The end that has crashed in the current gesture, if any (see GESTURE_GAP_MS).
+  const latched = useRef<"top" | "bottom" | null>(null);
   const owed = useRef<{ top: { at: number; speed: number }; bottom: { at: number; speed: number } }>({
     top: { at: -Infinity, speed: 0 },
     bottom: { at: -Infinity, speed: 0 },
@@ -387,10 +403,12 @@ function usePillPhysics(progress: MotionValue<number>, raw: MotionValue<number>,
       const now = performance.now();
       if (reduceMotion || now - lastImpact.current < IMPACT_COOLDOWN_MS) return;
       lastImpact.current = now;
+      latched.current = edge;
       wall.set(edge === "top" ? -1 : 1);
       const depth = 0.45 + 0.55 * Math.min(1, Math.max(0, strength));
+      // In fast, back out on a slightly overdamped spring: one clean return, no wobble.
       animate(squash, depth, { duration: 0.07, ease: [0.3, 0, 0.6, 1] }).then(() =>
-        animate(squash, 0, { type: "spring", stiffness: 460, damping: 24, mass: 0.55 }),
+        animate(squash, 0, { type: "spring", stiffness: 400, damping: 34, mass: 0.5 }),
       );
     },
     [reduceMotion, squash, wall],
@@ -418,6 +436,8 @@ function usePillPhysics(progress: MotionValue<number>, raw: MotionValue<number>,
     previous.current = p;
     const v = Math.abs(velocity.get());
     const now = performance.now();
+    // Leaving the end it crashed into ends the gesture's hold on it.
+    if ((latched.current === "top" && p > ARRIVAL) || (latched.current === "bottom" && p < 1 - ARRIVAL)) latched.current = null;
     for (const edge of ["top", "bottom"] as const) {
       const crossed = edge === "top" ? p <= ARRIVAL && before > ARRIVAL : p >= 1 - ARRIVAL && before < 1 - ARRIVAL;
       if (!crossed) continue;
@@ -430,17 +450,32 @@ function usePillPhysics(progress: MotionValue<number>, raw: MotionValue<number>,
     }
   });
 
-  // Pushing a wheel into an end that can't scroll further.
+  // Pushing a wheel into an end that can't scroll further: only once the pill
+  // itself is there (the real scroll gets there first, mid-flick), and once
+  // per gesture (a trackpad's inertia keeps pushing for a second after).
   useEffect(() => {
+    let lastAt = -Infinity;
+    let lastAbs = 0;
     const onWheel = (e: WheelEvent) => {
-      const p = raw.get();
-      const strength = Math.abs(e.deltaY) / 120;
-      if (e.deltaY < 0 && p <= 0.002) impact("top", strength);
-      if (e.deltaY > 0 && p >= 0.998) impact("bottom", strength);
+      const now = performance.now();
+      const abs = Math.abs(e.deltaY);
+      const paused = now - lastAt >= GESTURE_GAP_MS;
+      const newPush = abs > lastAbs * NEW_PUSH.ratio && abs >= NEW_PUSH.min;
+      lastAt = now;
+      lastAbs = abs;
+      const edge = e.deltaY < 0 ? "top" : e.deltaY > 0 ? "bottom" : null;
+      if (!edge) return;
+      const atEnd =
+        edge === "top"
+          ? raw.get() <= 0.002 && progress.get() <= ARRIVAL
+          : raw.get() >= 0.998 && progress.get() >= 1 - ARRIVAL;
+      if (!atEnd) return;
+      if (latched.current === edge && !paused && !newPush) return;
+      impact(edge, abs / 120);
     };
     window.addEventListener("wheel", onWheel, { passive: true });
     return () => window.removeEventListener("wheel", onWheel);
-  }, [raw, impact]);
+  }, [raw, progress, impact]);
 
   return { width, height, y };
 }
