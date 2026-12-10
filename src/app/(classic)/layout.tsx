@@ -3,12 +3,12 @@ import { fontVariables } from "@/app/fonts";
 import { ThemeToggle } from "@/components/room/ThemeToggle";
 import "./room.css";
 
-// The room is the original "hey, its kaush" site. It has its own root layout,
+// /about/ is the original "hey, its kaush" site. It has its own root layout,
 // so its lamp toggle and page-wide invert filter never reach the other
 // rooms: moving between root layouts is a full page load.
 
 export const metadata: Metadata = {
-  title: "Kaush Rajesh · room",
+  title: "Kaush Rajesh · about",
   description:
     "Kaush Rajesh studies brain & cognitive science at UIUC and leads product design at Vinskal.",
 };

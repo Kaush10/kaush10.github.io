@@ -18,11 +18,13 @@ import { chromium } from "playwright-core";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "out");
 const SHOTS = join(ROOT, ".verify-shots");
-// The ship set (acts, room, links, phone act 3) is copied here too (AUDIT_DIR to keep them elsewhere).
+// The audit set (acts, act 2 hover and phone, about, links) is copied here too (AUDIT_DIR to keep them elsewhere).
 const AUDIT = process.env.AUDIT_DIR ?? SHOTS;
 // The site ships these rooms and nothing else.
-const ROUTES = ["/", "/room/", "/links/"];
-const RETIRED = ["/notes/", "/work/"];
+const ROUTES = ["/", "/about/", "/links/"];
+const RETIRED = ["/room/", "/notes/", "/work/"];
+// Act 2's index, in order.
+const ACT2_LINKS = ["/about/", "https://vinskal.com", "/Kaushal_Rajesh_Resume.pdf"];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 
@@ -239,11 +241,11 @@ try {
     await scrollToProgress(desktop, p);
     await desktop.screenshot({ path: join(SHOTS, `desktop-${tag(p)}.png`) });
   }
-  ship("desktop-p000.png", "horizon-act1.png");
-  ship("desktop-p050.png", "horizon-act2.png");
-  ship("desktop-p100.png", "horizon-act3.png");
+  ship("desktop-p000.png", "act1.png");
+  ship("desktop-p050.png", "act2-idle.png");
+  ship("desktop-p100.png", "act3.png");
   const act3 = await desktop.evaluate(() => ({
-    nav: [...document.querySelectorAll("nav a")].map((a) => a.getAttribute("href")),
+    nav: [...document.querySelectorAll("header nav a")].map((a) => a.getAttribute("href")),
     cta: [...document.querySelectorAll("a")].filter((a) => a.textContent.trim() === "View links").map((a) => a.getAttribute("href")),
     heading: document.querySelectorAll("h2")[1]?.textContent,
     hrefs: [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")),
@@ -251,6 +253,34 @@ try {
   console.log(`act 3: heading "${act3.heading}", CTA View links -> ${act3.cta.join(", ")}, nav ${act3.nav.join(" ")}`);
   if (act3.heading !== "Elsewhere& links" || act3.cta.join() !== "/links/") problems.push(`/ act 3: ${JSON.stringify(act3)}`);
   if (act3.hrefs.some((h) => RETIRED.includes(h))) problems.push(`/ links to retired rooms: ${act3.hrefs}`);
+
+  // Act 2 at its stop: the two-line statement over the three-row index.
+  // Hovering a row dims its siblings and draws light along its hairline.
+  await scrollToProgress(desktop, 0.5);
+  const act2 = await desktop.evaluate(() => {
+    const act = document.querySelector('[data-act="2"]');
+    const r = act.querySelector("nav").getBoundingClientRect();
+    return {
+      lines: [...act.querySelectorAll("h2 > span")].map((s) => s.textContent),
+      links: [...act.querySelectorAll("li a")].map((a) => [a.getAttribute("href"), a.getAttribute("target")]),
+      width: Math.round(r.width),
+    };
+  });
+  console.log(`act 2: "${act2.lines.join(" / ")}", index ${act2.links.map(([h]) => h).join(" ")}, ${act2.width}px wide`);
+  if (act2.lines.join("|") !== "Design & systems at UIUC.|Founding designer at Vinskal.") problems.push(`act 2 heading: ${act2.lines}`);
+  if (act2.links.map(([h]) => h).join() !== ACT2_LINKS.join() || act2.links[0][1] || act2.links.slice(1).some(([, t]) => t !== "_blank"))
+    problems.push(`act 2 index: ${JSON.stringify(act2.links)}`);
+  if (act2.width > 576) problems.push(`act 2 column ${act2.width}px, wider than 36rem`);
+  const vinskal = desktop.locator('[data-act="2"] a[href="https://vinskal.com"]');
+  await vinskal.hover();
+  await desktop.waitForTimeout(700);
+  await desktop.screenshot({ path: join(AUDIT, "act2-hover.png") });
+  const dim = await desktop.evaluate(() =>
+    [...document.querySelectorAll('[data-act="2"] li a')].map((a) => Number(getComputedStyle(a).opacity).toFixed(2)),
+  );
+  console.log(`act 2 hover on 02: row opacities ${dim.join(" ")}`);
+  if (dim.join() !== "0.32,1.00,0.32") problems.push(`act 2 hover should dim the other rows: ${dim}`);
+  await desktop.mouse.move(10, 450);
   const webgl = await desktop.evaluate(() => {
     const c = document.querySelector("canvas");
     return c && c.style.visibility !== "hidden" && !!c.getContext("webgl2");
@@ -266,7 +296,7 @@ try {
   for (const p of [ECLIPSE.start - 0.004, ECLIPSE.end + 0.004]) {
     await scrollToProgress(desktop, p);
     const visible = await desktop.evaluate(() =>
-      [...document.querySelectorAll("h2")[0].querySelectorAll("span"), document.querySelectorAll("h2")[0].parentElement.querySelector('a[href="/room/"]')]
+      [...document.querySelectorAll('[data-act="2"] h2 span, [data-act="2"] li')]
         .map((el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; })
         .reduce((a, b) => Math.max(a, b), 0),
     );
@@ -284,7 +314,11 @@ try {
     await mobile.screenshot({ path: join(SHOTS, `mobile-${tag(p)}.png`) });
   }
 
-  ship("mobile-p100.png", "mobile-act3.png");
+  await scrollToProgress(mobile, 0.5);
+  await mobile.screenshot({ path: join(AUDIT, "act2-mobile.png") });
+  const phoneOverflow = await mobile.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  console.log(`act 2 mobile: overflow ${phoneOverflow}px`);
+  if (phoneOverflow > 0) problems.push(`/ mobile overflows by ${phoneOverflow}px`);
 
   // One image of the three phone frames, for reviewing at a glance.
   const strip = await browser.newPage({ viewport: { width: 1210, height: 844 } });
@@ -293,11 +327,11 @@ try {
   await strip.screenshot({ path: join(SHOTS, "mobile-strip.png") });
   await strip.close();
 
-  for (const route of ["room", "links"]) {
+  for (const route of ["about", "links"]) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     watch(page, `/${route}/`);
     await page.goto(`${origin}/${route}/`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(route === "room" ? 2500 : 400);
+    await page.waitForTimeout(route === "about" ? 2500 : 400);
     await page.screenshot({ path: join(SHOTS, `${route}.png`) });
     ship(`${route}.png`, `${route}-desktop.png`);
     const hrefs = await page.evaluate(() => [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")));
@@ -307,41 +341,41 @@ try {
       console.log(`/links/: ${hrefs.filter((h) => !h.startsWith("/") || h.endsWith(".pdf")).join(" ")}`);
       if (hrefs.filter((h) => /^https?:|\.pdf$/.test(h)).length !== 6) problems.push(`/links/ should list 6 links: ${hrefs}`);
     }
-    if (route === "room") {
+    if (route === "about") {
       const theme = await page.evaluate(() => document.documentElement.dataset.theme);
-      if (theme !== "dark") problems.push(`/room/: expected data-theme=dark, got ${theme}`);
+      if (theme !== "dark") problems.push(`/about/: expected data-theme=dark, got ${theme}`);
     }
     await page.close();
   }
 
-  // The room's hero: zoomed crops of a flat dark patch and of the wireframe's
+  // /about/'s hero: zoomed crops of a flat dark patch and of the wireframe's
   // edges, and a grain number (mean step between neighbouring pixels in the
   // dark patch, in 8-bit levels; ~0 is velvet, static reads as >1).
   const zoom = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  await zoom.goto(`${origin}/room/`, { waitUntil: "networkidle" });
+  await zoom.goto(`${origin}/about/`, { waitUntil: "networkidle" });
   await zoom.waitForTimeout(3000);
-  await zoom.screenshot({ path: join(SHOTS, "room-zoom-dark.png"), clip: { x: 90, y: 600, width: 360, height: 200 } });
-  await zoom.screenshot({ path: join(SHOTS, "room-zoom-wireframe.png"), clip: { x: 420, y: 120, width: 400, height: 240 } });
+  await zoom.screenshot({ path: join(SHOTS, "about-zoom-dark.png"), clip: { x: 90, y: 600, width: 360, height: 200 } });
+  await zoom.screenshot({ path: join(SHOTS, "about-zoom-wireframe.png"), clip: { x: 420, y: 120, width: 400, height: 240 } });
   await zoom.close();
-  const darkStats = await imageStats(browser, join(SHOTS, "room-zoom-dark.png"));
-  console.log(`room dark patch: mean level ${darkStats.mean.toFixed(2)}, grain ${darkStats.grain.toFixed(2)}`);
-  if (darkStats.grain > 0.5) problems.push(`/room/ hero is grainy: ${darkStats.grain.toFixed(2)} levels between neighbouring pixels`);
+  const darkStats = await imageStats(browser, join(SHOTS, "about-zoom-dark.png"));
+  console.log(`about dark patch: mean level ${darkStats.mean.toFixed(2)}, grain ${darkStats.grain.toFixed(2)}`);
+  if (darkStats.grain > 0.5) problems.push(`/about/ hero is grainy: ${darkStats.grain.toFixed(2)} levels between neighbouring pixels`);
 
-  // The room's entry, frame by frame from navigation.
+  // /about/'s entry, frame by frame from navigation.
   const entry = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const t0 = Date.now();
-  await entry.goto(`${origin}/room/`, { waitUntil: "commit" });
+  await entry.goto(`${origin}/about/`, { waitUntil: "commit" });
   const entryLog = [];
   for (const at of [40, 120, 600, 1200, 1800, 2600, 4000]) {
     await entry.waitForTimeout(Math.max(0, at - (Date.now() - t0)));
-    const file = `room-entry-${String(at).padStart(4, "0")}ms.png`;
+    const file = `about-entry-${String(at).padStart(4, "0")}ms.png`;
     await entry.screenshot({ path: join(SHOTS, file) });
     const st = await imageStats(browser, join(SHOTS, file));
     const entered = await entry.evaluate(() => "entered" in document.documentElement.dataset);
     entryLog.push(`${at}ms mean ${st.mean.toFixed(1)} lit>40: ${(st.lit * 100).toFixed(1)}%${entered ? " entered" : ""}`);
-    if (!entered && st.mean > 1) problems.push(`/room/ entry: before the scene is ready the page should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
+    if (!entered && st.mean > 1) problems.push(`/about/ entry: before the scene is ready the page should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
   }
-  console.log(`room entry: ${entryLog.join(" | ")}`);
+  console.log(`about entry: ${entryLog.join(" | ")}`);
   await entry.close();
 
 
@@ -367,14 +401,16 @@ try {
     if (to === 0.5) {
       await wells.waitForTimeout(900);
       const act2 = await wells.evaluate(() => {
-        const h2 = document.querySelectorAll("h2")[0];
-        const link = h2.parentElement.querySelector('a[href="/room/"]');
+        const act = document.querySelector('[data-act="2"]');
+        const links = [...act.querySelectorAll("li a")];
         const opacity = (el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
-        const r = link.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return { min: Math.min(...[...h2.querySelectorAll("span")].map(opacity), opacity(link)), clickable: link.contains(hit) };
+        const hits = links.map((link) => {
+          const r = link.getBoundingClientRect();
+          return link.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        return { min: Math.min(...[...act.querySelectorAll("h2 span")].map(opacity), ...links.map(opacity)), clickable: links.length === 3 && hits.every(Boolean) };
       });
-      wellLog.push(`  act 2 at rest: min opacity ${act2.min.toFixed(3)}, link clickable ${act2.clickable}`);
+      wellLog.push(`  act 2 at rest: min opacity ${act2.min.toFixed(3)}, all 3 links clickable ${act2.clickable}`);
       if (act2.min < 0.99 || !act2.clickable) problems.push(`act 2 not fully shown at p=0.5 after ${from}: ${JSON.stringify(act2)}`);
       await wells.screenshot({ path: join(SHOTS, `well-${tag(from)}-to-p050.png`) });
     }
@@ -533,13 +569,13 @@ try {
     await strip.close();
   }
 
-  // The horizon must never inherit the room's lamp: set it to light there, then load /.
+  // The horizon must never inherit /about/'s lamp: set it to light there, then load /.
   const iso = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await iso.goto(`${origin}/room/`);
+  await iso.goto(`${origin}/about/`);
   await iso.evaluate(() => localStorage.setItem("theme", "light"));
   await iso.goto(`${origin}/`, { waitUntil: "networkidle" });
   const filter = await iso.evaluate(() => getComputedStyle(document.documentElement).filter + "|" + (document.documentElement.dataset.theme ?? ""));
-  if (filter !== "none|") problems.push(`/ inherits room theme: filter|data-theme = ${filter}`);
+  if (filter !== "none|") problems.push(`/ inherits /about/ theme: filter|data-theme = ${filter}`);
   await iso.close();
 
   // Reduced motion: still renders, scrolls straight to the frame (no spring).

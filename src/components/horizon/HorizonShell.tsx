@@ -45,14 +45,13 @@ function darknessAt(p: number, points: readonly (readonly [number, number])[]): 
 // midnight, and are all fully in before p=0.5, the eclipse's gravity well.
 const ACT_TWO = {
   start: ECLIPSE.start,
-  shown: ECLIPSE.start + 0.075,
   leaving: ECLIPSE.end - 0.04,
   gone: ECLIPSE.end - 0.008,
 };
 /** The scroll stop for each act; the scroll's gravity wells draw into these. */
 const ACT_STOPS = [
   { p: 0, label: "Act 1: Kaush Rajesh" },
-  { p: 0.5, label: "Act 2: enter the room" },
+  { p: 0.5, label: "Act 2: about and work" },
   { p: 1, label: "Act 3: elsewhere and links" },
 ] as const;
 
@@ -61,7 +60,7 @@ const readTuneFlag = () => new URLSearchParams(window.location.search).get("tune
 
 /**
  * The entry: a 3-act scroll over one sticky stage. Act 1 is the horizon
- * rising under the name, act 2 the eclipse with the way into the room, act 3
+ * rising under the name, act 2 the eclipse with who he is and where to go, act 3
  * the light hanging from above with the links.
  */
 export function HorizonShell() {
@@ -87,7 +86,7 @@ export function HorizonShell() {
         <HorizonCanvas progress={progress} tuning={tuning} reduceMotion={reduceMotion} />
         <Header progress={progress} />
         <ActOne progress={progress} />
-        <ActTwo progress={progress} onFocusLink={() => revealAt(ACT_STOPS[1].p)} />
+        <ActTwo progress={progress} reduceMotion={reduceMotion} onFocusLink={() => revealAt(ACT_STOPS[1].p)} />
         <ActThree progress={progress} onFocusLink={() => revealAt(1)} />
         <ActRail
           progress={progress}
@@ -168,48 +167,111 @@ function ActOne({ progress }: ProgressProps) {
   );
 }
 
-function ActTwo({ progress, onFocusLink }: ProgressProps & { onFocusLink: () => void }) {
-  const { start, shown, leaving, gone } = ACT_TWO;
+/** Act 2's index: where to go from the eclipse. */
+const ACT_TWO_INDEX = [
+  { n: "01", title: "About & Timeline", note: "experience, bio, résumé", href: "/about/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
+  { n: "02", title: "Vinskal", note: "shipped product · live demo", href: "https://vinskal.com", arrow: "↗", nudge: "group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-focus-visible:translate-x-0.5 group-focus-visible:-translate-y-0.5" },
+  { n: "03", title: "Résumé", note: "PDF", href: "/Kaushal_Rajesh_Resume.pdf", arrow: "↓", nudge: "group-hover:translate-y-0.5 group-focus-visible:translate-y-0.5" },
+] as const;
+
+/** 0 -> 1 across [from, to] of the scroll, times the act's exit fade. */
+function useBeat(progress: MotionValue<number>, from: number, to: number, out: MotionValue<number>) {
+  const t = useTransform(progress, [from, to], [0, 1]);
+  return { t, opacity: useTransform(() => t.get() * out.get()) };
+}
+
+function ActTwo({ progress, reduceMotion, onFocusLink }: ProgressProps & { reduceMotion: boolean; onFocusLink: () => void }) {
+  const { start, leaving, gone } = ACT_TWO;
+  const rise = reduceMotion ? 0 : 1;
   const out = useTransform(progress, [leaving, gone], [1, 0]);
-  const lift = useTransform(progress, [leaving, gone], [0, -18]);
-  const firstIn = useTransform(progress, [start + 0.006, start + 0.04], [0, 1]);
-  const firstY = useTransform(progress, [start + 0.006, start + 0.04], [14, 0]);
-  const firstOpacity = useTransform(() => firstIn.get() * out.get());
+  const lift = useTransform(progress, [leaving, gone], [0, -16 * rise]);
+  const first = useBeat(progress, start + 0.005, start + 0.036, out);
+  const firstY = useTransform(first.t, [0, 1], [14 * rise, 0]);
   // The second line rises out from behind a feathered edge.
-  const secondY = useTransform(progress, [start + 0.02, start + 0.07], ["72%", "0%"]);
-  const secondIn = useTransform(progress, [start + 0.02, start + 0.035], [0, 1]);
-  const secondOpacity = useTransform(() => secondIn.get() * out.get());
-  const linkIn = useTransform(progress, [shown - 0.02, shown], [0, 1]);
-  const linkOpacity = useTransform(() => linkIn.get() * out.get());
-  const pointerEvents = useTransform(linkOpacity, (o) => (o > 0.6 ? "auto" : "none"));
+  const second = useBeat(progress, start + 0.016, start + 0.055, out);
+  const secondY = useTransform(second.t, [0, 1], [reduceMotion ? "0%" : "72%", "0%"]);
+  // Hairlines draw left to right, one after another, and each row rises in
+  // under its top line; all of it is in well before the eclipse's well at 0.5.
+  const lines = [0, 1, 2, 3].map((i) => start + 0.032 + i * 0.008);
+  const sweeps = [
+    useTransform(progress, [lines[0], lines[0] + 0.013], [0, 1]),
+    useTransform(progress, [lines[1], lines[1] + 0.013], [0, 1]),
+    useTransform(progress, [lines[2], lines[2] + 0.013], [0, 1]),
+    useTransform(progress, [lines[3], lines[3] + 0.013], [0, 1]),
+  ];
+  const rows = [
+    useBeat(progress, lines[0] + 0.004, lines[0] + 0.018, out),
+    useBeat(progress, lines[1] + 0.004, lines[1] + 0.018, out),
+    useBeat(progress, lines[2] + 0.004, lines[2] + 0.018, out),
+  ];
+  const rowY = [
+    useTransform(rows[0].t, [0, 1], [10 * rise, 0]),
+    useTransform(rows[1].t, [0, 1], [10 * rise, 0]),
+    useTransform(rows[2].t, [0, 1], [10 * rise, 0]),
+  ];
+  const pointer = [
+    useTransform(rows[0].opacity, (o) => (o > 0.6 ? "auto" : "none")),
+    useTransform(rows[1].opacity, (o) => (o > 0.6 ? "auto" : "none")),
+    useTransform(rows[2].opacity, (o) => (o > 0.6 ? "auto" : "none")),
+  ];
 
   return (
-    <motion.div style={{ y: lift }} className="absolute inset-x-0 top-[41%] z-10 flex flex-col items-center px-[var(--m)] text-center">
-      <h2 className="horizon-display">
-        <motion.span className="block" style={{ color: "#f4f3ef", opacity: firstOpacity, y: firstY }}>
-          Past the horizon
-        </motion.span>
-        <motion.span className="horizon-feather block" style={{ opacity: secondOpacity }}>
-          <motion.span className="block" style={{ color: "#a09f9b", y: secondY }}>
-            enter the room
+    <motion.div
+      data-act="2"
+      style={{ y: lift }}
+      className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-[var(--m)]"
+    >
+      {/* On narrow screens the column stops short of the act rail on the right margin. */}
+      <div className="w-full max-w-[36rem] max-md:pr-7">
+        <h2 className="font-serif text-[clamp(1.65rem,2.75vw,2.4rem)] leading-[1.16] font-normal tracking-[-0.02em]">
+          <motion.span className="block" style={{ color: "#f4f3ef", opacity: first.opacity, y: firstY }}>
+            Design &amp; systems at UIUC.
           </motion.span>
-        </motion.span>
-      </h2>
-      <motion.div style={{ opacity: linkOpacity, pointerEvents }} className="mt-[clamp(20px,3.2vh,36px)]">
-        <a
-          href="/room/"
-          onFocus={onFocusLink}
-          className="group inline-flex items-center gap-2 py-2 text-[13px] tracking-[-0.005em] text-[#a09f9b] transition-colors hover:text-[#f4f3ef] focus-visible:text-[#f4f3ef] focus-visible:outline-1 focus-visible:outline-offset-4"
-        >
-          <span className="relative">
-            Enter room
-            <span className="absolute inset-x-0 -bottom-0.5 h-px origin-left scale-x-0 bg-current transition-transform duration-500 ease-out group-hover:scale-x-100 group-focus-visible:scale-x-100" />
-          </span>
-          <span aria-hidden className="transition-transform duration-500 ease-out group-hover:translate-x-1">
-            →
-          </span>
-        </a>
-      </motion.div>
+          <motion.span className="horizon-feather block" style={{ opacity: second.opacity }}>
+            <motion.span className="block" style={{ color: "#8e8d89", y: secondY }}>
+              Founding designer at Vinskal.
+            </motion.span>
+          </motion.span>
+        </h2>
+        <nav aria-label="About and work" className="mt-[clamp(28px,4.2vh,44px)]">
+          <motion.div aria-hidden style={{ scaleX: sweeps[0], opacity: out }} className="h-px origin-left bg-[#f4f3ef]/[0.11]" />
+          <ul className="group/index">
+            {ACT_TWO_INDEX.map((row, i) => {
+              const external = row.href.startsWith("http") || row.href.endsWith(".pdf");
+              return (
+                <motion.li key={row.href} style={{ opacity: rows[i].opacity, y: rowY[i], pointerEvents: pointer[i] }}>
+                  <a
+                    href={row.href}
+                    target={external ? "_blank" : undefined}
+                    rel={external ? "noreferrer" : undefined}
+                    onFocus={onFocusLink}
+                    className="group relative flex min-h-11 items-center justify-between gap-6 py-[clamp(14px,2vh,19px)] transition-opacity duration-300 group-has-[a:hover]/index:not-hover:opacity-[0.32] group-has-[a:focus-visible]/index:not-focus-visible:opacity-[0.32] focus-visible:outline-none"
+                  >
+                    <span className="flex items-baseline">
+                      <span className="w-7 shrink-0 font-mono text-[10.5px] tracking-[0.12em] text-[#8e8d89]/65 tabular-nums">{row.n}</span>
+                      <span className="font-sans text-[clamp(14px,1.08vw,15.5px)] font-normal tracking-[-0.01em] text-[#f4f3ef] transition-transform duration-500 ease-out group-hover:translate-x-1 group-focus-visible:translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 motion-reduce:group-focus-visible:translate-x-0">
+                        {row.title}
+                      </span>
+                    </span>
+                    <span className="flex items-baseline gap-3 text-[#8e8d89]/80">
+                      <span className="hidden text-[12.5px] sm:inline">{row.note}</span>
+                      <span aria-hidden className={`inline-block text-[13px] text-[#f4f3ef] transition-transform duration-500 ease-out motion-reduce:transition-none motion-reduce:transform-none ${row.nudge}`}>
+                        {row.arrow}
+                      </span>
+                    </span>
+                    {/* A whisper of Rayleigh light drawn along the row's own hairline. */}
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-0 -bottom-px h-px origin-left scale-x-0 bg-gradient-to-r from-[#9ec4e4]/50 via-[#f4f3ef]/35 to-transparent transition-transform duration-500 ease-out group-hover:scale-x-100 group-focus-visible:scale-x-100 motion-reduce:transition-none"
+                    />
+                  </a>
+                  <motion.div aria-hidden style={{ scaleX: sweeps[i + 1] }} className="h-px origin-left bg-[#f4f3ef]/[0.11]" />
+                </motion.li>
+              );
+            })}
+          </ul>
+        </nav>
+      </div>
     </motion.div>
   );
 }
