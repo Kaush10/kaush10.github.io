@@ -3,18 +3,21 @@ import { PaperPage } from "@/components/paper/PaperPage";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",
-  description: "Where to find Kaush Rajesh, and the references he keeps.",
+  description: "Where to find Kaush Rajesh: Vinskal, profiles and résumé.",
 };
 
 const LINKS = [
+  { label: "Vinskal", href: "https://vinskal.com", note: "vinskal.com" },
+  { label: "Vinskal Demo", href: "https://vinskal.com/#/demo", note: "interactive workspace" },
   { label: "LinkedIn", href: "https://www.linkedin.com/in/kaushrajesh", note: "work history" },
   { label: "GitHub", href: "https://github.com/Kaush10", note: "code" },
+  { label: "Steam", href: "https://steamcommunity.com/id/kaushreverse/", note: "backlog" },
   { label: "Résumé", href: "/Kaushal_Rajesh_Resume.pdf", note: "PDF" },
 ];
 
 export default function Links() {
   return (
-    <PaperPage current="/links/" title="Collected links" subtitle="tools & visual references">
+    <PaperPage current="/links/" title="Links" subtitle="products, profiles & résumé">
       <ul className="border-t border-rule">
         {LINKS.map((link) => (
           <li key={link.href} className="border-b border-rule">
@@ -32,10 +35,6 @@ export default function Links() {
           </li>
         ))}
       </ul>
-      <p className="mt-6 text-[13px] leading-relaxed text-ink-soft">
-        A shelf of tools and visual references is being collected. It fills in
-        here over time.
-      </p>
     </PaperPage>
   );
 }

@@ -9,7 +9,7 @@
 // act against its frame: mean RGB distance over a grid that skips text, plus
 // the centre and edge colour columns side by side.
 
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { extname, join, normalize, resolve } from "node:path";
@@ -18,6 +18,11 @@ import { chromium } from "playwright-core";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "out");
 const SHOTS = join(ROOT, ".verify-shots");
+// The ship set (acts, room, links, phone act 3) is copied here too (AUDIT_DIR to keep them elsewhere).
+const AUDIT = process.env.AUDIT_DIR ?? SHOTS;
+// The site ships these rooms and nothing else.
+const ROUTES = ["/", "/room/", "/links/"];
+const RETIRED = ["/notes/", "/work/"];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 
@@ -216,6 +221,10 @@ async function imageStats(browser, file) {
 const server = await serve();
 const origin = `http://127.0.0.1:${server.address().port}`;
 mkdirSync(SHOTS, { recursive: true });
+mkdirSync(AUDIT, { recursive: true });
+const ship = (from, to) => copyFileSync(join(SHOTS, from), join(AUDIT, to));
+for (const route of RETIRED) if (existsSync(join(OUT, route))) problems.push(`out${route} is exported but ${route} is retired`);
+for (const route of ROUTES) if (!existsSync(join(OUT, route, "index.html"))) problems.push(`out${route}index.html missing`);
 const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-angle=default", "--ignore-gpu-blocklist"] });
 
 try {
@@ -230,6 +239,18 @@ try {
     await scrollToProgress(desktop, p);
     await desktop.screenshot({ path: join(SHOTS, `desktop-${tag(p)}.png`) });
   }
+  ship("desktop-p000.png", "horizon-act1.png");
+  ship("desktop-p050.png", "horizon-act2.png");
+  ship("desktop-p100.png", "horizon-act3.png");
+  const act3 = await desktop.evaluate(() => ({
+    nav: [...document.querySelectorAll("nav a")].map((a) => a.getAttribute("href")),
+    cta: [...document.querySelectorAll("a")].filter((a) => a.textContent.trim() === "View links").map((a) => a.getAttribute("href")),
+    heading: document.querySelectorAll("h2")[1]?.textContent,
+    hrefs: [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")),
+  }));
+  console.log(`act 3: heading "${act3.heading}", CTA View links -> ${act3.cta.join(", ")}, nav ${act3.nav.join(" ")}`);
+  if (act3.heading !== "Elsewhere& links" || act3.cta.join() !== "/links/") problems.push(`/ act 3: ${JSON.stringify(act3)}`);
+  if (act3.hrefs.some((h) => RETIRED.includes(h))) problems.push(`/ links to retired rooms: ${act3.hrefs}`);
   const webgl = await desktop.evaluate(() => {
     const c = document.querySelector("canvas");
     return c && c.style.visibility !== "hidden" && !!c.getContext("webgl2");
@@ -263,6 +284,8 @@ try {
     await mobile.screenshot({ path: join(SHOTS, `mobile-${tag(p)}.png`) });
   }
 
+  ship("mobile-p100.png", "mobile-act3.png");
+
   // One image of the three phone frames, for reviewing at a glance.
   const strip = await browser.newPage({ viewport: { width: 1210, height: 844 } });
   const imgs = ["p000", "p050", "p100"].map((t) => `<img src="data:image/png;base64,${readFileSync(join(SHOTS, `mobile-${t}.png`)).toString("base64")}" style="width:390px;height:844px">`);
@@ -270,12 +293,20 @@ try {
   await strip.screenshot({ path: join(SHOTS, "mobile-strip.png") });
   await strip.close();
 
-  for (const route of ["room", "notes", "links"]) {
+  for (const route of ["room", "links"]) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     watch(page, `/${route}/`);
     await page.goto(`${origin}/${route}/`, { waitUntil: "networkidle" });
     await page.waitForTimeout(route === "room" ? 2500 : 400);
     await page.screenshot({ path: join(SHOTS, `${route}.png`) });
+    ship(`${route}.png`, `${route}-desktop.png`);
+    const hrefs = await page.evaluate(() => [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")));
+    const dead = hrefs.filter((h) => RETIRED.includes(h));
+    if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
+    if (route === "links") {
+      console.log(`/links/: ${hrefs.filter((h) => !h.startsWith("/") || h.endsWith(".pdf")).join(" ")}`);
+      if (hrefs.filter((h) => /^https?:|\.pdf$/.test(h)).length !== 6) problems.push(`/links/ should list 6 links: ${hrefs}`);
+    }
     if (route === "room") {
       const theme = await page.evaluate(() => document.documentElement.dataset.theme);
       if (theme !== "dark") problems.push(`/room/: expected data-theme=dark, got ${theme}`);
@@ -451,7 +482,10 @@ try {
     let impacts = 0;
     let armed = true;
     for (const x of f) {
-      if (armed && x.h < 2.4) impacts++, (armed = false);
+      if (armed && x.h < 2.4) {
+        impacts++;
+        armed = false;
+      }
       if (!armed && x.h > 2.85) armed = true;
     }
     const firstSquash = f.findIndex((x) => x.h < 2.4);

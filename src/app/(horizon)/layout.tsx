@@ -4,7 +4,7 @@ import "./horizon.css";
 
 export const metadata: Metadata = {
   title: "Kaush Rajesh",
-  description: "Kaush Rajesh: design, systems & notes. Past the horizon, enter the room.",
+  description: "Kaush Rajesh: design & systems. Past the horizon, enter the room.",
 };
 
 export const viewport: Viewport = {

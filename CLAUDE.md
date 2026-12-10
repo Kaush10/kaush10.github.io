@@ -14,7 +14,7 @@ Next.js 16 (App Router, `src/`), React 19, Tailwind CSS 4, TypeScript, npm.
 - `npm run build` and `npm run lint`: run both before calling a change done.
 
 Each room is a route group with its own root layout and CSS: `(horizon)` `/`, `(classic)` `/room/`,
-`(paper)` `/notes/` `/links/`. `npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
+`(paper)` `/links/`. `npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
 
 ## Where the content comes from
 

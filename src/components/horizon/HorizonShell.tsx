@@ -53,7 +53,7 @@ const ACT_TWO = {
 const ACT_STOPS = [
   { p: 0, label: "Act 1: Kaush Rajesh" },
   { p: 0.5, label: "Act 2: enter the room" },
-  { p: 1, label: "Act 3: field notes and links" },
+  { p: 1, label: "Act 3: elsewhere and links" },
 ] as const;
 
 const subscribeNoop = () => () => {};
@@ -62,7 +62,7 @@ const readTuneFlag = () => new URLSearchParams(window.location.search).get("tune
 /**
  * The entry: a 3-act scroll over one sticky stage. Act 1 is the horizon
  * rising under the name, act 2 the eclipse with the way into the room, act 3
- * the light hanging from above with the notes and links.
+ * the light hanging from above with the links.
  */
 export function HorizonShell() {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -162,7 +162,7 @@ function ActOne({ progress }: ProgressProps) {
         Kaush Rajesh
       </span>
       <span className="block" style={{ color: INK_SOFT }}>
-        design, systems & notes
+        design & systems
       </span>
     </motion.h1>
   );
@@ -226,35 +226,24 @@ function ActThree({ progress, onFocusLink }: ProgressProps & { onFocusLink: () =
     >
       <h2 className="horizon-display">
         <span className="block" style={{ color: INK }}>
-          Field notes
+          Elsewhere
         </span>
         <span className="block" style={{ color: INK_SOFT }}>
-          & collected links
+          & links
         </span>
       </h2>
       <div className="flex items-end justify-between gap-6">
         <p className="text-[clamp(12.5px,1.12vw,16px)] leading-[1.45] tracking-[-0.01em]" style={{ color: INK_SOFT }}>
-          Writing, tools, and visual references
+          Vinskal, GitHub, LinkedIn, and
           <br />
-          <span className="font-medium" style={{ color: INK }}>
-            in progress
-          </span>
-          . Start with the{" "}
-          <a
-            href="/links/"
-            onFocus={onFocusLink}
-            className="underline decoration-current/40 underline-offset-[3px] transition-colors hover:text-[#141413] focus-visible:outline-1 focus-visible:outline-offset-2"
-          >
-            links
-          </a>
-          .
+          more rooms as they&rsquo;re built.
         </p>
         <a
-          href="/notes/"
+          href="/links/"
           onFocus={onFocusLink}
           className="inline-flex h-[clamp(40px,3.3vw,48px)] min-w-[clamp(112px,9.8vw,160px)] shrink-0 items-center justify-center rounded-full bg-[#141413] px-[clamp(18px,1.6vw,24px)] text-[clamp(12px,0.98vw,14px)] font-medium tracking-[-0.01em] text-[#f0efe9] transition-[background-color,transform] duration-300 hover:bg-[#2a2a27] active:scale-[0.98] focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-[#141413]"
         >
-          Read notes
+          View links
         </a>
       </div>
     </motion.div>

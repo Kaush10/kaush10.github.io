@@ -2,8 +2,8 @@
 @source "./";
 @source "../../components/paper";
 
-/* The paper rooms: notes and links. Light bone stock, charcoal ink. They share
-   this sheet for now; either can split into its own route group later. */
+/* The paper room: links. Light bone stock, charcoal ink. Any later paper room
+   shares this sheet until it needs its own route group. */
 
 :root {
   --paper: #eeeeea;
