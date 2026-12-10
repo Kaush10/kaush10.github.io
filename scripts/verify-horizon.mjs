@@ -60,6 +60,38 @@ async function scrollToProgress(page, p) {
   await page.waitForTimeout(1600); // the scroll spring settles
 }
 
+
+/** Scroll progress through the horizon's track, read from the page. */
+const progressOf = (page) =>
+  page.evaluate(() => {
+    const t = document.querySelector("main > div");
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    return (window.scrollY - top) / (t.offsetHeight - window.innerHeight);
+  });
+/** Drop the scroll at p, as a visitor letting go there would. */
+const placeAt = (page, p) =>
+  page.evaluate((p) => {
+    const t = document.querySelector("main > div");
+    const top = t.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: top + p * (t.offsetHeight - window.innerHeight), behavior: "instant" });
+  }, p);
+/** Sample progress every ~30ms for `ms`. */
+async function track(page, ms) {
+  const samples = [];
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    samples.push([Date.now() - t0, await progressOf(page)]);
+    await page.waitForTimeout(30);
+  }
+  return samples;
+}
+/** The rail pill's rendered scale. */
+const thumbScale = (page) =>
+  page.evaluate(() => {
+    const m = new DOMMatrixReadOnly(getComputedStyle(document.querySelector("[data-rail-thumb]")).transform);
+    return { x: m.a, y: m.d };
+  });
+
 const tag = (p) => `p${String(Math.round(p * 100)).padStart(3, "0")}`;
 
 // Regions with text or the reference's cursor, as [x0, y0, x1, y1] fractions.
@@ -169,7 +201,10 @@ const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-an
 try {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   watch(desktop, "desktop /");
-  await desktop.goto(`${origin}/`, { waitUntil: "networkidle" });
+  // Frames between the acts are parked with ?tune=1, which turns the scroll's
+  // gravity off; the tuner panel itself is hidden from the shots.
+  await desktop.goto(`${origin}/?tune=1`, { waitUntil: "networkidle" });
+  await desktop.addStyleTag({ content: "[data-tuner]{display:none!important}" });
   await desktop.evaluate(() => document.fonts.ready);
   for (const p of [0, 0.28, 0.5, 0.72, 1]) {
     await scrollToProgress(desktop, p);
@@ -196,7 +231,8 @@ try {
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   watch(mobile, "mobile /");
-  await mobile.goto(`${origin}/`, { waitUntil: "networkidle" });
+  await mobile.goto(`${origin}/?tune=1`, { waitUntil: "networkidle" });
+  await mobile.addStyleTag({ content: "[data-tuner]{display:none!important}" });
   await mobile.evaluate(() => document.fonts.ready);
   for (const p of [0, 0.5, 1]) {
     await scrollToProgress(mobile, p);
@@ -252,6 +288,100 @@ try {
   }
   console.log(`room entry: ${entryLog.join(" | ")}`);
   await entry.close();
+
+
+  // Gravity wells: let go anywhere and the scroll is drawn into its act.
+  const wells = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  watch(wells, "wells /");
+  await wells.goto(`${origin}/`, { waitUntil: "networkidle" });
+  const wellLog = [];
+  for (const [from, to] of [[0.24, 0], [0.26, 0.5], [0.74, 0.5], [0.76, 1]]) {
+    await placeAt(wells, from);
+    const samples = await track(wells, 2600);
+    const start = samples.find(([, p]) => Math.abs(p - from) > 0.002)?.[0];
+    const settled = samples.find(([, p]) => Math.abs(p - to) < 0.002)?.[0];
+    const end = samples[samples.length - 1][1];
+    // Smooth: only ever moves toward the stop, never past it or back.
+    const dir = Math.sign(to - from);
+    const backwards = samples.slice(1).some(([, p], i) => (p - samples[i][1]) * dir < -0.0005);
+    const overshoot = samples.some(([, p]) => (p - to) * dir > 0.002);
+    wellLog.push(`${from} -> ${end.toFixed(4)} (starts ${start}ms, settles ${settled}ms)`);
+    if (Math.abs(end - to) > 0.002) problems.push(`well ${from} -> ${to}: ended at ${end.toFixed(4)}`);
+    if (start === undefined || start < 250) problems.push(`well ${from}: pull should wait for rest, started at ${start}ms`);
+    if (backwards || overshoot) problems.push(`well ${from} -> ${to}: not smooth (backwards ${backwards}, overshoot ${overshoot})`);
+    if (to === 0.5) {
+      await wells.waitForTimeout(900);
+      const act2 = await wells.evaluate(() => {
+        const h2 = document.querySelectorAll("h2")[0];
+        const link = h2.parentElement.querySelector('a[href="/room/"]');
+        const opacity = (el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; };
+        const r = link.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { min: Math.min(...[...h2.querySelectorAll("span")].map(opacity), opacity(link)), clickable: link.contains(hit) };
+      });
+      wellLog.push(`  act 2 at rest: min opacity ${act2.min.toFixed(3)}, link clickable ${act2.clickable}`);
+      if (act2.min < 0.99 || !act2.clickable) problems.push(`act 2 not fully shown at p=0.5 after ${from}: ${JSON.stringify(act2)}`);
+      await wells.screenshot({ path: join(SHOTS, `well-${tag(from)}-to-p050.png`) });
+    }
+  }
+
+  // A wheel mid-pull stops it on the spot.
+  await placeAt(wells, 0.3);
+  let moving = false;
+  for (let i = 0; i < 60 && !moving; i++) {
+    await wells.waitForTimeout(25);
+    moving = Math.abs((await progressOf(wells)) - 0.3) > 0.004;
+  }
+  await wells.evaluate(() => document.body.dispatchEvent(new WheelEvent("wheel", { deltaY: 1, bubbles: true })));
+  const atWheel = await progressOf(wells);
+  await wells.waitForTimeout(220);
+  const after = await progressOf(wells);
+  wellLog.push(`wheel mid-pull: pulling ${moving}, p ${atWheel.toFixed(4)} -> ${after.toFixed(4)} 220ms later`);
+  if (!moving || Math.abs(after - atWheel) > 0.0015) problems.push(`wheel did not stop the pull: ${atWheel.toFixed(4)} -> ${after.toFixed(4)}`);
+
+  // The pill: stretched while gliding, squashed when a wheel pushes into the top.
+  await placeAt(wells, 0.2);
+  let stretch = 1;
+  for (let i = 0; i < 50; i++) {
+    await wells.waitForTimeout(30);
+    stretch = Math.max(stretch, (await thumbScale(wells)).y);
+  }
+  await wells.waitForTimeout(800);
+  await wells.mouse.move(700, 450);
+  await wells.mouse.wheel(0, -120);
+  let squash = { x: 1, y: 1 };
+  for (let i = 0; i < 12; i++) {
+    await wells.waitForTimeout(15);
+    const s = await thumbScale(wells);
+    if (s.y < squash.y) squash = s;
+  }
+  await wells.waitForTimeout(700);
+  const rest = await thumbScale(wells);
+  wellLog.push(`pill: max stretch y ${stretch.toFixed(2)}, squash y ${squash.y.toFixed(2)} x ${squash.x.toFixed(2)}, rest ${rest.x.toFixed(2)}/${rest.y.toFixed(2)}`);
+  if (stretch < 1.05) problems.push(`pill did not stretch while gliding (${stretch.toFixed(2)})`);
+  if (squash.y > 0.8 || squash.x < 1.15) problems.push(`pill did not squash at the top (${JSON.stringify(squash)})`);
+  if (Math.abs(rest.y - 1) > 0.01 || Math.abs(rest.x - 1) > 0.01) problems.push(`pill did not return to rest (${JSON.stringify(rest)})`);
+  await wells.close();
+
+  // Tuning mode parks wherever it is left.
+  const parked = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await parked.goto(`${origin}/?tune=1`, { waitUntil: "networkidle" });
+  await placeAt(parked, 0.28);
+  await parked.waitForTimeout(2000);
+  const parkedAt = await progressOf(parked);
+  wellLog.push(`?tune=1 at 0.28: ${parkedAt.toFixed(4)} after 2s`);
+  if (Math.abs(parkedAt - 0.28) > 0.001) problems.push(`?tune=1 should park at 0.28, drifted to ${parkedAt.toFixed(4)}`);
+  await parked.close();
+  for (const line of wellLog) console.log(line);
+
+  // The pill at rest on each act, side by side.
+  {
+    const strip = await browser.newPage({ viewport: { width: 3 * 220 + 24, height: 660 } });
+    const crops = ["p000", "p050", "p100"].map((t) => `<div style="width:220px;height:660px;overflow:hidden;position:relative"><img src="data:image/png;base64,${readFileSync(join(SHOTS, `desktop-${t}.png`)).toString("base64")}" style="position:absolute;left:-2660px;top:-720px;transform:scale(2);transform-origin:0 0;image-rendering:pixelated"></div>`);
+    await strip.setContent(`<body style="margin:0;background:#f0f;display:flex;gap:12px">${crops.join("")}</body>`);
+    await strip.screenshot({ path: join(SHOTS, "rail-crops.png") });
+    await strip.close();
+  }
 
   // The horizon must never inherit the room's lamp: set it to light there, then load /.
   const iso = await browser.newPage({ viewport: { width: 1440, height: 900 } });
