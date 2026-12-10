@@ -54,3 +54,31 @@ body {
   margin-bottom: -0.3em;
   mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 88%);
 }
+
+/* The scroll cue's hairline: a faint line with light slowly drawing down it
+   and draining out the bottom. */
+.horizon-cue-line {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.horizon-cue-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transform: scaleY(0);
+  transform-origin: top;
+  animation: horizon-cue 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes horizon-cue {
+  0% { transform: scaleY(0); transform-origin: top; }
+  50% { transform: scaleY(1); transform-origin: top; }
+  50.01% { transform: scaleY(1); transform-origin: bottom; }
+  100% { transform: scaleY(0); transform-origin: bottom; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .horizon-cue-line::after {
+    animation: none;
+  }
+}

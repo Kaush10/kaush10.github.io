@@ -17,7 +17,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { LUT_ROWS, LUT_WIDTH, bakeLut } from "./horizon-optics";
-import { BELL_SIGMA, frameWidth, limbSign, poseAt } from "./horizon-pose";
+import { bellScale, frameWidth, limbSign, poseAt } from "./horizon-pose";
 import { FRAGMENT_SHADER, type ShaderTuning, VERTEX_SHADER } from "./horizon-shader";
 
 const MAX_DPR = 2;
@@ -72,7 +72,8 @@ export function HorizonCanvas({
       uCoreLoss: { value: 0 },
       uPalette: { value: 0 },
       uFrameWidth: { value: 1 },
-      uSigma: { value: BELL_SIGMA },
+      uBellScale: { value: 1 },
+      uCrown: { value: 2 },
       uPlume: { value: 1 },
       uPinch: { value: 1 },
       uRim: { value: 1 },
@@ -120,6 +121,8 @@ export function HorizonCanvas({
       uniforms.uPalette.value = pose.palette;
       uniforms.uPlume.value = tune.plume;
       uniforms.uPinch.value = tune.pinch;
+      uniforms.uCrown.value = tune.crown;
+      uniforms.uBellScale.value = bellScale(tune.crown);
       uniforms.uRim.value = tune.rim;
       uniforms.uWarmth.value = tune.warmth;
       uniforms.uRose.value = tune.rose;

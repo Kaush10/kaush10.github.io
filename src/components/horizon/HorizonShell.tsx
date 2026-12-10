@@ -11,7 +11,7 @@ import {
 import { useCallback, useRef, useSyncExternalStore } from "react";
 import { ROOMS } from "@/components/rooms";
 import { HorizonCanvas } from "./HorizonCanvas";
-import { frameWidth, litDistance, poseAt } from "./horizon-pose";
+import { ECLIPSE, frameWidth, litDistance, poseAt } from "./horizon-pose";
 import { DEFAULT_TUNING, type ShaderTuning } from "./horizon-shader";
 import { ShaderTuner } from "./ShaderTuner";
 
@@ -21,18 +21,34 @@ const PAPER_INK = "#f0efe9";
 const BONE = "#eeeeea";
 const MIDNIGHT = "#090810";
 
-/** How dark the screen is along a row at height y (fraction of the viewport), 0..1. */
-function darknessAlong(p: number, y: number): number {
+/**
+ * How dark the screen is under some points, 0..1. Each point is [x, y] as
+ * fractions of the viewport (x from the centre, -0.5..0.5; y from the top).
+ */
+function darknessAt(p: number, points: readonly (readonly [number, number])[]): number {
   if (typeof window === "undefined") return 0;
   const pose = poseAt(p);
   const width = frameWidth(window.innerWidth / window.innerHeight);
-  const xs = [-0.42, 0, 0.42].map((f) => f * width);
-  const inside = xs.map((x) => {
-    const d = litDistance(pose, x, y);
+  const inside = points.map(([x, y]) => {
+    const d = litDistance(pose, x * width, y);
     return Math.min(1, Math.max(0, (0.012 - d) / 0.024));
   });
   return inside.reduce((a, b) => a + b, 0) / inside.length;
 }
+
+// Act 2's beats sit inside the eclipse, so its text only ever shows on midnight.
+const ACT_TWO = {
+  start: ECLIPSE.start,
+  shown: ECLIPSE.start + 0.095,
+  leaving: ECLIPSE.end - 0.04,
+  gone: ECLIPSE.end - 0.008,
+};
+/** The scroll stop for each act: where its text is fully in place. */
+const ACT_STOPS = [
+  { p: 0, label: "Act 1: Kaush Rajesh" },
+  { p: (ACT_TWO.shown + ACT_TWO.leaving) / 2, label: "Act 2: enter the room" },
+  { p: 1, label: "Act 3: field notes and links" },
+] as const;
 
 const subscribeNoop = () => () => {};
 const readTuneFlag = () => new URLSearchParams(window.location.search).get("tune") === "1";
@@ -49,17 +65,22 @@ export function HorizonShell() {
   const tune = useSyncExternalStore(subscribeNoop, readTuneFlag, () => false);
 
   const { scrollYProgress } = useScroll({ target: trackRef, offset: ["start start", "end end"] });
-  const smoothed = useSpring(scrollYProgress, { stiffness: 170, damping: 32, mass: 0.5, restDelta: 0.0001 });
+  // Overdamped (ratio ~1.5): arrow-key steps and trackpad flicks glide in without overshoot.
+  const smoothed = useSpring(scrollYProgress, { stiffness: 115, damping: 26, mass: 0.65, restDelta: 0.0001 });
   const progress = reduceMotion ? scrollYProgress : smoothed;
 
-  // Keyboard focus on a link in a hidden act scrolls that act into view.
-  const revealAt = useCallback((p: number) => {
-    const track = trackRef.current;
-    if (!track) return;
-    const top = track.getBoundingClientRect().top + window.scrollY;
-    const target = top + p * (track.offsetHeight - window.innerHeight);
-    if (Math.abs(window.scrollY - target) > 4) window.scrollTo({ top: target });
-  }, []);
+  const scrollToProgress = useCallback(
+    (p: number, behavior: ScrollBehavior) => {
+      const track = trackRef.current;
+      if (!track) return;
+      const top = track.getBoundingClientRect().top + window.scrollY;
+      const target = top + p * (track.offsetHeight - window.innerHeight);
+      if (Math.abs(window.scrollY - target) > 4) window.scrollTo({ top: target, behavior: reduceMotion ? "auto" : behavior });
+    },
+    [reduceMotion],
+  );
+  // Keyboard focus on a link in a hidden act jumps that act into view.
+  const revealAt = (p: number) => scrollToProgress(p, "auto");
 
   return (
     <div ref={trackRef} className="relative h-[380vh]">
@@ -68,8 +89,9 @@ export function HorizonShell() {
         <HorizonCanvas progress={progress} tuning={tuning} reduceMotion={reduceMotion} />
         <Header progress={progress} />
         <ActOne progress={progress} />
-        <ActTwo progress={progress} onFocusLink={() => revealAt(0.52)} />
+        <ActTwo progress={progress} onFocusLink={() => revealAt(ACT_STOPS[1].p)} />
         <ActThree progress={progress} onFocusLink={() => revealAt(1)} />
+        <ActRail progress={progress} onSeek={(p) => scrollToProgress(p, "smooth")} />
         {tune && <ShaderTuner targetRef={tuning} />}
       </div>
     </div>
@@ -80,15 +102,16 @@ type ProgressProps = { progress: MotionValue<number> };
 
 /** Shown if WebGL can't start: the stage still darkens through the eclipse so the text stays legible. */
 function Fallback({ progress }: ProgressProps) {
-  const darkness = useTransform(progress, (p) => darknessAlong(p, 0.5));
+  const darkness = useTransform(progress, (p) => darknessAt(p, [[-0.42, 0.5], [0, 0.5], [0.42, 0.5]]));
   const background = useTransform(darkness, [0, 1], [BONE, MIDNIGHT]);
   return <motion.div aria-hidden style={{ background }} className="absolute inset-0" />;
 }
 
 function Header({ progress }: ProgressProps) {
-  const darkness = useTransform(progress, (p) =>
-    darknessAlong(p, typeof window === "undefined" ? 0.03 : 28 / window.innerHeight),
-  );
+  const darkness = useTransform(progress, (p) => {
+    const y = typeof window === "undefined" ? 0.03 : 28 / window.innerHeight;
+    return darknessAt(p, [[-0.42, y], [0, y], [0.42, y]]);
+  });
   const color = useTransform(darkness, [0, 1], [INK, PAPER_INK]);
   // The name in the corner waits until act 1's heading (the same name) leaves.
   const nameOpacity = useTransform(progress, [0.32, 0.4], [0, 1]);
@@ -143,16 +166,18 @@ function ActOne({ progress }: ProgressProps) {
 }
 
 function ActTwo({ progress, onFocusLink }: ProgressProps & { onFocusLink: () => void }) {
-  const out = useTransform(progress, [0.6, 0.65], [1, 0]);
-  const lift = useTransform(progress, [0.6, 0.65], [0, -18]);
-  const firstIn = useTransform(progress, [0.42, 0.48], [0, 1]);
-  const firstY = useTransform(progress, [0.42, 0.48], [14, 0]);
+  const { start, shown, leaving, gone } = ACT_TWO;
+  const out = useTransform(progress, [leaving, gone], [1, 0]);
+  const lift = useTransform(progress, [leaving, gone], [0, -18]);
+  const firstIn = useTransform(progress, [start + 0.006, start + 0.04], [0, 1]);
+  const firstY = useTransform(progress, [start + 0.006, start + 0.04], [14, 0]);
   const firstOpacity = useTransform(() => firstIn.get() * out.get());
   // The second line rises out from behind a feathered edge.
-  const secondY = useTransform(progress, [0.45, 0.54], ["72%", "0%"]);
-  const secondIn = useTransform(progress, [0.44, 0.47], [0, 1]);
+  const secondY = useTransform(progress, [start + 0.025, start + 0.085], ["72%", "0%"]);
+  const secondIn = useTransform(progress, [start + 0.02, start + 0.035], [0, 1]);
   const secondOpacity = useTransform(() => secondIn.get() * out.get());
-  const linkOpacity = useTransform(() => Math.min(1, Math.max(0, (progress.get() - 0.52) / 0.05)) * out.get());
+  const linkIn = useTransform(progress, [shown - 0.025, shown], [0, 1]);
+  const linkOpacity = useTransform(() => linkIn.get() * out.get());
   const pointerEvents = useTransform(linkOpacity, (o) => (o > 0.6 ? "auto" : "none"));
 
   return (
@@ -230,5 +255,55 @@ function ActThree({ progress, onFocusLink }: ProgressProps & { onFocusLink: () =
         </a>
       </div>
     </motion.div>
+  );
+}
+
+/**
+ * The way through: a hairline on the right margin with a stop per act and a
+ * dot riding at the current scroll. Its ink follows the light under it. At
+ * the very top a quiet "scroll" cue hangs below it, gone once scrolling starts.
+ */
+function ActRail({ progress, onSeek }: ProgressProps & { onSeek: (p: number) => void }) {
+  const darkness = useTransform(progress, (p) => darknessAt(p, [[0.48, 0.44], [0.48, 0.5], [0.48, 0.56]]));
+  const color = useTransform(darkness, [0, 1], [INK, PAPER_INK]);
+  const top = useTransform(progress, (p) => `${Math.min(1, Math.max(0, p)) * 100}%`);
+  const cueOpacity = useTransform(progress, [0, 0.06], [1, 0]);
+
+  return (
+    <motion.nav
+      aria-label="Acts"
+      style={{ color }}
+      className="absolute top-1/2 right-[calc(var(--m)-10px)] z-20 h-[clamp(72px,12vh,120px)] w-5 -translate-y-1/2"
+    >
+      <span aria-hidden className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-current opacity-25" />
+      {ACT_STOPS.map((stop) => (
+        <button
+          key={stop.label}
+          type="button"
+          aria-label={stop.label}
+          title={stop.label}
+          onClick={() => onSeek(stop.p)}
+          style={{ top: `${stop.p * 100}%` }}
+          className="group absolute left-1/2 grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center focus-visible:outline-1 focus-visible:outline-offset-1"
+        >
+          <span className="h-px w-[7px] bg-current opacity-45 transition-all duration-300 group-hover:w-[11px] group-hover:opacity-100" />
+        </button>
+      ))}
+      <motion.span
+        aria-hidden
+        style={{ top }}
+        className="pointer-events-none absolute left-1/2 h-[5px] w-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-current"
+      />
+      <motion.span
+        aria-hidden
+        style={{ opacity: cueOpacity }}
+        className="pointer-events-none absolute top-[calc(100%+26px)] left-1/2 flex -translate-x-1/2 flex-col items-center gap-2"
+      >
+        <span className="font-mono text-[9px] leading-none tracking-[0.24em] uppercase opacity-60 [writing-mode:vertical-rl]">
+          scroll
+        </span>
+        <span className="horizon-cue-line block h-8 w-px" />
+      </motion.span>
+    </motion.nav>
   );
 }

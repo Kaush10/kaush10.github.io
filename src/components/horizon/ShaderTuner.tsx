@@ -6,6 +6,7 @@ import { DEFAULT_TUNING, type ShaderTuning } from "./horizon-shader";
 const CONTROLS: { key: keyof ShaderTuning; label: string; min: number; max: number; step: number }[] = [
   { key: "plume", label: "plume thickness", min: 0.5, max: 1.6, step: 0.01 },
   { key: "pinch", label: "edge pinch", min: 0, max: 2, step: 0.01 },
+  { key: "crown", label: "bell crown", min: 2, max: 4, step: 0.01 },
   { key: "rim", label: "rim cyan", min: 0, max: 2, step: 0.01 },
   { key: "warmth", label: "warmth", min: -1, max: 1, step: 0.01 },
   { key: "rose", label: "rose haze", min: 0, max: 2, step: 0.01 },

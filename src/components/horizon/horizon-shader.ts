@@ -1,4 +1,5 @@
 import { INSIDE_DEPTH, LUT_ROWS, LUT_WIDTH } from "./horizon-optics";
+import { DEFAULT_CROWN } from "./horizon-pose";
 
 /** Live adjustments on top of the measured optics. 1 (or 0 for offsets) is the reference. */
 export interface ShaderTuning {
@@ -6,6 +7,8 @@ export interface ShaderTuning {
   plume: number;
   /** Scales how much the plume pinches from centre to edge. */
   pinch: number;
+  /** Bell exponent: 2 is a Gaussian (pointed crown), higher is a fuller, flatter dome. */
+  crown: number;
   /** Strength of the cyan rim glint and steel band. */
   rim: number;
   /** Shifts the palette toward act 3's saturated ramp (+) or act 1's (−). */
@@ -21,11 +24,12 @@ export interface ShaderTuning {
 export const DEFAULT_TUNING: ShaderTuning = {
   plume: 1,
   pinch: 1,
+  crown: DEFAULT_CROWN,
   rim: 1,
   warmth: 0,
   rose: 1,
   breath: 1,
-  grain: 0.35,
+  grain: 0.2,
 };
 
 export const VERTEX_SHADER = /* glsl */ `
@@ -49,7 +53,8 @@ uniform float uPlumeEdge;   // H
 uniform float uCoreLoss;
 uniform float uPalette;
 uniform float uFrameWidth;  // scene width in H
-uniform float uSigma;       // bell sigma in H
+uniform float uBellScale;   // bell width in H
+uniform float uCrown;       // bell exponent
 
 uniform float uPlume;
 uniform float uPinch;
@@ -106,7 +111,7 @@ void main() {
   // The plume: thick under the bell's centre, pinched at the edges, and at
   // the edges its hottest core is missing.
   float bx = x - drift;
-  float bell = exp(-bx * bx / (2.0 * uSigma * uSigma));
+  float bell = exp(-pow(abs(bx) / uBellScale, uCrown));
   float edge = uPlumeCenter - (uPlumeCenter - uPlumeEdge) * uPinch;
   float depth = mix(edge, uPlumeCenter, bell) * swell * uPlume;
   float core = uCoreLoss * (1.0 - bell);
@@ -119,6 +124,13 @@ void main() {
     ? mix(lit, ROSE, (uRose - 1.0) * haze * 0.6)
     : mix(lit, BONE, (1.0 - uRose) * haze);
   lit += (1.0 - smoothstep(0.0, 0.1, tp)) * bell * 0.015;
+
+  // Living light: a slow, broad ~1.5% swell of brightness drifting through
+  // the plume body (never the bone or the limb), like air moving in it.
+  float shimmer = 0.6 * sin(x * 3.1 + t * 0.13 + sin(y * 2.3 - t * 0.07))
+                + 0.4 * sin(x * 1.7 - t * 0.09 + y * 4.0 + 1.7);
+  float inPlume = smoothstep(0.04, 0.2, tp) * (1.0 - smoothstep(0.8, 1.0, tp));
+  lit *= 1.0 + 0.015 * min(uBreath, 1.5) * shimmer * inPlume;
 
   vec3 body = mix(ramp(2.0, -un / INSIDE_DEPTH), ramp(3.0, -un / INSIDE_DEPTH), palette);
   // Steel band just inside the limb, widening where the limb is steep.
