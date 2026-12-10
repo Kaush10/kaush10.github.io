@@ -85,12 +85,31 @@ async function track(page, ms) {
   }
   return samples;
 }
-/** The rail pill's rendered scale. */
-const thumbScale = (page) =>
-  page.evaluate(() => {
-    const m = new DOMMatrixReadOnly(getComputedStyle(document.querySelector("[data-rail-thumb]")).transform);
-    return { x: m.a, y: m.d };
-  });
+/**
+ * The rail pill every frame for `ms`: its rendered width and height, and its
+ * centre's distance from the rail's top and bottom stops, in px.
+ */
+const samplePill = (page, ms) =>
+  page.evaluate(
+    (ms) =>
+      new Promise((done) => {
+        const pill = document.querySelector("[data-rail-thumb]");
+        const rail = document.querySelector("[data-scroll-rail]");
+        const out = [];
+        const t0 = performance.now();
+        const tick = (now) => {
+          const r = pill.getBoundingClientRect();
+          const rail_ = rail.getBoundingClientRect();
+          const cy = r.top + r.height / 2;
+          out.push({ t: now - t0, w: r.width, h: r.height, fromTop: cy - rail_.top, fromBottom: cy - rail_.bottom });
+          if (now - t0 < ms) requestAnimationFrame(tick);
+          else done(out);
+        };
+        requestAnimationFrame(tick);
+      }),
+    ms,
+  );
+const fmt = (n) => n.toFixed(2);
 
 const tag = (p) => `p${String(Math.round(p * 100)).padStart(3, "0")}`;
 
@@ -215,6 +234,10 @@ try {
     return c && c.style.visibility !== "hidden" && !!c.getContext("webgl2");
   });
   if (!webgl) problems.push("desktop /: WebGL canvas missing or hidden (fallback showing)");
+  const overscroll = await desktop.evaluate(() =>
+    [document.documentElement, document.body].map((el) => getComputedStyle(el).overscrollBehaviorY).join(","),
+  );
+  if (overscroll !== "none,none") problems.push(`/ should not rubber-band: overscroll-behavior-y ${overscroll}`);
 
   // Act 2's text only shows inside the eclipse: just outside it on either
   // side (coming back up from act 3 included), every part is invisible.
@@ -339,28 +362,64 @@ try {
   wellLog.push(`wheel mid-pull: pulling ${moving}, p ${atWheel.toFixed(4)} -> ${after.toFixed(4)} 220ms later`);
   if (!moving || Math.abs(after - atWheel) > 0.0015) problems.push(`wheel did not stop the pull: ${atWheel.toFixed(4)} -> ${after.toFixed(4)}`);
 
-  // The pill: stretched while gliding, squashed when a wheel pushes into the top.
+  // The pill. At rest on the top stop: the 12x3 horizontal bar.
+  await placeAt(wells, 0);
+  await wells.waitForTimeout(1500);
+  const [rest] = await samplePill(wells, 0);
+  // Gliding (the pull from 0.2 back to 0): a vertical droplet.
   await placeAt(wells, 0.2);
-  let stretch = 1;
-  for (let i = 0; i < 50; i++) {
-    await wells.waitForTimeout(30);
-    stretch = Math.max(stretch, (await thumbScale(wells)).y);
-  }
-  await wells.waitForTimeout(800);
+  const glideFrames = await samplePill(wells, 1700);
+  const tallest = glideFrames.reduce((a, b) => (b.h > a.h ? b : a));
+  // Wheel pushed into the top stop, then the bottom: flattened against the
+  // end, its centre never more than the 1px press away from the stop.
   await wells.mouse.move(700, 450);
-  await wells.mouse.wheel(0, -120);
-  let squash = { x: 1, y: 1 };
-  for (let i = 0; i < 12; i++) {
-    await wells.waitForTimeout(15);
-    const s = await thumbScale(wells);
-    if (s.y < squash.y) squash = s;
+  const crashAt = async (edge) => {
+    const frames = samplePill(wells, 600);
+    await wells.waitForTimeout(60);
+    await wells.mouse.wheel(0, edge === "top" ? -120 : 120);
+    const f = await frames;
+    const key = edge === "top" ? "fromTop" : "fromBottom";
+    return {
+      flattest: f.reduce((a, b) => (b.h < a.h ? b : a)),
+      drift: Math.max(...f.map((x) => Math.abs(x[key]))),
+      end: f[f.length - 1],
+    };
+  };
+  const top = await crashAt("top");
+  await placeAt(wells, 1);
+  await wells.waitForTimeout(2200);
+  const bottom = await crashAt("bottom");
+  // A real flick into the top: the pill squashes as it arrives, not after.
+  // Parked first at 0.15 with gravity off (?tune=1), so only the flick moves it.
+  const flicker = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  watch(flicker, "flick /");
+  await flicker.goto(`${origin}/?tune=1`, { waitUntil: "networkidle" });
+  await placeAt(flicker, 0.15);
+  await flicker.waitForTimeout(1800);
+  await flicker.mouse.move(700, 450);
+  const flickFrames = samplePill(flicker, 1400);
+  await flicker.mouse.wheel(0, -900);
+  const flick = await flickFrames;
+  await flicker.close();
+  const arrived = flick.find((f) => Math.abs(f.fromTop) < 2.5);
+  const squashed = flick.find((f) => f.h < 2.6);
+  const lag = arrived && squashed ? squashed.t - arrived.t : NaN;
+
+  wellLog.push(`pill rest ${fmt(rest.w)}x${fmt(rest.h)}px, centre ${fmt(rest.fromTop)}px from top stop`);
+  wellLog.push(`pill gliding: tallest ${fmt(tallest.w)}x${fmt(tallest.h)}px`);
+  wellLog.push(`pill top crash: ${fmt(top.flattest.w)}x${fmt(top.flattest.h)}px, max centre drift ${fmt(top.drift)}px, back to ${fmt(top.end.w)}x${fmt(top.end.h)}`);
+  wellLog.push(`pill bottom crash: ${fmt(bottom.flattest.w)}x${fmt(bottom.flattest.h)}px, max centre drift ${fmt(bottom.drift)}px, back to ${fmt(bottom.end.w)}x${fmt(bottom.end.h)}`);
+  const flickFlat = flick.reduce((a, b) => (b.h < a.h ? b : a));
+  wellLog.push(`pill flick into top: squash ${Number.isNaN(lag) ? "missing" : `${lag.toFixed(0)}ms after arriving within 2.5px`}, flattest ${fmt(flickFlat.w)}x${fmt(flickFlat.h)}px at ${flickFlat.t.toFixed(0)}ms (arrived ${arrived ? arrived.t.toFixed(0) : "never"}ms)`);
+  if (Math.abs(rest.w - 12) > 0.3 || Math.abs(rest.h - 3) > 0.3 || Math.abs(rest.fromTop) > 0.6)
+    problems.push(`pill at rest should be 12x3 on the stop: ${JSON.stringify(rest)}`);
+  if (tallest.h < 6 || tallest.w > 9) problems.push(`pill did not stretch while gliding: ${fmt(tallest.w)}x${fmt(tallest.h)}`);
+  for (const [edge, c] of [["top", top], ["bottom", bottom]]) {
+    if (c.flattest.h > 2.3 || c.flattest.w < 15) problems.push(`pill did not squash at the ${edge}: ${fmt(c.flattest.w)}x${fmt(c.flattest.h)}`);
+    if (c.drift > 1.6) problems.push(`pill left the ${edge} stop during the crash: ${fmt(c.drift)}px`);
+    if (Math.abs(c.end.w - 12) > 0.3 || Math.abs(c.end.h - 3) > 0.3) problems.push(`pill did not settle after the ${edge} crash: ${fmt(c.end.w)}x${fmt(c.end.h)}`);
   }
-  await wells.waitForTimeout(700);
-  const rest = await thumbScale(wells);
-  wellLog.push(`pill: max stretch y ${stretch.toFixed(2)}, squash y ${squash.y.toFixed(2)} x ${squash.x.toFixed(2)}, rest ${rest.x.toFixed(2)}/${rest.y.toFixed(2)}`);
-  if (stretch < 1.05) problems.push(`pill did not stretch while gliding (${stretch.toFixed(2)})`);
-  if (squash.y > 0.8 || squash.x < 1.15) problems.push(`pill did not squash at the top (${JSON.stringify(squash)})`);
-  if (Math.abs(rest.y - 1) > 0.01 || Math.abs(rest.x - 1) > 0.01) problems.push(`pill did not return to rest (${JSON.stringify(rest)})`);
+  if (Number.isNaN(lag) || lag > 80) problems.push(`flick into the top: squash ${Number.isNaN(lag) ? "never came" : `came ${lag.toFixed(0)}ms late`}`);
   await wells.close();
 
   // Tuning mode parks wherever it is left.
