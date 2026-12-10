@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 type Theme = "light" | "dark";
 
 // The theme lives on <html data-theme>, set before first paint by the script
-// in layout.tsx. Light mode inverts the whole page (see globals.css). The
+// in app/(classic)/layout.tsx. Light mode inverts the whole page (see room.css). The
 // site opens dark unless the visitor has chosen light.
 
 function readTheme(): Theme {

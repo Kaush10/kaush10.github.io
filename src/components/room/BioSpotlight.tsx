@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
-import { FrameRule } from "@/components/PageFrame";
+import { FrameRule } from "@/components/room/PageFrame";
 
 // The bio sits in the dark until you reach it. Then the dot on its header rule
 // (the same dot the hero has) warms up like a lamp and lights the page.
@@ -14,7 +14,7 @@ import { FrameRule } from "@/components/PageFrame";
 // Dust drifts at three depths: far specks small and sharp, near ones big and soft.
 //
 // The text itself never moves. Everything animates opacity and transform only
-// (see `.spot` and `.recess` in globals.css); JS switches the light and leans
+// (see `.spot` and `.recess` in room.css); JS switches the light and leans
 // the beam and dust toward the pointer.
 
 type Mote = { x: number; y: number; delay: number; duration: number };

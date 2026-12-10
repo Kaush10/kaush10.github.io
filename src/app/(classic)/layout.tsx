@@ -1,25 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { EB_Garamond, Geist, Geist_Mono } from "next/font/google";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import "./globals.css";
+import { fontVariables } from "@/app/fonts";
+import { ThemeToggle } from "@/components/room/ThemeToggle";
+import "./room.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-const ebGaramond = EB_Garamond({
-  variable: "--font-eb-garamond",
-  subsets: ["latin"],
-});
+// The room is the original "hey, its kaush" site. It has its own root layout,
+// so its lamp toggle, page-wide invert filter and grain never reach the other
+// rooms: moving between root layouts is a full page load.
 
 export const metadata: Metadata = {
-  title: "Kaush Rajesh",
+  title: "Kaush Rajesh · room",
   description:
     "Kaush Rajesh studies brain & cognitive science at UIUC and leads product design at Vinskal.",
 };
@@ -33,13 +22,13 @@ export const viewport: Viewport = {
 // otherwise dark.
 const THEME_SCRIPT = `(function(){try{if(localStorage.getItem("theme")==="light")document.documentElement.setAttribute("data-theme","light")}catch(e){}})()`;
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RoomLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
       data-theme="dark"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${ebGaramond.variable} h-full bg-background antialiased`}
+      className={`${fontVariables} h-full bg-background antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
