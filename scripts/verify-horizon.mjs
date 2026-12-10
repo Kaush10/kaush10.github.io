@@ -112,6 +112,55 @@ async function sideBySide(page, ref, shot, name) {
   await page.screenshot({ path: join(SHOTS, name) });
 }
 
+// The scroll must glide: within each sweep the rim keeps moving the same
+// way, with no stop at the measured anchors (p=0.28, p=0.72) and no kink
+// (the speed just before and just after an anchor match).
+const { ECLIPSE, poseAt } = await import("../src/components/horizon/horizon-pose.ts");
+{
+  const h = 1e-4;
+  const v = (p) => (poseAt(p + h).rimY - poseAt(p - h).rimY) / (2 * h);
+  const lines = [];
+  for (const [from, to, anchor] of [[0.04, 0.45, 0.28], [0.55, 0.95, 0.72]]) {
+    const samples = Array.from({ length: 20 }, (_, i) => from + ((to - from) * (i + 1)) / 21);
+    const speeds = samples.map(v);
+    const sign = Math.sign(speeds[0]);
+    const mean = speeds.reduce((a, b) => a + Math.abs(b), 0) / speeds.length;
+    const left = (poseAt(anchor).rimY - poseAt(anchor - h).rimY) / h;
+    const right = (poseAt(anchor + h).rimY - poseAt(anchor).rimY) / h;
+    lines.push(`rimY velocity ${from}-${to}: ${speeds.map((s) => s.toFixed(2)).join(" ")}`);
+    lines.push(`  at p=${anchor}: left ${left.toFixed(3)}, right ${right.toFixed(3)}, sweep mean |v| ${mean.toFixed(3)}`);
+    if (speeds.some((s) => Math.sign(s) !== sign || Math.abs(s) < 1e-3)) problems.push(`rimY stalls or reverses in ${from}-${to}`);
+    if (Math.abs(left) < 0.25 * mean) problems.push(`rimY brakes at p=${anchor}: ${left.toFixed(3)} vs mean ${mean.toFixed(3)}`);
+    if (Math.abs(left - right) > 0.02 * Math.abs(left) + 1e-3) problems.push(`rimY velocity kinks at p=${anchor}: ${left.toFixed(3)} / ${right.toFixed(3)}`);
+  }
+  for (const line of lines) console.log(line);
+}
+
+/** Mean level and grain (mean |neighbour step|) of a saved PNG, measured in Chrome. */
+async function imageStats(browser, file) {
+  const page = await browser.newPage();
+  const data = readFileSync(file).toString("base64");
+  const stats = await page.evaluate(async (data) => {
+    const img = new Image();
+    await new Promise((ok) => { img.onload = ok; img.src = `data:image/png;base64,${data}`; });
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const L = (i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    let sum = 0, step = 0, lit = 0, n = 0;
+    for (let y = 0; y < c.height - 1; y++) for (let x = 0; x < c.width - 1; x++) {
+      const i = (y * c.width + x) * 4;
+      const l = L(i);
+      sum += l; n++; if (l > 40) lit++;
+      step += Math.abs(l - L(i + 4)) + Math.abs(l - L(i + c.width * 4));
+    }
+    return { mean: sum / n, grain: step / (2 * n), lit: lit / n };
+  }, data);
+  await page.close();
+  return stats;
+}
+
 const server = await serve();
 const origin = `http://127.0.0.1:${server.address().port}`;
 mkdirSync(SHOTS, { recursive: true });
@@ -131,6 +180,19 @@ try {
     return c && c.style.visibility !== "hidden" && !!c.getContext("webgl2");
   });
   if (!webgl) problems.push("desktop /: WebGL canvas missing or hidden (fallback showing)");
+
+  // Act 2's text only shows inside the eclipse: just outside it on either
+  // side (coming back up from act 3 included), every part is invisible.
+  for (const p of [ECLIPSE.start - 0.004, ECLIPSE.end + 0.004]) {
+    await scrollToProgress(desktop, p);
+    const visible = await desktop.evaluate(() =>
+      [...document.querySelectorAll("h2")[0].querySelectorAll("span"), document.querySelectorAll("h2")[0].parentElement.querySelector('a[href="/room/"]')]
+        .map((el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return o; })
+        .reduce((a, b) => Math.max(a, b), 0),
+    );
+    if (visible > 0.01) problems.push(`act 2 text shows outside the eclipse at p=${p.toFixed(3)} (opacity ${visible.toFixed(2)})`);
+  }
+  await desktop.screenshot({ path: join(SHOTS, "desktop-eclipse-exit.png") });
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   watch(mobile, "mobile /");
@@ -160,6 +222,36 @@ try {
     }
     await page.close();
   }
+
+  // The room's hero: zoomed crops of a flat dark patch and of the wireframe's
+  // edges, and a grain number (mean step between neighbouring pixels in the
+  // dark patch, in 8-bit levels; ~0 is velvet, static reads as >1).
+  const zoom = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  await zoom.goto(`${origin}/room/`, { waitUntil: "networkidle" });
+  await zoom.waitForTimeout(3000);
+  await zoom.screenshot({ path: join(SHOTS, "room-zoom-dark.png"), clip: { x: 90, y: 600, width: 360, height: 200 } });
+  await zoom.screenshot({ path: join(SHOTS, "room-zoom-wireframe.png"), clip: { x: 420, y: 120, width: 400, height: 240 } });
+  await zoom.close();
+  const darkStats = await imageStats(browser, join(SHOTS, "room-zoom-dark.png"));
+  console.log(`room dark patch: mean level ${darkStats.mean.toFixed(2)}, grain ${darkStats.grain.toFixed(2)}`);
+  if (darkStats.grain > 0.5) problems.push(`/room/ hero is grainy: ${darkStats.grain.toFixed(2)} levels between neighbouring pixels`);
+
+  // The room's entry, frame by frame from navigation.
+  const entry = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const t0 = Date.now();
+  await entry.goto(`${origin}/room/`, { waitUntil: "commit" });
+  const entryLog = [];
+  for (const at of [40, 120, 600, 1200, 1800, 2600, 4000]) {
+    await entry.waitForTimeout(Math.max(0, at - (Date.now() - t0)));
+    const file = `room-entry-${String(at).padStart(4, "0")}ms.png`;
+    await entry.screenshot({ path: join(SHOTS, file) });
+    const st = await imageStats(browser, join(SHOTS, file));
+    const entered = await entry.evaluate(() => "entered" in document.documentElement.dataset);
+    entryLog.push(`${at}ms mean ${st.mean.toFixed(1)} lit>40: ${(st.lit * 100).toFixed(1)}%${entered ? " entered" : ""}`);
+    if (!entered && st.mean > 1) problems.push(`/room/ entry: before the scene is ready the page should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
+  }
+  console.log(`room entry: ${entryLog.join(" | ")}`);
+  await entry.close();
 
   // The horizon must never inherit the room's lamp: set it to light there, then load /.
   const iso = await browser.newPage({ viewport: { width: 1440, height: 900 } });

@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "scene:pull": "node scripts/pull-hero-scene.mjs",
-    "verify:horizon": "node scripts/verify-horizon.mjs"
+    "verify:horizon": "node --experimental-strip-types --no-warnings scripts/verify-horizon.mjs"
   },
   "dependencies": {
     "@types/three": "^0.178.1",
