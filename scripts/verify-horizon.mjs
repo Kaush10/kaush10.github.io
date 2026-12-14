@@ -222,31 +222,49 @@ const MOBILE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, is
 
 async function checkVinskal(page, size) {
   const label = `${size} ${VINSKAL}`;
-  const links = await page.locator("main header a").evaluateAll((links) => links.map((a) => a.href));
-  if (!links.includes("https://vinskal.com/") || !links.includes("https://vinskal.com/#/demo"))
-    problems.push(`${label} missing product or demo link`);
-  if (await page.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  if (overflow > 0) problems.push(`${label} overflows by ${overflow}px`);
-  await page.getByText(/ready for you to review/).waitFor({ state: "visible" });
-  await page.screenshot({ path: join(AUDIT, `vinskal-${size}.png`) });
-  const images = await page.locator("figure img").all();
-  if (images.length !== 2) problems.push(`${label} expected both product views`);
+  const header = page.locator("main header");
+  if (await header.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
+  if (!/Founding Designer\s*\/\s*2026 — present/.test(await header.innerText()))
+    problems.push(`${label} incorrect role or year`);
+  for (const [name, href] of [["Try the demo", "https://vinskal.com/#/demo"], ["vinskal.com", "https://vinskal.com"]]) {
+    const link = header.getByRole("link", { name, exact: true });
+    if (!(await link.isVisible()) || await link.getAttribute("href") !== href)
+      problems.push(`${label} missing or incorrect ${name} link`);
+  }
+
+  const specs = await page.locator("dl dd").allTextContents();
+  if (specs.join("|") !== "Founding Designer|Product design, front-end architecture, and candidate telemetry|2026 — present")
+    problems.push(`${label} incorrect specs: ${specs}`);
+  const captions = await page.locator("figcaption").all();
+  const images = await page.locator("main img").all();
+  if (captions.length !== 3 || images.length !== 4) problems.push(`${label} expected a hero and three captioned screens`);
+  for (const caption of captions) {
+    if (await caption.evaluate((el) => el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) + 1))
+      problems.push(`${label} caption wraps: ${await caption.innerText()}`);
+  }
   for (const image of images) {
     await image.scrollIntoViewIfNeeded();
-    await image.evaluate((img) => img.decode());
+    const screen = await image.evaluate(async (img) => {
+      await img.decode();
+      const context = document.createElement("canvas").getContext("2d");
+      context.imageSmoothingQuality = "high";
+      context.drawImage(img, 0, 0, 1, 1);
+      const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+      return {
+        src: img.currentSrc,
+        loaded: img.complete && img.naturalWidth > 0 && img.naturalWidth >= 2 * img.clientWidth,
+        fullSize: img.closest("a")?.href === img.currentSrc,
+        dark: (r + g + b) / 3 < 90,
+      };
+    });
+    if (!screen.loaded || !screen.fullSize || !screen.dark) problems.push(`${label} invalid screen: ${JSON.stringify(screen)}`);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 0) problems.push(`${label} overflows by ${overflow}px`);
+  await page.screenshot({ path: join(AUDIT, `vinskal-${size}.png`) });
   await page.screenshot({ path: join(AUDIT, `vinskal-${size}-full.png`), fullPage: true });
-  await page.getByText("Needs you", { exact: true }).click();
-  await page.getByText(/earliest start date/).waitFor({ state: "visible" });
-  await page.screenshot({ path: join(AUDIT, `vinskal-${size}-question.png`), animations: "disabled" });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.keyboard.press("ArrowLeft");
-  await page.getByText(/drafting a cover letter/).waitFor({ state: "visible" });
-  if (await page.locator("fieldset").evaluate((el) => el.getAnimations({ subtree: true }).length))
-    problems.push(`${label} status animates with reduced motion`);
-  console.log(`${label} product and demo links, status changes, reduced motion, overflow ${overflow}px`);
+  console.log(`${label} header, links, specs, ${images.length} dark screens at 2x, ${captions.length} captions, overflow ${overflow}px`);
 }
 
 const server = await serve();
@@ -301,6 +319,7 @@ try {
     problems.push(`act 2 index: ${JSON.stringify(act2.links)}`);
   if (act2.width > 576) problems.push(`act 2 column ${act2.width}px, wider than 36rem`);
   const vinskal = desktop.locator(`[data-act="2"] a[href="${VINSKAL}"]`);
+  if (!(await vinskal.innerText()).includes("shipped product · live demo")) problems.push("act 2 Vinskal note changed");
   await vinskal.hover();
   await desktop.waitForTimeout(700);
   await desktop.screenshot({ path: join(AUDIT, "act2-hover.png") });

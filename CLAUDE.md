@@ -19,9 +19,9 @@ Each room is a route group with its own root layout and CSS: `(horizon)` `/`, `(
 
 ## Add a project
 
-1. Create `src/content/projects/<slug>/index.tsx`. Export an object that `satisfies Project`, following Vinskal.
-2. Compose its `Story` with `Section` and `Figure` from `@/components/paper/ProjectStory`. Import optimized images from the same folder.
-3. Register it by slug in `src/content/projects/index.ts`. Run `npm run build` and check `out/projects/<slug>/index.html`. Each project links to the others automatically.
+1. Save optimized WebPs in `src/content/projects/<slug>/`. Use full screens at twice their display width.
+2. In that folder’s `index.ts`, import the images and export an object that `satisfies Project`. Follow Vinskal for `title`, `role`, `year`, `summary`, `links`, `specs.scope`, `hero` and `frames`. Give every image alt text and each frame a one-line caption.
+3. Register the object by slug in `src/content/projects/index.ts`. Run `npm run build` and check `out/projects/<slug>/index.html`. The template links projects automatically.
 
 ## Where the content comes from
 

@@ -1,7 +1,6 @@
 @import "tailwindcss" source(none);
 @source "./";
 @source "../../components/paper";
-@source "../../content/projects";
 
 :root {
   --paper: #eeeeea;

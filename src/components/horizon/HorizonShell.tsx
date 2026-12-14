@@ -170,7 +170,7 @@ function ActOne({ progress }: ProgressProps) {
 /** Act 2's index: where to go from the eclipse. */
 const ACT_TWO_INDEX = [
   { n: "01", title: "About & Timeline", note: "experience, bio, résumé", href: "/about/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
-  { n: "02", title: "Vinskal", note: "product design · live demo", href: "/projects/vinskal/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
+  { n: "02", title: "Vinskal", note: "shipped product · live demo", href: "/projects/vinskal/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
   { n: "03", title: "Résumé", note: "PDF", href: "/Kaushal_Rajesh_Resume.pdf", arrow: "↓", nudge: "group-hover:translate-y-0.5 group-focus-visible:translate-y-0.5" },
 ] as const;
 
