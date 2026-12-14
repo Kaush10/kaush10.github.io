@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../components/room";
 
 :root {
   --background: #000000;
@@ -70,26 +72,50 @@ body {
   background: #2e3034;
 }
 
-/* Shown while the WebGL scene loads, and kept if it never does. */
-.hero-fallback {
-  background:
-    radial-gradient(60% 40% at 50% 38%, rgb(255 255 255 / 0.14), transparent 70%),
-    radial-gradient(35% 25% at 30% 45%, rgb(255 255 255 / 0.06), transparent 70%),
-    radial-gradient(35% 25% at 70% 42%, rgb(255 255 255 / 0.06), transparent 70%),
-    var(--background);
-  animation: ambient-pulse 6s ease-in-out infinite;
+/* ---- Entry ------------------------------------------------------------
+ * The room opens on pure black. Once the scene has painted its first frames
+ * (UnicornHero sets data-ready, and data-entered on <html>), the hero blooms
+ * out of the dark and then the chrome settles in around it. */
+.hero-scene {
+  opacity: 0;
+}
+.hero-scene[data-ready] {
+  opacity: 1;
+  animation: hero-bloom 1.15s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes hero-bloom {
+  from {
+    opacity: 0;
+    transform: scale(1.02);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }
 
-@keyframes ambient-pulse {
-  0%,
-  100% {
-    opacity: 0.7;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.04);
-  }
+/* The link home, the lamp and the scroll cue, in that order, 0.45–0.95s in. */
+.room-chrome {
+  opacity: 0;
+  translate: 0 -6px;
+  transition:
+    opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1) var(--chrome-delay, 0.45s),
+    translate 0.45s cubic-bezier(0.16, 1, 0.3, 1) var(--chrome-delay, 0.45s),
+    color 0.15s ease;
+}
+html[data-entered] .room-chrome {
+  opacity: 1;
+  translate: none;
+}
+
+/* Only if the scene fails or never arrives: a still, soft glow where the
+   light would be. */
+.hero-fallback {
+  background:
+    radial-gradient(60% 40% at 50% 38%, rgb(255 255 255 / 0.1), transparent 70%),
+    var(--background);
 }
 
 /* Scroll cue: the line draws down (0–40%), the arrowhead's arms grow out of
@@ -117,19 +143,24 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-fallback,
   .scroll-arrow path {
     animation: none;
+  }
+  .hero-scene[data-ready] {
+    animation: hero-fade 0.6s ease-out both;
+  }
+  .room-chrome {
+    translate: none;
   }
   .scroll-arrow path {
     stroke-dashoffset: 0;
   }
 }
 
-/* Film grain over the whole page, matching the texture in the hero scene. */
-.grain {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  opacity: 0.045;
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 /* ---- Bio spotlight ----------------------------------------------------

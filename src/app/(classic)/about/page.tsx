@@ -1,16 +1,16 @@
-import { BioSpotlight } from "@/components/BioSpotlight";
-import { HeroOverlay } from "@/components/HeroOverlay";
+import { BioSpotlight } from "@/components/room/BioSpotlight";
+import { HeroOverlay } from "@/components/room/HeroOverlay";
 import {
   IndustrialGlyph,
   SteamGlyph,
   UiucGlyph,
   VinskalGlyph,
   YonseiGlyph,
-} from "@/components/glyphs";
-import { MorphLink } from "@/components/MorphLink";
-import { FrameDot, FrameRails, FrameRule } from "@/components/PageFrame";
-import { SpatialTimeline } from "@/components/SpatialTimeline";
-import { UnicornHero } from "@/components/UnicornHero";
+} from "@/components/room/glyphs";
+import { MorphLink } from "@/components/room/MorphLink";
+import { FrameDot, FrameRails, FrameRule } from "@/components/room/PageFrame";
+import { SpatialTimeline } from "@/components/room/SpatialTimeline";
+import { UnicornHero } from "@/components/room/UnicornHero";
 
 const HEADLINE = "hey, its kaush";
 
@@ -34,13 +34,20 @@ const links = [
   { label: "x", href: X_URL },
 ].filter((link) => link.href);
 
-export default function Home() {
+export default function Room() {
   return (
     <main className="relative flex flex-1 flex-col bg-background">
       <FrameRails />
 
       <section className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden bg-black select-none">
         <UnicornHero src={`/hero-scene.json?v=${HERO_SCENE_VERSION}`} />
+
+        <a
+          href="/"
+          className="room-chrome absolute top-[calc(env(safe-area-inset-top)+1.15rem)] left-[var(--frame-x)] z-10 font-mono text-[10px] tracking-[0.2em] text-white/35 uppercase transition-colors hover:text-white/80 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white/60"
+        >
+          ← horizon
+        </a>
 
         <div
           aria-hidden

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import type { PaperScene } from "@/components/paper-fall";
-import { timelineLit } from "@/components/timeline-light";
+import type { PaperScene } from "@/components/room/paper-fall";
+import { timelineLit } from "@/components/room/timeline-light";
 
 // The end of the timeline. The light that rode down the spine arrives at its
 // end and flickers on as a lamp, throwing a spotlight onto the ground below.
@@ -75,7 +75,7 @@ export function ResumeDrop({ href }: { href: string }) {
     let started = false;
     let disposed = false;
 
-    const load = import("@/components/paper-fall").then((m) => {
+    const load = import("@/components/room/paper-fall").then((m) => {
       if (disposed) return null;
       scene = m.createPaperScene(canvas);
       start = m.START;
@@ -84,7 +84,9 @@ export function ResumeDrop({ href }: { href: string }) {
       setPool(widen(inStage(scene.pool(), canvas)));
       scene.render(start);
       return scene;
-    });
+    })
+      // No WebGL: no paper, but the link below still has to appear.
+      .catch(() => null);
 
     const play = async () => {
       if (started) return;
@@ -92,7 +94,11 @@ export function ResumeDrop({ href }: { href: string }) {
       timelineLit.set(1);
       setLit(true);
       const s = await load;
-      if (!s || disposed) return;
+      if (disposed) return;
+      if (!s) {
+        setLanded(true);
+        return;
+      }
       if (reduceMotion) {
         s.render(duration);
         setLanded(true);

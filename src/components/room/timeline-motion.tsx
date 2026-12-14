@@ -16,8 +16,8 @@ import {
   type ReactNode,
 } from "react";
 
-import { float } from "@/components/fluid";
-import { timelineLit } from "@/components/timeline-light";
+import { float } from "@/components/room/fluid";
+import { timelineLit } from "@/components/room/timeline-light";
 
 const DESKTOP = "(min-width: 768px)";
 
@@ -120,7 +120,7 @@ export function SpineNode({ className = "" }: { className?: string }) {
   }, []);
 
   // The entry this dot belongs to (its <li>) lights with it: --lit goes 0→1
-  // as the dot does, and `.entry-dim` in globals.css reads it.
+  // as the dot does, and `.entry-dim` in room.css reads it.
   useMotionValueEvent(lit, "change", (v) => {
     ref.current?.parentElement?.style.setProperty("--lit", v.toFixed(3));
   });

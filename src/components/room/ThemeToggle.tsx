@@ -5,7 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 type Theme = "light" | "dark";
 
 // The theme lives on <html data-theme>, set before first paint by the script
-// in layout.tsx. Light mode inverts the whole page (see globals.css). The
+// in app/(classic)/layout.tsx. Light mode inverts the whole page (see room.css). The
 // site opens dark unless the visitor has chosen light.
 
 function readTheme(): Theme {
@@ -69,7 +69,7 @@ export function ThemeToggle() {
       <span
         key={pulls}
         aria-hidden
-        className={`theme-lamp-hang ${pulls ? "is-pulled" : ""}`}
+        className={`theme-lamp-hang room-chrome [--chrome-delay:0.5s] ${pulls ? "is-pulled" : ""}`}
       >
         <span className="theme-lamp-cord" />
         <span className="theme-lamp-bulb" />

@@ -10,13 +10,13 @@ import {
   UiucGlyph,
   VinskalGlyph,
   YonseiGlyph,
-} from "@/components/glyphs";
-import { ResumeDrop } from "@/components/ResumeDrop";
+} from "@/components/room/glyphs";
+import { ResumeDrop } from "@/components/room/ResumeDrop";
 import {
   FloatingEntry,
   SpineNode,
   TimelineTrack,
-} from "@/components/timeline-motion";
+} from "@/components/room/timeline-motion";
 
 type Role = {
   /** The organisation's mark, shown beside the entry on the spine's side. */

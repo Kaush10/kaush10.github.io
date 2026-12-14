@@ -13,7 +13,8 @@ Next.js 16 (App Router, `src/`), React 19, Tailwind CSS 4, TypeScript, npm.
 - `npm run dev`: local server at http://localhost:3000
 - `npm run build` and `npm run lint`: run both before calling a change done.
 
-The page lives in `src/app/page.tsx`; global styles and Tailwind are in `src/app/globals.css`.
+Each room is a route group with its own root layout and CSS: `(horizon)` `/`, `(classic)` `/about/`,
+`(paper)` `/links/`. `npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
 
 ## Where the content comes from
 

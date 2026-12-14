@@ -1,9 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // The site is one static page, built to plain files in out/ and served by
-  // GitHub Pages (see .github/workflows/deploy.yml).
+  // Static files in out/, served by GitHub Pages (see .github/workflows/deploy.yml).
+  // Each route exports as <route>/index.html, so /room/, /notes/ and /links/
+  // resolve on Pages without rewrites.
   output: "export",
+  trailingSlash: true,
 };
 
 export default nextConfig;

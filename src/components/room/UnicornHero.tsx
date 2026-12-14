@@ -69,10 +69,25 @@ function adjustForPhones(data: { layers?: SceneLayer[] }) {
   return data;
 }
 
-/** Loads the scene, applies the phone adjustments, and puts it on the page for the SDK. */
+/**
+ * The outline layer (the wireframe's edge detector) jitters its sample
+ * offsets per pixel with noise ("pixel *= mix(1.0, noise, 0.1)"), which
+ * stipples every edge with static. Without it the edges are clean lines. The
+ * aurora's one-level deband dither stays: it only stops banding.
+ */
+function smoothOutline(data: { layers?: SceneLayer[] }) {
+  for (const layer of data.layers ?? []) {
+    layer.compiledFragmentShaders = layer.compiledFragmentShaders?.map((shader) =>
+      shader.replace(/pixel \*= mix\(1\.0, noise, [\d.]+\);/, ""),
+    );
+  }
+  return data;
+}
+
+/** Loads the scene, applies the adjustments, and puts it on the page for the SDK. */
 async function prepareScene(src: string) {
   const response = await fetch(src);
-  const data = adjustForPhones(await response.json());
+  const data = smoothOutline(adjustForPhones(await response.json()));
   const scriptId = "unicorn-scene";
   let script = document.getElementById(scriptId);
   if (!script) {
@@ -111,10 +126,19 @@ function loadSdk() {
   return sdkPromise;
 }
 
+/** If the scene hasn't painted by now, stop waiting and show the still fallback. */
+const GIVE_UP_MS = 10_000;
+
+type Load = "loading" | "ready" | "failed";
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+
 /**
  * Full-bleed Unicorn Studio scene. The scene tracks the pointer itself, so
- * anything layered on top should be pointer-events-none. A CSS glow stands in
- * until the first frame is ready, and stays if WebGL or the CDN fails.
+ * anything layered on top should be pointer-events-none. The page stays black
+ * until the scene has painted, then it blooms in (see .hero-scene) and marks
+ * <html data-entered> so the chrome follows. If WebGL or the CDN fails, a
+ * still CSS glow stands in.
  */
 export function UnicornHero({
   src,
@@ -126,7 +150,7 @@ export function UnicornHero({
   hiddenLayers?: string[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
+  const [load, setLoad] = useState<Load>("loading");
   const hiddenKey = hiddenLayers.join("\n");
 
   useEffect(() => {
@@ -140,11 +164,20 @@ export function UnicornHero({
     // lower is stretched by the browser and reads as soft.
     const dpi = Math.min(window.devicePixelRatio || 1, 2);
 
+    const root = document.documentElement;
+    const settle = (state: Load) => {
+      if (cancelled) return;
+      clearTimeout(giveUp);
+      root.dataset.entered = "";
+      setLoad(state);
+    };
+    const giveUp = setTimeout(() => settle("failed"), GIVE_UP_MS);
+
     Promise.all([loadSdk(), prepareScene(src)])
       .then(([sdk, filePath]) =>
         sdk.addScene({ element, filePath, scale: 1, dpi }),
       )
-      .then((created) => {
+      .then(async (created) => {
         if (cancelled) {
           created.destroy();
           return;
@@ -153,25 +186,34 @@ export function UnicornHero({
         for (const name of hiddenKey ? hiddenKey.split("\n") : []) {
           created.getLayer(name)?.hide();
         }
-        setReady(true);
+        // Two frames: the scene has drawn a whole frame before anyone sees it.
+        await nextFrame();
+        await nextFrame();
+        settle("ready");
       })
-      .catch((error: unknown) => console.error(error));
+      .catch((error: unknown) => {
+        console.error(error);
+        settle("failed");
+      });
 
     return () => {
       cancelled = true;
+      clearTimeout(giveUp);
       scene?.destroy();
-      setReady(false);
+      delete root.dataset.entered;
+      setLoad("loading");
     };
   }, [src, hiddenKey]);
 
   return (
     <div aria-hidden className="absolute inset-0">
-      <div
-        className={`hero-fallback absolute inset-0 transition-opacity duration-1000 ${ready ? "opacity-0" : ""}`}
-      />
+      {load === "failed" && (
+        <div className="hero-fallback absolute inset-0 animate-[hero-fade_1.2s_ease-out_both]" />
+      )}
       <div
         ref={containerRef}
-        className={`absolute inset-0 transition-opacity duration-1000 ${ready ? "opacity-100" : "opacity-0"}`}
+        data-ready={load === "ready" ? "" : undefined}
+        className="hero-scene absolute inset-0"
       />
     </div>
   );
