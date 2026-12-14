@@ -1,9 +1,7 @@
 @import "tailwindcss" source(none);
 @source "./";
 @source "../../components/paper";
-
-/* The paper room: links. Light bone stock, charcoal ink. Any later paper room
-   shares this sheet until it needs its own route group. */
+@source "../../content/projects";
 
 :root {
   --paper: #eeeeea;

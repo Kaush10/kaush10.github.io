@@ -1,21 +1,7 @@
 import type { ReactNode } from "react";
 import { ROOMS, type RoomHref } from "@/components/rooms";
 
-/**
- * The frame every paper room shares: a quiet bar (back to the horizon on the
- * left, the room switcher on the right) over a two-line serif heading.
- */
-export function PaperPage({
-  current,
-  title,
-  subtitle,
-  children,
-}: {
-  current: RoomHref;
-  title: string;
-  subtitle: string;
-  children: ReactNode;
-}) {
+export function PaperFrame({ current, children }: { current?: RoomHref; children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[1440px] flex-col px-[clamp(16px,2.85vw,48px)]">
       <header className="flex items-center justify-between pt-[clamp(16px,2vw,28px)] text-[13px] tracking-[-0.01em]">
@@ -47,6 +33,24 @@ export function PaperPage({
         </nav>
       </header>
 
+      {children}
+    </div>
+  );
+}
+
+export function PaperPage({
+  current,
+  title,
+  subtitle,
+  children,
+}: {
+  current: RoomHref;
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  return (
+    <PaperFrame current={current}>
       <main className="flex flex-1 flex-col pt-[clamp(72px,14vh,160px)] pb-16">
         <h1 className="font-serif text-[clamp(2.5rem,4.7vw,4.25rem)] leading-[0.98] font-normal tracking-[-0.025em]">
           {title}
@@ -54,6 +58,6 @@ export function PaperPage({
         </h1>
         <div className="mt-[clamp(48px,8vh,96px)] max-w-[640px]">{children}</div>
       </main>
-    </div>
+    </PaperFrame>
   );
 }

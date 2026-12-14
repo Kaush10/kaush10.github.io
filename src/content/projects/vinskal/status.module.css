@@ -1,0 +1,103 @@
+.stage {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding-inline: max(12px, (100% - 430px) / 2);
+  padding-block: clamp(32px, 3.2vw, 48px);
+  background: #0b0c0e;
+  color: #eeeeea;
+  text-align: center;
+}
+
+.stage label {
+  grid-row: 2;
+  justify-self: center;
+  padding: 12px 2px;
+  cursor: pointer;
+  font-size: 14px;
+  color: #a4a4a3;
+  border-bottom: 1px solid transparent;
+}
+
+.stage label:hover,
+.stage label:has(:checked) {
+  color: white;
+}
+
+.stage label:has(:checked) {
+  border-color: currentColor;
+}
+
+.stage label:has(:focus-visible) {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+
+.stage svg,
+.stage p {
+  grid-column: 1 / -1;
+  visibility: hidden;
+  justify-self: center;
+}
+
+.stage svg {
+  grid-row: 1;
+  width: min(70vw, 44svh, 100%);
+  margin-bottom: 24px;
+  background: radial-gradient(circle, #27282a 23%, transparent 26%) 0 0 / calc(100% / 13) calc(100% / 9);
+}
+
+.stage svg > g {
+  filter: drop-shadow(0 0 .22px currentColor);
+}
+
+.stage p {
+  grid-row: 3;
+  margin-top: 18px;
+  text-wrap: balance;
+  font-size: 14px;
+  color: #bdbdbb;
+}
+
+.stage label:has(:checked) + svg,
+.stage label:has(:checked) + svg + p {
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage label:has(:checked) + svg > g {
+    transform-origin: center;
+    animation: blink 260ms ease-out;
+  }
+
+  @keyframes blink {
+    from { transform: scaleY(0.12); opacity: 0; }
+  }
+}
+
+.question {
+  display: grid;
+  justify-items: center;
+  padding: clamp(16px, 6vw, 88px) 3%;
+  background: #0b0c0e;
+  color: white;
+}
+
+.question figure {
+  max-width: 616px;
+}
+
+.question figcaption {
+  color: #bdbdbb;
+}
+
+@media (max-width: 640px) {
+  .jobs img {
+    aspect-ratio: 1.54;
+    object-fit: cover;
+    object-position: right;
+  }
+}

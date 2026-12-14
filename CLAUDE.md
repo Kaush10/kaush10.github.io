@@ -2,7 +2,7 @@
 
 # kaush-site
 
-Kaush's personal website: a single page with his experience and links. It's a personal
+Kaush's personal website covers his work, experience and links. It's a personal
 project, **not Vinskal**. The Linear, worktree, batching and PR rules in `~/.claude/CLAUDE.md`
 don't apply here.
 
@@ -14,7 +14,14 @@ Next.js 16 (App Router, `src/`), React 19, Tailwind CSS 4, TypeScript, npm.
 - `npm run build` and `npm run lint`: run both before calling a change done.
 
 Each room is a route group with its own root layout and CSS: `(horizon)` `/`, `(classic)` `/about/`,
-`(paper)` `/links/`. `npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
+`(paper)` `/links/` and `/projects/[slug]/`.
+`npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
+
+## Add a project
+
+1. Create `src/content/projects/<slug>/index.tsx`. Export an object that `satisfies Project`, following Vinskal.
+2. Compose its `Story` with `Section` and `Figure` from `@/components/paper/ProjectStory`. Import optimized images from the same folder.
+3. Register it by slug in `src/content/projects/index.ts`. Run `npm run build` and check `out/projects/<slug>/index.html`. Each project links to the others automatically.
 
 ## Where the content comes from
 
