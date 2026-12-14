@@ -1,6 +1,6 @@
 // Visual check for the rooms, run against the static export:
 //
-//   npm run build && node scripts/verify-horizon.mjs
+//   npm run build && npm run verify:horizon
 //
 // Serves out/, drives Chrome through the horizon's scroll and the other rooms,
 // writes screenshots to .verify-shots/, and fails on any console error,
@@ -18,17 +18,16 @@ import { chromium } from "playwright-core";
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "out");
 const SHOTS = join(ROOT, ".verify-shots");
-// The audit set (acts, act 2 hover and phone, about, links) is copied here too (AUDIT_DIR to keep them elsewhere).
 const AUDIT = process.env.AUDIT_DIR ?? SHOTS;
-// The site ships these rooms and nothing else.
-const ROUTES = ["/", "/about/", "/links/"];
+const VINSKAL = "/projects/vinskal/";
+const ROUTES = ["/", "/about/", "/links/", VINSKAL];
 const RETIRED = ["/room/", "/notes/", "/work/"];
 // Act 2's index, in order.
-const ACT2_LINKS = ["/about/", "https://vinskal.com", "/Kaushal_Rajesh_Resume.pdf"];
+const ACT2_LINKS = ["/about/", VINSKAL, "/Kaushal_Rajesh_Resume.pdf"];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
-const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
+const CHROME = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
 
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".pdf": "application/pdf", ".ico": "image/x-icon", ".txt": "text/plain" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".pdf": "application/pdf", ".ico": "image/x-icon", ".txt": "text/plain" };
 
 function serve() {
   const server = createServer((req, res) => {
@@ -48,8 +47,6 @@ const problems = [];
 function watch(page, label) {
   page.on("console", (msg) => {
     const text = msg.text();
-    // Failed loads are reported with their URL by the response listener below.
-    if (text.startsWith("Failed to load resource")) return;
     if (msg.type() === "error" || /THREE\.WebGL|GL_INVALID|WebGL: /i.test(text)) problems.push(`${label} console.${msg.type()}: ${text}`);
   });
   page.on("response", (res) => {
@@ -220,6 +217,38 @@ async function imageStats(browser, file) {
   return stats;
 }
 
+const DESKTOP = { viewport: { width: 1440, height: 900 } };
+const MOBILE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+async function checkVinskal(page, size) {
+  const label = `${size} ${VINSKAL}`;
+  const links = await page.locator("main header a").evaluateAll((links) => links.map((a) => a.href));
+  if (!links.includes("https://vinskal.com/") || !links.includes("https://vinskal.com/#/demo"))
+    problems.push(`${label} missing product or demo link`);
+  if (await page.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 0) problems.push(`${label} overflows by ${overflow}px`);
+  await page.getByText(/ready for you to review/).waitFor({ state: "visible" });
+  await page.screenshot({ path: join(AUDIT, `vinskal-${size}.png`) });
+  const images = await page.locator("figure img").all();
+  if (images.length !== 2) problems.push(`${label} expected both product views`);
+  for (const image of images) {
+    await image.scrollIntoViewIfNeeded();
+    await image.evaluate((img) => img.decode());
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: join(AUDIT, `vinskal-${size}-full.png`), fullPage: true });
+  await page.getByText("Needs you", { exact: true }).click();
+  await page.getByText(/earliest start date/).waitFor({ state: "visible" });
+  await page.screenshot({ path: join(AUDIT, `vinskal-${size}-question.png`), animations: "disabled" });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("ArrowLeft");
+  await page.getByText(/drafting a cover letter/).waitFor({ state: "visible" });
+  if (await page.locator("fieldset").evaluate((el) => el.getAnimations({ subtree: true }).length))
+    problems.push(`${label} status animates with reduced motion`);
+  console.log(`${label} product and demo links, status changes, reduced motion, overflow ${overflow}px`);
+}
+
 const server = await serve();
 const origin = `http://127.0.0.1:${server.address().port}`;
 mkdirSync(SHOTS, { recursive: true });
@@ -227,10 +256,10 @@ mkdirSync(AUDIT, { recursive: true });
 const ship = (from, to) => copyFileSync(join(SHOTS, from), join(AUDIT, to));
 for (const route of RETIRED) if (existsSync(join(OUT, route))) problems.push(`out${route} is exported but ${route} is retired`);
 for (const route of ROUTES) if (!existsSync(join(OUT, route, "index.html"))) problems.push(`out${route}index.html missing`);
-const browser = await chromium.launch({ executablePath: CHROME, args: ["--use-angle=default", "--ignore-gpu-blocklist"] });
+const browser = await chromium.launch({ ...CHROME, args: ["--use-angle=default", "--ignore-gpu-blocklist"] });
 
 try {
-  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const desktop = await browser.newPage(DESKTOP);
   watch(desktop, "desktop /");
   // Frames between the acts are parked with ?tune=1, which turns the scroll's
   // gravity off; the tuner panel itself is hidden from the shots.
@@ -268,10 +297,10 @@ try {
   });
   console.log(`act 2: "${act2.lines.join(" / ")}", index ${act2.links.map(([h]) => h).join(" ")}, ${act2.width}px wide`);
   if (act2.lines.join("|") !== "Design & systems at UIUC.|Founding designer at Vinskal.") problems.push(`act 2 heading: ${act2.lines}`);
-  if (act2.links.map(([h]) => h).join() !== ACT2_LINKS.join() || act2.links[0][1] || act2.links.slice(1).some(([, t]) => t !== "_blank"))
+  if (act2.links.map(([h]) => h).join() !== ACT2_LINKS.join() || act2.links.some(([, target], i) => target !== (i === 2 ? "_blank" : null)))
     problems.push(`act 2 index: ${JSON.stringify(act2.links)}`);
   if (act2.width > 576) problems.push(`act 2 column ${act2.width}px, wider than 36rem`);
-  const vinskal = desktop.locator('[data-act="2"] a[href="https://vinskal.com"]');
+  const vinskal = desktop.locator(`[data-act="2"] a[href="${VINSKAL}"]`);
   await vinskal.hover();
   await desktop.waitForTimeout(700);
   await desktop.screenshot({ path: join(AUDIT, "act2-hover.png") });
@@ -304,7 +333,7 @@ try {
   }
   await desktop.screenshot({ path: join(SHOTS, "desktop-eclipse-exit.png") });
 
-  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const mobile = await browser.newPage(MOBILE);
   watch(mobile, "mobile /");
   await mobile.goto(`${origin}/?tune=1`, { waitUntil: "networkidle" });
   await mobile.addStyleTag({ content: "[data-tuner]{display:none!important}" });
@@ -327,25 +356,31 @@ try {
   await strip.screenshot({ path: join(SHOTS, "mobile-strip.png") });
   await strip.close();
 
-  for (const route of ["about", "links"]) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    watch(page, `/${route}/`);
-    await page.goto(`${origin}/${route}/`, { waitUntil: "networkidle" });
-    await page.waitForTimeout(route === "about" ? 2500 : 400);
-    await page.screenshot({ path: join(SHOTS, `${route}.png`) });
-    ship(`${route}.png`, `${route}-desktop.png`);
-    const hrefs = await page.evaluate(() => [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")));
-    const dead = hrefs.filter((h) => RETIRED.includes(h));
-    if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
-    if (route === "links") {
-      console.log(`/links/: ${hrefs.filter((h) => !h.startsWith("/") || h.endsWith(".pdf")).join(" ")}`);
-      if (hrefs.filter((h) => /^https?:|\.pdf$/.test(h)).length !== 6) problems.push(`/links/ should list 6 links: ${hrefs}`);
+  for (const [size, horizon] of [["desktop", desktop], ["mobile", mobile]]) {
+    await scrollToProgress(horizon, 0.5);
+    await horizon.locator(`[data-act="2"] a[href="${VINSKAL}"]`).click();
+    await horizon.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
+    await checkVinskal(horizon, size);
+    await horizon.close();
+
+    for (const route of ["about", "links"]) {
+      const page = await browser.newPage(size === "desktop" ? DESKTOP : MOBILE);
+      watch(page, `${size} /${route}/`);
+      await page.goto(`${origin}/${route}/`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(route === "about" ? 2500 : 400);
+      const file = `${route}-${size}.png`;
+      await page.screenshot({ path: join(AUDIT, file) });
+      if (size === "desktop") copyFileSync(join(AUDIT, file), join(SHOTS, `${route}.png`));
+      const hrefs = await page.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+      const dead = hrefs.filter((h) => RETIRED.includes(h));
+      if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
+      if (route === "links" && hrefs.filter((h) => /^https?:|\.pdf$/.test(h)).length !== 6)
+        problems.push("/links/ should list 6 links");
+      if (route === "about" && await page.locator("html").getAttribute("data-theme") !== "dark")
+        problems.push("/about/ should open in the dark theme");
+      console.log(`${size} /${route}/: ${hrefs.length} links`);
+      await page.close();
     }
-    if (route === "about") {
-      const theme = await page.evaluate(() => document.documentElement.dataset.theme);
-      if (theme !== "dark") problems.push(`/about/: expected data-theme=dark, got ${theme}`);
-    }
-    await page.close();
   }
 
   // /about/'s hero: zoomed crops of a flat dark patch and of the wireframe's
@@ -587,7 +622,7 @@ try {
   await still.close();
 
   // No WebGL at all: the canvas hides and the CSS stage still goes bone -> midnight -> bone.
-  const noGl = await chromium.launch({ executablePath: CHROME, args: ["--disable-3d-apis"] });
+  const noGl = await chromium.launch({ ...CHROME, args: ["--disable-3d-apis"] });
   const flat = await noGl.newPage({ viewport: { width: 1440, height: 900 } });
   flat.on("pageerror", (err) => problems.push(`no-webgl / pageerror: ${err.message}`));
   await flat.goto(`${origin}/`, { waitUntil: "networkidle" });
@@ -625,4 +660,4 @@ if (problems.length) {
   console.error(`\n${problems.length} problem(s):\n${problems.join("\n")}`);
   process.exit(1);
 }
-console.log(`\nNo console, page or WebGL errors. Shots in ${SHOTS}`);
+console.log(`\nNo console, page, HTTP or WebGL errors. Shots in ${SHOTS}`);
