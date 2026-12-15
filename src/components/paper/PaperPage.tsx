@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { ROOMS, type RoomHref } from "@/components/rooms";
 
-export function PaperFrame({ current, children }: { current?: RoomHref; children: ReactNode }) {
+export function PaperFrame({ current, children }: { current: RoomHref; children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-svh w-full max-w-[1440px] flex-col px-[clamp(16px,2.85vw,48px)]">
-      <header className="flex items-center justify-between pt-[clamp(16px,2vw,28px)] text-[13px] tracking-[-0.01em]">
+      <header className="paper-nav flex items-center justify-between pt-[clamp(16px,2vw,28px)] text-[13px] tracking-[-0.01em]">
         <a
           href="/"
-          className="font-mono text-[10px] tracking-[0.2em] text-ink-soft uppercase transition-colors hover:text-ink"
+          className="font-mono text-[10px] tracking-[0.2em] text-[#555550] uppercase"
         >
           ← horizon
         </a>
@@ -23,7 +23,7 @@ export function PaperFrame({ current, children }: { current?: RoomHref; children
                 <a
                   href={room.href}
                   aria-current={room.href === current ? "page" : undefined}
-                  className="text-ink-soft transition-colors hover:text-ink aria-[current=page]:text-ink"
+                  className="text-[#555550] aria-[current=page]:text-ink"
                 >
                   {room.label}
                 </a>
@@ -52,8 +52,8 @@ export function PaperPage({
   return (
     <PaperFrame current={current}>
       <main className="flex flex-1 flex-col pt-[clamp(72px,14vh,160px)] pb-16">
-        <h1 className="font-serif text-[clamp(2.5rem,4.7vw,4.25rem)] leading-[0.98] font-normal tracking-[-0.025em]">
-          {title}
+        <h1 className="paper-title font-serif text-[clamp(2.5rem,4.7vw,4.25rem)] leading-[0.98] font-normal tracking-[-0.025em]">
+          <span>{title}</span>
           <span className="block text-ink-soft">{subtitle}</span>
         </h1>
         <div className="mt-[clamp(48px,8vh,96px)] max-w-[640px]">{children}</div>

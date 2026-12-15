@@ -34,3 +34,277 @@ body {
   background: var(--ink);
   color: var(--paper);
 }
+
+.paper-nav a {
+  position: relative;
+  padding-block: 8px;
+  margin-block: -8px;
+}
+
+.paper-nav a::after,
+.paper-rule::before,
+.paper-rule::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--rule);
+  transform-origin: left;
+}
+
+.paper-nav a::after {
+  top: auto;
+  bottom: 3px;
+  background: currentColor;
+  transform: scaleX(0);
+}
+
+.paper-nav a:is([aria-current], :focus-visible)::after {
+  transform: scaleX(1);
+}
+
+.paper-title {
+  mask-image: linear-gradient(#000 96%, transparent);
+  padding-bottom: .25em;
+  margin-bottom: -.25em;
+}
+
+.specimens {
+  margin-top: clamp(36px, 6.8vh, 80px);
+  overflow-wrap: anywhere;
+}
+
+.paper-title > span {
+  display: block;
+}
+
+.paper-rule {
+  position: relative;
+}
+
+.paper-rule::after {
+  top: auto;
+  bottom: 0;
+}
+
+.paper-links li:not(:last-child)::after {
+  display: none;
+}
+
+.paper-links a:focus-visible .paper-arrow {
+  transform: translateX(5px);
+}
+
+.specimen-label {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr auto;
+  align-items: baseline;
+  row-gap: 10px;
+  padding-block: clamp(20px, 2vw, 32px);
+}
+
+.specimen-preview,
+.specimen-image {
+  display: block;
+  overflow: hidden;
+}
+
+.specimen-image {
+  position: relative;
+  isolation: isolate;
+}
+
+.specimen-lens {
+  display: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.specimen-label:focus-visible, .plate:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 5px;
+}
+
+@media (max-width: 799px), (hover: none) {
+  .specimen-label::after { display: none; }
+  .specimens li + li { margin-top: 48px; }
+}
+
+@media (min-width: 800px) and (hover: hover) {
+  .specimens {
+    display: grid;
+    grid-template-columns: 31% 64%;
+    justify-content: space-between;
+    align-items: start;
+  }
+
+  .specimens li { display: contents; }
+  .specimen-label { grid-column: 1; }
+  .specimens li:not(:last-child) .specimen-label::after { display: none; }
+
+  .specimen-preview {
+    position: sticky;
+    top: 24px;
+    grid-column: 2;
+    grid-row: 1 / -1;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  [data-active="true"] .specimen-preview {
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 1;
+  }
+
+  [data-active="false"] .specimen-label {
+    opacity: .5;
+  }
+
+  .specimens li:is(:hover, :focus-within) .paper-arrow {
+    transform: translateX(6px);
+  }
+}
+
+@media (hover: hover) {
+  .paper-nav a:hover::after { transform: scaleX(1); }
+  .paper-links:has(a:hover) a:not(:hover, :focus-visible) { opacity: .38; }
+  .paper-links a:hover .paper-arrow { transform: translateX(5px); }
+  .paper-links a:hover span span { transform: translate(2px, -2px); }
+}
+
+.paper-links:has(:focus-visible) a:not(:focus-visible) { opacity: .38; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root { --paper-ease: cubic-bezier(.22, 1, .36, 1); }
+
+  .paper-nav a::after,
+  .paper-arrow,
+  .paper-links a span span {
+    transition: transform .4s var(--paper-ease);
+  }
+
+  .paper-title > span { animation: lift .6s var(--paper-ease) both; }
+  .paper-title > span + span { animation-delay: 80ms; }
+
+  .paper-rule:not(.spec-strip)::before,
+  .paper-rule:not(.spec-strip)::after,
+  .spec-strip.revealed::before,
+  .spec-strip.revealed::after {
+    animation: rule .6s var(--paper-ease) var(--rule-delay, 90ms) both;
+  }
+
+  .paper-rule::after { --rule-delay: 180ms; }
+
+  .plate.revealed img, .specimen-image { animation: aperture .6s var(--paper-ease) both; }
+  .specimen-label { animation: lift .6s var(--paper-ease); }
+
+  .paper-links li { animation: lift .6s var(--paper-ease) both; }
+  .paper-links a,
+  .specimen-label,
+  .specimen-lens { transition: opacity .25s; }
+
+  .specimen-preview {
+    transition: opacity .32s var(--paper-ease), transform .6s var(--paper-ease);
+  }
+
+  @media (min-width: 800px) and (hover: hover) {
+    .specimen-lens { display: block; }
+    .specimen-image:hover .specimen-lens { opacity: 1; }
+    [data-active="false"] .specimen-preview { transform: translateY(8px); }
+    .specimens li:is(:hover, :focus-within) .specimen-preview { transform: translateY(-4px); }
+  }
+}
+
+@keyframes lift {
+  from { transform: translateY(.42em); opacity: 0; }
+}
+
+@keyframes rule {
+  from { transform: scaleX(0); }
+}
+
+@keyframes aperture {
+  from { clip-path: inset(0 0 8%); transform: scale(1.025); opacity: .72; }
+  to { clip-path: inset(0); transform: scale(1); opacity: 1; }
+}
+
+html:has(.inspector[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.inspector {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  color: var(--paper);
+  background: transparent;
+  margin: auto;
+}
+
+.inspector::backdrop { background: transparent; }
+
+.inspector-sheet {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  padding: max(8px, env(safe-area-inset-top)) clamp(12px, 2.85vw, 48px) max(8px, env(safe-area-inset-bottom));
+  background: #10100f;
+  font-size: 14px;
+}
+
+.inspector-view {
+  min-width: 0;
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.inspector-view img {
+  width: auto;
+  height: auto;
+  flex: none;
+  margin: auto;
+  max-height: 100%;
+  cursor: zoom-in;
+  outline: 1px solid rgb(255 255 255 / .12);
+  outline-offset: -1px;
+}
+
+.inspector-view[data-zoom="true"] img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+
+.inspector-bar {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.inspector button {
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 48px;
+}
+
+.inspector button[aria-label] { font-size: 22px; }
+.inspector button:not([aria-label]) { font-family: var(--font-geist-mono); font-size: 12px; }
+.inspector button:hover { text-decoration: underline; }
+.inspector button:focus-visible { outline: 1px solid; outline-offset: -3px; }
+
+@media (max-width: 640px) {
+  .inspector-bar p { grid-column: 1 / -1; padding-block: 12px; font-size: 13px; }
+  .inspector-bar button:first-of-type { justify-self: start; text-align: left; }
+  .inspector-bar { grid-template-columns: 1fr auto auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .inspector-view { animation: lift .3s var(--paper-ease); }
+}

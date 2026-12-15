@@ -6,15 +6,32 @@ export type ProductScreen = {
   alt: string;
 };
 
-export type Project = {
+type ProjectDetails = {
   title: string;
   role: string;
   year: string;
   summary: string;
   links: { label: string; href: `https://${string}` }[];
   specs: { scope: string };
-  hero: ProductScreen;
   frames: (ProductScreen & { caption: string })[];
 };
 
-export const projects: Record<string, Project> = { vinskal };
+export type PublishedProject = ProjectDetails & { draft?: false; hero: ProductScreen };
+export type DraftProject = ProjectDetails & { draft: true; hero?: ProductScreen };
+export type Project = PublishedProject | DraftProject;
+
+const projects: Record<string, Project> = { vinskal };
+
+export function includeProjectDrafts() {
+  return process.env.NODE_ENV === "development" || process.env.SHOW_PROJECT_DRAFTS === "1";
+}
+
+export function listProjects() {
+  return Object.entries(projects)
+    .filter(([, project]) => !project.draft || includeProjectDrafts())
+    .map(([slug, project]) => ({ slug, ...project }));
+}
+
+export function getProjectBySlug(slug: string) {
+  return listProjects().find((project) => project.slug === slug);
+}

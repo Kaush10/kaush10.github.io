@@ -20,7 +20,7 @@ const OUT = join(ROOT, "out");
 const SHOTS = join(ROOT, ".verify-shots");
 const AUDIT = process.env.AUDIT_DIR ?? SHOTS;
 const VINSKAL = "/projects/vinskal/";
-const ROUTES = ["/", "/about/", "/links/", VINSKAL];
+const ROUTES = ["/", "/about/", "/links/", "/projects/", VINSKAL];
 const RETIRED = ["/room/", "/notes/", "/work/"];
 // Act 2's index, in order.
 const ACT2_LINKS = ["/about/", VINSKAL, "/Kaushal_Rajesh_Resume.pdf"];
@@ -47,7 +47,7 @@ const problems = [];
 function watch(page, label) {
   page.on("console", (msg) => {
     const text = msg.text();
-    if (msg.type() === "error" || /THREE\.WebGL|GL_INVALID|WebGL: /i.test(text)) problems.push(`${label} console.${msg.type()}: ${text}`);
+    if (msg.type() === "error" || /THREE\.WebGL|GL_INVALID|WebGL: |hydration|hydrated/i.test(text)) problems.push(`${label} console.${msg.type()}: ${text}`);
   });
   page.on("response", (res) => {
     if (res.status() >= 400) problems.push(`${label} HTTP ${res.status()}: ${res.url()}`);
@@ -220,7 +220,106 @@ async function imageStats(browser, file) {
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const MOBILE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
+async function checkRooms(page, size) {
+  const nav = page.getByRole("navigation", { name: "Rooms" });
+  const hrefs = await nav.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+  const path = new URL(page.url()).pathname;
+  if (hrefs.join() !== "/projects/,/about/,/links/") problems.push(`${size} ${path} rooms: ${hrefs}`);
+  if (path !== "/" && !(await nav.locator(`a[href="/${path.split("/")[1]}/"][aria-current]`).isVisible()))
+    problems.push(`${size} ${path} missing active room`);
+}
+
+async function checkProjects(page, size) {
+  const label = `${size} /projects/`;
+  await checkRooms(page, size);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(450);
+  const entry = page.locator(`main li:has(a[href="${VINSKAL}"])`);
+  const preview = entry.locator("img");
+  if (size === "desktop") {
+    await page.locator("header nav a").last().focus();
+    await page.keyboard.press("Tab");
+    if (!await page.locator("main li a:focus").count()) problems.push(`${label} keyboard skips entries`);
+    await page.locator("main li a:focus").blur();
+    // Vinskal may no longer lead the index after the next publication.
+    await entry.getByText("Vinskal", { exact: true }).hover();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(650);
+    if (!await preview.evaluate((img) => getComputedStyle(img.closest("a")).opacity === "1"))
+      problems.push(`${label} hovering the title did not select Vinskal`);
+  }
+  await preview.evaluate((img) => img.decode());
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (overflow > 0 || !(await preview.isVisible()) || await page.locator("h1").innerText() !== "Projects")
+    problems.push(`${label} invalid index, overflow ${overflow}px`);
+  await page.screenshot({ path: join(AUDIT, `projects-${size}.png`), fullPage: true });
+  const lens = entry.locator(".specimen-lens");
+  if (size === "desktop") {
+    const bounds = await preview.boundingBox();
+    await preview.hover({ position: { x: bounds.width * .65, y: bounds.height * .29 } });
+    await page.waitForTimeout(750);
+    if (!await lens.evaluate((el) => getComputedStyle(el).opacity === "1" && getComputedStyle(el).clipPath.startsWith("circle(")))
+      problems.push(`${label} lens did not engage`);
+    await page.screenshot({ path: join(AUDIT, "projects-desktop-hover.png") });
+    await preview.click();
+  } else {
+    if (await lens.isVisible()) problems.push(`${label} unexpected touch lens`);
+    await preview.tap();
+  }
+  await page.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "← All projects" }).click();
+  await page.waitForURL(origin + "/projects/", { waitUntil: "networkidle" });
+  console.log(`${label} ${size === "desktop" ? "keyboard and pointer lens" : "inline touch preview"}, Vinskal and back, overflow ${overflow}px`);
+}
+
+async function checkInspector(page, size, images) {
+  const label = `${size} inspector`;
+  const dialog = page.getByRole("dialog", { name: "Vinskal screens" });
+  const triggers = page.locator('main button[aria-haspopup="dialog"]');
+  async function checkFrame(i) {
+    await dialog.getByText(`0${i + 1} / 04`, { exact: true }).waitFor();
+    const src = await dialog.locator("img").evaluate(async (img) => { await img.decode(); return img.currentSrc; });
+    if (src !== await images[i].evaluate((img) => img.currentSrc)) problems.push(`${label} wrong image at ${i + 1}`);
+  }
+
+  const trigger = triggers.first();
+  if (size === "mobile") await trigger.tap();
+  else await trigger.click();
+  await checkFrame(0);
+  await page.waitForTimeout(850);
+  if (!await dialog.evaluate((el) => el.contains(document.activeElement) && el.matches(":modal") && el.scrollWidth <= innerWidth))
+    problems.push(`${label} modal focus or overflow`);
+  await page.screenshot({ path: join(AUDIT, `vinskal-${size}-inspector.png`) });
+  await page.keyboard.press("ArrowRight");
+  await checkFrame(1);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  if (!await trigger.evaluate((el) => document.activeElement === el)) problems.push(`${label} did not restore focus`);
+
+  await triggers.last().click();
+  const scroll = await page.evaluate(() => scrollY);
+  await checkFrame(3);
+  await page.keyboard.press("ArrowLeft");
+  await checkFrame(2);
+  const next = dialog.getByRole("button", { name: "Next screen" });
+  if (size === "mobile") await next.tap();
+  else await next.click();
+  await checkFrame(3);
+  await dialog.getByRole("button", { name: "1:1" }).click();
+  if (!await dialog.locator("img").evaluate((el) => el.clientWidth === el.naturalWidth)) problems.push(`${label} zoom failed`);
+  await dialog.getByRole("button", { name: "Fit" }).click();
+  await dialog.locator("img").click();
+  await page.waitForFunction(() => document.querySelector("dialog img").parentElement.scrollLeft > 0);
+  await dialog.getByRole("button", { name: "Fit" }).click();
+  await page.mouse.click(6, 300);
+  await dialog.waitFor({ state: "hidden" });
+  if (!await triggers.last().evaluate((el, y) => document.activeElement === el && scrollY === y, scroll))
+    problems.push(`${label} lost focus or scroll position`);
+  console.log(`${label} four screens, arrows, 1:1, fit, Escape, outside click and focus return`);
+}
+
 async function checkVinskal(page, size) {
+  await checkRooms(page, size);
   const label = `${size} ${VINSKAL}`;
   const header = page.locator("main header");
   if (await header.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
@@ -253,17 +352,19 @@ async function checkVinskal(page, size) {
       return {
         src: img.currentSrc,
         loaded: img.complete && img.naturalWidth > 0 && img.naturalWidth >= 2 * img.clientWidth,
-        fullSize: img.closest("a")?.href === img.currentSrc,
+        inspectable: !!img.closest('button[aria-haspopup="dialog"]'),
         dark: (r + g + b) / 3 < 90,
       };
     });
-    if (!screen.loaded || !screen.fullSize || !screen.dark) problems.push(`${label} invalid screen: ${JSON.stringify(screen)}`);
+    if (!screen.loaded || !screen.inspectable || !screen.dark || !screen.src.endsWith(".webp")) problems.push(`${label} invalid screen: ${JSON.stringify(screen)}`);
   }
   await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(800);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   if (overflow > 0) problems.push(`${label} overflows by ${overflow}px`);
   await page.screenshot({ path: join(AUDIT, `vinskal-${size}.png`) });
   await page.screenshot({ path: join(AUDIT, `vinskal-${size}-full.png`), fullPage: true });
+  await checkInspector(page, size, images);
   console.log(`${label} header, links, specs, ${images.length} dark screens at 2x, ${captions.length} captions, overflow ${overflow}px`);
 }
 
@@ -376,17 +477,22 @@ try {
   await strip.close();
 
   for (const [size, horizon] of [["desktop", desktop], ["mobile", mobile]]) {
+    await checkRooms(horizon, size);
     await scrollToProgress(horizon, 0.5);
     await horizon.locator(`[data-act="2"] a[href="${VINSKAL}"]`).click();
     await horizon.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
     await checkVinskal(horizon, size);
+    await horizon.locator('header nav a[href="/projects/"]').click();
+    await horizon.waitForURL(origin + "/projects/", { waitUntil: "networkidle" });
+    await checkProjects(horizon, size);
     await horizon.close();
 
     for (const route of ["about", "links"]) {
       const page = await browser.newPage(size === "desktop" ? DESKTOP : MOBILE);
       watch(page, `${size} /${route}/`);
       await page.goto(`${origin}/${route}/`, { waitUntil: "networkidle" });
-      await page.waitForTimeout(route === "about" ? 2500 : 400);
+      await page.waitForTimeout(route === "about" ? 2500 : 850);
+      if (route === "links") await checkRooms(page, size);
       const file = `${route}-${size}.png`;
       await page.screenshot({ path: join(AUDIT, file) });
       if (size === "desktop") copyFileSync(join(AUDIT, file), join(SHOTS, `${route}.png`));
@@ -638,6 +744,17 @@ try {
   await still.goto(`${origin}/`, { waitUntil: "networkidle" });
   await scrollToProgress(still, 0.5);
   await still.screenshot({ path: join(SHOTS, "reduced-motion-p050.png") });
+  await still.goto(origin + "/projects/", { waitUntil: "networkidle" });
+  await still.locator(`main a[href="${VINSKAL}"]`).first().hover();
+  await still.locator(`main a[href="${VINSKAL}"] img`).hover();
+  if (await still.locator(".specimen-lens").first().isVisible() || await still.evaluate(() => document.getAnimations().length))
+    problems.push("reduced motion: index lens or animation active");
+  await still.goto(origin + VINSKAL, { waitUntil: "networkidle" });
+  await still.locator('button[aria-haspopup="dialog"]').first().click();
+  await still.getByRole("dialog").waitFor();
+  if (await still.evaluate(() => document.getAnimations().length)) problems.push("reduced motion: inspector animated");
+  await still.getByRole("button", { name: "Close" }).click();
+  await still.getByRole("dialog").waitFor({ state: "hidden" });
   await still.close();
 
   // No WebGL at all: the canvas hides and the CSS stage still goes bone -> midnight -> bone.

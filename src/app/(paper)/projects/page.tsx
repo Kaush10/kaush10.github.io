@@ -1,0 +1,26 @@
+import type { Metadata } from "next";
+import { PaperFrame } from "@/components/paper/PaperPage";
+import { ProjectIndex } from "@/components/paper/ProjectIndex";
+import { listProjects } from "@/content/projects";
+
+export const metadata: Metadata = {
+  title: "Projects · Kaush Rajesh",
+  description: "Products designed and built by Kaush Rajesh.",
+};
+
+export default function Projects() {
+  const entries = listProjects().map(({ slug, title, summary, role, year, hero, draft }) => ({
+    slug, title, summary, role, year, hero, draft,
+  }));
+
+  return (
+    <PaperFrame current="/projects/">
+      <main className="mx-auto w-full max-w-[1240px] pt-[clamp(60px,9vh,120px)] pb-16">
+        <h1 className="paper-title font-serif text-[clamp(4rem,9.9vw,9rem)] leading-[0.95] tracking-[-0.045em] max-md:text-[min(23vw,7rem)]">
+          <span>Projects</span>
+        </h1>
+        <ProjectIndex entries={entries} />
+      </main>
+    </PaperFrame>
+  );
+}
