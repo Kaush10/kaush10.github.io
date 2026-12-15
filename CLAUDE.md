@@ -14,14 +14,14 @@ Next.js 16 (App Router, `src/`), React 19, Tailwind CSS 4, TypeScript, npm.
 - `npm run build` and `npm run lint`: run both before calling a change done.
 
 Each room is a route group with its own root layout and CSS: `(horizon)` `/`, `(classic)` `/about/`,
-`(paper)` `/links/` and `/projects/[slug]/`.
+`(paper)` `/links/`, `/projects/` and `/projects/[slug]/`.
 `npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
 
 ## Add a project
 
-1. Save optimized WebPs in `src/content/projects/<slug>/`. Use full screens at twice their display width.
-2. In that folder’s `index.ts`, import the images and export an object that `satisfies Project`. Follow Vinskal for `title`, `role`, `year`, `summary`, `links`, `specs.scope`, `hero` and `frames`. Give every image alt text and each frame a one-line caption.
-3. Register the object by slug in `src/content/projects/index.ts`. Run `npm run build` and check `out/projects/<slug>/index.html`. The template links projects automatically.
+1. Run `npm run project:new field-notes "Field Notes"`. The title is optional. The command creates a draft in `src/content/projects/field-notes/index.ts` and refuses to overwrite a folder.
+2. Add `import fieldNotes from "./field-notes";` to `src/content/projects/index.ts`. Put `"field-notes": fieldNotes` in `projects` in display order. Preview at `/projects/field-notes/` with `npm run dev` or build a local preview with `SHOW_PROJECT_DRAFTS=1 npm run build`.
+3. Fill in the fields. Import full-screen WebPs at twice the display width. Follow Vinskal for the hero, alt text and captioned frames. Remove `draft: true` and run `npm run build`. The compiler requires a hero for publication. A normal build omits drafts.
 
 ## Where the content comes from
 
