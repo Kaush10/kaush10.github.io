@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+  <rect width="640" height="640" fill="#efe2bb"/>
+  <circle cx="340" cy="258" r="187" fill="#eb6235"/>
+  <path fill="#b9b98e" d="M0 280l95-33 59 28 40-11 70 44 140 19 43-49 32 7 109-62 52 16v401H0"/>
+  <path fill="#688b72" d="M0 323l66-24 63 16 91 66 152-12 65-42 37 5 98-76 68 42v342H0"/>
+  <path fill="#264c44" d="M0 311l125 63 57 1 76 35 96 6 43-17 85-6 158-85v332H0"/>
+  <path fill="#f6d293" d="M202 440h223l-121 14 97 6-143 17 96 7-56 12 64 7-152 17 91-20-49-7 62-11-106-4 116-15-55-5 44-11z"/>
+  <path fill="none" stroke="#2a3935" stroke-width="6" d="M92 153q33-3 45 15 13-31 57-36m-24 64q22-6 34 6 9-20 34-24"/>
+  <text x="36" y="589" font-family="Georgia,serif" font-size="56" fill="#fff4ca">Afterglow</text>
+  <text x="593" y="588" text-anchor="end" font-family="monospace" font-size="22" fill="#fff4ca">KR / 01</text>
+</svg>
