@@ -23,7 +23,7 @@ const VINSKAL = "/projects/vinskal/";
 const ROUTES = ["/", "/about/", "/links/", "/projects/", VINSKAL];
 const RETIRED = ["/room/", "/notes/", "/work/"];
 // Act 2's index, in order.
-const ACT2_LINKS = ["/about/", VINSKAL, "/Kaushal_Rajesh_Resume.pdf"];
+const ACT2_LINKS = ["/about/", VINSKAL, "/Kaushal_Rajesh_Resume.pdf", "/world/"];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
 const CHROME = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
 
@@ -224,7 +224,7 @@ async function checkRooms(page, size) {
   const nav = page.getByRole("navigation", { name: "Rooms" });
   const hrefs = await nav.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   const path = new URL(page.url()).pathname;
-  if (hrefs.join() !== "/projects/,/about/,/links/") problems.push(`${size} ${path} rooms: ${hrefs}`);
+  if (hrefs.join() !== "/projects/,/about/,/world/,/links/") problems.push(`${size} ${path} rooms: ${hrefs}`);
   if (path !== "/" && !(await nav.locator(`a[href="/${path.split("/")[1]}/"][aria-current]`).isVisible()))
     problems.push(`${size} ${path} missing active room`);
 }
@@ -402,7 +402,7 @@ try {
   if (act3.heading !== "Elsewhere& links" || act3.cta.join() !== "/links/") problems.push(`/ act 3: ${JSON.stringify(act3)}`);
   if (act3.hrefs.some((h) => RETIRED.includes(h))) problems.push(`/ links to retired rooms: ${act3.hrefs}`);
 
-  // Act 2 at its stop: the two-line statement over the three-row index.
+  // Act 2 at its stop: the two-line statement over the four-row index.
   // Hovering a row dims its siblings and draws light along its hairline.
   await scrollToProgress(desktop, 0.5);
   const act2 = await desktop.evaluate(() => {
@@ -428,7 +428,7 @@ try {
     [...document.querySelectorAll('[data-act="2"] li a')].map((a) => Number(getComputedStyle(a).opacity).toFixed(2)),
   );
   console.log(`act 2 hover on 02: row opacities ${dim.join(" ")}`);
-  if (dim.join() !== "0.32,1.00,0.32") problems.push(`act 2 hover should dim the other rows: ${dim}`);
+  if (dim.join() !== "0.32,1.00,0.32,0.32") problems.push(`act 2 hover should dim the other rows: ${dim}`);
   await desktop.mouse.move(10, 450);
   const webgl = await desktop.evaluate(() => {
     const c = document.querySelector("canvas");
@@ -568,9 +568,9 @@ try {
           const r = link.getBoundingClientRect();
           return link.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
         });
-        return { min: Math.min(...[...act.querySelectorAll("h2 span")].map(opacity), ...links.map(opacity)), clickable: links.length === 3 && hits.every(Boolean) };
+        return { min: Math.min(...[...act.querySelectorAll("h2 span")].map(opacity), ...links.map(opacity)), clickable: links.length === 4 && hits.every(Boolean) };
       });
-      wellLog.push(`  act 2 at rest: min opacity ${act2.min.toFixed(3)}, all 3 links clickable ${act2.clickable}`);
+      wellLog.push(`  act 2 at rest: min opacity ${act2.min.toFixed(3)}, all 4 links clickable ${act2.clickable}`);
       if (act2.min < 0.99 || !act2.clickable) problems.push(`act 2 not fully shown at p=0.5 after ${from}: ${JSON.stringify(act2)}`);
       await wells.screenshot({ path: join(SHOTS, `well-${tag(from)}-to-p050.png`) });
     }

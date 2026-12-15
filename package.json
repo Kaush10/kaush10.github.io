@@ -9,7 +9,8 @@
     "lint": "eslint",
     "project:new": "node scripts/new-project.mjs",
     "scene:pull": "node scripts/pull-hero-scene.mjs",
-    "verify:horizon": "node --experimental-strip-types --no-warnings scripts/verify-horizon.mjs"
+    "verify:horizon": "node --experimental-strip-types --no-warnings scripts/verify-horizon.mjs",
+    "verify:world": "node scripts/verify-world.mjs"
   },
   "dependencies": {
     "@types/three": "^0.178.1",

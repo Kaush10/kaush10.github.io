@@ -2,6 +2,7 @@
 export const ROOMS = [
   { href: "/projects/", label: "projects" },
   { href: "/about/", label: "about" },
+  { href: "/world/", label: "world" },
   { href: "/links/", label: "links" },
 ] as const;
 

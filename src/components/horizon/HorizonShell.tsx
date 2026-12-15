@@ -172,6 +172,7 @@ const ACT_TWO_INDEX = [
   { n: "01", title: "About & Timeline", note: "experience, bio, résumé", href: "/about/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
   { n: "02", title: "Vinskal", note: "shipped product · live demo", href: "/projects/vinskal/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
   { n: "03", title: "Résumé", note: "PDF", href: "/Kaushal_Rajesh_Resume.pdf", arrow: "↓", nudge: "group-hover:translate-y-0.5 group-focus-visible:translate-y-0.5" },
+  { n: "04", title: "Courtyard", note: "explore the 3D studio", href: "/world/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
 ] as const;
 
 /** 0 -> 1 across [from, to] of the scroll, times the act's exit fade. */
@@ -192,27 +193,31 @@ function ActTwo({ progress, reduceMotion, onFocusLink }: ProgressProps & { reduc
   const secondY = useTransform(second.t, [0, 1], [reduceMotion ? "0%" : "72%", "0%"]);
   // Hairlines draw left to right, one after another, and each row rises in
   // under its top line; all of it is in well before the eclipse's well at 0.5.
-  const lines = [0, 1, 2, 3].map((i) => start + 0.032 + i * 0.008);
+  const lines = [0, 1, 2, 3, 4].map((i) => start + 0.032 + i * 0.006);
   const sweeps = [
     useTransform(progress, [lines[0], lines[0] + 0.013], [0, 1]),
     useTransform(progress, [lines[1], lines[1] + 0.013], [0, 1]),
     useTransform(progress, [lines[2], lines[2] + 0.013], [0, 1]),
     useTransform(progress, [lines[3], lines[3] + 0.013], [0, 1]),
+    useTransform(progress, [lines[4], lines[4] + 0.013], [0, 1]),
   ];
   const rows = [
     useBeat(progress, lines[0] + 0.004, lines[0] + 0.018, out),
     useBeat(progress, lines[1] + 0.004, lines[1] + 0.018, out),
     useBeat(progress, lines[2] + 0.004, lines[2] + 0.018, out),
+    useBeat(progress, lines[3] + 0.004, lines[3] + 0.018, out),
   ];
   const rowY = [
     useTransform(rows[0].t, [0, 1], [10 * rise, 0]),
     useTransform(rows[1].t, [0, 1], [10 * rise, 0]),
     useTransform(rows[2].t, [0, 1], [10 * rise, 0]),
+    useTransform(rows[3].t, [0, 1], [10 * rise, 0]),
   ];
   const pointer = [
     useTransform(rows[0].opacity, (o) => (o > 0.6 ? "auto" : "none")),
     useTransform(rows[1].opacity, (o) => (o > 0.6 ? "auto" : "none")),
     useTransform(rows[2].opacity, (o) => (o > 0.6 ? "auto" : "none")),
+    useTransform(rows[3].opacity, (o) => (o > 0.6 ? "auto" : "none")),
   ];
 
   return (
