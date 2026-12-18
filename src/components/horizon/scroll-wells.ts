@@ -1,167 +1,199 @@
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 
-// Gravity wells on the horizon's scroll. When the visitor lets the scroll come
-// to rest, it is drawn softly into the nearest act: the top light (p=0), the
-// eclipse (p=0.5) or the sunrise (p=1). It waits for real rest (momentum
-// included) and lets go the instant the visitor does anything.
+type Motion = "glide" | "jump" | "settle";
 
-/** The act a resting scroll is drawn into. */
-export function wellStop(p: number): 0 | 0.5 | 1 {
-  if (p < 0.25) return 0;
-  if (p <= 0.75) return 0.5;
-  return 1;
+function nearest(p: number) {
+  return p < 0.25 ? 0 : p <= 0.75 ? 0.5 : 1;
 }
 
-/** Closer than this to a stop, there is nothing to pull. */
-const DEADZONE = 0.003;
-/** Quiet time after the last scroll before the pull may start. */
-const REST_MS = 300;
-const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
-
-/**
- * The draw: slow to start, then a long settle, 1 - (1 - t^a)^3. Its speed is
- * zero at both ends. The eclipse pulls heavier (a slower start) and longer.
- */
-function draw(t: number, heavy: boolean): number {
-  return 1 - Math.pow(1 - Math.pow(t, heavy ? 1.6 : 1.45), 3);
-}
-function glideMs(distance: number, heavy: boolean): number {
-  const ms = 700 + 280 * Math.min(1, distance / 0.25);
-  return heavy ? ms * 1.12 : ms;
+function adjacent(p: number, delta: number) {
+  return Math.max(0, Math.min(1, nearest(p) + Math.sign(delta) * 0.5));
 }
 
-type Motion = "glide" | "jump";
-
-/**
- * Pulls the resting scroll over `trackRef` into its well (when `pull` is on)
- * and returns `goTo(p, motion)` for anything that moves the scroll on purpose.
- */
 export function useScrollWells(
   trackRef: RefObject<HTMLElement | null>,
-  { pull, reduceMotion }: { pull: boolean; reduceMotion: boolean },
+  { enabled, reduceMotion }: { enabled: boolean; reduceMotion: boolean },
 ) {
-  // The running glide, and the last scroll position it wrote, so its own
-  // scroll events aren't mistaken for the visitor's.
-  const glide = useRef({ frame: 0, active: false, wroteY: Number.NaN });
-
-  const span = useCallback(() => {
-    const track = trackRef.current;
-    if (!track) return null;
-    const top = track.getBoundingClientRect().top + window.scrollY;
-    return { top, range: Math.max(1, track.offsetHeight - window.innerHeight) };
-  }, [trackRef]);
-
+  const glide = useRef({ frame: 0, wroteY: NaN, target: 0 });
+  const range = useCallback(() => Math.max(1, (trackRef.current?.offsetHeight ?? 0) - window.innerHeight), [trackRef]);
   const stop = useCallback(() => {
     cancelAnimationFrame(glide.current.frame);
-    glide.current.active = false;
+    glide.current.frame = 0;
   }, []);
 
-  const goTo = useCallback(
-    (p: number, motion: Motion) => {
-      const s = span();
-      if (!s) return;
-      stop();
-      const from = window.scrollY;
-      const to = s.top + p * s.range;
-      if (motion === "jump" || reduceMotion) {
-        window.scrollTo({ top: to, behavior: "instant" });
-        return;
-      }
-      const heavy = p === 0.5;
-      const ms = glideMs(Math.abs(to - from) / s.range, heavy);
-      const start = performance.now();
-      const g = glide.current;
-      g.active = true;
-      const step = (now: number) => {
-        const t = Math.min(1, (now - start) / ms);
-        window.scrollTo({ top: from + (to - from) * draw(t, heavy), behavior: "instant" });
-        g.wroteY = window.scrollY;
-        if (t < 1) g.frame = requestAnimationFrame(step);
-        else g.active = false;
-      };
-      g.frame = requestAnimationFrame(step);
-    },
-    [span, stop, reduceMotion],
-  );
+  const goTo = useCallback((target: number, motion: Motion) => {
+    stop();
+    const g = glide.current;
+    const from = window.scrollY;
+    const to = target * range();
+    const write = (y: number) => {
+      window.scrollTo({ top: y, behavior: "instant" });
+      g.wroteY = window.scrollY;
+    };
+    if (reduceMotion || motion === "jump" || Math.abs(to - from) < 1) return write(to);
+
+    const settle = motion === "settle";
+    const duration = settle ? 560 : 400;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - start) / duration));
+      // A swipe carries speed into the transition. Gravity starts from rest.
+      const eased = settle ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3;
+      write(from + (to - from) * eased);
+      g.frame = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    g.wroteY = from;
+    g.target = target;
+    g.frame = requestAnimationFrame(step);
+  }, [range, reduceMotion, stop]);
 
   useEffect(() => {
+    if (!enabled) return;
     const g = glide.current;
     let rest = 0;
     let held = false;
-
-    const settle = () => {
-      if (held || g.active) return;
-      // Momentum can coast with gaps between scroll events: only pull if the
-      // position also holds still across two frames.
-      const y = window.scrollY;
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          if (held || g.active) return;
-          if (Math.abs(window.scrollY - y) > 0.5) return arm();
-          const s = span();
-          if (!s) return;
-          const p = (window.scrollY - s.top) / s.range;
-          const target = wellStop(p);
-          if (Math.abs(p - target) >= DEADZONE) goTo(target, "glide");
-        }),
-      );
-    };
-    function arm() {
+    const position = () => window.scrollY / range();
+    const interrupt = () => {
       clearTimeout(rest);
-      if (pull) rest = window.setTimeout(settle, REST_MS);
-    }
-    const yieldToVisitor = () => {
       stop();
-      arm();
+    };
+    const settle = () => {
+      clearTimeout(rest);
+      if (held || g.frame) return;
+      rest = window.setTimeout(() => {
+        const p = position();
+        if (Math.abs(p - nearest(p)) > 0.001) goTo(nearest(p), "settle");
+      }, 300);
+    };
+    // Keep the same act through phone rotation and browser toolbar changes.
+    let lastPosition = position();
+    const onResize = () => {
+      if (!held) goTo(g.frame ? g.target : nearest(lastPosition), "jump");
+    };
+    const onScroll = () => {
+      lastPosition = position();
+      if (window.scrollY === g.wroteY) return;
+      g.wroteY = NaN;
+      stop();
+      settle();
     };
 
-    const onScroll = () => {
-      if (g.active && Math.abs(window.scrollY - g.wroteY) <= 1) return;
-      if (!g.active && window.scrollY === g.wroteY) return;
-      yieldToVisitor();
+    // One trackpad flick can deliver hundreds of decaying events. Only a
+    // pause, reversal or a fresh acceleration can begin another step.
+    let lastAt = -Infinity;
+    let lastDelta = 0;
+    let committedAt: number | null = null;
+    let burst = 0;
+    let burstAt = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+      const now = performance.now();
+      const renewed = committedAt !== null && now - committedAt > 250 &&
+        Math.abs(dy) >= 18 && Math.abs(dy) > 2 * Math.abs(lastDelta);
+      const fresh = now - lastAt > 160 || dy * lastDelta < 0 || renewed;
+      lastAt = now;
+      lastDelta = dy;
+      if (fresh) committedAt = null;
+      if (committedAt !== null) {
+        e.preventDefault();
+        return;
+      }
+      if (fresh || now - burstAt > 80) {
+        burst = 0;
+        burstAt = now;
+      }
+      burst += dy;
+      if (Math.abs(burst) < 36) {
+        // Let fine movements scrub the actual document, including the scrollbar.
+        interrupt();
+        settle();
+        return;
+      }
+      e.preventDefault();
+      committedAt = now;
+      goTo(adjacent(g.frame ? g.target : position(), dy), "glide");
     };
-    const onPointerDown = (e: PointerEvent) => {
-      if ((e.target as Element | null)?.closest?.("[data-scroll-rail]")) return;
-      held = true;
-      yieldToVisitor();
+
+    // Leave horizontal swipes to the native preview scroller. A vertical
+    // drag follows the finger until a flick commits to one neighbouring act.
+    let touch: { x: number; y: number; at: number; start: number; vertical: boolean; done: boolean } | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      touch = null;
+      if (e.touches.length !== 1 || (window.visualViewport?.scale ?? 1) !== 1) return;
+      const { clientX: x, clientY: y } = e.touches[0];
+      touch = { x, y, at: e.timeStamp, start: position(), vertical: false, done: false };
+      clearTimeout(rest);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touch || e.touches.length !== 1) return;
+      const dy = touch.y - e.touches[0].clientY;
+      if (!touch.vertical) {
+        if (Math.abs(dy) <= Math.abs(e.touches[0].clientX - touch.x)) {
+          touch = null;
+          return;
+        }
+        touch.vertical = true;
+        held = true;
+        interrupt();
+      }
+      if (e.cancelable) e.preventDefault();
+      if (touch.done) return;
+      const distance = Math.abs(dy);
+      if (distance >= 28 && distance / Math.max(1, e.timeStamp - touch.at) >= 0.32) {
+        touch.done = true;
+        goTo(adjacent(touch.start, dy), "glide");
+      } else {
+        window.scrollTo({ top: touch.start * range() + dy, behavior: "instant" });
+      }
     };
     const onRelease = () => {
+      touch = null;
       held = false;
-      arm();
+      settle();
     };
-    const onTouchStart = () => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return;
       held = true;
-      yieldToVisitor();
+      interrupt();
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") onRelease();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (NAV_KEYS.has(e.key)) yieldToVisitor();
+      if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return;
+      if (e.key === " " && e.target instanceof HTMLButtonElement) return;
+      let target;
+      switch (e.key) {
+        case "Home": target = 0; break;
+        case "End": target = 1; break;
+        case "PageDown": case "ArrowDown": target = adjacent(position(), 1); break;
+        case "PageUp": case "ArrowUp": target = adjacent(position(), -1); break;
+        case " ": target = adjacent(position(), e.shiftKey ? -1 : 1); break;
+        default: return;
+      }
+      e.preventDefault();
+      goTo(target, "jump");
     };
 
-    const passive = { passive: true } as const;
-    window.addEventListener("scroll", onScroll, passive);
-    window.addEventListener("wheel", yieldToVisitor, passive);
-    window.addEventListener("touchstart", onTouchStart, passive);
-    window.addEventListener("touchend", onRelease, passive);
-    window.addEventListener("touchcancel", onRelease, passive);
-    window.addEventListener("pointerdown", onPointerDown, passive);
-    window.addEventListener("pointerup", onRelease, passive);
-    window.addEventListener("pointercancel", onRelease, passive);
-    window.addEventListener("keydown", onKey);
-
+    const controller = new AbortController();
+    const { signal } = controller;
+    window.addEventListener("resize", onResize, { signal });
+    window.addEventListener("scroll", onScroll, { signal });
+    window.addEventListener("wheel", onWheel, { signal, passive: false });
+    window.addEventListener("touchstart", onTouchStart, { signal, passive: true });
+    window.addEventListener("touchmove", onTouchMove, { signal, passive: false });
+    window.addEventListener("touchend", onRelease, { signal });
+    window.addEventListener("touchcancel", onRelease, { signal });
+    window.addEventListener("pointerdown", onPointerDown, { signal });
+    window.addEventListener("pointerup", onPointerUp, { signal });
+    window.addEventListener("pointercancel", onPointerUp, { signal });
+    window.addEventListener("keydown", onKey, { signal });
     return () => {
-      clearTimeout(rest);
-      stop();
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("wheel", yieldToVisitor);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchend", onRelease);
-      window.removeEventListener("touchcancel", onRelease);
-      window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("pointerup", onRelease);
-      window.removeEventListener("pointercancel", onRelease);
-      window.removeEventListener("keydown", onKey);
+      controller.abort();
+      interrupt();
     };
-  }, [pull, span, stop, goTo]);
+  }, [enabled, goTo, range, stop]);
 
   return goTo;
 }

@@ -61,7 +61,7 @@ async function scrollToProgress(page, p) {
     const top = track.getBoundingClientRect().top + window.scrollY;
     window.scrollTo({ top: top + p * (track.offsetHeight - window.innerHeight), behavior: "instant" });
   }, p);
-  await page.waitForTimeout(1600); // the scroll spring settles
+  await page.waitForTimeout(250); // allow the shader and text to paint
 }
 
 
@@ -368,6 +368,80 @@ async function checkVinskal(page, size) {
   console.log(`${label} header, links, specs, ${images.length} dark screens at 2x, ${captions.length} captions, overflow ${overflow}px`);
 }
 
+// Exercise the shipped scroll handlers, including momentum after a single
+// gesture and touch swipes that begin on the horizontal strip.
+async function checkGestures(browser, origin) {
+  for (const touch of [false, true]) {
+    const page = await browser.newPage(touch ? MOBILE : DESKTOP);
+    const label = touch ? "touch" : "wheel";
+    watch(page, label);
+    await page.goto(origin, { waitUntil: "networkidle" });
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (dx, dy) => {
+      const send = (type, t) => cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: t === null ? [] : [{ x: 265 + dx * t, y: 480 + dy * t }],
+      });
+      await send("touchStart", 0);
+      for (let i = 1; i <= 4; i++) await send("touchMove", i / 4);
+      await send("touchEnd", null);
+    };
+    const row = page.locator(".previews");
+    const card = row.locator(`a[href="${VINSKAL}"]`);
+    for (const [direction, target] of [[1, 0.5], [1, 1], [-1, 0.5], [-1, 0]]) {
+      if (touch) await swipe(0, direction * -205);
+      else {
+        await page.mouse.wheel(0, direction * 900);
+        for (const amount of [520, 300, 210, 130, 90, 40, 20, 8, 2]) {
+          await page.mouse.wheel(0, direction * amount);
+        }
+      }
+      await page.waitForTimeout(260);
+      const visible = await page.evaluate((target) => {
+        const opacity = (selector) => Number(getComputedStyle(document.querySelector(selector)).opacity);
+        const acts = [opacity("h1"), opacity('[data-act="2"]'), opacity('[data-act="3"]')];
+        return acts.every((value, i) => value === Number(i === target * 2));
+      }, target);
+      if (!visible) problems.push(`${label}: wrong text visible approaching ${target}`);
+      await page.waitForTimeout(210);
+      const p = await progressOf(page);
+      if (Math.abs(p - target) > 0.001) problems.push(`${label}: expected ${target}, got ${p}`);
+      if (target !== 1) continue;
+
+      const bounds = await card.boundingBox();
+      if (!bounds || bounds.y < 0 || bounds.y + bounds.height > (await page.locator(".elsewhere-footer").boundingBox()).y)
+        problems.push(`${label}: preview clipped or covers footer`);
+      if (touch) {
+        await swipe(-190, 5);
+        await page.waitForTimeout(500);
+        if (await row.evaluate((el) => el.scrollLeft < 10) || await progressOf(page) !== 1)
+          problems.push("Horizontal preview swipe moved the wrong axis");
+      } else {
+        await card.hover();
+        await page.waitForTimeout(300);
+        if (!await card.locator(".preview-alternate").evaluate((el) => getComputedStyle(el).opacity === "1"))
+          problems.push("Vinskal hover preview missing");
+      }
+    }
+    await page.keyboard.press("PageDown");
+    await page.waitForTimeout(100);
+    if (await progressOf(page) !== 0.5) problems.push("PageDown skipped the middle act");
+    if (touch) {
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForTimeout(200);
+      if (await progressOf(page) !== 0.5) problems.push("Rotation lost the middle act");
+      await page.setViewportSize(MOBILE.viewport);
+      await page.waitForTimeout(200);
+    }
+    await page.keyboard.press("End");
+    await page.waitForTimeout(100);
+    if (touch) await card.tap();
+    else await card.click();
+    await page.waitForURL(origin + VINSKAL, { timeout: 4000 });
+    await page.close();
+    console.log(`${label}: all four section changes and Vinskal preview checked`);
+  }
+}
+
 const server = await serve();
 const origin = `http://127.0.0.1:${server.address().port}`;
 mkdirSync(SHOTS, { recursive: true });
@@ -439,6 +513,16 @@ try {
     [document.documentElement, document.body].map((el) => getComputedStyle(el).overscrollBehaviorY).join(","),
   );
   if (overscroll !== "none,none") problems.push(`/ should not rubber-band: overscroll-behavior-y ${overscroll}`);
+
+  // The entire index should already be readable either side of centre.
+  for (const p of [0.44, 0.56]) {
+    await scrollToProgress(desktop, p);
+    const ready = await desktop.locator('[data-act="2"]').evaluate((act) =>
+      getComputedStyle(act).opacity === "1" &&
+      [...act.querySelectorAll("li")].every((row) => getComputedStyle(row).pointerEvents === "auto")
+    );
+    if (!ready) problems.push(`Middle act not ready at ${p}`);
+  }
 
   // Act 2's text only shows inside the eclipse: just outside it on either
   // side (coming back up from act 3 included), every part is invisible.
@@ -539,7 +623,9 @@ try {
   await entry.close();
 
 
-  // Gravity wells: let go anywhere and the scroll is drawn into its act.
+  await checkGestures(browser, origin);
+
+  // Fine scrolls still settle gently after the visitor lets go.
   const wells = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   watch(wells, "wells /");
   await wells.goto(`${origin}/`, { waitUntil: "networkidle" });

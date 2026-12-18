@@ -1,5 +1,21 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Homepage previews
+
+Published projects appear automatically in the order set in `src/content/projects/index.ts`. Each preview uses the hero image and switches to the last gallery frame on hover. Drafts stay off the homepage.
+
+For a standalone article or external link, import a local image in `src/content/previews.ts` and add an entry to `links`. Use a site path such as `/writing/field-notes/` for an existing page or a full HTTPS URL for an external link.
+
+```ts
+import cover from "./field-notes.webp";
+
+const links: Preview[] = [
+  { title: "Field notes", href: "/writing/field-notes/", image: cover },
+];
+```
+
+An optional `hoverImage` takes a second image import. Links appear before projects. Empty slots disappear as the row fills, and the row scrolls horizontally as it grows.
+
 ## Getting Started
 
 First, run the development server:

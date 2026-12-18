@@ -56,13 +56,6 @@ body {
   letter-spacing: -0.028em;
 }
 
-/* Act 2's second line rises from behind this soft lower edge. */
-.horizon-feather {
-  padding-bottom: 0.3em;
-  margin-bottom: -0.3em;
-  mask-image: linear-gradient(to bottom, #000 0%, #000 58%, transparent 88%);
-}
-
 /* The scroll cue's hairline: a faint line with light slowly drawing down it
    and draining out the bottom. */
 .horizon-cue-line {
@@ -88,5 +81,174 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .horizon-cue-line::after {
     animation: none;
+  }
+}
+
+.elsewhere {
+  position: absolute;
+  z-index: 10;
+  inset: 41% 0 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding-bottom: max(var(--m), env(safe-area-inset-bottom));
+}
+.elsewhere-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  padding-inline: var(--m);
+}
+
+/* Size the prints from the space between the plume and the footer. */
+.preview-space {
+  container-type: size;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+.previews {
+  --print-width: min(27vw, (100cqh - 68px) * 1.55);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--print-width);
+  gap: clamp(14px, 2vw, 36px);
+  padding: 5px calc(var(--m) + 36px) 5px var(--m);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  scroll-padding-inline: var(--m) calc(var(--m) + 36px);
+  scroll-snap-type: x mandatory;
+  mask-image: linear-gradient(to right, black calc(100% - var(--m) - 32px), transparent calc(100% - var(--m) - 10px));
+}
+.previews li {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.preview-link {
+  display: block;
+}
+.preview-link:focus-visible,
+.preview-controls button:focus-visible {
+  outline: 1px solid;
+  outline-offset: 3px;
+}
+.preview-print {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1.55;
+  border-radius: 4px;
+  background: #141413;
+}
+.preview-print img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.preview-alternate {
+  opacity: 0;
+}
+.preview-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: clamp(14px, 1.1vw, 17px);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.preview-controls {
+  position: absolute;
+  display: flex;
+  right: calc(var(--m) + 28px);
+  bottom: calc(100% - 14px);
+}
+.preview-controls button {
+  cursor: pointer;
+  width: 40px;
+  height: 40px;
+}
+.preview-controls button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+@media (pointer: coarse) {
+  .preview-controls {
+    display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .preview-link:hover .preview-alternate {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview-alternate {
+    transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* Unpublished spaces echo the three positions of the horizon in fine lines. */
+.proof {
+  container-type: inline-size;
+  background: #e5e4de;
+  color: #b8b7b0;
+}
+.proof::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-radial-gradient(circle at 50% 180%, transparent 0 calc(4cqw - 2px), currentColor calc(4cqw - 1px), transparent 4cqw);
+  mask-image: radial-gradient(circle at 50% 180%, black 0 57%, transparent 77%);
+}
+.proof-eclipse::before {
+  background: repeating-radial-gradient(circle at 50% 50%, transparent 0 calc(2cqw - 2px), currentColor calc(2cqw - 1px), transparent 2cqw);
+  mask-image: radial-gradient(circle at 50% 50%, transparent 22%, black 22.5%, transparent 47%);
+}
+.proof-set::before {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 767px) and (orientation: portrait) {
+  .elsewhere-footer {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .previews {
+    --print-width: min(74vw, (100cqh - 52px) * 1.55);
+  }
+}
+@media (max-width: 360px) {
+  .elsewhere-footer p {
+    display: none;
+  }
+  .elsewhere-footer {
+    grid-template-columns: 1fr auto;
+  }
+  .elsewhere-footer .horizon-display {
+    font-size: 32px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .elsewhere {
+    top: 39%;
+    padding-bottom: 12px;
+  }
+  .elsewhere-footer {
+    grid-template-columns: 1fr auto;
+  }
+  .elsewhere-footer .horizon-display {
+    font-size: 32px;
+  }
+  .previews {
+    --print-width: min(27vw, (100cqh - 46px) * 1.55);
+  }
+  [data-act="2"] nav {
+    margin-top: 12px;
+  }
+  [data-act="2"] a {
+    padding-block: 6px;
   }
 }
