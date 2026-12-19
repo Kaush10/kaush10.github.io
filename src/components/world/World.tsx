@@ -59,10 +59,27 @@ export function World({ projects }: { projects: Project[] }) {
     scene?.artwork(music.art);
   }, [scene, music.art]);
   useEffect(() => {
+    function isEditableTarget(target: EventTarget | null) {
+      if (!(target instanceof HTMLElement)) return false;
+      if (target.isContentEditable) return true;
+      const tag = target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      const contentEditable = target.getAttribute("contenteditable");
+      return contentEditable === "" || contentEditable === "true" || contentEditable === "plaintext-only";
+    }
     function navigate(event: KeyboardEvent) {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === "Escape") setStation("Overview");
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (isEditableTarget(event.target)) return;
+      if (event.key === "Escape") {
+        if (station !== "Overview") {
+          event.preventDefault();
+          setStation("Overview");
+        }
+        return;
+      }
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
         const delta = event.key === "ArrowRight" ? 1 : -1;
         const next = (stops.indexOf(station) + delta + stops.length) % stops.length;
         setStation(stops[next]);

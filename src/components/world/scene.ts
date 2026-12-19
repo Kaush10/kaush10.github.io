@@ -41,9 +41,15 @@ export async function mount(
   (pond.material as THREE.ShaderMaterial).uniforms.time = time;
   const events = new AbortController();
   let prints: ReturnType<typeof addPrints> | undefined;
+  let resizeObserver: ResizeObserver | undefined;
   let frame = 0;
+  let hoverFrame = 0;
   function dispose() {
     cancelAnimationFrame(frame);
+    frame = 0;
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = 0;
+    resizeObserver?.disconnect();
     events.abort();
     prints?.dispose();
     pond.dispose();
@@ -106,16 +112,44 @@ export async function mount(
     let station: Station = "Overview";
     let inset = 0;
     let last = 0;
-    function point(e: MouseEvent) {
-      pointer.set((e.clientX / canvas.clientWidth) * 2 - 1, 1 - (e.clientY / canvas.clientHeight) * 2);
+    let initialized = false;
+    let width = 0;
+    let height = 0;
+    let pixelRatio = 0;
+    let pointerDirty = false;
+    let pointerX = 0;
+    let pointerY = 0;
+    function updatePointer(clientX: number, clientY: number) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w <= 0 || h <= 0) return false;
+      pointer.set((clientX / w) * 2 - 1, 1 - (clientY / h) * 2);
+      return true;
+    }
+    function pickAtPointer() {
       ray.setFromCamera(pointer, camera);
       const hit = ray.intersectObjects(objects)[0];
       return hit && selectable.get(hit.object.name);
     }
+    function flushHover() {
+      hoverFrame = 0;
+      if (!pointerDirty || document.hidden) return;
+      pointerDirty = false;
+      canvas.style.cursor = updatePointer(pointerX, pointerY) && pickAtPointer() ? "pointer" : "";
+    }
+    function pause() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = 0;
+      last = 0;
+    }
     canvas.addEventListener(
       "click",
       (e) => {
-        const name = point(e);
+        pointerDirty = false;
+        if (!updatePointer(e.clientX, e.clientY)) return;
+        const name = pickAtPointer();
         if (name) pick(name);
       },
       options,
@@ -123,20 +157,49 @@ export async function mount(
     canvas.addEventListener(
       "pointermove",
       (e) => {
-        canvas.style.cursor = point(e) ? "pointer" : "";
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+        pointerDirty = true;
+        if (reduced.matches && !document.hidden && !hoverFrame) {
+          hoverFrame = requestAnimationFrame(flushHover);
+        }
       },
       options,
     );
-    canvas.addEventListener("pointerleave", () => pointer.set(0, 0), options);
+    canvas.addEventListener(
+      "pointerleave",
+      () => {
+        pointerDirty = false;
+        cancelAnimationFrame(hoverFrame);
+        hoverFrame = 0;
+        pointer.set(0, 0);
+        canvas.style.cursor = "";
+      },
+      options,
+    );
 
     function draw(now: number) {
+      frame = 0;
+      if (document.hidden) {
+        last = 0;
+        return;
+      }
       const w = canvas.clientWidth,
         h = canvas.clientHeight;
+      if (w <= 0 || h <= 0) {
+        last = 0;
+        return;
+      }
+      const shouldPick = pointerDirty;
+      if (shouldPick) {
+        pointerDirty = false;
+        updatePointer(pointerX, pointerY);
+      }
       const portrait = w <= 700 || h > w;
       const aspect = w / h;
       const overview = station === "Overview";
-      const dt = Math.min(0.1, (now - last) / 1000);
-      const immediate = !last || reduced.matches;
+      const dt = last ? Math.min(0.1, Math.max(0, (now - last) / 1000)) : 0;
+      const immediate = !initialized || reduced.matches;
       const amount = immediate ? 1 : 1 - Math.exp(-6.7 * dt);
       const view = views[station];
       eye.fromArray(view.eye);
@@ -165,27 +228,82 @@ export async function mount(
         record.rotation.z = -time.value * 1.45;
       }
       renderer.render(scene, camera);
+      if (shouldPick) {
+        canvas.style.cursor = pickAtPointer() ? "pointer" : "";
+      }
       last = now;
+      initialized = true;
       if (canvas.dataset.view !== station && camera.position.distanceToSquared(eye) < 0.0001)
         canvas.dataset.view = station;
-      if (!reduced.matches) frame = requestAnimationFrame(draw);
+      if (!reduced.matches && !document.hidden) frame = requestAnimationFrame(draw);
     }
     function refresh() {
+      if (document.hidden || canvas.clientWidth <= 0 || canvas.clientHeight <= 0) {
+        pause();
+        return;
+      }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(draw);
     }
+    function syncSize() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (w <= 0 || h <= 0) {
+        width = 0;
+        height = 0;
+        return false;
+      }
+      const dpr = Math.min(devicePixelRatio, 1.65);
+      if (w !== width || h !== height || dpr !== pixelRatio) {
+        width = w;
+        height = h;
+        pixelRatio = dpr;
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(w, h, false);
+      }
+      return true;
+    }
     function resize() {
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
-      renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+      if (!syncSize() || document.hidden) {
+        pause();
+        return;
+      }
       cancelAnimationFrame(frame);
+      frame = 0;
       draw(performance.now());
     }
+    function onVisibilityChange() {
+      if (document.hidden) {
+        pause();
+        return;
+      }
+      last = 0;
+      if (!syncSize()) return;
+      refresh();
+    }
     window.addEventListener("resize", resize, options);
+    document.addEventListener("visibilitychange", onVisibilityChange, options);
     reduced.addEventListener("change", refresh, options);
+    if (!events.signal.aborted && typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const dpr = Math.min(devicePixelRatio, 1.65);
+        if (w <= 0 || h <= 0) {
+          width = 0;
+          height = 0;
+          pause();
+          return;
+        }
+        if (w === width && h === height && dpr === pixelRatio && initialized && (frame || reduced.matches)) return;
+        resize();
+      });
+      resizeObserver.observe(canvas);
+    }
     renderer.debug.onShaderError = () => {
       throw new Error("Could not compile courtyard shaders");
     };
-    resize();
+    if (!events.signal.aborted) resize();
     return {
       focus(name: Station) {
         station = name;
