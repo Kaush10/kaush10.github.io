@@ -48,12 +48,15 @@ body {
 }
 
 /* The serif headings in every act. */
-.horizon-display {
+.horizon-display,
+.preview-caption {
   font-family: var(--font-serif), Georgia, serif;
   font-weight: 400;
+  letter-spacing: -0.028em;
+}
+.horizon-display {
   font-size: clamp(2.6rem, 4.65vw, 5.25rem);
   line-height: 0.9;
-  letter-spacing: -0.028em;
 }
 
 /* The scroll cue's hairline: a faint line with light slowly drawing down it
@@ -151,13 +154,15 @@ body {
 }
 .preview-caption {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 8px;
-  font-size: clamp(14px, 1.1vw, 17px);
-  line-height: 1.25;
-  letter-spacing: -0.015em;
+  margin-top: 10px;
+  font-size: clamp(1.5rem, 2.15vw, 2.125rem);
+  line-height: 1.08;
+}
+.preview-caption [aria-hidden] {
+  font: 0.68em/1 var(--font-sans), system-ui, sans-serif;
 }
 .preview-controls {
   position: absolute;
@@ -217,7 +222,7 @@ body {
     gap: 20px;
   }
   .previews {
-    --print-width: min(74vw, (100cqh - 52px) * 1.55);
+    --print-width: min(74vw, (100cqh - 62px) * 1.55);
   }
 }
 @media (max-width: 360px) {
@@ -243,7 +248,7 @@ body {
     font-size: 32px;
   }
   .previews {
-    --print-width: min(27vw, (100cqh - 46px) * 1.55);
+    --print-width: min(27vw, (100cqh - 56px) * 1.55);
   }
   [data-act="2"] nav {
     margin-top: 12px;

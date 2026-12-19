@@ -395,14 +395,15 @@ async function checkGestures(browser, origin) {
           await page.mouse.wheel(0, direction * amount);
         }
       }
-      await page.waitForTimeout(260);
+      // The glide is still moving at this point, with the destination legible.
+      await page.waitForTimeout(430);
       const visible = await page.evaluate((target) => {
         const opacity = (selector) => Number(getComputedStyle(document.querySelector(selector)).opacity);
         const acts = [opacity("h1"), opacity('[data-act="2"]'), opacity('[data-act="3"]')];
         return acts.every((value, i) => value === Number(i === target * 2));
       }, target);
       if (!visible) problems.push(`${label}: wrong text visible approaching ${target}`);
-      await page.waitForTimeout(210);
+      await page.waitForTimeout(160);
       const p = await progressOf(page);
       if (Math.abs(p - target) > 0.001) problems.push(`${label}: expected ${target}, got ${p}`);
       if (target !== 1) continue;
@@ -410,6 +411,12 @@ async function checkGestures(browser, origin) {
       const bounds = await card.boundingBox();
       if (!bounds || bounds.y < 0 || bounds.y + bounds.height > (await page.locator(".elsewhere-footer").boundingBox()).y)
         problems.push(`${label}: preview clipped or covers footer`);
+      const titleFits = await card.locator(".preview-caption").evaluate((caption) => {
+        const style = getComputedStyle(caption);
+        return style.fontFamily === getComputedStyle(document.querySelector(".elsewhere h2")).fontFamily &&
+          parseFloat(style.fontSize) >= 24 && caption.firstElementChild.scrollWidth <= caption.firstElementChild.clientWidth;
+      });
+      if (!titleFits) problems.push(`${label}: preview title too small, clipped, or in the wrong font`);
       if (touch) {
         await swipe(-190, 5);
         await page.waitForTimeout(500);
@@ -440,6 +447,62 @@ async function checkGestures(browser, origin) {
     await page.close();
     console.log(`${label}: all four section changes and Vinskal preview checked`);
   }
+}
+
+// A trackpad can start a new swipe before the old momentum stream ends.
+// Reproduce gradual acceleration and direction changes, not just wheel notches.
+async function checkTrackpad(browser, origin) {
+  const page = await browser.newPage(DESKTOP);
+  watch(page, "trackpad gestures");
+  await page.goto(origin, { waitUntil: "networkidle" });
+  const replay = (deltas) => page.evaluate(async (deltas) => {
+    for (const deltaY of deltas) {
+      const event = new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+      if (document.body.dispatchEvent(event)) window.scrollBy(0, deltaY);
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+  }, deltas);
+  const flick = [2, 8, 20, 45, 65, 54, 42, 36, 33, 28, 25, 18, 13, 9, 6, 5, 4, 3, 2, 2];
+  const light = [1, 2, 4, 6, 8, 9, 10, 11, 10, 9, 7, 5, 4, 3, 2, 1];
+  await replay(flick.slice(0, 9));
+  const early = await progressOf(page);
+  if (early < 0.04 || early > 0.24) problems.push(`trackpad: abrupt or delayed start at ${early}`);
+  await replay([...flick.slice(9), ...Array(18).fill(1)]);
+  if (await progressOf(page) !== 0.5) problems.push("trackpad: momentum missed the middle");
+  await replay(light);
+  await page.waitForTimeout(450);
+  if (await progressOf(page) !== 1) problems.push("trackpad: second lighter swipe ignored");
+  await replay(light.map((dy) => -dy));
+  await page.waitForTimeout(450);
+  if (await progressOf(page) !== 0.5) problems.push("trackpad: light upward swipe missed the middle");
+  await replay(flick.slice(0, 12));
+  await replay(light.map((dy) => -dy));
+  await page.waitForTimeout(450);
+  if (await progressOf(page) !== 0.5) problems.push("trackpad: mid-glide reversal failed");
+  await replay(Array(16).fill(2));
+  const slow = await progressOf(page);
+  await page.waitForTimeout(950);
+  if (slow <= 0.5 || slow >= 0.53 || await progressOf(page) !== 0.5)
+    problems.push(`trackpad: fine scroll did not settle from ${slow}`);
+  await page.keyboard.press("Home");
+  await replay([110]);
+  await page.waitForTimeout(170);
+  await replay([54, 36, 20, 12, 6, 3]);
+  await page.waitForTimeout(370);
+  if (await progressOf(page) !== 0.5) problems.push("trackpad: delayed momentum skipped the middle");
+  await page.mouse.move(355, 380);
+  await page.mouse.wheel(2, 80);
+  await page.waitForTimeout(105);
+  await page.mouse.wheel(6, 3);
+  await page.waitForTimeout(550);
+  if (await progressOf(page) !== 1) problems.push("trackpad: diagonal drift interrupted a swipe");
+  await page.locator(".previews").hover();
+  await page.mouse.wheel(350, 0);
+  await page.waitForTimeout(500);
+  if (!await page.locator(".previews").evaluate((row) => row.scrollLeft > 0) || await progressOf(page) !== 1)
+    problems.push("trackpad: horizontal swipe did not stay in preview strip");
+  await page.close();
+  console.log("Trackpad acceleration, momentum, second swipe, reversal and fine scroll checked");
 }
 
 const server = await serve();
@@ -624,6 +687,7 @@ try {
 
 
   await checkGestures(browser, origin);
+  await checkTrackpad(browser, origin);
 
   // Fine scrolls still settle gently after the visitor lets go.
   const wells = await browser.newPage({ viewport: { width: 1440, height: 900 } });

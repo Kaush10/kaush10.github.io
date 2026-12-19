@@ -14,7 +14,7 @@ export function useScrollWells(
   trackRef: RefObject<HTMLElement | null>,
   { enabled, reduceMotion }: { enabled: boolean; reduceMotion: boolean },
 ) {
-  const glide = useRef({ frame: 0, wroteY: NaN, target: 0 });
+  const glide = useRef({ frame: 0, wroteY: NaN, target: 0, settling: false });
   const range = useCallback(() => Math.max(1, (trackRef.current?.offsetHeight ?? 0) - window.innerHeight), [trackRef]);
   const stop = useCallback(() => {
     cancelAnimationFrame(glide.current.frame);
@@ -33,15 +33,17 @@ export function useScrollWells(
     if (reduceMotion || motion === "jump" || Math.abs(to - from) < 1) return write(to);
 
     const settle = motion === "settle";
-    const duration = settle ? 560 : 400;
+    const duration = settle ? 560 : 520;
     const start = performance.now();
     const step = (now: number) => {
       const t = Math.max(0, Math.min(1, (now - start) / duration));
-      // A swipe carries speed into the transition. Gravity starts from rest.
-      const eased = settle ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 3;
+      // Start at one viewport per transition, then brake into the stop.
+      // The gentle pull starts from rest instead.
+      const eased = settle ? t * t * (3 - 2 * t) : t + t * t * (1 - t);
       write(from + (to - from) * eased);
       g.frame = t < 1 ? requestAnimationFrame(step) : 0;
     };
+    g.settling = settle;
     g.wroteY = from;
     g.target = target;
     g.frame = requestAnimationFrame(step);
@@ -61,6 +63,7 @@ export function useScrollWells(
       clearTimeout(rest);
       if (held || g.frame) return;
       rest = window.setTimeout(() => {
+        if (g.frame || held) return;
         const p = position();
         if (Math.abs(p - nearest(p)) > 0.001) goTo(nearest(p), "settle");
       }, 300);
@@ -78,41 +81,61 @@ export function useScrollWells(
       settle();
     };
 
-    // One trackpad flick can deliver hundreds of decaying events. Only a
-    // pause, reversal or a fresh acceleration can begin another step.
+    // Trackpads report a stream of pixel deltas. Accumulate travel above a
+    // slow scrub's pace, independent of event frequency and frame boundaries.
     let lastAt = -Infinity;
     let lastDelta = 0;
+    let travel = 0;
     let committedAt: number | null = null;
-    let burst = 0;
-    let burstAt = 0;
+    let tail = Infinity;
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
-      const now = performance.now();
-      const renewed = committedAt !== null && now - committedAt > 250 &&
-        Math.abs(dy) >= 18 && Math.abs(dy) > 2 * Math.abs(lastDelta);
-      const fresh = now - lastAt > 160 || dy * lastDelta < 0 || renewed;
-      lastAt = now;
-      lastDelta = dy;
-      if (fresh) committedAt = null;
-      if (committedAt !== null) {
-        e.preventDefault();
-        return;
-      }
-      if (fresh || now - burstAt > 80) {
-        burst = 0;
-        burstAt = now;
-      }
-      burst += dy;
-      if (Math.abs(burst) < 36) {
-        // Let fine movements scrub the actual document, including the scrollbar.
-        interrupt();
-        settle();
+      if (e.ctrlKey || e.shiftKey || !e.deltaY) return;
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) {
+        // A few diagonal pixels at lift-off mustn't cancel a vertical glide.
+        // Once parked, horizontal swipes belong to the preview strip.
+        if (g.frame) e.preventDefault();
         return;
       }
       e.preventDefault();
-      committedAt = now;
-      goTo(adjacent(g.frame ? g.target : position(), dy), "glide");
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+      const amount = Math.abs(dy);
+      const dt = e.timeStamp - lastAt;
+      const stepping = g.frame !== 0 && !g.settling;
+      // A delayed, smaller event during the same glide is still momentum.
+      const coasting = stepping && amount < Math.abs(lastDelta);
+      if (dy * lastDelta < 0 || (dt > 150 && !coasting)) {
+        travel = 0;
+        committedAt = null;
+      }
+      lastAt = e.timeStamp;
+      lastDelta = dy;
+
+      // Momentum usually decays for longer than the transition. A second
+      // swipe ramps up from that low point over several small events.
+      if (committedAt !== null) {
+        if (e.timeStamp - committedAt < 180) return;
+        tail = Math.min(tail, amount);
+        if (amount < 1.5 * tail + 2) {
+          travel = 0;
+          return;
+        }
+      }
+      travel = Math.max(0, travel - 0.15 * dt) + amount;
+      if (travel < 22) {
+        if (committedAt !== null || stepping) return;
+        // Own the small deltas too so a pending native scroll can't interrupt
+        // the first animated frame when this gesture becomes a swipe.
+        interrupt();
+        window.scrollBy({ top: dy, behavior: "instant" });
+        settle();
+        return;
+      }
+
+      travel = 0;
+      tail = Infinity;
+      committedAt = e.timeStamp;
+      clearTimeout(rest);
+      goTo(adjacent(stepping ? g.target : position(), dy), "glide");
     };
 
     // Leave horizontal swipes to the native preview scroller. A vertical
