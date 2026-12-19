@@ -6,6 +6,7 @@ const PLAYER_BASE = "https://api.spotify.com/v1/me/player/";
 
 let cachedToken = null;
 let pendingToken = null;
+let tokenGeneration = 0;
 
 class SpotifyError extends Error {
   constructor(message, { status = 502, retryAfter = null } = {}) {
@@ -15,9 +16,18 @@ class SpotifyError extends Error {
   }
 }
 
+function invalidateTokenCache(key) {
+  tokenGeneration += 1;
+  if (!key || cachedToken?.key === key) {
+    cachedToken = null;
+  }
+  if (!key || pendingToken?.key === key) {
+    pendingToken = null;
+  }
+}
+
 export function resetTokenCache() {
-  cachedToken = null;
-  pendingToken = null;
+  invalidateTokenCache();
 }
 
 function credentialKey(env) {
@@ -30,18 +40,46 @@ function hasValidToken(entry, key, now = Date.now()) {
   return Boolean(entry && entry.key === key && now < entry.expiresAt - TOKEN_REFRESH_BUFFER_MS);
 }
 
+function encodeBasicAuth(id, secret) {
+  const bytes = new TextEncoder().encode(`${id}:${secret}`);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return `Basic ${btoa(binary)}`;
+}
+
+async function cancelBody(response) {
+  try {
+    await response?.body?.cancel?.();
+  } catch {
+    // Ignore stream cancellation errors on already-closed or locked bodies.
+  }
+}
+
 async function spotify(url, init) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(6000) });
   if (response.status === 429) {
+    const retryAfter = response.headers.get("Retry-After")?.trim() || null;
+    await cancelBody(response);
     throw new SpotifyError("Rate limited", {
       status: 429,
-      retryAfter: response.headers.get("Retry-After")?.trim() || null,
+      retryAfter,
     });
   }
   if (!response.ok) {
+    await cancelBody(response);
     throw new SpotifyError("Spotify unavailable", { status: response.status });
   }
-  return response.status === 204 ? null : response.json();
+  if (response.status === 204) {
+    await cancelBody(response);
+    return null;
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new SpotifyError("Invalid Spotify response");
+  }
 }
 
 async function getAccessToken(env, { forceRefresh = false } = {}) {
@@ -52,13 +90,14 @@ async function getAccessToken(env, { forceRefresh = false } = {}) {
   if (!forceRefresh && pendingToken?.key === key) {
     return pendingToken.promise;
   }
-  if (forceRefresh && cachedToken?.key === key) {
-    cachedToken = null;
+  if (forceRefresh) {
+    invalidateTokenCache(key);
   }
+  const generation = ++tokenGeneration;
   const promise = (async () => {
     const auth = await spotify("https://accounts.spotify.com/api/token", {
       method: "POST",
-      headers: { Authorization: "Basic " + btoa(id + ":" + secret) },
+      headers: { Authorization: encodeBasicAuth(id, secret) },
       body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }),
     });
     if (!auth?.access_token) throw new SpotifyError("No access token");
@@ -68,10 +107,12 @@ async function getAccessToken(env, { forceRefresh = false } = {}) {
         : DEFAULT_TOKEN_TTL_SECONDS;
     const expiresAt = Date.now() + ttlSeconds * 1000;
     const entry = { key, token: auth.access_token, expiresAt };
-    if (hasValidToken(entry, key)) {
-      cachedToken = entry;
-    } else if (cachedToken?.key === key) {
-      cachedToken = null;
+    if (generation === tokenGeneration) {
+      if (hasValidToken(entry, key)) {
+        cachedToken = entry;
+      } else if (cachedToken?.key === key) {
+        cachedToken = null;
+      }
     }
     return auth.access_token;
   })();
@@ -84,22 +125,42 @@ async function getAccessToken(env, { forceRefresh = false } = {}) {
   }
 }
 
+function sanitizeMs(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function parseHttpsUrl(value) {
+  if (typeof value !== "string" || !value) return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 function formatTrack(item, progressMs, source) {
   if (!item || item.is_local) return null;
   if (item.type && item.type !== "track") return null;
-  const artist = Array.isArray(item.artists) ? item.artists.map((a) => a?.name).filter(Boolean).join(", ") : "";
-  if (!item.name || !artist || !item.album?.name || !item.external_urls?.spotify) {
+  const title = typeof item.name === "string" && item.name.trim() ? item.name : "";
+  const artist = Array.isArray(item.artists)
+    ? item.artists.map((a) => (typeof a?.name === "string" ? a.name.trim() : "")).filter(Boolean).join(", ")
+    : "";
+  const trackUrl = parseHttpsUrl(item.external_urls?.spotify);
+  if (!title || !artist || !trackUrl) {
     return null;
   }
+  const album = typeof item.album?.name === "string" ? item.album.name : "";
+  const albumArtUrl = parseHttpsUrl(item.album?.images?.[0]?.url);
   return {
     isPlaying: source === "current",
-    title: item.name,
+    title,
     artist,
-    album: item.album.name,
-    albumArtUrl: item.album.images?.[0]?.url ?? null,
-    trackUrl: item.external_urls.spotify,
-    progressMs: progressMs ?? 0,
-    durationMs: item.duration_ms ?? 0,
+    album,
+    albumArtUrl,
+    trackUrl,
+    progressMs: sanitizeMs(progressMs),
+    durationMs: sanitizeMs(item.duration_ms),
     source,
   };
 }
@@ -128,15 +189,21 @@ async function playback(env) {
       return await spotify(PLAYER_BASE + path, { headers: { Authorization: "Bearer " + token } });
     } catch (error) {
       if (error instanceof SpotifyError && error.status === 401) {
-        if (cachedToken?.key === key) cachedToken = null;
+        if (!cachedToken || (cachedToken.key === key && cachedToken.token === token)) {
+          invalidateTokenCache(key);
+        }
         if (!refreshed) {
           refreshed = true;
           token = await getAccessToken(env, { forceRefresh: true });
           try {
             return await spotify(PLAYER_BASE + path, { headers: { Authorization: "Bearer " + token } });
           } catch (retryError) {
-            if (retryError instanceof SpotifyError && retryError.status === 401 && cachedToken?.key === key) {
-              cachedToken = null;
+            if (
+              retryError instanceof SpotifyError &&
+              retryError.status === 401 &&
+              (!cachedToken || (cachedToken.key === key && cachedToken.token === token))
+            ) {
+              invalidateTokenCache(key);
             }
             throw retryError;
           }
@@ -152,15 +219,20 @@ async function playback(env) {
     if (liveTrack) return liveTrack;
   }
   const recent = await playerGet("recently-played?limit=1");
-  return formatTrack(recent?.items?.[0]?.track, 0, "recent") ?? idleResponse();
+  const recentItems = Array.isArray(recent?.items) ? recent.items : [];
+  for (const entry of recentItems) {
+    const track = formatTrack(entry?.track, 0, "recent");
+    if (track) return track;
+  }
+  return idleResponse();
 }
 
 function getEdgeCache() {
   return typeof caches !== "undefined" && caches?.default ? caches.default : null;
 }
 
-function edgeCacheKey(request, origin) {
-  const url = new URL(request.url);
+function edgeCacheKey(requestUrl, origin) {
+  const url = new URL(requestUrl.href);
   url.search = "";
   url.searchParams.set("__origin", origin ?? "none");
   return new Request(url.toString(), { method: "GET" });
@@ -172,7 +244,13 @@ const worker = {
     const headers = new Headers({ Vary: "Origin" });
     if (origin && !origins.has(origin)) return new Response(null, { status: 403, headers });
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
-    if (new URL(request.url).pathname !== "/") return new Response(null, { status: 404, headers });
+    let requestUrl;
+    try {
+      requestUrl = new URL(request.url);
+    } catch {
+      return new Response(null, { status: 400, headers });
+    }
+    if (requestUrl.pathname !== "/") return new Response(null, { status: 404, headers });
     if (request.method === "OPTIONS") {
       headers.set("Access-Control-Allow-Methods", "GET");
       return new Response(null, { status: 204, headers });
@@ -180,7 +258,7 @@ const worker = {
     if (request.method !== "GET") return new Response(null, { status: 405, headers });
 
     const cache = getEdgeCache();
-    const cacheKey = cache ? edgeCacheKey(request, origin) : null;
+    const cacheKey = cache ? edgeCacheKey(requestUrl, origin) : null;
     if (cache && cacheKey) {
       try {
         const cached = await cache.match(cacheKey);
