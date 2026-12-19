@@ -7,10 +7,23 @@ import "./room.css";
 // so its lamp toggle and page-wide invert filter never reach the other
 // rooms: moving between root layouts is a full page load.
 
+const ABOUT_TITLE = "Kaush Rajesh · about";
+const ABOUT_DESCRIPTION =
+  "Kaush Rajesh studies brain & cognitive science at UIUC and leads product design at Vinskal.";
+const ABOUT_URL = "https://kaushrajesh.com/about/";
+
 export const metadata: Metadata = {
-  title: "Kaush Rajesh · about",
-  description:
-    "Kaush Rajesh studies brain & cognitive science at UIUC and leads product design at Vinskal.",
+  title: ABOUT_TITLE,
+  description: ABOUT_DESCRIPTION,
+  alternates: {
+    canonical: ABOUT_URL,
+  },
+  openGraph: {
+    title: ABOUT_TITLE,
+    description: ABOUT_DESCRIPTION,
+    url: ABOUT_URL,
+    type: "website",
+  },
 };
 
 export const viewport: Viewport = {
