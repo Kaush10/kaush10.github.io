@@ -247,7 +247,8 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
   spot.shadow.camera.near = 2;
   spot.shadow.camera.far = 12;
   scene.add(spot, spot.target);
-  scene.add(new THREE.AmbientLight("#ffffff", 0.06));
+  const ambient = new THREE.AmbientLight("#ffffff", 0.06);
+  scene.add(ambient);
 
   // Ground: invisible except for the shadow falling on it. The shadow is
   // faint and wide while the sheet is high, and darkens and sharpens as it
@@ -329,9 +330,10 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
   };
 
   const pool = () => {
-    camera.updateMatrixWorld(); // project() reads the camera's matrices, which only update on render otherwise
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
+    if (w <= 0 || h <= 0) return { x: 0, y: 0, w: 0, h: 0 };
+    camera.updateMatrixWorld(); // project() reads the camera's matrices, which only update on render otherwise
     const xs: number[] = [];
     const ys: number[] = [];
     for (let i = 0; i < 32; i++) {
@@ -354,7 +356,13 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
       material.dispose();
       texture.dispose();
       ground.geometry.dispose();
-      (ground.material as THREE.Material).dispose();
+      shadowMaterial.dispose();
+      spot.shadow.map?.dispose();
+      spot.shadow.map = null;
+      spot.shadow.mapPass?.dispose();
+      spot.shadow.mapPass = null;
+      spot.dispose();
+      ambient.dispose();
       renderer.dispose();
     },
   };

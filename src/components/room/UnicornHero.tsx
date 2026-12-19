@@ -82,9 +82,15 @@ function smoothOutline(data: { layers?: SceneLayer[] }) {
 }
 
 /** Loads the scene, applies the adjustments, and puts it on the page for the SDK. */
-async function prepareScene(src: string) {
-  const response = await fetch(src);
+async function prepareScene(src: string, signal?: AbortSignal) {
+  const response = await fetch(src, { signal });
+  if (!response.ok) {
+    throw new Error(`Failed to load Unicorn Studio scene (${response.status})`);
+  }
   const data = smoothOutline(adjustForPhones(await response.json()));
+  if (signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError");
+  }
   const scriptId = "unicorn-scene";
   let script = document.getElementById(scriptId);
   if (!script) {
@@ -106,16 +112,23 @@ declare global {
 let sdkPromise: Promise<UnicornStudioSDK> | null = null;
 
 function loadSdk() {
+  if (window.UnicornStudio) return Promise.resolve(window.UnicornStudio);
   sdkPromise ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = SDK_URL;
     script.async = true;
-    script.onload = () =>
-      window.UnicornStudio
-        ? resolve(window.UnicornStudio)
-        : reject(new Error("Unicorn Studio SDK loaded without a global"));
+    script.onload = () => {
+      if (window.UnicornStudio) {
+        resolve(window.UnicornStudio);
+      } else {
+        sdkPromise = null;
+        script.remove();
+        reject(new Error("Unicorn Studio SDK loaded without a global"));
+      }
+    };
     script.onerror = () => {
       sdkPromise = null;
+      script.remove();
       reject(new Error("Failed to load Unicorn Studio SDK"));
     };
     document.head.appendChild(script);
@@ -150,7 +163,16 @@ export function UnicornHero({
     const element = containerRef.current;
     if (!element) return;
     let cancelled = false;
+    let settled = false;
     let scene: Scene | undefined;
+    const controller = new AbortController();
+
+    const destroyScene = () => {
+      if (!scene) return;
+      const current = scene;
+      scene = undefined;
+      current.destroy();
+    };
 
     // Render at the screen's own pixel density (capped at 2×), so the scene
     // and the name it draws stay as sharp as the HTML around them. Anything
@@ -159,37 +181,55 @@ export function UnicornHero({
 
     const root = document.documentElement;
     const settle = (state: Load) => {
-      if (cancelled) return;
+      if (cancelled || settled) return;
+      settled = true;
       clearTimeout(giveUp);
+      if (state === "failed") {
+        controller.abort();
+        destroyScene();
+      }
       root.dataset.entered = "";
       setLoad(state);
     };
     const giveUp = setTimeout(() => settle("failed"), GIVE_UP_MS);
 
-    Promise.all([loadSdk(), prepareScene(src)])
-      .then(([sdk, filePath]) =>
-        sdk.addScene({ element, filePath, scale: 1, dpi }),
-      )
+    Promise.all([loadSdk(), prepareScene(src, controller.signal)])
+      .then(([sdk, filePath]) => {
+        if (cancelled || settled) return null;
+        return sdk.addScene({ element, filePath, scale: 1, dpi });
+      })
       .then(async (created) => {
-        if (cancelled) {
+        if (!created) return;
+        if (cancelled || settled) {
           created.destroy();
           return;
         }
         scene = created;
         // Two frames: the scene has drawn a whole frame before anyone sees it.
         await nextFrame();
+        if (cancelled || settled) {
+          destroyScene();
+          return;
+        }
         await nextFrame();
+        if (cancelled || settled) {
+          destroyScene();
+          return;
+        }
         settle("ready");
       })
       .catch((error: unknown) => {
+        if (cancelled || settled) return;
         console.error(error);
         settle("failed");
       });
 
     return () => {
       cancelled = true;
+      settled = true;
       clearTimeout(giveUp);
-      scene?.destroy();
+      controller.abort();
+      destroyScene();
       delete root.dataset.entered;
       setLoad("loading");
     };

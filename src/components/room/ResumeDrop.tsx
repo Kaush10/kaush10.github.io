@@ -73,7 +73,12 @@ export function ResumeDrop({ href }: { href: string }) {
     let touchdown = 0;
     let raf = 0;
     let started = false;
+    let playing = false;
+    let finished = false;
+    let didLand = false;
     let disposed = false;
+    let elapsed = -LIGHT_LEAD;
+    let lastNow = 0;
 
     let pending: Promise<PaperScene | null> | null = null;
     const load = () => {
@@ -94,6 +99,47 @@ export function ResumeDrop({ href }: { href: string }) {
       return pending;
     };
 
+    const tick = (now: number) => {
+      raf = 0;
+      if (disposed || !playing || !scene || document.hidden) return;
+      if (lastNow) {
+        elapsed += Math.max(0, (now - lastNow) / 1000);
+      }
+      lastNow = now;
+      const t = start + Math.max(0, elapsed);
+      const pose = scene.render(Math.min(t, duration));
+      canvas.style.filter =
+        pose.blur > 0.01
+          ? `blur(${(pose.blur * BLUR_MAX).toFixed(2)}px)`
+          : "";
+      if (!didLand && t >= touchdown - UNLOCK_BEFORE) {
+        didLand = true;
+        setLanded(true);
+      }
+      if (t < duration) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        playing = false;
+        finished = true;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (disposed || !playing || !scene) return;
+      if (document.hidden) {
+        if (lastNow) {
+          elapsed += Math.max(0, (performance.now() - lastNow) / 1000);
+          lastNow = 0;
+        }
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else if (!raf) {
+        lastNow = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     const play = async () => {
       if (started) return;
       started = true;
@@ -102,27 +148,29 @@ export function ResumeDrop({ href }: { href: string }) {
       const s = await load();
       if (disposed) return;
       if (!s) {
-        setLanded(true);
+        finished = true;
+        if (!didLand) {
+          didLand = true;
+          setLanded(true);
+        }
         return;
       }
       if (reduceMotion) {
         s.render(duration);
-        setLanded(true);
+        canvas.style.filter = "";
+        finished = true;
+        if (!didLand) {
+          didLand = true;
+          setLanded(true);
+        }
         return;
       }
-      const t0 = performance.now() + LIGHT_LEAD * 1000;
-      const tick = (now: number) => {
-        const t = start + Math.max(0, (now - t0) / 1000);
-        const pose = s.render(Math.min(t, duration));
-        canvas.style.filter =
-          pose.blur > 0.01
-            ? `blur(${(pose.blur * BLUR_MAX).toFixed(2)}px)`
-            : "";
-        if (t >= touchdown - UNLOCK_BEFORE) setLanded(true);
-        if (t < duration) raf = requestAnimationFrame(tick);
-        else raf = 0;
-      };
-      raf = requestAnimationFrame(tick);
+      elapsed = -LIGHT_LEAD;
+      playing = true;
+      if (!document.hidden) {
+        lastNow = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
     };
 
     // Load three.js a screen early. The light comes on once the stage is all
@@ -150,16 +198,27 @@ export function ResumeDrop({ href }: { href: string }) {
       if (!scene) return;
       scene.resize();
       setPool(widen(inStage(scene.pool(), canvas)));
-      if (!raf) scene.render(started ? duration : start);
+      if (!raf) {
+        const t = finished
+          ? duration
+          : playing
+            ? start + Math.max(0, elapsed)
+            : start;
+        scene.render(t);
+      }
     });
     resize.observe(stage);
 
     return () => {
       disposed = true;
+      playing = false;
       cancelAnimationFrame(raf);
+      raf = 0;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       near.disconnect();
       inView.disconnect();
       resize.disconnect();
+      canvas.style.filter = "";
       (scene as PaperScene | null)?.dispose();
     };
   }, []);

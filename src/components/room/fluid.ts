@@ -70,13 +70,20 @@ function onPointerUp(event: PointerEvent) {
   if (event.pointerType !== "mouse") field.pointerActive = false;
 }
 
-function drift(s: number, p: number[], a: number, b: number, c: number) {
+function drift(s: number, p: number[], offset: number, a: number, b: number, c: number) {
   return (
-    a * Math.sin(s * 0.37 + p[0]) + b * Math.sin(s * 0.83 + p[1]) + c * Math.sin(s * 1.61 + p[2])
+    a * Math.sin(s * 0.37 + p[offset]) +
+    b * Math.sin(s * 0.83 + p[offset + 1]) +
+    c * Math.sin(s * 1.61 + p[offset + 2])
   );
 }
 
 function tick(now: number) {
+  if (document.hidden) {
+    field.frame = 0;
+    return;
+  }
+
   const dt = Math.min(0.05, (now - (field.lastT || now)) / 1000) || 1 / 60;
   field.lastT = now;
 
@@ -95,7 +102,12 @@ function tick(now: number) {
   // Read every anchor's layout first, then write every transform, so the
   // browser never has to lay the page out more than once per frame.
   for (const body of bodies) {
-    const rect = body.el.parentElement!.getBoundingClientRect();
+    const parent = body.el.parentElement;
+    if (!parent) {
+      body.visible = false;
+      continue;
+    }
+    const rect = parent.getBoundingClientRect();
     body.cx = rect.left + rect.width / 2;
     body.cy = rect.top + rect.height / 2;
     body.visible = rect.bottom > -200 && rect.top < viewport + 200;
@@ -105,9 +117,9 @@ function tick(now: number) {
     const { weight, phases } = body;
     const m = weight;
 
-    const targetX = drift(s, phases, 2.6, 1.3, 0.6);
+    const targetX = drift(s, phases, 0, 2.6, 1.3, 0.6);
     const drag = Math.tanh(field.scrollV / 2400) * MAX_SCROLL_DRAG * weight;
-    const targetY = drift(s, phases.slice(3), 3.8, 1.9, 0.9) + drag;
+    const targetY = drift(s, phases, 3, 3.8, 1.9, 0.9) + drag;
 
     let fx = 0;
     let fy = 0;
@@ -131,7 +143,7 @@ function tick(now: number) {
     // The free end trails the anchored end, so vertical motion tilts the
     // body around the edge it hangs from.
     const hang = body.anchor === "end" ? 1 : -1;
-    const targetR = Math.tanh((body.vy * hang) / 90) * 1.4 + drift(s, phases.slice(6), 0.22, 0.1, 0);
+    const targetR = Math.tanh((body.vy * hang) / 90) * 1.4 + drift(s, phases, 6, 0.22, 0.1, 0);
     body.r += (targetR - body.r) * Math.min(1, dt * 5);
   }
 
@@ -143,6 +155,19 @@ function tick(now: number) {
   field.frame = requestAnimationFrame(tick);
 }
 
+function onVisibilityChange() {
+  if (document.hidden) {
+    cancelAnimationFrame(field.frame);
+    field.frame = 0;
+    field.lastT = 0;
+    field.pointerActive = false;
+  } else if (bodies.size > 0 && !field.frame) {
+    field.lastT = 0;
+    field.scrollY = window.scrollY;
+    field.frame = requestAnimationFrame(tick);
+  }
+}
+
 function start() {
   field.scrollY = window.scrollY;
   field.lastT = 0;
@@ -150,15 +175,21 @@ function start() {
   window.addEventListener("pointerup", onPointerUp, { passive: true });
   window.addEventListener("pointercancel", onPointerGone, { passive: true });
   document.documentElement.addEventListener("pointerleave", onPointerGone);
-  field.frame = requestAnimationFrame(tick);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  if (!document.hidden) {
+    field.frame = requestAnimationFrame(tick);
+  }
 }
 
 function stop() {
   cancelAnimationFrame(field.frame);
+  field.frame = 0;
+  field.lastT = 0;
   window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("pointerup", onPointerUp);
   window.removeEventListener("pointercancel", onPointerGone);
   document.documentElement.removeEventListener("pointerleave", onPointerGone);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
   field.pointerActive = false;
 }
 
