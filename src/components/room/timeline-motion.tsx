@@ -77,7 +77,7 @@ const LIGHT_END = [92, 92, 98];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** The light's colour and glow at fraction `t` (0 top, 1 bottom) of the track. */
-export function lightAt(t: number) {
+function lightAt(t: number) {
   const k = Math.min(1, Math.max(0, t));
   const [r, g, b] = LIGHT_TOP.map((v, i) =>
     Math.round(mix(v, LIGHT_END[i], k)),

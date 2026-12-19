@@ -5,11 +5,8 @@ import { useEffect, useRef, useState } from "react";
 const SDK_URL =
   "https://cdn.jsdelivr.net/gh/hiunicornstudio/unicornstudio.js@v2.3.0/dist/unicornStudio.umd.js";
 
-type Layer = { hide: () => void };
-
 type Scene = {
   destroy: () => void;
-  getLayer: (idOrName: string) => Layer | undefined;
 };
 
 type UnicornStudioSDK = {
@@ -142,16 +139,12 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  */
 export function UnicornHero({
   src,
-  hiddenLayers = [],
 }: {
   /** URL of the scene's published JSON (saved into public/ by `npm run scene:pull`). */
   src: string;
-  /** Scene layers to hide, by public name (see scene.getLayers()), e.g. text the page renders as HTML. */
-  hiddenLayers?: string[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [load, setLoad] = useState<Load>("loading");
-  const hiddenKey = hiddenLayers.join("\n");
 
   useEffect(() => {
     const element = containerRef.current;
@@ -183,9 +176,6 @@ export function UnicornHero({
           return;
         }
         scene = created;
-        for (const name of hiddenKey ? hiddenKey.split("\n") : []) {
-          created.getLayer(name)?.hide();
-        }
         // Two frames: the scene has drawn a whole frame before anyone sees it.
         await nextFrame();
         await nextFrame();
@@ -203,7 +193,7 @@ export function UnicornHero({
       delete root.dataset.entered;
       setLoad("loading");
     };
-  }, [src, hiddenKey]);
+  }, [src]);
 
   return (
     <div aria-hidden className="absolute inset-0">

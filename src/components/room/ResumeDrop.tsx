@@ -75,25 +75,31 @@ export function ResumeDrop({ href }: { href: string }) {
     let started = false;
     let disposed = false;
 
-    const load = import("@/components/room/paper-fall").then((m) => {
-      if (disposed) return null;
-      scene = m.createPaperScene(canvas);
-      start = m.START;
-      duration = m.DURATION;
-      touchdown = m.FALL;
-      setPool(widen(inStage(scene.pool(), canvas)));
-      scene.render(start);
-      return scene;
-    })
-      // No WebGL: no paper, but the link below still has to appear.
-      .catch(() => null);
+    let pending: Promise<PaperScene | null> | null = null;
+    const load = () => {
+      if (pending) return pending;
+      pending = import("@/components/room/paper-fall")
+        .then((m) => {
+          if (disposed) return null;
+          scene = m.createPaperScene(canvas);
+          start = m.START;
+          duration = m.DURATION;
+          touchdown = m.FALL;
+          setPool(widen(inStage(scene.pool(), canvas)));
+          scene.render(start);
+          return scene;
+        })
+        // No WebGL: no paper, but the link below still has to appear.
+        .catch(() => null);
+      return pending;
+    };
 
     const play = async () => {
       if (started) return;
       started = true;
       timelineLit.set(1);
       setLit(true);
-      const s = await load;
+      const s = await load();
       if (disposed) return;
       if (!s) {
         setLanded(true);
@@ -121,9 +127,16 @@ export function ResumeDrop({ href }: { href: string }) {
 
     // Load three.js a screen early. The light comes on once the stage is all
     // but fully in view, which is the bottom of the page.
-    const near = new IntersectionObserver(([e]) => e.isIntersecting && load, {
-      rootMargin: "100% 0px",
-    });
+    const near = new IntersectionObserver(
+      ([e]) => {
+        if (!e.isIntersecting) return;
+        near.disconnect();
+        void load();
+      },
+      {
+        rootMargin: "100% 0px",
+      },
+    );
     const inView = new IntersectionObserver(
       ([e]) => e.intersectionRatio > 0.85 && play(),
       {

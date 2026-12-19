@@ -10,8 +10,8 @@
 type Hex = `#${string}`;
 type Stop = readonly [t: number, hex: Hex];
 
-export const BONE: Hex = "#eeeeea";
-export const MIDNIGHT: Hex = "#090810";
+const BONE: Hex = "#eeeeea";
+const MIDNIGHT: Hex = "#090810";
 
 /** How far inside the rim (in screen heights) the body's ramp reaches midnight. */
 export const INSIDE_DEPTH = 0.15;

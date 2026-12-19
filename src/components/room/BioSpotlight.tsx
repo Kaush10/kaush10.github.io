@@ -55,10 +55,6 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     const lean = leanRef.current;
     if (!section || !lean) return;
 
-    // Design board: ?spot=niche|beam picks a lighting treatment to compare.
-    const variant = new URLSearchParams(window.location.search).get("spot");
-    if (variant) section.dataset.variant = variant;
-
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let active = false;
     const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -131,7 +127,6 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       <div aria-hidden className="recess pointer-events-none">
         <div className="recess-panel">
           <div className="spot-wash" />
-          <div className="spot-scallop" />
           <div className="spot-grain" />
         </div>
       </div>
