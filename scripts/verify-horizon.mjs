@@ -485,6 +485,15 @@ async function checkTrackpad(browser, origin) {
   if (slow <= 0.5 || slow >= 0.53 || await progressOf(page) !== 0.5)
     problems.push(`trackpad: fine scroll did not settle from ${slow}`);
 
+  // A sustained drag around 210 px/s should follow the fingers even after
+  // covering several times the distance of a short flick.
+  const drag = Array.from({ length: 60 }, (_, i) => 3 + i % 2);
+  await replay(drag);
+  const moved = await page.evaluate(() => scrollY - innerHeight);
+  if (Math.abs(moved - 210) > 1) problems.push(`trackpad: 210px manual drag moved ${moved}px`);
+  await page.waitForTimeout(950);
+  if (await progressOf(page) !== 0.5) problems.push("trackpad: manual drag missed the middle on release");
+
   // A little extra pressure, even after landing, still belongs to the
   // first swipe. A stray opposite tick should not release that swipe.
   for (const [name, extra] of [

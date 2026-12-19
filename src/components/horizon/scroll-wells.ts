@@ -3,6 +3,7 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
 type Motion = "glide" | "jump" | "settle";
 
 const SWIPE_PX = 38;
+const MANUAL_PX_PER_MS = 0.24;
 const RELEASE_MS = 160;
 const MOMENTUM_PX = 2;
 
@@ -123,7 +124,7 @@ export function useScrollWells(
 
       // A reversal can interrupt immediately, but has to earn a full swipe
       // itself. A single opposite tick can't unlock the original direction.
-      const carried = Math.max(0, direction * travel - 0.15 * dt);
+      const carried = Math.max(0, direction * travel - MANUAL_PX_PER_MS * dt);
       travel = dy + direction * carried;
       if (Math.abs(travel) < SWIPE_PX) {
         if (lockedDirection || stepping) return;
