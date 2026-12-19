@@ -2,6 +2,10 @@ import { type RefObject, useCallback, useEffect, useRef } from "react";
 
 type Motion = "glide" | "jump" | "settle";
 
+const SWIPE_PX = 38;
+const RELEASE_MS = 160;
+const MOMENTUM_PX = 2;
+
 function nearest(p: number) {
   return p < 0.25 ? 0 : p <= 0.75 ? 0.5 : 1;
 }
@@ -84,10 +88,9 @@ export function useScrollWells(
     // Trackpads report a stream of pixel deltas. Accumulate travel above a
     // slow scrub's pace, independent of event frequency and frame boundaries.
     let lastAt = -Infinity;
-    let lastDelta = 0;
+    let lastPush = -Infinity;
     let travel = 0;
-    let committedAt: number | null = null;
-    let tail = Infinity;
+    let lockedDirection = 0;
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.shiftKey || !e.deltaY) return;
       if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) {
@@ -99,30 +102,31 @@ export function useScrollWells(
       e.preventDefault();
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
       const amount = Math.abs(dy);
+      const direction = Math.sign(dy);
       const dt = e.timeStamp - lastAt;
-      const stepping = g.frame !== 0 && !g.settling;
-      // A delayed, smaller event during the same glide is still momentum.
-      const coasting = stepping && amount < Math.abs(lastDelta);
-      if (dy * lastDelta < 0 || (dt > 150 && !coasting)) {
-        travel = 0;
-        committedAt = null;
-      }
       lastAt = e.timeStamp;
-      lastDelta = dy;
+      const stepping = g.frame !== 0 && !g.settling;
 
-      // Momentum usually decays for longer than the transition. A second
-      // swipe ramps up from that low point over several small events.
-      if (committedAt !== null) {
-        if (e.timeStamp - committedAt < 180) return;
-        tail = Math.min(tail, amount);
-        if (amount < 1.5 * tail + 2) {
-          travel = 0;
-          return;
-        }
+      // Never queue another page from the same swipe. After landing, require
+      // a quiet interval, allowing for the trackpad's last few pixels of drift.
+      const push = amount > MOMENTUM_PX;
+      const released = dt >= RELEASE_MS || (push && e.timeStamp - lastPush >= RELEASE_MS);
+      if (push) lastPush = e.timeStamp;
+      if (released && !stepping) {
+        lockedDirection = 0;
+        travel = 0;
       }
-      travel = Math.max(0, travel - 0.15 * dt) + amount;
-      if (travel < 22) {
-        if (committedAt !== null || stepping) return;
+      if (direction === lockedDirection) {
+        travel = 0;
+        return;
+      }
+
+      // A reversal can interrupt immediately, but has to earn a full swipe
+      // itself. A single opposite tick can't unlock the original direction.
+      const carried = Math.max(0, direction * travel - 0.15 * dt);
+      travel = dy + direction * carried;
+      if (Math.abs(travel) < SWIPE_PX) {
+        if (lockedDirection || stepping) return;
         // Own the small deltas too so a pending native scroll can't interrupt
         // the first animated frame when this gesture becomes a swipe.
         interrupt();
@@ -132,8 +136,7 @@ export function useScrollWells(
       }
 
       travel = 0;
-      tail = Infinity;
-      committedAt = e.timeStamp;
+      lockedDirection = direction;
       clearTimeout(rest);
       goTo(adjacent(stepping ? g.target : position(), dy), "glide");
     };

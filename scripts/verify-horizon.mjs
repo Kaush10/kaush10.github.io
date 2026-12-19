@@ -484,6 +484,22 @@ async function checkTrackpad(browser, origin) {
   await page.waitForTimeout(950);
   if (slow <= 0.5 || slow >= 0.53 || await progressOf(page) !== 0.5)
     problems.push(`trackpad: fine scroll did not settle from ${slow}`);
+
+  // A little extra pressure, even after landing, still belongs to the
+  // first swipe. A stray opposite tick should not release that swipe.
+  for (const [name, extra] of [
+    ["mid-glide bump", [9, 13, 18, 13, 9, 5, 3, 1]],
+    ["continued pressure", [...Array(18).fill(4), 9, 12, 10, 9, 7, 6, 4, 2, 1]],
+    ["direction jitter", [-1, 8, 12, 16, 10, 4, 1]],
+  ]) {
+    await page.keyboard.press("Home");
+    await replay([...flick, ...extra]);
+    await page.waitForTimeout(600);
+    if (await progressOf(page) !== 0.5) problems.push(`trackpad: ${name} skipped the middle`);
+  }
+  await replay([4, 8, 10, 8, 3]);
+  await page.waitForTimeout(950);
+  if (await progressOf(page) !== 0.5) problems.push("trackpad: small nudge advanced a whole section");
   await page.keyboard.press("Home");
   await replay([110]);
   await page.waitForTimeout(170);
