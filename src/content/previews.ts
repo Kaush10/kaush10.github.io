@@ -1,7 +1,6 @@
 import type { StaticImageData } from "next/image";
 import { listProjects } from "./projects";
 import wirtDash from "./wirt-dash/cover.webp";
-import daybreak from "./wirt-dash/run.webp";
 
 export type Preview = {
   title: string;
@@ -12,7 +11,7 @@ export type Preview = {
 
 // Standalone pages and external links follow the published projects.
 const links: Preview[] = [
-  { title: "Wirt Dash", href: "/wirt-dash/", image: wirtDash, hoverImage: daybreak },
+  { title: "Wirt Dash", href: "/wirt-dash/", image: wirtDash },
 ];
 
 export function listPreviews(): Preview[] {
