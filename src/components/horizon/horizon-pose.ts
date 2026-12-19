@@ -9,9 +9,9 @@
 // from the reference frames (horizon-ref/optical-spec.json).
 
 /** Which side of its rim the dark body is on. */
-export type Limb = "below" | "above";
+type Limb = "below" | "above";
 
-export interface HorizonPose {
+interface HorizonPose {
   limb: Limb;
   /** Rim height at the screen's centre. */
   rimY: number;

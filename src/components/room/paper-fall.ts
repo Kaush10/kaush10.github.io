@@ -82,7 +82,7 @@ type Pose = {
 };
 
 /** Where the sheet is and how it's bent, `t` seconds after release. */
-export function poseAt(t: number): Pose {
+function poseAt(t: number): Pose {
   const s = t / FALL;
   const yaw = -0.42 + 0.58 * smooth(0, 1.15, s);
   // It comes out of the dark slowly: fading and sharpening over half the
