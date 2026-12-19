@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 const endpoint = process.env.NEXT_PUBLIC_SPOTIFY_API_URL;
 const POLL_INTERVAL_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 12_000;
 const RETRY_DELAY_MS = 5_000;
 const MAX_RETRY_AFTER_MS = 300_000;
 const MAX_STALE_FAILURES = 2;
@@ -16,9 +17,9 @@ const preview = {
   url: "",
 };
 
-type MusicTrack = typeof preview;
+export type MusicTrack = typeof preview;
 
-class PollError extends Error {
+export class PollError extends Error {
   retryAfterMs: number | null;
   constructor(message: string, retryAfterMs: number | null = null) {
     super(message);
@@ -26,19 +27,96 @@ class PollError extends Error {
   }
 }
 
-function parseRetryAfterMs(header: string | null) {
+export function parseRetryAfterMs(header: string | null, now = Date.now()) {
   if (!header) return null;
   const trimmed = header.trim();
   if (!trimmed) return null;
   const seconds = Number(trimmed);
-  if (Number.isFinite(seconds) && seconds >= 0) {
+  if (Number.isFinite(seconds)) {
+    if (seconds < 0) return null;
     return Math.min(MAX_RETRY_AFTER_MS, Math.max(1_000, Math.ceil(seconds * 1_000)));
   }
   const timestamp = Date.parse(trimmed);
   if (!Number.isNaN(timestamp)) {
-    return Math.min(MAX_RETRY_AFTER_MS, Math.max(1_000, timestamp - Date.now()));
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(1_000, timestamp - now));
   }
   return null;
+}
+
+function hasAllowedOrigin(value: unknown, origin: string): value is string {
+  if (typeof value !== "string" || !value.startsWith(`${origin}/`)) return false;
+  try {
+    return new URL(value).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+export function parseTrackPayload(track: unknown): MusicTrack | null {
+  if (!track || typeof track !== "object") {
+    throw new PollError("Invalid track");
+  }
+  const data = track as Record<string, unknown>;
+  if (data.source === "idle" && data.isPlaying === false) {
+    return null;
+  }
+  if (
+    typeof data.isPlaying !== "boolean" ||
+    typeof data.title !== "string" ||
+    !data.title.trim() ||
+    typeof data.artist !== "string" ||
+    !data.artist.trim() ||
+    typeof data.album !== "string" ||
+    !hasAllowedOrigin(data.trackUrl, "https://open.spotify.com")
+  ) {
+    throw new PollError("Invalid track");
+  }
+  return {
+    status: data.isPlaying ? "Live" : "Last played",
+    title: data.title,
+    artist: data.artist,
+    album: data.album,
+    url: data.trackUrl,
+    art: hasAllowedOrigin(data.albumArtUrl, "https://i.scdn.co") ? data.albumArtUrl : sleeve,
+  };
+}
+
+export function createTimeoutSignal(parent: AbortSignal | null | undefined, ms: number) {
+  const controller = new AbortController();
+  if (parent?.aborted) {
+    controller.abort(parent.reason);
+    return { signal: controller.signal, cleanup() {} };
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cleaned = false;
+
+  function cleanup() {
+    if (cleaned) return;
+    cleaned = true;
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+    parent?.removeEventListener("abort", onParentAbort);
+  }
+
+  function onParentAbort() {
+    cleanup();
+    controller.abort(parent?.reason);
+  }
+
+  parent?.addEventListener("abort", onParentAbort, { once: true });
+  timer = setTimeout(() => {
+    timer = undefined;
+    cleanup();
+    const reason =
+      typeof DOMException === "function"
+        ? new DOMException("The operation timed out.", "TimeoutError")
+        : new Error("The operation timed out.");
+    controller.abort(reason);
+  }, Math.max(0, ms));
+
+  return { signal: controller.signal, cleanup };
 }
 
 async function readTrack(url: string, signal: AbortSignal): Promise<MusicTrack | null> {
@@ -48,28 +126,7 @@ async function readTrack(url: string, signal: AbortSignal): Promise<MusicTrack |
     throw new PollError("Playback unavailable", retryAfterMs);
   }
   const track = await response.json();
-  if (track?.source === "idle" && track.isPlaying === false) {
-    return null;
-  }
-  if (
-    typeof track?.isPlaying !== "boolean" ||
-    ![track.title, track.artist, track.album].every((s) => typeof s === "string" && s) ||
-    typeof track.trackUrl !== "string" ||
-    !track.trackUrl.startsWith("https://open.spotify.com/")
-  ) {
-    throw new PollError("Invalid track");
-  }
-  return {
-    status: track.isPlaying ? "Live" : "Last played",
-    title: String(track.title),
-    artist: String(track.artist),
-    album: String(track.album),
-    url: String(track.trackUrl),
-    art:
-      typeof track.albumArtUrl === "string" && track.albumArtUrl.startsWith("https://i.scdn.co/")
-        ? String(track.albumArtUrl)
-        : sleeve,
-  };
+  return parseTrackPayload(track);
 }
 
 export function useMusic() {
@@ -105,9 +162,11 @@ export function useMusic() {
       clearTimer();
       const request = new AbortController();
       inFlight = request;
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)]);
       let nextDelay = POLL_INTERVAL_MS;
+      let cleanupTimeout: (() => void) | undefined;
       try {
+        const { signal, cleanup } = createTimeoutSignal(request.signal, REQUEST_TIMEOUT_MS);
+        cleanupTimeout = cleanup;
         const track = await readTrack(url, signal);
         if (disposed || request.signal.aborted) return;
         failures = 0;
@@ -136,6 +195,7 @@ export function useMusic() {
           setMusic({ ...preview, status: "Offline · Preview" });
         }
       } finally {
+        cleanupTimeout?.();
         if (inFlight === request) inFlight = null;
       }
       schedule(nextDelay);

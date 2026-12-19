@@ -6,7 +6,8 @@ function paper(width: number, height: number, draw: (ctx: CanvasRenderingContext
   const sheet = document.createElement("canvas");
   sheet.width = width;
   sheet.height = height;
-  draw(sheet.getContext("2d")!);
+  const ctx = sheet.getContext("2d");
+  if (ctx) draw(ctx);
   const texture = new THREE.CanvasTexture(sheet);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -101,28 +102,56 @@ export function addPrints(scene: THREE.Scene, art: THREE.Texture, refresh: () =>
   const jacket = print("Turntable", new THREE.PlaneGeometry(0.666, 0.666), art, -0.621, 1.14, -0.432);
   const label = print("Turntable", new THREE.CircleGeometry(0.114, 64), art, -0.49, 1.062, 0.08);
   label.rotation.x = -Math.PI / 2;
+  const loader = new THREE.TextureLoader();
   let latest = sleeve;
+  let applied: string | null = sleeve;
+  let pending: string | null = null;
   let disposed = false;
   function update(texture: THREE.Texture) {
     const previous = label.material.map;
     jacket.material.map = label.material.map = texture;
-    if (previous !== art) previous?.dispose();
+    jacket.material.needsUpdate = true;
+    label.material.needsUpdate = true;
+    if (previous !== art && previous !== texture) previous?.dispose();
   }
   return {
     label,
     artwork(url: string) {
+      if (disposed) return;
+      if (url === latest && (applied === url || pending === url)) return;
       latest = url;
+      pending = null;
       update(art);
+      applied = sleeve;
       if (url === sleeve) return;
-      new THREE.TextureLoader().load(url, (texture) => {
-        if (disposed || url !== latest) return texture.dispose();
-        texture.colorSpace = THREE.SRGBColorSpace;
-        update(texture);
-        refresh();
-      });
+      pending = url;
+      loader.load(
+        url,
+        (texture) => {
+          if (disposed || url !== latest) {
+            texture.dispose();
+            return;
+          }
+          pending = null;
+          texture.colorSpace = THREE.SRGBColorSpace;
+          update(texture);
+          applied = url;
+          refresh();
+        },
+        undefined,
+        () => {
+          if (disposed || url !== latest) return;
+          pending = null;
+          update(art);
+          applied = sleeve;
+          refresh();
+        },
+      );
     },
     dispose() {
       disposed = true;
+      pending = null;
+      applied = sleeve;
       update(art);
     },
   };

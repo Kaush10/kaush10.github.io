@@ -18,37 +18,63 @@ const icons = [
 
 export function World({ projects }: { projects: Project[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const railButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const [scene, setScene] = useState<Courtyard>();
   const [fallback, setFallback] = useState(false);
   const [station, setStation] = useState<Station>("Overview");
+  const [failedArtUrl, setFailedArtUrl] = useState<string | null>(null);
   const music = useMusic();
+  const artSrc = music.art !== sleeve && failedArtUrl === music.art ? sleeve : music.art;
 
   useEffect(() => {
     if (fallback) return;
-    const element = canvas.current!;
     let mounted = true;
     let view: Courtyard | undefined;
+    const controller = new AbortController();
     function fail() {
+      controller.abort();
+      view?.dispose();
+      view = undefined;
       if (mounted) {
         setScene(undefined);
         setFallback(true);
       }
     }
-    element.addEventListener("webglcontextlost", fail);
-    async function start() {
-      const context = element.getContext("webgl2", { alpha: false, antialias: true });
+    const element = canvas.current;
+    if (!element) {
+      fail();
+      return () => {
+        mounted = false;
+        controller.abort();
+      };
+    }
+    function onContextLost(event: Event) {
+      if (event.cancelable) event.preventDefault();
+      fail();
+    }
+    element.addEventListener("webglcontextlost", onContextLost);
+    async function start(target: HTMLCanvasElement) {
+      const context = target.getContext("webgl2", { alpha: false, antialias: true });
       if (!context) return fail();
       const { mount } = await import("./scene");
-      if (!mounted) return;
-      view = await mount(element, context, setStation);
-      if (mounted) setScene(view);
-      else view.dispose();
+      if (!mounted || controller.signal.aborted) return;
+      view = await mount(target, context, setStation, controller.signal);
+      if (mounted && !controller.signal.aborted) setScene(view);
+      else {
+        view.dispose();
+        view = undefined;
+      }
     }
-    start().catch(fail);
+    start(element).catch(() => {
+      if (!controller.signal.aborted) fail();
+    });
     return () => {
       mounted = false;
-      element.removeEventListener("webglcontextlost", fail);
+      controller.abort();
+      element.removeEventListener("webglcontextlost", onContextLost);
       view?.dispose();
+      view = undefined;
     };
   }, [fallback]);
 
@@ -56,8 +82,8 @@ export function World({ projects }: { projects: Project[] }) {
     scene?.focus(station);
   }, [scene, station]);
   useEffect(() => {
-    scene?.artwork(music.art);
-  }, [scene, music.art]);
+    scene?.artwork(artSrc);
+  }, [scene, artSrc]);
   useEffect(() => {
     function isEditableTarget(target: EventTarget | null) {
       if (!(target instanceof HTMLElement)) return false;
@@ -66,6 +92,16 @@ export function World({ projects }: { projects: Project[] }) {
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
       const contentEditable = target.getAttribute("contenteditable");
       return contentEditable === "" || contentEditable === "true" || contentEditable === "plaintext-only";
+    }
+    function canNavigateWithArrows(target: EventTarget | null) {
+      const owner =
+        target instanceof Node && target !== document && target !== document.documentElement && target !== document.body
+          ? target
+          : document.activeElement;
+      if (!owner || owner === document.body || owner === document.documentElement) return true;
+      if (owner === canvas.current) return true;
+      if (railRef.current?.contains(owner)) return true;
+      return false;
     }
     function navigate(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing) return;
@@ -79,11 +115,12 @@ export function World({ projects }: { projects: Project[] }) {
         return;
       }
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        if (!canNavigateWithArrows(event.target)) return;
         event.preventDefault();
         const delta = event.key === "ArrowRight" ? 1 : -1;
         const next = (stops.indexOf(station) + delta + stops.length) % stops.length;
         setStation(stops[next]);
-        document.querySelectorAll<HTMLButtonElement>(".rail button")[next]?.focus();
+        railButtons.current[next]?.focus();
       }
     }
     window.addEventListener("keydown", navigate);
@@ -97,12 +134,12 @@ export function World({ projects }: { projects: Project[] }) {
           {/* Spotify supplies remote, rotating image URLs on a static export. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={music.art}
+            src={artSrc}
             alt=""
             width="80"
             height="80"
-            onError={(e) => {
-              if (e.currentTarget.getAttribute("src") !== sleeve) e.currentTarget.src = sleeve;
+            onError={() => {
+              if (artSrc !== sleeve) setFailedArtUrl(music.art);
             }}
           />
           <div>
@@ -184,9 +221,17 @@ export function World({ projects }: { projects: Project[] }) {
             ),
         )}
       </section>
-      <nav className="rail" aria-label="Stations">
+      <nav ref={railRef} className="rail" aria-label="Stations">
         {stops.map((name, i) => (
-          <button type="button" key={name} aria-pressed={station === name} onClick={() => setStation(name)}>
+          <button
+            type="button"
+            key={name}
+            ref={(node) => {
+              railButtons.current[i] = node;
+            }}
+            aria-pressed={station === name}
+            onClick={() => setStation(name)}
+          >
             <svg aria-hidden viewBox="0 0 24 24">
               <path d={icons[i]} />
             </svg>

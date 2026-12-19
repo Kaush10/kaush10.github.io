@@ -9,6 +9,49 @@ import { sleeve } from "./music";
 
 export type Courtyard = Awaited<ReturnType<typeof mount>>;
 
+export type DisposableTexture = { dispose: () => void };
+export type DisposableMaterial = {
+  dispose: () => void;
+  map?: DisposableTexture | null;
+};
+
+export function disposeMaterial(
+  material: THREE.Material | THREE.Material[] | DisposableMaterial | DisposableMaterial[] | null | undefined,
+  onTexture?: (texture: DisposableTexture) => void,
+) {
+  if (!material) return;
+  const materials = Array.isArray(material) ? material : [material];
+  for (const item of materials) {
+    if (!item) continue;
+    const map = "map" in item ? (item.map as DisposableTexture | null | undefined) : undefined;
+    if (map && typeof map.dispose === "function") {
+      if (onTexture) onTexture(map);
+      else map.dispose();
+    }
+    if (typeof item.dispose === "function") {
+      item.dispose();
+    }
+  }
+}
+
+export function sanitizeDefineName(name: string) {
+  const sanitized = name.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+  if (!sanitized) return "";
+  return /^[0-9]/.test(sanitized) ? `_${sanitized}` : sanitized;
+}
+
+export function pointerToNdc(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+) {
+  if (rect.width <= 0 || rect.height <= 0) return null;
+  return {
+    x: ((clientX - rect.left) / rect.width) * 2 - 1,
+    y: 1 - ((clientY - rect.top) / rect.height) * 2,
+  };
+}
+
 const views: Record<Station, { eye: number[]; target: number[] }> = {
   Overview: { eye: [1.04, 2.42, 3.44], target: [0, 1.26, -0.7] },
   Turntable: { eye: [0.2, 2.03, 1.54], target: [-0.35, 1.13, 0.03] },
@@ -20,10 +63,14 @@ export async function mount(
   canvas: HTMLCanvasElement,
   context: WebGL2RenderingContext,
   pick: (name: Station) => void,
+  signal?: AbortSignal,
 ) {
+  if (signal?.aborted) {
+    throw signal.reason ?? new Error("Courtyard mount aborted");
+  }
   const scene = new THREE.Scene();
   const loader = new THREE.TextureLoader();
-  const textures = new Set<THREE.Texture>();
+  const textures = new Set<DisposableTexture>();
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   const camera = new THREE.PerspectiveCamera(46, 1, 0.035, 60);
   const pond = new Reflector(new THREE.PlaneGeometry(28, 14, 144, 96), {
@@ -44,12 +91,28 @@ export async function mount(
   let resizeObserver: ResizeObserver | undefined;
   let frame = 0;
   let hoverFrame = 0;
+  let disposed = false;
+  let ready = false;
+  function onAbort() {
+    events.abort(signal?.reason);
+    if (ready) dispose();
+  }
+  signal?.addEventListener("abort", onAbort, { once: true });
+  function throwIfAborted() {
+    if (signal?.aborted || events.signal.aborted) {
+      throw signal?.reason ?? events.signal.reason ?? new Error("Courtyard mount aborted");
+    }
+  }
   function dispose() {
+    if (disposed) return;
+    disposed = true;
+    signal?.removeEventListener("abort", onAbort);
     cancelAnimationFrame(frame);
     frame = 0;
     cancelAnimationFrame(hoverFrame);
     hoverFrame = 0;
     resizeObserver?.disconnect();
+    resizeObserver = undefined;
     events.abort();
     prints?.dispose();
     pond.dispose();
@@ -58,31 +121,35 @@ export async function mount(
     scene.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       obj.geometry.dispose();
-      if (obj.material.map) textures.add(obj.material.map);
-      obj.material.dispose();
+      disposeMaterial(obj.material, (texture) => textures.add(texture));
     });
     textures.forEach((t) => t.dispose());
+    textures.clear();
     renderer.dispose();
   }
 
   try {
     const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/world/courtyard.glb");
     scene.add(gltf.scene);
+    throwIfAborted();
     const [brush, contact, art] = await Promise.all(
       ["/world/gouache.png", "/world/contact.png", sleeve].map(async (url) => {
         const texture = await loader.loadAsync(url);
-        if (events.signal.aborted) texture.dispose();
+        if (signal?.aborted || events.signal.aborted) texture.dispose();
         else textures.add(texture);
         return texture;
       }),
     );
+    throwIfAborted();
     brush.wrapS = brush.wrapT = THREE.RepeatWrapping;
     art.colorSpace = THREE.SRGBColorSpace;
+    const replacedTextures = new Set<DisposableTexture>();
     gltf.scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
-      object.material.dispose();
+      disposeMaterial(object.material, (texture) => replacedTextures.add(texture));
       const name = object.name;
-      const defines: Record<string, number> = { [name.toUpperCase()]: 1 };
+      const defineName = sanitizeDefineName(name);
+      const defines: Record<string, number> = defineName ? { [defineName]: 1 } : {};
       if (name === "Studio" || name === "Table") defines.WOOD = 1;
       object.material = new THREE.ShaderMaterial({
         vertexColors: true,
@@ -93,6 +160,7 @@ export async function mount(
         fragmentShader: pigmentFragment,
       });
     });
+    replacedTextures.forEach((t) => t.dispose());
     prints = addPrints(scene, art, refresh);
     const record = prints.label;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -120,10 +188,9 @@ export async function mount(
     let pointerX = 0;
     let pointerY = 0;
     function updatePointer(clientX: number, clientY: number) {
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (w <= 0 || h <= 0) return false;
-      pointer.set((clientX / w) * 2 - 1, 1 - (clientY / h) * 2);
+      const ndc = pointerToNdc(clientX, clientY, canvas.getBoundingClientRect());
+      if (!ndc) return false;
+      pointer.set(ndc.x, ndc.y);
       return true;
     }
     function pickAtPointer() {
@@ -133,7 +200,7 @@ export async function mount(
     }
     function flushHover() {
       hoverFrame = 0;
-      if (!pointerDirty || document.hidden) return;
+      if (disposed || events.signal.aborted || !pointerDirty || document.hidden) return;
       pointerDirty = false;
       canvas.style.cursor = updatePointer(pointerX, pointerY) && pickAtPointer() ? "pointer" : "";
     }
@@ -180,7 +247,7 @@ export async function mount(
 
     function draw(now: number) {
       frame = 0;
-      if (document.hidden) {
+      if (disposed || events.signal.aborted || document.hidden) {
         last = 0;
         return;
       }
@@ -238,7 +305,7 @@ export async function mount(
       if (!reduced.matches && !document.hidden) frame = requestAnimationFrame(draw);
     }
     function refresh() {
-      if (document.hidden || canvas.clientWidth <= 0 || canvas.clientHeight <= 0) {
+      if (disposed || events.signal.aborted || document.hidden || canvas.clientWidth <= 0 || canvas.clientHeight <= 0) {
         pause();
         return;
       }
@@ -264,7 +331,7 @@ export async function mount(
       return true;
     }
     function resize() {
-      if (!syncSize() || document.hidden) {
+      if (disposed || events.signal.aborted || !syncSize() || document.hidden) {
         pause();
         return;
       }
@@ -273,7 +340,7 @@ export async function mount(
       draw(performance.now());
     }
     function onVisibilityChange() {
-      if (document.hidden) {
+      if (disposed || events.signal.aborted || document.hidden) {
         pause();
         return;
       }
@@ -303,13 +370,17 @@ export async function mount(
     renderer.debug.onShaderError = () => {
       throw new Error("Could not compile courtyard shaders");
     };
-    if (!events.signal.aborted) resize();
+    throwIfAborted();
+    ready = true;
+    resize();
     return {
       focus(name: Station) {
+        if (disposed) return;
         station = name;
         refresh();
       },
       artwork(url: string) {
+        if (disposed) return;
         prints?.artwork(url);
         refresh();
       },
