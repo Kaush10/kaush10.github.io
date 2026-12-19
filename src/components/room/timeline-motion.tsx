@@ -7,6 +7,7 @@ import {
   useScroll,
   useSpring,
   useTransform,
+  type MotionValue,
 } from "motion/react";
 import {
   useEffect,
@@ -21,15 +22,38 @@ import { timelineLit } from "@/components/room/timeline-light";
 
 const DESKTOP = "(min-width: 768px)";
 
+function subscribeDesktop(onChange: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return () => {};
+  }
+  const query = window.matchMedia(DESKTOP);
+  if (typeof query.addEventListener === "function") {
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }
+  if (typeof query.addListener === "function") {
+    query.addListener(onChange);
+    return () => query.removeListener(onChange);
+  }
+  return () => {};
+}
+
+function getDesktopSnapshot() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia(DESKTOP).matches;
+}
+
+function getDesktopServerSnapshot() {
+  return true;
+}
+
 function useIsDesktop() {
   return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(DESKTOP);
-      query.addEventListener("change", onChange);
-      return () => query.removeEventListener("change", onChange);
-    },
-    () => window.matchMedia(DESKTOP).matches,
-    () => true,
+    subscribeDesktop,
+    getDesktopSnapshot,
+    getDesktopServerSnapshot,
   );
 }
 
@@ -77,8 +101,8 @@ const LIGHT_END = [92, 92, 98];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** The light's colour and glow at fraction `t` (0 top, 1 bottom) of the track. */
-function lightAt(t: number) {
-  const k = Math.min(1, Math.max(0, t));
+export function lightAt(t: number) {
+  const k = Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0;
   const [r, g, b] = LIGHT_TOP.map((v, i) =>
     Math.round(mix(v, LIGHT_END[i], k)),
   );
@@ -111,21 +135,36 @@ export function SpineNode({ className = "" }: { className?: string }) {
     const measure = () => {
       const n = node.getBoundingClientRect();
       const l = list.getBoundingClientRect();
-      setAt(l.height ? (n.top + n.height / 2 - l.top) / l.height : 0);
+      setAt(l.height > 0 ? (n.top + n.height / 2 - l.top) / l.height : 0);
     };
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(list);
-    return () => observer.disconnect();
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(list);
+    observer?.observe(node);
+    window.addEventListener("resize", measure, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, []);
 
   // The entry this dot belongs to (its <li>) lights with it: --lit goes 0→1
   // as the dot does, and `.entry-dim` in room.css reads it.
   useMotionValueEvent(lit, "change", (v) => {
-    ref.current?.parentElement?.style.setProperty("--lit", v.toFixed(3));
+    ref.current?.parentElement?.style.setProperty(
+      "--lit",
+      (Number.isFinite(v) ? v : 0).toFixed(3),
+    );
   });
   useEffect(() => {
-    ref.current?.parentElement?.style.setProperty("--lit", lit.get().toFixed(3));
+    const parent = ref.current?.parentElement;
+    if (!parent) return;
+    const v = lit.get();
+    parent.style.setProperty("--lit", (Number.isFinite(v) ? v : 0).toFixed(3));
+    return () => {
+      parent.style.removeProperty("--lit");
+    };
   }, [lit]);
 
   const light = lightAt(at);
@@ -149,20 +188,7 @@ export function SpineNode({ className = "" }: { className?: string }) {
   );
 }
 
-/**
- * Timeline list with a spine that fills in as the reader scrolls through it.
- * A light rides the leading edge, dimming from the top of the track to the
- * bottom, where it becomes the lamp over the résumé (see ResumeDrop).
- */
-export function TimelineTrack({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLOListElement>(null);
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start 0.6", "end 0.6"],
-  });
-  // Once the light at the end is on, the spine stays full.
-  const reach = useTransform(() => Math.max(scrollYProgress.get(), timelineLit.get()));
-  const progress = useSpring(reach, { stiffness: 120, damping: 24 });
+function TimelineSpine({ progress }: { progress: MotionValue<number> }) {
   const beadTop = useTransform(progress, (p) => `${p * 100}%`);
   const beadOpacity = useTransform(progress, [0, 0.03, 0.97, 1], [0, 1, 1, 0]);
   const beadColor = useTransform(progress, (p) => lightAt(p).color);
@@ -175,27 +201,56 @@ export function TimelineTrack({ children }: { children: ReactNode }) {
   );
 
   return (
+    <span
+      aria-hidden
+      className="absolute inset-y-0 left-0 w-px -translate-x-1/2 bg-gradient-to-b from-white/10 via-white/[0.06] to-transparent md:left-1/2"
+    >
+      <motion.span
+        style={{ clipPath: filled }}
+        className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(255_255_255/0.7),rgb(255_255_255/0.35)_45%,rgb(92_92_98/0.3))]"
+      />
+      <motion.span
+        style={{
+          top: beadTop,
+          opacity: beadOpacity,
+          backgroundColor: beadColor,
+          boxShadow: beadGlow,
+        }}
+        className="absolute left-1/2 size-1.5 -translate-1/2 rounded-full"
+      />
+    </span>
+  );
+}
+
+function SpringTimelineSpine({ reach }: { reach: MotionValue<number> }) {
+  const progress = useSpring(reach, { stiffness: 120, damping: 24 });
+  return <TimelineSpine progress={progress} />;
+}
+
+/**
+ * Timeline list with a spine that fills in as the reader scrolls through it.
+ * A light rides the leading edge, dimming from the top of the track to the
+ * bottom, where it becomes the lamp over the résumé (see ResumeDrop).
+ */
+export function TimelineTrack({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLOListElement>(null);
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start 0.6", "end 0.6"],
+  });
+  // Once the light at the end is on, the spine stays full.
+  const reach = useTransform(() => Math.max(scrollYProgress.get(), timelineLit.get()));
+
+  return (
     // flow-root keeps the last entry's margin inside the list, so the spine
     // runs all the way down to the lamp under it.
     <ol ref={ref} data-track className="relative flow-root">
-      <span
-        aria-hidden
-        className="absolute inset-y-0 left-0 w-px -translate-x-1/2 bg-gradient-to-b from-white/10 via-white/[0.06] to-transparent md:left-1/2"
-      >
-        <motion.span
-          style={{ clipPath: filled }}
-          className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(255_255_255/0.7),rgb(255_255_255/0.35)_45%,rgb(92_92_98/0.3))]"
-        />
-        <motion.span
-          style={{
-            top: beadTop,
-            opacity: beadOpacity,
-            backgroundColor: beadColor,
-            boxShadow: beadGlow,
-          }}
-          className="absolute left-1/2 size-1.5 -translate-1/2 rounded-full"
-        />
-      </span>
+      {reduceMotion ? (
+        <TimelineSpine progress={reach} />
+      ) : (
+        <SpringTimelineSpine reach={reach} />
+      )}
       {children}
     </ol>
   );

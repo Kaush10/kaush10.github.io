@@ -7,6 +7,11 @@ import type { ReactNode } from "react";
 // on it. The rest of the page continues that frame, so the whole thing reads
 // as one bordered sheet. Each section opens with its own header rule.
 
+export function frameRailOpacity(y: number, vh: number) {
+  if (!Number.isFinite(y) || !Number.isFinite(vh) || vh <= 0) return 0;
+  return Math.min(1, Math.max(0, (y - vh * 0.45) / (vh * 0.45)));
+}
+
 /**
  * The frame's side rails, from the bottom of the hero (where the scene's own
  * rails end) down to the closing rule. They come in as the hero dims away.
@@ -15,7 +20,7 @@ export function FrameRails() {
   const { scrollY } = useScroll();
   const opacity = useTransform(scrollY, (y) => {
     const vh = typeof window === "undefined" ? 800 : window.innerHeight;
-    return Math.min(1, Math.max(0, (y - vh * 0.45) / (vh * 0.45)));
+    return frameRailOpacity(y, vh);
   });
 
   return (
