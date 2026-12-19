@@ -21,7 +21,8 @@ export const pigmentFragment = /* glsl */ `
   varying vec3 p, n, ink;
   uniform sampler2D brush, contact;
   void main() {
-    vec3 normal = normalize(n);
+    float nLen = length(n);
+    vec3 normal = nLen > 1e-5 ? n / nLen : vec3(0.0, 1.0, 0.0);
     vec2 uv = vec2(p.x + p.z*.4, p.z + p.y);
     #ifdef WOOD
       uv *= vec2(.34, 2.5);
@@ -51,7 +52,8 @@ export const pigmentFragment = /* glsl */ `
       float r = length(v);
       if (p.y > 1.059 && p.y < 1.061 && r < .338) {
         float groove = .035*sin(r*896.) + .035*sin(r*247.);
-        float shine = pow(abs(dot(normalize(v), vec2(.85,.527))), 12.);
+        vec2 vDir = v / max(r, 1e-4);
+        float shine = pow(abs(dot(vDir, vec2(.85,.527))), 12.);
         c = vec3(.082,.081,.11) + groove + vec3(.24,.21,.17)*shine;
       } else if (p.y > 1.002 && p.y < 1.004) {
         c *= .52 + .48*smoothstep(.33,.385,r);
@@ -105,7 +107,8 @@ export const pondShader = {
     void main(){
       float wave = sin(pond.y*26.+time*1.9+sin(pond.x*5.)) + sin(pond.y*53.-time+pond.x*3.);
       wave += .55*sin(pond.y*107.+sin(pond.x*11.+time));
-      vec2 uv = reflection.xy/reflection.w + vec2(.002,.009)*wave;
+      float safeW = reflection.w < 0.0 ? min(reflection.w, -1e-4) : max(reflection.w, 1e-4);
+      vec2 uv = clamp(reflection.xy / safeW + vec2(.002, .009) * wave, vec2(0.0), vec2(1.0));
       vec3 mirror = texture2D(tDiffuse,uv).rgb;
       vec3 c = mix(vec3(.13,.48,.46), mirror, .61);
       c += vec3(.9,.96,.72)*(.036*wave + smoothstep(1.99,2.55,wave)*.31);

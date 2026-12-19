@@ -341,3 +341,233 @@ test("enforces CORS Origin allowlist, preflight, method/path checks, and redacte
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), "http://localhost:3000");
   assert.deepEqual(await response.json(), { error: "Playback unavailable" });
 });
+
+test("cancels response bodies on 429 and non-ok upstream responses and wraps malformed JSON", async (t) => {
+  let cancelCount = 0;
+  const makeTrackedResponse = (status, headers = {}) => ({
+    status,
+    ok: status >= 200 && status < 300,
+    headers: new Headers(headers),
+    body: {
+      async cancel() {
+        cancelCount += 1;
+      },
+    },
+    async json() {
+      throw new SyntaxError("Unexpected end of JSON input");
+    },
+  });
+
+  // 429 on token endpoint cancels body
+  t.mock.method(globalThis, "fetch", async () => makeTrackedResponse(429, { "Retry-After": "9" }));
+  const rateLimited = await query();
+  assert.equal(rateLimited.status, 429);
+  assert.equal(rateLimited.headers.get("Retry-After"), "9");
+  assert.equal(cancelCount, 1);
+
+  // 500 on token endpoint cancels body
+  t.mock.method(globalThis, "fetch", async () => makeTrackedResponse(500));
+  const serverErr = await query();
+  assert.equal(serverErr.status, 502);
+  assert.equal(cancelCount, 2);
+
+  // Malformed/empty 200 OK JSON wraps cleanly as 502 Playback unavailable
+  t.mock.method(globalThis, "fetch", async () => new Response("not-json", { status: 200 }));
+  const badJson = await query();
+  assert.equal(badJson.status, 502);
+  assert.deepEqual(await badJson.json(), { error: "Playback unavailable" });
+});
+
+test("prevents stale in-flight OAuth refresh from overwriting newer forceRefresh or resetTokenCache", async (t) => {
+  let now = 1_700_000_000_000;
+  t.mock.method(Date, "now", () => now);
+
+  const deferred = () => {
+    let resolve;
+    const promise = new Promise((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+
+  let tokenCall = 0;
+  const player401Gate = deferred();
+  const slowStaleTokenGate = deferred();
+  const seenPlayerAuth = [];
+
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const target = String(url);
+    if (target.startsWith("https://accounts.spotify.com/api/token")) {
+      tokenCall += 1;
+      if (tokenCall === 1) {
+        return Response.json({ access_token: "tok-1", expires_in: 3600 });
+      }
+      if (tokenCall === 2) {
+        // Slow normal refresh that should NOT overwrite tok-3 from forceRefresh
+        await slowStaleTokenGate.promise;
+        return Response.json({ access_token: "stale-tok-2", expires_in: 3600 });
+      }
+      return Response.json({ access_token: `fresh-tok-${tokenCall}`, expires_in: 3600 });
+    }
+    const auth = init?.headers?.Authorization;
+    seenPlayerAuth.push(auth);
+    if (auth === "Bearer tok-1" && seenPlayerAuth.length === 2) {
+      await player401Gate.promise;
+      return new Response("expired", { status: 401 });
+    }
+    return Response.json({ item: song, is_playing: true, progress_ms: 12 });
+  });
+
+  // 1. Prime cache with tok-1
+  assert.equal((await query()).status, 200);
+  assert.equal(tokenCall, 1);
+
+  // 2. Request A starts with cached tok-1 and waits on player response
+  const reqA = query();
+  await Promise.resolve();
+
+  // 3. Advance clock past expiry buffer so Request B starts a slow normal token refresh (tokenCall = 2)
+  now += 3_600_000;
+  const reqB = query();
+  await Promise.resolve();
+  assert.equal(tokenCall, 2);
+
+  // 4. Release Request A's 401 -> triggers forceRefresh -> gets fresh-tok-3 and succeeds
+  player401Gate.resolve();
+  const resA = await reqA;
+  assert.equal(resA.status, 200);
+  assert.equal(tokenCall, 3);
+
+  // 5. Now let Request B's older slow refresh finish with stale-tok-2
+  slowStaleTokenGate.resolve();
+  const resB = await reqB;
+  assert.equal(resB.status, 200);
+
+  // 6. Subsequent request must reuse fresh-tok-3, NOT stale-tok-2
+  const resC = await query();
+  assert.equal(resC.status, 200);
+  assert.equal(tokenCall, 3);
+  assert.equal(seenPlayerAuth.at(-1), "Bearer fresh-tok-3");
+
+  // 7. resetTokenCache while a fetch is in flight prevents resurrecting a revoked token
+  resetTokenCache();
+  const revokeGate = deferred();
+  let postResetTokens = 0;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (String(url).startsWith("https://accounts.spotify.com/api/token")) {
+      postResetTokens += 1;
+      if (postResetTokens === 1) {
+        await revokeGate.promise;
+        return Response.json({ access_token: "revoked-tok", expires_in: 3600 });
+      }
+      return Response.json({ access_token: "clean-tok", expires_in: 3600 });
+    }
+    return Response.json({ item: song, is_playing: true, progress_ms: 5 });
+  });
+
+  const inFlight = query();
+  await Promise.resolve();
+  resetTokenCache();
+  revokeGate.resolve();
+  assert.equal((await inFlight).status, 200);
+
+  const afterReset = await query();
+  assert.equal(afterReset.status, 200);
+  assert.equal(postResetTokens, 2);
+});
+
+test("encodes non-Latin1 UTF-8 credentials in Basic Auth header safely", async (t) => {
+  const utf8Env = {
+    SPOTIFY_CLIENT_ID: "clïent-id",
+    SPOTIFY_CLIENT_SECRET: "sëcrét-🎵",
+    SPOTIFY_REFRESH_TOKEN: "refresh",
+  };
+  let capturedAuth = null;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).startsWith("https://accounts.spotify.com/api/token")) {
+      capturedAuth = init?.headers?.Authorization ?? null;
+      return Response.json({ access_token: "tok-utf8", expires_in: 3600 });
+    }
+    return Response.json({ item: song, is_playing: true, progress_ms: 0 });
+  });
+
+  const response = await worker.fetch(
+    new Request("https://worker.example/", { headers: { Origin: origin } }),
+    utf8Env,
+  );
+  assert.equal(response.status, 200);
+  const expected =
+    "Basic " + Buffer.from(`${utf8Env.SPOTIFY_CLIENT_ID}:${utf8Env.SPOTIFY_CLIENT_SECRET}`, "utf8").toString("base64");
+  assert.equal(capturedAuth, expected);
+});
+
+test("allows empty album name, sanitizes ms/URLs, and skips invalid items in recently-played", async (t) => {
+  const singleWithEmptyAlbum = {
+    type: "track",
+    name: "Solo Single",
+    artists: [{ name: "Artist One" }],
+    duration_ms: -50,
+    album: { name: "", images: [{ url: "http://insecure.example/cover.jpg" }] },
+    external_urls: { spotify: "https://open.spotify.com/track/single-1" },
+  };
+  const replies = [
+    Response.json({ access_token: "tok", expires_in: 3600 }),
+    Response.json({ item: singleWithEmptyAlbum, is_playing: true, progress_ms: Number.NaN }),
+    // Second request: current is invalid (non-https trackUrl), recent has local track first then valid track
+    Response.json({
+      is_playing: true,
+      item: {
+        ...song,
+        external_urls: { spotify: "http://open.spotify.com/track/insecure" },
+      },
+    }),
+    Response.json({
+      items: [
+        { track: { ...song, is_local: true, name: "Local Skip" } },
+        { track: { ...song, external_urls: { spotify: "javascript:alert(1)" } } },
+        { track: { ...song, album: { name: "", images: [{ url: "javascript:alert(1)" }] }, duration_ms: 12345 } },
+      ],
+    }),
+  ];
+  t.mock.method(globalThis, "fetch", async () => replies.shift());
+
+  const first = await query();
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), {
+    isPlaying: true,
+    title: "Solo Single",
+    artist: "Artist One",
+    album: "",
+    albumArtUrl: null,
+    trackUrl: "https://open.spotify.com/track/single-1",
+    progressMs: 0,
+    durationMs: 0,
+    source: "current",
+  });
+
+  const second = await query();
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), {
+    isPlaying: false,
+    title: "Rain",
+    artist: "A, B",
+    album: "",
+    albumArtUrl: null,
+    trackUrl: song.external_urls.spotify,
+    progressMs: 0,
+    durationMs: 12345,
+    source: "recent",
+  });
+});
+
+test("returns 400 with Vary: Origin for malformed request URLs", async () => {
+  const malformedRequest = {
+    url: "://not-a-valid-url",
+    method: "GET",
+    headers: new Headers({ Origin: origin }),
+  };
+  const response = await worker.fetch(malformedRequest, env);
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("Vary"), "Origin");
+  assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
+});
