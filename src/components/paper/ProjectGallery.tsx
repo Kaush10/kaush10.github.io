@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Image from "next/image";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { glide } from "./motion";
@@ -16,29 +16,75 @@ export function ProjectGallery({ title, hero, frames, children }: Props) {
   const screens = hero ? [{ ...hero, caption: title }, ...frames] : frames;
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const indexRef = useRef<number | null>(null);
+  const zoomFrame = useRef<number | null>(null);
   const [index, setIndex] = useState<number | null>(null);
   const view = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(false);
   const reduced = useReducedMotion();
 
+  function cancelZoomFrame() {
+    if (zoomFrame.current !== null) {
+      cancelAnimationFrame(zoomFrame.current);
+      zoomFrame.current = null;
+    }
+  }
+
+  useEffect(() => () => {
+    if (zoomFrame.current !== null) {
+      cancelAnimationFrame(zoomFrame.current);
+      zoomFrame.current = null;
+    }
+  }, []);
+
   function select(next: number) {
+    cancelZoomFrame();
     setZoom(false);
-    setIndex((next + screens.length) % screens.length);
+    if (screens.length === 0) {
+      indexRef.current = null;
+      setIndex(null);
+      return;
+    }
+    const resolved = ((next % screens.length) + screens.length) % screens.length;
+    indexRef.current = resolved;
+    setIndex(resolved);
+  }
+
+  function open(position: number, button: HTMLButtonElement) {
+    if (screens.length === 0) return;
+    trigger.current = button;
+    select(position);
+    if (dialog.current && !dialog.current.open) {
+      dialog.current.showModal();
+    }
   }
 
   function toggleZoom(x = .5, y = .5) {
-    setZoom(!zoom);
-    if (zoom) return;
-    requestAnimationFrame(() => {
+    cancelZoomFrame();
+    const nextZoom = !zoom;
+    setZoom(nextZoom);
+    if (!nextZoom) return;
+    const ratioX = Number.isFinite(x) ? x : .5;
+    const ratioY = Number.isFinite(y) ? y : .5;
+    zoomFrame.current = requestAnimationFrame(() => {
+      zoomFrame.current = null;
       const container = view.current;
-      if (!container) return;
-      container.scrollTo(x * container.scrollWidth - container.clientWidth / 2, y * container.scrollHeight - container.clientHeight / 2);
+      if (!container || indexRef.current === null) return;
+      container.scrollTo(
+        ratioX * container.scrollWidth - container.clientWidth / 2,
+        ratioY * container.scrollHeight - container.clientHeight / 2,
+      );
     });
   }
 
   function close() {
+    cancelZoomFrame();
+    indexRef.current = null;
     setIndex(null);
   }
+
+  const activeIndex = index !== null && index >= 0 && index < screens.length ? index : null;
+  const activeScreen = activeIndex !== null ? screens[activeIndex] : null;
 
   function plate({ image, alt }: ProductScreen, position: number) {
     return (
@@ -50,9 +96,7 @@ export function ProjectGallery({ title, hero, frames, children }: Props) {
         viewport={viewport}
         onViewportEnter={(entry) => entry?.target.classList.add("revealed")}
         onClick={(event) => {
-          trigger.current = event.currentTarget;
-          select(position);
-          dialog.current?.showModal();
+          open(position, event.currentTarget);
         }}
       >
         <Image src={image} alt={alt} unoptimized loading={position ? "lazy" : "eager"} className="h-auto w-full" />
@@ -84,19 +128,22 @@ export function ProjectGallery({ title, hero, frames, children }: Props) {
         aria-label={`${title} screens`}
         aria-modal="true"
         onCancel={(event) => { event.preventDefault(); close(); }}
+        onClose={() => { if (indexRef.current !== null) close(); }}
+        onClick={(event) => { if (event.target === event.currentTarget) close(); }}
         onKeyDown={(event) => {
-          if (index === null) return;
+          if (activeIndex === null) return;
           if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
             event.preventDefault();
-            select(index + (event.key === "ArrowRight" ? 1 : -1));
+            select(activeIndex + (event.key === "ArrowRight" ? 1 : -1));
           }
         }}
       >
         <AnimatePresence onExitComplete={() => {
-          dialog.current?.close();
+          if (indexRef.current !== null) return;
+          if (dialog.current?.open) dialog.current.close();
           trigger.current?.focus({ preventScroll: true });
         }}>
-          {index !== null && (
+          {activeScreen !== null && activeIndex !== null && (
             <motion.div
               className="inspector-sheet"
               initial={{ opacity: 0, scale: .975 }}
@@ -106,29 +153,31 @@ export function ProjectGallery({ title, hero, frames, children }: Props) {
               onClick={(event) => { if (event.target === event.currentTarget) close(); }}
             >
               <div className="flex items-center justify-between">
-                <span aria-live="polite" className="font-mono text-xs">{number(index + 1)} / {number(screens.length)}</span>
+                <span aria-live="polite" className="font-mono text-xs">{number(activeIndex + 1)} / {number(screens.length)}</span>
                 <button type="button" autoFocus onClick={close}>Close <span aria-hidden>×</span></button>
               </div>
               <div
-                key={index}
+                key={activeIndex}
                 ref={view}
                 className="inspector-view"
                 data-zoom={zoom}
                 onClick={(event) => {
                   if (!(event.target instanceof HTMLImageElement)) return close();
                   const rect = event.target.getBoundingClientRect();
-                  toggleZoom((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+                  const x = rect.width > 0 ? (event.clientX - rect.left) / rect.width : .5;
+                  const y = rect.height > 0 ? (event.clientY - rect.top) / rect.height : .5;
+                  toggleZoom(x, y);
                 }}
               >
-                <Image src={screens[index].image} alt={screens[index].alt} loading="eager" unoptimized draggable={false} />
+                <Image src={activeScreen.image} alt={activeScreen.alt} loading="eager" unoptimized draggable={false} />
               </div>
               <div className="inspector-bar">
-                <p aria-live="polite">{screens[index].caption}</p>
+                <p aria-live="polite">{activeScreen.caption}</p>
                 <button type="button" onClick={() => toggleZoom()}>{zoom ? "Fit" : "1:1"}</button>
                 {screens.length > 1 && (
                   <>
-                    <button type="button" aria-label="Previous screen" onClick={() => select(index - 1)}>←</button>
-                    <button type="button" aria-label="Next screen" onClick={() => select(index + 1)}>→</button>
+                    <button type="button" aria-label="Previous screen" onClick={() => select(activeIndex - 1)}>←</button>
+                    <button type="button" aria-label="Next screen" onClick={() => select(activeIndex + 1)}>→</button>
                   </>
                 )}
               </div>
