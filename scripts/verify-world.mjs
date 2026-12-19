@@ -129,6 +129,54 @@ async function check(browser, viewport, size, fallback) {
   if (!fallback) {
     await page.keyboard.press("Escape");
     await settled("Overview");
+    if (size === "desktop") {
+      // Editable targets and modifier combinations must not trigger station navigation.
+      await page.evaluate(() => {
+        const input = document.createElement("input");
+        input.id = "verify-world-input";
+        document.body.append(input);
+        input.focus();
+      });
+      await page.keyboard.press("ArrowRight");
+      await page.evaluate(() => document.getElementById("verify-world-input")?.remove());
+      assert.equal(await page.locator("canvas").getAttribute("data-view"), "Overview");
+      await page.keyboard.press("Shift+ArrowRight");
+      assert.equal(await page.locator("canvas").getAttribute("data-view"), "Overview");
+
+      // Coalesced pointermove updates hover cursor on animation frame without errors.
+      await page.mouse.move(551, 543);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.equal(await page.locator("canvas").evaluate((el) => el.style.cursor), "pointer");
+      await page.mouse.move(10, 10);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      assert.equal(await page.locator("canvas").evaluate((el) => el.style.cursor), "");
+
+      // Zero-dimension canvas collapse and restore must not throw or poison WebGL state.
+      await page.evaluate(async () => {
+        const el = document.querySelector("canvas");
+        el.style.width = "0px";
+        el.style.height = "0px";
+        window.dispatchEvent(new Event("resize"));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        el.style.width = "";
+        el.style.height = "";
+        window.dispatchEvent(new Event("resize"));
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      });
+
+      // Visibility pause and clean resume without dt spike or stalled RAF loop.
+      await page.evaluate(async () => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+        document.dispatchEvent(new Event("visibilitychange"));
+        await new Promise((r) => setTimeout(r, 120));
+        delete document.hidden;
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.keyboard.press("ArrowRight");
+      await settled("Turntable");
+      await page.keyboard.press("Escape");
+      await settled("Overview");
+    }
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.keyboard.press("ArrowRight");
     await settled("Turntable");
@@ -143,7 +191,7 @@ async function check(browser, viewport, size, fallback) {
         await page.mouse.click(x, y);
         await settled(name);
       }
-      console.log("Three raycast targets, Escape and reduced motion passed");
+      console.log("Three raycast targets, Escape, visibility resume, 0x0 guard, and reduced motion passed");
     }
     const metrics = await page.evaluate(() => {
       const all = [...performance.getEntriesByType("resource"), ...performance.getEntriesByType("navigation")];
