@@ -63,7 +63,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
           <a
             href={`/projects/${slug}/`}
             tabIndex={-1}
-            aria-label={`Open ${title}`}
+            aria-hidden="true"
             className="specimen-preview"
           >
             {hero ? <Preview screen={hero} eager={index === 0} /> : <DraftCover />}
