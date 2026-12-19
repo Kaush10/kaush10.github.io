@@ -61,6 +61,8 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     let raf = 0;
 
     const step = () => {
+      raf = 0;
+      if (document.hidden) return;
       pointer.x += (pointer.tx - pointer.x) * 0.07;
       pointer.y += (pointer.ty - pointer.y) * 0.07;
 
@@ -75,13 +77,23 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       });
 
       const settling = Math.abs(pointer.tx - pointer.x) + Math.abs(pointer.ty - pointer.y) > 0.002;
-      raf = active && settling ? requestAnimationFrame(step) : 0;
+      raf = active && settling && !document.hidden ? requestAnimationFrame(step) : 0;
     };
     const frame = () => {
-      if (reduceMotion) return;
+      if (reduceMotion || document.hidden) return;
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(step);
     };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      } else if (active) {
+        frame();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     // On when most of the section is in view. It stays on as you read on
     // down the page, and only goes off when you scroll back up into the hero
@@ -93,7 +105,12 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
         if (!lit && entry.intersectionRatio > 0.42) section.dataset.lit = "true";
         else if (lit && entry.intersectionRatio < 0.1 && backInHero) delete section.dataset.lit;
         active = entry.isIntersecting;
-        if (active) frame();
+        if (active) {
+          frame();
+        } else {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
       },
       { threshold: [0, 0.1, 0.42, 0.6] },
     );
@@ -101,6 +118,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
 
     const onPointer = (event: PointerEvent) => {
       const s = section.getBoundingClientRect();
+      if (s.width <= 0 || s.height <= 0) return;
       pointer.tx = ((event.clientX - s.left) / s.width - 0.5) * 2;
       pointer.ty = ((event.clientY - s.top) / s.height - 0.5) * 2;
       frame();
@@ -109,6 +127,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
 
     return () => {
       visibility.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       section.removeEventListener("pointermove", onPointer);
       cancelAnimationFrame(raf);
     };
