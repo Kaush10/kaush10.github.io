@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type Theme = "light" | "dark";
 
@@ -9,26 +9,54 @@ type Theme = "light" | "dark";
 // site opens dark unless the visitor has chosen light.
 
 function readTheme(): Theme {
+  if (typeof document === "undefined") return "dark";
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
-function subscribe(onChange: () => void) {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
-  });
-  return () => observer.disconnect();
+function getServerTheme(): Theme {
+  return "dark";
 }
 
-function applyTheme(theme: Theme) {
-  document.documentElement.dataset.theme = theme;
+function syncThemeColor(theme: Theme) {
   // Browser chrome (e.g. Safari's toolbar tint) follows the page.
   document
     .querySelectorAll('meta[name="theme-color"]')
     .forEach((meta) =>
       meta.setAttribute("content", theme === "light" ? "#ffffff" : "#000000"),
     );
+}
+
+function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+  syncThemeColor(theme);
+}
+
+function subscribe(onChange: () => void) {
+  const observer =
+    typeof MutationObserver !== "undefined"
+      ? new MutationObserver(onChange)
+      : null;
+  observer?.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== "theme" && event.key !== null) return;
+    const next: Theme = event.newValue === "light" ? "light" : "dark";
+    if (readTheme() !== next) {
+      applyTheme(next);
+      onChange();
+    } else {
+      syncThemeColor(next);
+    }
+  };
+
+  window.addEventListener("storage", onStorage);
+  return () => {
+    observer?.disconnect();
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 /**
@@ -41,11 +69,15 @@ export function ThemeToggle() {
   const theme = useSyncExternalStore(
     subscribe,
     readTheme,
-    () => "dark" as Theme,
+    getServerTheme,
   );
   // Counts pulls; it keys the lamp so each pull replays the animation, and
   // nothing plays on load.
   const [pulls, setPulls] = useState(0);
+
+  useEffect(() => {
+    syncThemeColor(theme);
+  }, [theme]);
 
   const toggle = () => {
     const next: Theme = theme === "light" ? "dark" : "light";
@@ -62,6 +94,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
+      aria-pressed={theme === "light"}
       aria-label={
         theme === "light" ? "Switch to dark mode" : "Switch to light mode"
       }
