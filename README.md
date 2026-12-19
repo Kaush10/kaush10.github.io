@@ -1,52 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
 
-## Homepage previews
+# kaushrajesh.com
 
-Published projects appear automatically in the order set in `src/content/projects/index.ts`. Each preview uses the hero image and switches to the last gallery frame on hover. Drafts stay off the homepage.
+**Personal website built around a WebGL horizon, an editorial project archive, and a 3D bamboo courtyard.**
 
-For a standalone article or external link, import a local image in `src/content/previews.ts` and add an entry to `links`. Use a site path such as `/writing/field-notes/` for an existing page or a full HTTPS URL for an external link.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
+  <img src="docs/readme/hero-light.svg" width="860" alt="kaushrajesh.com — four rooms: Horizon (/), Projects (/projects/), About (/about/), and World (/world/).">
+</picture>
 
-```ts
-import cover from "./field-notes.webp";
+[Live site](https://kaushrajesh.com) &nbsp;·&nbsp; [Projects](https://kaushrajesh.com/projects/) &nbsp;·&nbsp; [About](https://kaushrajesh.com/about/) &nbsp;·&nbsp; [World](https://kaushrajesh.com/world/) &nbsp;·&nbsp; [Links](https://kaushrajesh.com/links/)
 
-const links: Preview[] = [
-  { title: "Field notes", href: "/writing/field-notes/", image: cover },
-];
-```
+</div>
 
-An optional `hoverImage` takes a second image import. Links appear before projects. Empty slots disappear as the row fills, and the row scrolls horizontally as it grows.
+Each room lives in its own Next.js route group with an isolated stylesheet, sharing one type family (`EB Garamond`, `Geist`, `Geist Mono`).
 
-## Getting Started
+## Run locally
 
-First, run the development server:
-
-```bash
+```sh
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). Build and lint with `npm run build` and `npm run lint`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+<details>
+<summary>Adding projects and homepage previews</summary>
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+<br>
 
-## Learn More
+- Scaffold a typed draft project with `npm run project:new`.
+- Published projects appear in the order set in `src/content/projects/index.ts`; drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
+- Add standalone articles or external links in `src/content/previews.ts` using a local image import (and optional `hoverImage`).
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+</details>
