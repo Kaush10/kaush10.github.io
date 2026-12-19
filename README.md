@@ -32,6 +32,6 @@ Open [http://localhost:3000](http://localhost:3000). Build and lint with `npm ru
 - Scaffold a typed draft project with `npm run project:new`.
 - Published projects appear in the order set in `src/content/projects/index.ts`; drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
 - Add standalone articles or external links in `src/content/previews.ts` using a local image import (and optional `hoverImage`).
-- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `0f6cc78`. To publish a new version, replace `public/wirt-dash/index.html` with the tested game build from `dist/index.html` and update the commit here. Game development builds stay separate.
+- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `d23b4cd`. To publish a new version, replace `public/wirt-dash/index.html` with the tested game build from `dist/index.html` and update the commit here. Game development builds stay separate.
 
 </details>
