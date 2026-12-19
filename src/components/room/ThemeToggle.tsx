@@ -50,8 +50,10 @@ export function ThemeToggle() {
   const toggle = () => {
     const next: Theme = theme === "light" ? "dark" : "light";
     // Dark is the default, so only a light choice needs remembering.
-    if (next === "light") localStorage.setItem("theme", "light");
-    else localStorage.removeItem("theme");
+    try {
+      if (next === "light") localStorage.setItem("theme", "light");
+      else localStorage.removeItem("theme");
+    } catch {}
     applyTheme(next);
     setPulls((n) => n + 1);
   };

@@ -66,7 +66,7 @@ export function World({ projects }: { projects: Project[] }) {
         const delta = event.key === "ArrowRight" ? 1 : -1;
         const next = (stops.indexOf(station) + delta + stops.length) % stops.length;
         setStation(stops[next]);
-        document.querySelectorAll<HTMLButtonElement>(".rail button")[next].focus();
+        document.querySelectorAll<HTMLButtonElement>(".rail button")[next]?.focus();
       }
     }
     window.addEventListener("keydown", navigate);
@@ -157,7 +157,7 @@ export function World({ projects }: { projects: Project[] }) {
                 <h2>
                   {name}
                   {station !== "Overview" && (
-                    <button aria-label="Back to overview" onClick={() => setStation("Overview")}>
+                    <button type="button" aria-label="Back to overview" onClick={() => setStation("Overview")}>
                       ×
                     </button>
                   )}
@@ -169,7 +169,7 @@ export function World({ projects }: { projects: Project[] }) {
       </section>
       <nav className="rail" aria-label="Stations">
         {stops.map((name, i) => (
-          <button key={name} aria-pressed={station === name} onClick={() => setStation(name)}>
+          <button type="button" key={name} aria-pressed={station === name} onClick={() => setStation(name)}>
             <svg aria-hidden viewBox="0 0 24 24">
               <path d={icons[i]} />
             </svg>
