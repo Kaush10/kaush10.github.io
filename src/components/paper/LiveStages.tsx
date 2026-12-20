@@ -1,39 +1,130 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import cover from "@/content/wirt-dash/cover.webp";
+
+function lockBackground(container: HTMLElement) {
+  const { style } = document.body;
+  const { overflowX, overflowY } = style;
+  style.overflow = "hidden";
+
+  // Only undo inert flags we added to siblings along the path to the stage.
+  const locked: HTMLElement[] = [];
+  for (let node = container; node !== document.body && node.parentElement; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling instanceof HTMLElement && sibling !== node && !sibling.inert) {
+        sibling.inert = true;
+        locked.push(sibling);
+      }
+    }
+  }
+  return () => {
+    style.overflowX = overflowX;
+    style.overflowY = overflowY;
+    for (const sibling of locked) sibling.inert = false;
+  };
+}
+
+function wrapTab(container: HTMLElement, event: KeyboardEvent) {
+  // Controls can be disabled or replaced while the demo runs.
+  const items = Array.from(container.querySelectorAll<HTMLElement>("button:enabled, select:enabled, iframe"))
+    .filter(item => item.tabIndex >= 0 && item.getClientRects().length);
+  const first = items[0];
+  const last = items.at(-1);
+  const active = document.activeElement;
+  if (!container.contains(active) || active === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+}
 
 function Stage({ title, controls, children }: { title: string; controls: ReactNode; children: ReactNode }) {
   const stage = useRef<HTMLElement>(null);
-  const [expanded, setExpanded] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const scroll = useRef<ScrollToOptions | null>(null);
+  const pending = useRef(false);
+  const [mode, setMode] = useState<"inline" | "native" | "fallback">("inline");
+  const expanded = mode !== "inline";
 
-  useEffect(() => {
-    function change() {
-      setExpanded(!!document.fullscreenElement);
-    }
-    document.addEventListener("fullscreenchange", change);
-    return () => document.removeEventListener("fullscreenchange", change);
+  const syncFullscreen = useCallback(() => {
+    const owner = document.fullscreenElement;
+    if (owner) setMode(owner === stage.current ? "native" : "inline");
+    else setMode(current => current === "native" ? "inline" : current);
   }, []);
 
-  async function toggleSize() {
-    if (document.fullscreenElement) return document.exitFullscreen();
-    if (expanded) return setExpanded(false);
-    if (document.fullscreenEnabled && stage.current) {
-      try {
-        await stage.current.requestFullscreen();
-        return;
-      } catch { /* The host may deny native fullscreen. Fill its viewport instead. */ }
+  useEffect(() => {
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, [syncFullscreen]);
+
+  const toggleSize = useCallback(async () => {
+    const container = stage.current;
+    const owner = document.fullscreenElement;
+    if (!container || pending.current || (owner && owner !== container)) return;
+    if (!owner && expanded) return setMode("inline");
+    if (!owner) scroll.current = { left: window.scrollX, top: window.scrollY, behavior: "instant" };
+    if (!owner && !document.fullscreenEnabled) return setMode("fallback");
+
+    pending.current = true;
+    try {
+      if (owner) await document.exitFullscreen();
+      else await container.requestFullscreen();
+    } catch {
+      // Fall back on denied entry. A failed exit must leave the owner able to retry.
+      if (!owner && !document.fullscreenElement) setMode("fallback");
+    } finally {
+      pending.current = false;
+      syncFullscreen();
     }
-    setExpanded(true);
-  }
+  }, [expanded, syncFullscreen]);
+
+  useEffect(() => {
+    const container = stage.current;
+    const button = trigger.current;
+    if (mode === "inline" || !container || !button) return;
+
+    const unlock = mode === "fallback" ? lockBackground(container) : undefined;
+    button.focus({ preventScroll: true });
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+
+    const keydown = (event: KeyboardEvent) => {
+      if (document.fullscreenElement && document.fullscreenElement !== container) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        void toggleSize();
+      } else if (event.key === "Tab") {
+        wrapTab(container, event);
+      }
+    };
+
+    // Keyboard events in the same-origin game don't bubble to its parent.
+    const listenToGame = () => {
+      container.querySelector("iframe")?.contentDocument?.addEventListener("keydown", keydown, options);
+    };
+    document.addEventListener("keydown", keydown, options);
+    container.addEventListener("load", listenToGame, options);
+    listenToGame();
+    return () => {
+      listeners.abort();
+      unlock?.();
+      if (!document.fullscreenElement && button.isConnected) {
+        button.focus({ preventScroll: true });
+        // Putting the fixed stage back into the article can shift the scroll anchor.
+        if (scroll.current) window.scrollTo(scroll.current);
+      }
+      scroll.current = null;
+    };
+  }, [mode, toggleSize]);
 
   return (
     <section data-expanded={expanded} ref={stage} id="demo" className="live-stage" aria-label={title}>
       <div className="stage-bar">
         <span className="mr-auto font-mono text-xs">{title}</span>
         {controls}
-        <button onClick={toggleSize}>
+        <button ref={trigger} onClick={toggleSize} aria-expanded={expanded}>
           {expanded ? "Exit fullscreen" : "Expand ↗"}
         </button>
       </div>
