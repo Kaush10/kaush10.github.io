@@ -8,34 +8,34 @@ export const wirtDash = {
   category: "Experiments",
   role: "Game design & development",
   year: "2026",
-  summary: "A browser platformer about finding a line through a city at night.",
+  summary: "A browser platformer about finding a clean line through a city at night.",
   specs: { scope: "Canvas, level design, keyboard, touch and controller input" },
   demo: "wirt-dash",
   links: [
     { label: "Play Wirt Dash", href: "/wirt-dash/" },
   ],
-  lead: "The first few records make a shallow arc over a gap. Follow them and you land on the next roof. Miss one and you already have a reason to go back. That little curve does most of the teaching.",
+  lead: "Right at the start, a shallow arc of records guides your jump across the first rooftop gap. Follow the curve and you land clean; clip past one and you immediately want another run at it, without needing a tutorial popup to explain the controls.",
   hero: { image: title, alt: "The Wirt Dash title screen above the railway at night." },
   frames: [
     {
-      heading: "A track list for a city",
+      heading: "Ten tracks like a stack of records",
       paragraphs: [
-        "I built the level picker like a stack of records. Each track has its own sleeve, tempo and count of things left to find. You can see a best time and an incomplete collection on the same screen. Those are two very different invitations to play again.",
-        "On a first pass I’m looking for the next safe landing. On the next one I’m trying to carry speed through it. A row of pickups gives me a route I can read at a glance, even when I decide to skip it.",
+        "I designed the level select like flipping through a crate of vinyl, giving each of the ten tracks its own sleeve art, tempo, best time, and remaining collectible count. Putting your personal best right beside an incomplete set gives speedrunners and completionists completely different excuses to jump back in.",
+        "On a first run you’re mostly scanning ahead for the next safe ledge, while later runs are all about carrying momentum straight across gaps. Lines of pickups act like sightlines you can read at speed, even when you decide to skip them for a faster route.",
       ],
       image: tracks,
       alt: "The track list with After Hours selected and a cassette showing the skyline at sunset.",
       caption: "After Hours, the first of ten tracks.",
     },
     {
-      heading: "One jump, three ways to ask for it",
+      heading: "Controls, movement, and single-file delivery",
       paragraphs: [
-        "The game reads movement, aim, jump and dash from keys, a controller or touches. A second jump in the air buys time to change direction. The dash commits you to a line. Try waiting until the top of the jump before you use it.",
-        "The canvas, art and sound travel together in a single HTML file. I kept that same build here. The game only loads when you press Play, so you can read the page without starting the music or giving the arrow keys to the game.",
+        "Movement, aim, jump, and dash all run through one input layer for keyboard, gamepad, and touch. The double jump buys you a beat in midair to correct your angle, while the dash locks you onto a committed line (saving it for the apex of a jump usually opens up the cleanest landing).",
+        "The whole game (canvas engine, art, and audio) ships inside one standalone HTML file, and I embedded that exact build above. It stays click-to-play on purpose so reading the article doesn’t blast music out of nowhere or steal your arrow keys while scrolling.",
       ],
       image: rooftops,
       alt: "The first rooftop in After Hours, with a line of records leading over a gap in the sunset.",
-      caption: "The opening jump in After Hours.",
+      caption: "Opening rooftop jump in After Hours.",
     },
   ],
 } satisfies PublishedProject;

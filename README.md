@@ -2,36 +2,74 @@
 
 # kaushrajesh.com
 
-**Personal website built around a WebGL horizon, an editorial project archive, and a 3D bamboo courtyard.**
+**Personal portfolio built with Next.js static export, WebGL shaders, Three.js, and interactive browser demos.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.svg">
-  <img src="docs/readme/hero-light.svg" width="860" alt="kaushrajesh.com — four rooms: Horizon (/), Projects (/projects/), About (/about/), and World (/world/).">
+  <img src="docs/readme/hero-light.svg" width="860" alt="kaushrajesh.com architecture overview across Horizon, Projects, About, and World.">
 </picture>
 
-[Live site](https://kaushrajesh.com) &nbsp;·&nbsp; [Projects](https://kaushrajesh.com/projects/) &nbsp;·&nbsp; [About](https://kaushrajesh.com/about/) &nbsp;·&nbsp; [World](https://kaushrajesh.com/world/) &nbsp;·&nbsp; [Links](https://kaushrajesh.com/links/)
+[Live site](https://kaushrajesh.com) &nbsp;·&nbsp; [Projects](https://kaushrajesh.com/projects/) &nbsp;·&nbsp; [World](https://kaushrajesh.com/world/) &nbsp;·&nbsp; [Links](https://kaushrajesh.com/links/) &nbsp;·&nbsp; [About](https://kaushrajesh.com/about/)
 
 </div>
 
-Each room lives in its own Next.js route group with an isolated stylesheet, sharing one type family (`EB Garamond`, `Geist`, `Geist Mono`).
+Each surface lives in its own Next.js App Router route group with an isolated stylesheet, unified by one type system (`EB Garamond`, `Geist`, `Geist Mono`). The site builds to a static export (`out/`) deployed on GitHub Pages.
 
-## Run locally
+## Surfaces
+
+- **Horizon (`/`)**: Opening WebGL horizon with act-by-act paging and interactive project previews.
+- **Projects (`/projects/`)**: Filterable archive and seven product case-study monographs ([Vinskal](https://kaushrajesh.com/projects/vinskal/), [Corp](https://kaushrajesh.com/projects/corp/), [Ridu Station](https://kaushrajesh.com/projects/ridu-station/), [ThorDDD](https://kaushrajesh.com/projects/thorddd/), [R&R Custom Homes](https://kaushrajesh.com/projects/rr-custom-homes/), [Thock & Co.](https://kaushrajesh.com/projects/thock-co/), and [Wirt Dash](https://kaushrajesh.com/projects/wirt-dash/)).
+  - **Corp demo** (`/projects/corp/` and `/projects/corp/demo/`): Seeded interactive agent workspace running against a local in-memory API with fictional projects and agents.
+  - **ThorDDD simulator** (`/projects/thorddd/#demo`): Interactive dual-display docking and quality-preset console running entirely in the browser.
+  - **Wirt Dash** (`/projects/wirt-dash/#demo` and `/wirt-dash/`): Click-to-play browser platformer packaged as a single standalone HTML file.
+- **World (`/world/`)**: Interactive 3D Three.js bamboo courtyard.
+- **Links (`/links/`)**: Direct index of case studies, live demos, external profiles, and résumé PDF.
+- **About (`/about/`)**: Classic bio room, spatial timeline, and résumé download.
+
+## Local development
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Build and lint with `npm run build` and `npm run lint`.
+Open [http://localhost:3000](http://localhost:3000).
+
+### Build and static checks
+
+```sh
+npm run lint
+npx tsc --noEmit
+npm run build
+```
+
+`npm run build` outputs the static site to `out/` with trailing slashes enabled for GitHub Pages.
+
+## Verification
+
+Run the Node unit test suite (company demo isolation, project scaffolding/scene scripts, room helpers, and 3D world runtime/shaders):
+
+```sh
+node --test scripts/test-*.mjs
+```
+
+After `npm run build`, run the Playwright browser checks against the exported `out/` directory:
+
+```sh
+npm run verify:horizon
+npm run verify:world
+node scripts/verify-projects.mjs
+```
 
 <details>
-<summary>Adding projects and homepage previews</summary>
+<summary>Authoring notes (projects, hero scene, and Wirt Dash)</summary>
 
 <br>
 
-- Scaffold a typed draft project with `npm run project:new`.
-- Published projects appear in the order set in `src/content/projects/index.ts`; drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
-- Add standalone articles or external links in `src/content/previews.ts` using a local image import (and optional `hoverImage`).
-- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `e8f676f`. To publish a new version, replace `public/wirt-dash/index.html` with the tested game build from `dist/index.html` and update the commit here. Game development builds stay separate.
+- Scaffold a typed draft project with `npm run project:new <slug> ["Title"]`.
+- Published projects appear in the order listed in `src/content/projects/index.ts`; drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
+- Homepage previews in `src/content/previews.ts` are derived automatically from published projects.
+- Refresh the local copy of the `/about/` Unicorn Studio hero scene with `npm run scene:pull`.
+- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `6fdfb2c`. To ship an updated build, replace `public/wirt-dash/index.html` with the tested single-file `dist/index.html` and update the commit hash here.
 
 </details>
