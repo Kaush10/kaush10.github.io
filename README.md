@@ -70,6 +70,6 @@ node scripts/verify-projects.mjs
 - Published projects appear in the order listed in `src/content/projects/index.ts`; drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
 - Homepage previews in `src/content/previews.ts` are derived automatically from published projects.
 - Refresh the local copy of the `/about/` Unicorn Studio hero scene with `npm run scene:pull`.
-- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `9bf2779`. To ship an updated build, copy `index.html`, `manifest.webmanifest`, `wirt-192.png` and `wirt-512.png` from the tested game’s `dist/` to `public/wirt-dash/` and update the commit hash here.
+- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `a02adf3`. To ship an updated build, copy `index.html`, `manifest.webmanifest`, `wirt-192.png` and `wirt-512.png` from the tested game’s `dist/` to `public/wirt-dash/` and update the commit hash here.
 
 </details>
