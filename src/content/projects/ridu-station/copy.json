@@ -1,0 +1,30 @@
+{
+  "title": "Ridu Station",
+  "summary": "An iPhone and Apple Watch companion for Zenless Zone Zero.",
+  "lead": "I used to check my Battery Charge and do the math in my head. Now I look at the top of the screen and see what time it'll be full.",
+  "frames": [
+    {
+      "heading": "Can I get both?",
+      "caption": "The drawer, the expanded forecast and the odds curve.",
+      "paragraphs": [
+        "I want an agent and their W-Engine. How far will 105 pulls get me? The curve shows my odds at each budget. I can switch to the table to see how often I'd get just one of the two.",
+        "I put the plan in a drawer above the curve. One pull shows how close I am to a guaranteed drop. A second shows how much I can earn before the banner ends."
+      ]
+    },
+    {
+      "heading": "What to change",
+      "caption": "Yixuan's build and the Dead End Butcher fight.",
+      "paragraphs": [
+        "An SSS grade didn't tell me which piece to replace. Under the grade I show the weakest disc and where its rolls went. Here, three went into flat HP.",
+        "The boss page answers a different question. For this fight, triggering Disorder makes the Butcher take 25% more Anomaly damage for ten seconds."
+      ]
+    }
+  ],
+  "closing": {
+    "heading": "What reaches my wrist",
+    "paragraphs": [
+      "I can check in on my Watch. The HoYoLAB session stays in the iPhone Keychain. Widgets get the reading and the time I took it.",
+      "I only show a Battery Live Activity for the last four hours before it fills. An unfinished endgame cycle gets its last day. If they overlap, Battery takes priority."
+    ]
+  }
+}

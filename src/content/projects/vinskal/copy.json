@@ -1,0 +1,31 @@
+{
+  "title": "Vinskal",
+  "summary": "Find jobs, tailor your résumé and track who writes back.",
+  "lead": "I can usually remember why I saved a job. A week later I'm less sure which résumé I sent, what I said in the letter or whether I got past the last page of the form.",
+  "frames": [
+    {
+      "heading": "Writing the letter",
+      "caption": "Studio keeps my work history beside the draft.",
+      "paragraphs": [
+        "I leave the search results in place while I check the pay, where the team works and why a role came up.",
+        "When I sit down to write, the useful part of my résumé might be two lines from one project. I can try a detail in the letter and decide if it earns the space."
+      ]
+    },
+    {
+      "heading": "Ready to send",
+      "caption": "Each card shows what's missing.",
+      "paragraphs": [
+        "One of these six applications still needs two answers from me. If I call all six drafts, I have to open every one to find the work.",
+        "I split out the documents, form fields and contact details. The button on each card takes me to the unfinished form or opens the package for review."
+      ]
+    },
+    {
+      "heading": "Who wrote back?",
+      "caption": "Applications and replies share a timeline.",
+      "paragraphs": [
+        "I plot the day I applied and each reply on the same line. The gap tells me how long I've been waiting.",
+        "If someone writes back, the job moves up to the group that needs my attention. It stays there even if I've applied to five other places since."
+      ]
+    }
+  ]
+}
