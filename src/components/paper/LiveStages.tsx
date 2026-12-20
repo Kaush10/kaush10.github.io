@@ -154,6 +154,7 @@ export function DockStage() {
   const [dark, setDark] = useState(false);
   const [quality, setQuality] = useState(2);
   const [side, setSide] = useState(false);
+  const layoutWidth = screens[0].width + (side ? screens[1].width : 0);
   const preset = presets[quality];
   const [status, heading, action] = states[state];
 
@@ -170,9 +171,9 @@ export function DockStage() {
     }>
       <div className="dock" data-dark={dark} data-state={state}>
         <div className="dock-panel">
-          <div className="geometry" data-side={side} aria-label="Monitor layout">
+          <div className="geometry" data-side={side} aria-label="Monitor layout" style={{ height: "auto", aspectRatio: "1" }}>
             {screens.map(({ width, height }, i) => (
-              <div key={width} style={{ aspectRatio: width / height, width: `${width / (side ? 4480 : 2560) * 100}%` }}>
+              <div key={width} style={{ aspectRatio: width / height, width: `${width / layoutWidth * 100}%` }}>
                 <small>0{i + 1} / {i ? "Bottom" : "Top"}</small>
                 <strong>{width} × {height}</strong>
                 <span>{preset.fps} Hz · {preset.rates[i]} Mbps</span>

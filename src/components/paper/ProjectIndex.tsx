@@ -3,13 +3,14 @@
 import { LayoutGroup, motion, useMotionTemplate, useReducedMotion, useSpring, useTransform } from "motion/react";
 import Image from "next/image";
 import { useState, type PointerEvent } from "react";
-import type { Category, ProductScreen, Project } from "@/content/projects";
+import type { Category, Project } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { glide } from "./motion";
 
-type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "hero" | "draft"> & { slug: string };
+type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "draft"> & { slug: string };
 
-function Preview({ screen, eager }: { screen: ProductScreen; eager: boolean }) {
+function Preview({ slug, eager }: { slug: string; eager: boolean }) {
+  const alternate = `url("/prints/${slug}-alt.webp")`;
   const reduced = useReducedMotion();
   const x = useSpring(0, glide);
   const y = useSpring(0, glide);
@@ -27,14 +28,16 @@ function Preview({ screen, eager }: { screen: ProductScreen; eager: boolean }) {
 
   return (
     <span className="specimen-image" onPointerEnter={inspect} onPointerMove={inspect}>
-      <Image src={screen.image} alt={screen.alt} loading={eager ? "eager" : "lazy"} unoptimized className="h-auto w-full" />
-      <motion.span aria-hidden className="specimen-lens" style={{ clipPath }}>
-        <motion.span
-          className="absolute inset-0 origin-top-left bg-cover"
-          style={{ backgroundImage: `url("${screen.image.src}")`, x: shiftX, y: shiftY, scale: 2 }}
-        />
+      <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading={eager ? "eager" : "lazy"} unoptimized className="h-auto w-full" />
+      <span aria-hidden className="specimen-lens bg-cover" style={{ backgroundImage: alternate }}>
+        <motion.span className="absolute inset-0" style={{ clipPath }}>
+          <motion.span
+            className="absolute inset-0 origin-top-left bg-cover"
+            style={{ backgroundImage: alternate, x: shiftX, y: shiftY, scale: 2 }}
+          />
+        </motion.span>
         <motion.span className="absolute -top-28 -left-28 size-56 rounded-full border border-white/50" style={{ x, y }} />
-      </motion.span>
+      </span>
     </span>
   );
 }
@@ -75,10 +78,10 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
         </div>
       </LayoutGroup>
       <ol key={filter} className="specimens" style={{ gridTemplateRows: `repeat(${visible.length}, max-content) 1fr` }}>
-        {visible.map(({ slug, title, category, year, summary, hero, draft }, index) => (
+        {visible.map(({ slug, title, category, year, summary, draft }, index) => (
           <li key={slug} data-active={active === index}>
             <a
-              className="specimen-label paper-rule"
+              className="specimen-label paper-rule focus-visible:z-10"
               style={{ animationDelay: `${index * 45}ms` }}
               href={`/projects/${slug}/`}
               onFocus={() => setActive(index)}
@@ -93,7 +96,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
               <span className="sr-only">{summary}</span>
             </a>
             <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview">
-              {hero ? <Preview screen={hero} eager={index === 0} /> : <DraftCover />}
+              {draft ? <DraftCover /> : <Preview slug={slug} eager={index === 0} />}
               <span className="mt-4 block max-w-[45ch] text-base leading-snug tracking-tight text-pretty">{summary}</span>
             </a>
           </li>

@@ -1,4 +1,4 @@
-// Renders the homepage strip's project prints into public/prints/.
+// Renders the homepage strip and project index prints into public/prints/.
 //
 //   node scripts/render-prints.mjs                 # all fourteen
 //   node scripts/render-prints.mjs corp thock-co-alt
@@ -204,16 +204,16 @@ function thor(dark) {
     .mono{font-family:"Cascadia Mono",Consolas,monospace}
     .dev{position:absolute;left:130px;top:118px;width:740px;transform:scale(.86);transform-origin:0 0;margin-top:58px;filter:drop-shadow(0 46px 60px ${c.shadow})}
     .half{position:relative;background:${c.shell};border:3px solid ${c.edge};border-radius:56px}
-    .top{height:440px;padding:32px}.bottom{height:392px;margin-top:22px}
+    .top{height:440px;padding:32px}.bottom{height:392px;margin-top:22px;display:grid;place-items:center}
     .hinge{position:absolute;left:92px;right:92px;top:452px;height:16px;border-radius:8px;background:#19191b}
     .screen{height:100%;border-radius:18px;background:linear-gradient(180deg,#121214,#1d1d20);padding:30px 34px;display:flex;flex-direction:column;color:#f2f2f2}
     .screen small{font-size:26px;letter-spacing:.08em;color:#9a9aa0}
     .screen b{margin-top:auto;font-size:56px;font-weight:700;letter-spacing:-.01em}
     .screen span{font-size:30px;color:#a7a7ad;margin-top:6px}
-    .bs{position:absolute;left:226px;top:32px;width:288px;height:328px;padding:26px 28px}
-    .bs b{font-size:38px}
+    .bottom .screen{width:432px;height:auto;aspect-ratio:16/9;padding:26px 28px}
+    .bottom b{font-size:46px}
     .stick{position:absolute;width:80px;height:80px;border-radius:50%;background:#38383c;border:2px solid #47474c}
-    .pad{position:absolute;left:78px;top:178px;width:70px;height:70px}
+    .pad{position:absolute;left:41px;top:240px;width:70px;height:70px}
     .pad:before,.pad:after{content:"";position:absolute;background:#3c3c40;border-radius:6px}
     .pad:before{left:23px;top:0;width:24px;height:70px}.pad:after{top:23px;left:0;width:70px;height:24px}
     .btn{position:absolute;width:24px;height:24px;border-radius:50%;background:#3c3c40}
@@ -228,13 +228,13 @@ function thor(dark) {
     .r .mono{margin-left:auto;color:${c.sub};font-size:42px}
   </style>
   <div class="dev">
-    <div class="half top"><div class="screen mono"><small>TOP</small><b>1920 × 1080</b><span>120 Hz · 99 Mbps</span></div></div>
+    <div class="half top"><div class="screen mono"><small>TOP</small><b>2560 × 1440</b><span>120 Hz · 99 Mbps</span></div></div>
     <div class="hinge"></div>
     <div class="half bottom">
-      <div class="stick" style="left:72px;top:46px"></div><div class="pad"></div>
-      <div class="screen mono bs"><small>BOTTOM</small><b>720 × 1920</b><span>200 dpi</span></div>
-      <div class="btn" style="left:577px;top:42px"></div><div class="btn" style="left:547px;top:72px"></div><div class="btn" style="left:607px;top:72px"></div><div class="btn" style="left:577px;top:102px"></div>
-      <div class="stick" style="left:552px;top:172px"></div>
+      <div class="stick" style="left:36px;top:72px"></div><div class="pad"></div>
+      <div class="screen mono"><small>BOTTOM</small><b>1920 × 1080</b><span>120 Hz · 48 Mbps</span></div>
+      <div class="btn" style="left:646px;top:70px"></div><div class="btn" style="left:616px;top:100px"></div><div class="btn" style="left:676px;top:100px"></div><div class="btn" style="left:646px;top:130px"></div>
+      <div class="stick" style="right:36px;bottom:72px"></div>
     </div>
   </div>
   <div class="panel">
