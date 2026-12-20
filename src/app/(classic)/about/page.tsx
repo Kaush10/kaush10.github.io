@@ -21,18 +21,12 @@ const HERO_SCENE_VERSION = "20261009-0022";
 
 const STEAM_URL = "https://steamcommunity.com/id/kaushreverse/";
 
-// TODO(kaush): confirm which email goes on the public site, and your X handle.
-const EMAIL = "";
-const X_URL = "";
-// The résumé PDF in public/, downloaded by the [resume] link.
 const RESUME_URL = "/Kaushal_Rajesh_Resume.pdf";
 
 const links = [
-  { label: "email", href: EMAIL ? `mailto:${EMAIL}` : "" },
   { label: "linkedin", href: "https://www.linkedin.com/in/kaushrajesh" },
   { label: "github", href: "https://github.com/Kaush10" },
-  { label: "x", href: X_URL },
-].filter((link) => link.href);
+];
 
 export default function Room() {
   return (
@@ -44,7 +38,7 @@ export default function Room() {
 
         <a
           href="/"
-          className="room-chrome absolute top-[calc(env(safe-area-inset-top)+1.15rem)] left-[var(--frame-x)] z-10 font-mono text-[10px] tracking-[0.2em] text-white/35 uppercase transition-colors hover:text-white/80 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white/60"
+          className="room-chrome absolute top-[calc(env(safe-area-inset-top)+0.25rem)] left-[var(--frame-x)] z-10 flex min-h-11 items-center font-mono text-[11px] tracking-[0.16em] text-white/65 uppercase hover:text-white"
         >
           ← horizon
         </a>
@@ -58,11 +52,11 @@ export default function Room() {
       </section>
 
       <BioSpotlight>
-        <p className="font-mono text-[11px] tracking-widest text-white/40">
-          LAST UPDATED: SEPTEMBER 2026 // CHAMPAIGN, IL
+        <p className="font-mono text-[11px] tracking-widest text-pretty text-white/60">
+          LAST UPDATED: <span className="whitespace-nowrap">SEPTEMBER 2026</span>{" // CHAMPAIGN, IL"}
         </p>
 
-        <div className="mt-9 space-y-6 font-serif text-[clamp(1.26rem,2.16vw,1.575rem)] leading-[1.5] text-white/55">
+        <div className="mt-6 space-y-5 md:mt-9 md:space-y-6 font-serif text-[clamp(1.26rem,2.16vw,1.575rem)] leading-[1.5] text-pretty text-white/75">
           <p>
             im a senior studying brain & cognitive science with cs & informatics
             at{" "}
@@ -97,15 +91,15 @@ export default function Room() {
           </p>
         </div>
 
-        <nav aria-label="Links" className="mt-12">
+        <nav aria-label="Links" className="mt-8 md:mt-10">
           <ul className="flex flex-wrap gap-2">
             {links.map((link) => (
               <li key={link.label}>
                 <a
                   href={link.href}
-                  target={link.href.startsWith("http") ? "_blank" : undefined}
-                  rel={link.href.startsWith("http") ? "noreferrer" : undefined}
-                  className="inline-flex min-h-11 items-center rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 font-mono text-[11px] text-white/70 transition-all hover:border-white/30 hover:bg-white/[0.05] hover:text-white focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-white/60 active:scale-[0.98] md:min-h-0"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center rounded-full border border-white/20 px-4 font-mono text-xs text-white/80 transition-colors hover:border-white/50 hover:text-white"
                 >
                   [{link.label}]
                 </a>

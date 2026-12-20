@@ -1,62 +1,76 @@
 import type { Metadata } from "next";
 import { listProjects } from "@/content/projects";
-import { PaperPage } from "@/components/paper/PaperPage";
+import { PaperFrame } from "@/components/paper/PaperPage";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",
   description: "Where to find Kaush Rajesh: projects, demos, profiles and résumé.",
 };
 
-const LINKS = [
+const profiles = [
   { label: "LinkedIn", href: "https://www.linkedin.com/in/kaushrajesh", note: "work history" },
   { label: "GitHub", href: "https://github.com/Kaush10", note: "code" },
   { label: "Steam", href: "https://steamcommunity.com/id/kaushreverse/", note: "backlog" },
   { label: "Résumé", href: "/Kaushal_Rajesh_Resume.pdf", note: "PDF" },
 ];
 
+const heading = "mb-2.5 font-serif text-[27px] leading-none tracking-tight lg:mb-4 lg:text-[35px]";
+const sectionNumber = "mr-3.5 font-mono text-xs tracking-normal text-[#555550]";
+const row = "paper-rule flex items-center gap-3 font-medium tracking-[-0.015em] lg:text-lg";
+const detail = "text-right text-[13px] font-normal tracking-normal text-[#555550] lg:text-sm";
+const primary = "flex-1 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 lg:py-4";
+
 export default function Links() {
   return (
-    <PaperPage current="/links/" title="Links" subtitle="products, profiles & résumé">
-      <div className="grid gap-12 lg:grid-cols-[1.4fr_1fr] lg:gap-24">
-        <section>
-          <h2 className="mb-4 font-mono text-xs">01 / Projects</h2>
-          <ul className="paper-links">
-            {listProjects().map(({ title, slug, links, demo }, index) => {
-              const action = demo === "corp" ? { href: "/projects/corp/demo/", label: "Live demo" }
-                : demo === "thorddd" ? { href: "/projects/thorddd/#demo", label: "Try the dock" }
-                : links[0];
-              return (
-                <li key={slug} className="paper-rule flex items-center justify-between gap-3" style={{ animationDelay: `${index * 45}ms` }}>
-                  <a href={`/projects/${slug}/`} className="paper-arrow py-4 text-[15px]">{title}</a>
-                  {action && <a href={action.href} className="py-4 text-right text-[13px] text-[#555550]">
-                    {action.label} <span aria-hidden>{action.href.startsWith("/") ? "→" : "↗"}</span>
-                  </a>}
+    <PaperFrame current="/links/">
+      <main className="pt-9 pb-4 lg:pt-[9vh] lg:pb-16">
+        <h1 className="paper-title font-serif text-[clamp(3.625rem,7vw,5.5rem)] leading-none tracking-tight">
+          <span>Links</span>
+          <span className="mt-1 text-[clamp(1.5625rem,3vw,2.5rem)] text-[#595955]">products, profiles &amp; résumé</span>
+        </h1>
+        <div className="mt-9 grid gap-7 lg:mt-[8vh] lg:grid-cols-[1.4fr_1fr] lg:gap-[9vw]">
+          <section>
+            <h2 className={heading}><span className={sectionNumber}>01</span>Projects</h2>
+            <ul className="paper-links">
+              {listProjects().map(({ title, slug, links, demo }, index) => {
+                const project = `/projects/${slug}/`;
+                const action = demo === "corp" ? { href: `${project}demo/`, label: "Live demo" }
+                  : demo === "thorddd" ? { href: `${project}#demo`, label: "Try the dock" }
+                  : links[0];
+                return (
+                  <li key={slug} className={row} style={{ animationDelay: `${index * 40}ms` }}>
+                    <a href={project} className={primary}>
+                      <span className="paper-arrow inline-block">{title}</span>
+                    </a>
+                    {action && (
+                      <a
+                        href={action.href}
+                        aria-label={action.label.includes(title) ? action.label : `${action.label} · ${title}`}
+                        className={`${detail} flex min-h-12 items-center gap-1 pl-2 focus-visible:outline-2 focus-visible:outline-offset-2`}
+                      >
+                        {action.label} <span aria-hidden>{action.href.startsWith("/") ? "→" : "↗"}</span>
+                      </a>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+          <section>
+            <h2 className={heading}><span className={sectionNumber}>02</span>Profiles &amp; résumé</h2>
+            <ul className="paper-links">
+              {profiles.map(({ href, label, note }, index) => (
+                <li key={href} className={row} style={{ animationDelay: `${index * 40}ms` }}>
+                  <a href={href} className={`${primary} flex items-baseline justify-between`}>
+                    <span className="paper-arrow">{label}</span>
+                    <span className={detail}>{note} <span aria-hidden>{href.startsWith("/") ? "→" : "↗"}</span></span>
+                  </a>
                 </li>
-              );
-            })}
-          </ul>
-        </section>
-        <section>
-          <h2 className="mb-4 font-mono text-xs">02 / Profiles & résumé</h2>
-          <ul className="paper-links">
-            {LINKS.map((link, index) => (
-              <li key={link.href} className="paper-rule" style={{ animationDelay: `${index * 40}ms` }}>
-                <a
-                  href={link.href}
-                  target={link.href.startsWith("http") ? "_blank" : undefined}
-                  rel={link.href.startsWith("http") ? "noreferrer" : undefined}
-                  className="flex items-baseline justify-between gap-6 py-4 text-[15px]"
-                >
-                  <span className="paper-arrow">
-                    {link.label}
-                  </span>
-                  <span className="text-[13px] text-[#555550]">{link.note} <span aria-hidden className="inline-block">↗</span></span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </PaperPage>
+              ))}
+            </ul>
+          </section>
+        </div>
+      </main>
+    </PaperFrame>
   );
 }
