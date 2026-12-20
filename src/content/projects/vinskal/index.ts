@@ -7,10 +7,10 @@ import timeline from "./timeline.webp";
 export const vinskal = {
   title: "Vinskal",
   category: "Products",
-  lead: "I can usually remember why I saved a job. A week later I’m less sure which résumé I sent, what I said in the letter or whether I got past the last page of the form. I wanted to be able to open a role once and follow it all the way through.",
+  lead: "Saving a job is the easy part. A week later I’m usually digging through folders trying to remember which résumé I attached, what I pitched in the cover letter, or whether I even finished the last page of the form. I built Vinskal so I could open a role once and follow it all the way through.",
   role: "Founding Designer",
   year: "2026 to present",
-  summary: "Find jobs, tailor your résumé and track who writes back.",
+  summary: "Find jobs, tailor your résumé, and track who writes back.",
   links: [
     { label: "Try the demo", href: "https://vinskal.com/#/demo" },
     { label: "vinskal.com", href: "https://vinskal.com" },
@@ -22,34 +22,34 @@ export const vinskal = {
   },
   frames: [
     {
-      heading: "Starting with a piece of work",
+      heading: "Context before you start writing",
       paragraphs: [
-        "A job title is a rough filter. I need to know where the team works, what they pay and which parts of my experience carry over. In search, the list stays put while I read the posting and the reasons behind a match.",
-        "When I sit down to write, the useful part of my résumé might be just two lines from one project. Studio keeps that material beside the draft. I can pick a detail, read it in the sentence and decide if it earns the space.",
+        "Job titles don’t narrow things down very much on their own. Before I spend time on an application, I want to see where the team is based, what the pay range looks like, and which parts of my background actually carry over. Keeping the search list pinned next to the full posting and match breakdown lets me compare roles without bouncing between tabs.",
+        "Once I sit down to write, the relevant slice of my résumé is usually just two lines from a single project. Studio keeps that experience right beside the cover letter draft so I can pull a detail into a sentence, see how it reads in context, and drop it if it doesn’t earn the space.",
       ],
       image: letter,
       alt: "The Studio editor shows work experience alongside a cover letter for the selected job.",
-      caption: "Pick what to highlight in your cover letter.",
+      caption: "Pull résumé details right into the draft.",
     },
     {
-      heading: "Ready to send is a specific state",
+      heading: "Separating drafts from ready to send",
       paragraphs: [
-        "Here are six applications. Several already have a résumé and a letter. One of them still needs two answers from me. If I call all six drafts, I have to open every one to find the work.",
-        "I split the package into the things that can be checked independently. The card shows the documents, form fields and contact details together. The action at the bottom follows from what’s missing. I can open the unfinished form or review the complete package before it goes out.",
+        "Looking across six active applications, calling all of them drafts hides the actual work. Several already have a tailored résumé and letter sitting ready, while one is still waiting on two short-answer questions. If everything shares the same label, you end up opening every single card just to figure out what’s left.",
+        "Instead, each application package tracks its documents, form fields, and contact details independently. The card surfaces what’s done alongside what’s missing, and the primary action at the bottom adapts to that state so you can jump straight into an unfinished form or do a quick final check before sending.",
       ],
       image: applications,
       alt: "Six applications show which documents are ready and which forms still need answers.",
-      caption: "See which forms still need answers from you.",
+      caption: "Spot which forms still need answers.",
     },
     {
-      heading: "The quiet part of a search",
+      heading: "Following up after you hit send",
       paragraphs: [
-        "After I send something, the same job takes on a different shape. The interesting dates are the day I applied, when someone got back to me and how long it’s been since either of us wrote.",
-        "I put those events on a shared time axis. A long wait reads as distance. Grouping the lines by who needs to act keeps an unanswered message near the top, even when I’ve applied to five other places since it came in.",
+        "Once an application goes out, the whole shape of the work shifts. At that point what matters is when you applied, when someone got back to you, and how long a thread has been sitting quiet.",
+        "Putting every application on a shared timeline makes long stretches of silence easy to see right away. Grouping rows by whose turn it is keeps an unanswered reply pinned near the top, even if you’ve applied to five more roles since it landed.",
       ],
       image: timeline,
       alt: "The application timeline groups sent applications by which ones need attention and which are in progress.",
-      caption: "See when you apply and when employers reply.",
+      caption: "Track sent dates and employer replies.",
     },
   ],
 } satisfies Project;

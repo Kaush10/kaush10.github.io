@@ -13,26 +13,26 @@ export const thorDDD = {
   links: [
     { label: "Source", href: "https://github.com/Kaush10/ThorDDD" },
   ],
-  lead: "I wanted to leave the Thor closed on my desk. With the cable plugged in, the top screen should appear on my main monitor and the bottom one below it. When I’m done, I want the handheld back the way I left it.",
+  lead: "I wanted to drop my Ayn Thor closed on the desk, plug in one cable, and have the top screen show up on my main monitor with the bottom screen right underneath it. Just as important, when I unplug it, I want the handheld back in the exact state I left it.",
   hero: { image: light, alt: "The light Electron console pairs the two Thor streams with a 2560 by 1440 and a 1920 by 1080 monitor." },
   closing: {
-    heading: "The last step is undoing it",
+    heading: "Clean teardown matters as much as docking",
     paragraphs: [
-      "Closing both windows is only part of undocking. The secondary display still has a size and density override, and the PC is on a desktop it didn’t have a minute ago.",
-      "I keep a session journal so the app has a record of what it changed, even if it quits halfway through. On the next launch it can check for work left over from the last session. I want to be able to unplug the Thor, open the lid and pick up where I left off.",
+      "Closing both stream windows only gets you halfway back to normal. The secondary panel still carries a custom resolution and density override, and Windows is still sitting on a virtual desktop that didn’t exist a minute ago.",
+      "To make sure a crash or sudden unplug doesn’t leave things scrambled, the app writes a session journal of every display change it makes. On the next launch it checks for leftover state and cleans it up, so I can unplug the Thor, flip the lid open, and pick up right where I stopped.",
     ],
   },
   frames: [
     {
-      heading: "Two kinds of pixels",
+      heading: "Mapping Android panels onto real monitors",
       paragraphs: [
-        "The original launcher used a vertical offset to put the second window under the first. That works on my desk until Windows scales one display differently or I move it to the left. Then even the sign of the offset can change.",
-        "The Electron app reads monitor bounds and converts desktop coordinates to screen pixels. It keeps the Android display IDs separate from the Windows destinations. ADB handles the device and scrcpy opens a stream for each panel on a dedicated virtual desktop.",
-        "Maximum pairs 99 and 48 Mbps with raw audio. Balanced drops to 48 and 24, runs at 60 frames a second and uses Opus. The browser console above lets you try the mapping with a sample pair of monitors. All the hardware stays out of it.",
+        "My first script just used a fixed vertical offset to place the second window underneath the first. That worked fine on one desk layout until Windows scaled one monitor differently or I moved the secondary display to the left, which flipped the math completely.",
+        "The Electron companion reads actual monitor bounds from Windows and converts desktop coordinates into real screen pixels, keeping Android display IDs cleanly decoupled from Windows targets. Under the hood, ADB manages the handheld while scrcpy opens a separate stream for each panel onto its own virtual desktop.",
+        "Presets trade bandwidth against latency: Maximum runs at 99 and 48 Mbps with raw audio, while Balanced steps down to 48 and 24 Mbps at 60 frames a second with Opus. You can try the layout mapping in the simulator above using a sample pair of monitors, with zero hardware access involved.",
       ],
       image: dark,
       alt: "The dark companion shows a connected Thor, the two display targets and the Maximum 99M preset.",
-      caption: "The desktop companion in dark mode, ready to start.",
+      caption: "Dark-mode companion ready to start a session.",
     },
   ],
 } satisfies PublishedProject;

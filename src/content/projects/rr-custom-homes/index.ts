@@ -13,28 +13,28 @@ export const rrCustomHomes = {
   links: [
     { label: "Visit the site", href: "https://www.rnrcustomhomes.com" },
   ],
-  lead: "I’d start with a photograph of a kitchen, then find myself looking past the island to see how the living room connected to it. A good portfolio should let you follow that thought. It should also let you spend twenty minutes looking at kitchens.",
+  lead: "Whenever I look at a kitchen photo, I end up peering past the island to see how it opens into the living room. A home builder’s site should let you follow a single house room to room like that, while still making it effortless to spend twenty minutes browsing kitchens.",
   hero: { image: home, alt: "The R&R homepage with a living room behind the opening lines and two routes into the site." },
   frames: [
     {
-      heading: "A photograph belongs in two places",
+      heading: "One photo, two ways to browse",
       paragraphs: [
-        "In Sanity, each gallery image has a category and a reference to the home it came from. That gives the team one place to set a crop, add a caption and describe the image. They can feature it on the homepage with a checkbox.",
-        "The gallery can now answer two different questions. What else did they build in this neighborhood? How have they handled a bathroom with a tall, narrow window? Both paths lead back to the same photographs.",
+        "Inside Sanity, every photo stores both a room category and a reference back to the specific home it came from. That gives the team a single place to upload an image, set its crop, write a caption, and toggle whether it gets featured on the homepage without duplicating assets.",
+        "Because those relationships live in the schema, the gallery handles two completely different browsing habits out of the box. You can check what else they built in a neighborhood or filter down to see how they handled a bathroom with a tall, narrow window, all powered by the same image library.",
       ],
       image: gallery,
       alt: "A four-column gallery of completed interiors and exteriors with room filters and a neighborhood view.",
-      caption: "One collection, browsable by room or neighborhood.",
+      caption: "Browse one library by room or neighborhood.",
     },
     {
-      heading: "Making room for the next step",
+      heading: "Motion and a low-friction inquiry flow",
       paragraphs: [
-        "The opening image moves a little slower than the type. I scale the photograph past the edges of its frame so the parallax never exposes a gap. A set of staggered strips covers the page while the Next.js App Router changes views, then clears to reveal the next one.",
-        "The inquiry form is where I wanted the least friction. Someone might have plans and a lot, or just a rough location in mind. A server action checks the contact fields and passes the details they have to Resend as HTML and plain text. The builder can reply directly to the person who wrote in.",
+        "On the homepage, the hero photograph drifts slightly slower than the headline as you scroll. Overscaling the image slightly past its frame edges keeps the parallax smooth without ever flashing a gap, and a brief curtain of staggered strips bridges Next.js App Router transitions between pages.",
+        "For inquiries, the goal was keeping the form approachable whether someone already has blueprints and a lot or just a rough part of town in mind. A server action validates the contact fields and sends both HTML and plain-text copies through Resend so the builder can hit reply straight back to the client.",
       ],
       image: mobile,
       alt: "Mobile views of the home, gallery and process pages.",
-      caption: "The opening, gallery and process pages on a phone.",
+      caption: "Home, gallery, and process views on mobile.",
     },
   ],
 } satisfies PublishedProject;
