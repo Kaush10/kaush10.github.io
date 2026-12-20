@@ -86,6 +86,15 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   assert.equal(await links.nth(2).locator("video").getAttribute("src"), null);
 });
 
+test("a reduced-motion visit shows the seven static prints in the strip", async t => {
+  const page = await open(t, "/", { reducedMotion: "reduce" });
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.locator(".preview-link").first().hover();
+  const opacity = await page.locator(".previews li").evaluateAll(items => items.map(item => getComputedStyle(item).opacity));
+  assert.deepEqual(opacity, slugs.map(() => "1"));
+  assert.equal(await page.locator(".previews video[src]").count(), 0);
+});
+
 for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specimen-label"]]) {
   test(`ThorDDD stays static on hover and keyboard focus on ${path}`, async t => {
     const page = await open(t, path);
