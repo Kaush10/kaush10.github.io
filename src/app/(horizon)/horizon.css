@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "./";
 @source "../../components/horizon";
+@source "../../components/paper/LiveStages.tsx";
 
 /* The horizon at `/`. Its own sheet: no theme filter, no grain, nothing from
    the other rooms. */
@@ -135,24 +136,11 @@ body {
   outline: 1px solid;
   outline-offset: 3px;
 }
-.preview-print {
-  display: block;
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 1.55;
+.preview-link .project-cover {
   border-radius: 4px;
-  background: #141413;
-}
-.preview-print img {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.preview-alternate {
-  opacity: 0;
 }
 .preview-caption {
+  opacity: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -160,6 +148,12 @@ body {
   margin-top: 10px;
   font-size: clamp(1.5rem, 2.15vw, 2.125rem);
   line-height: 1.08;
+}
+.preview-link:has(video[data-playing="true"]) .preview-caption {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview-caption { transition: opacity .3s; }
 }
 .preview-caption [aria-hidden] {
   font: 0.68em/1 var(--font-sans), system-ui, sans-serif;
@@ -183,17 +177,6 @@ body {
   .preview-controls {
     display: none;
   }
-}
-@media (hover: hover) and (pointer: fine) {
-  .preview-link:hover .preview-alternate {
-    opacity: 1;
-  }
-}
-
-.preview-link:focus-visible .preview-alternate { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) {
-  .preview-print img { transition: transform .55s cubic-bezier(.22,1,.36,1), opacity .24s; }
-  .preview-link:is(:focus-visible, :hover) .preview-alternate { transform: scale(1.035); }
 }
 
 @media (max-width: 767px) and (orientation: portrait) {

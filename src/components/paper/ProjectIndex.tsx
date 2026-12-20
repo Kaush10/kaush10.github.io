@@ -1,51 +1,24 @@
 "use client";
 
-import { LayoutGroup, motion, useMotionTemplate, useReducedMotion, useSpring, useTransform } from "motion/react";
-import Image from "next/image";
-import { useState, type PointerEvent } from "react";
-import type { Category, ProductScreen, Project } from "@/content/projects";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { useState } from "react";
+import type { Category, Project } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
-import { glide } from "./motion";
+import { ProjectCover } from "./LiveStages";
 
-type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "hero" | "draft"> & { slug: string };
-
-function Preview({ screen, eager }: { screen: ProductScreen; eager: boolean }) {
-  const reduced = useReducedMotion();
-  const x = useSpring(0, glide);
-  const y = useSpring(0, glide);
-  const clipPath = useMotionTemplate`circle(112px at ${x}px ${y}px)`;
-  const shiftX = useTransform(x, (v) => -v);
-  const shiftY = useTransform(y, (v) => -v);
-
-  function inspect(event: PointerEvent<HTMLSpanElement>) {
-    if (reduced || event.pointerType !== "mouse") return;
-    const { left, top } = event.currentTarget.getBoundingClientRect();
-    const move = event.type === "pointerenter" ? "jump" : "set";
-    x[move](event.clientX - left);
-    y[move](event.clientY - top);
-  }
-
-  return (
-    <span className="specimen-image" onPointerEnter={inspect} onPointerMove={inspect}>
-      <Image src={screen.image} alt={screen.alt} loading={eager ? "eager" : "lazy"} unoptimized className="h-auto w-full" />
-      <motion.span aria-hidden className="specimen-lens" style={{ clipPath }}>
-        <motion.span
-          className="absolute inset-0 origin-top-left bg-cover"
-          style={{ backgroundImage: `url("${screen.image.src}")`, x: shiftX, y: shiftY, scale: 2 }}
-        />
-        <motion.span className="absolute -top-28 -left-28 size-56 rounded-full border border-white/50" style={{ x, y }} />
-      </motion.span>
-    </span>
-  );
-}
+type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "draft"> & { slug: string };
 
 const filters: ("All" | Category)[] = ["All", "Products", "Apps & Tools", "Web & Client", "Experiments"];
 
 export function ProjectIndex({ entries }: { entries: Entry[] }) {
   const [filter, setFilter] = useState(filters[0]);
   const [active, setActive] = useState(0);
+  const [hovered, setHovered] = useState<string>();
+  const [focused, setFocused] = useState<string>();
   const reduced = useReducedMotion();
-  const visible = entries.filter(entry => filter === "All" || entry.category === filter);
+  const visible = entries
+    .map((entry, index) => ({ ...entry, number: index + 1 }))
+    .filter(entry => filter === "All" || entry.category === filter);
 
   return (
     <>
@@ -56,7 +29,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
               type="button"
               key={label}
               aria-pressed={label === filter}
-              onClick={() => { setActive(0); setFilter(label); }}
+              onClick={() => { setHovered(undefined); setActive(0); setFilter(label); }}
               onKeyDown={event => {
                 const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: filters.length - 1 }[event.key];
                 if (next === undefined) return;
@@ -75,16 +48,28 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
         </div>
       </LayoutGroup>
       <ol key={filter} className="specimens" style={{ gridTemplateRows: `repeat(${visible.length}, max-content) 1fr` }}>
-        {visible.map(({ slug, title, category, year, summary, hero, draft }, index) => (
-          <li key={slug} data-active={active === index}>
+        {visible.map(({ slug, title, category, year, summary, draft, number }, index) => (
+          <li
+            key={slug}
+            data-active={active === index}
+            onPointerEnter={event => {
+              if (event.pointerType !== "mouse") return;
+              setActive(index);
+              setHovered(slug);
+            }}
+            onPointerLeave={() => setHovered(undefined)}
+          >
             <a
-              className="specimen-label paper-rule"
+              className="specimen-label paper-rule focus-visible:z-10"
               style={{ animationDelay: `${index * 45}ms` }}
               href={`/projects/${slug}/`}
-              onFocus={() => setActive(index)}
-              onPointerEnter={event => { if (event.pointerType === "mouse") setActive(index); }}
+              onFocus={event => {
+                setActive(index);
+                if (event.currentTarget.matches(":focus-visible")) setFocused(slug);
+              }}
+              onBlur={() => setFocused(undefined)}
             >
-              <span className="font-mono text-xs text-[#555550]">{String(index + 1).padStart(2, "0")}</span>
+              <span className="font-mono text-xs text-[#555550]">{String(number).padStart(2, "0")}</span>
               <span className="font-serif text-[clamp(26px,2.65vw,40px)] leading-none tracking-[-0.035em]">
                 {title} {draft && <span className="font-mono text-xs tracking-normal">[draft]</span>}
               </span>
@@ -93,7 +78,9 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
               <span className="sr-only">{summary}</span>
             </a>
             <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview">
-              {hero ? <Preview screen={hero} eager={index === 0} /> : <DraftCover />}
+              {draft ? <DraftCover /> : (
+                <ProjectCover slug={slug} active={active === index && (hovered === slug || focused === slug)} eager={index === 0} />
+              )}
               <span className="mt-4 block max-w-[45ch] text-base leading-snug tracking-tight text-pretty">{summary}</span>
             </a>
           </li>

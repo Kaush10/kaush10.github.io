@@ -101,9 +101,10 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   assert.equal(await page.locator("article > header").evaluate(el => el.inert), false);
 });
 
-test("Wirt Dash clips play inline, keep their posters and stop for reduced motion", async t => {
+test("Wirt Dash gallery clips play inline, keep their posters and stop for reduced motion", async t => {
   const page = await article(t, "wirt-dash");
-  const clips = page.locator("article video");
+  assert.equal(await page.locator("#demo video:not([controls])").count(), 1);
+  const clips = page.locator("article video:not(#demo video)");
   assert.equal(await clips.count(), 3);
   for (const video of await clips.all()) {
     await video.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
