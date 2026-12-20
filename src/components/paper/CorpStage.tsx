@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import Image from "next/image";
 
 const scenes = [
   { name: "Chat", route: "S59" },
@@ -30,6 +31,35 @@ function startupPath(doc: Document) {
   }
 }
 
+function WorkspacePoster() {
+  return (
+    <a
+      id="demo"
+      href="/projects/corp/demo/"
+      className="group block overflow-hidden rounded-xl bg-[#0a0b0c] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
+    >
+      <Image
+        src="/prints/corp-alt.webp"
+        alt=""
+        unoptimized
+        loading="eager"
+        width={1700}
+        height={1096}
+        className="mx-auto h-auto w-full max-w-[720px] motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-[1.025]"
+      />
+      <span className="flex items-center justify-between gap-3 border-t border-white/15 px-4 py-4 sm:px-7 sm:py-5">
+        <span aria-hidden className="flex items-center gap-2.5 font-mono text-[10px] tracking-[.12em] text-white/70 uppercase">
+          <span className="size-1.5 rounded-full bg-[#8aaff8] shadow-[0_0_10px_#8aaff8]" />
+          <span className="hidden sm:inline">Interactive demo</span><span className="sm:hidden">Demo</span>
+        </span>
+        <span className="rounded-full bg-paper px-4 py-3 text-[13px] font-medium tracking-tight text-ink transition-colors group-hover:bg-white sm:px-6 sm:text-[15px]">
+          Open Corp Workspace ↗
+        </span>
+      </span>
+    </a>
+  );
+}
+
 export function CorpStage({ expanded = false }: { expanded?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const loaded = useRef<{ doc: Document; startupPath: string } | null>(null);
@@ -40,7 +70,7 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
 
   function currentScene() {
     if (selection !== null) return selection;
-    const query = expanded ? new URLSearchParams(window.location.search).get("scene") : null;
+    const query = new URLSearchParams(window.location.search).get("scene");
     const requested = scenes.findIndex(item => item.route === query);
     if (requested >= 0) return requested;
     return Math.max(0, sceneIndex(loaded.current?.startupPath ?? ""));
@@ -103,13 +133,14 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
   }, []);
 
   useEffect(() => {
+    if (!expanded) return;
     const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     function pause() {
       if (motion.matches) { setPaused(true); setTour(false); }
     }
     motion?.addEventListener("change", pause);
     return () => motion?.removeEventListener("change", pause);
-  }, []);
+  }, [expanded]);
 
   const advanceTour = useEffectEvent(() => {
     if (document.hidden) return;
@@ -123,8 +154,9 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
     return () => window.clearInterval(timer);
   }, [tour]);
 
+  if (!expanded) return <WorkspacePoster />;
   return (
-    <section id="demo" aria-label="Corp sample workspace" className={expanded ? "corp-stage expanded" : "corp-stage"}>
+    <section id="demo" aria-label="Corp sample workspace" className="corp-stage expanded">
       <div className="stage-bar">
         <div role="group" aria-label="Workspace scene" className="scene-buttons">
           {scenes.slice(0, directory).map(({ name }, index) => (
@@ -134,9 +166,7 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
         <button aria-pressed={scene === directory} onClick={() => show(directory)}>Agents</button>
         {!tour && <button onClick={() => { if (paused) playback(false); show(currentScene(), true); }}>Play tour</button>}
         <button onClick={() => playback(!paused)}>{paused ? "Play" : "Pause"}</button>
-        {expanded
-          ? <a href="/projects/corp/#demo">← Article</a>
-          : <a href={`/projects/corp/demo/?scene=${scenes[scene].route}`}>Expand ↗</a>}
+        <a href="/projects/corp/#demo">← Article</a>
       </div>
       <div className="corp-viewport">
         <iframe
@@ -145,7 +175,6 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
           src="/company-demo/?preview=1#%2Fapps%2Fcompany%2FS59"
         />
       </div>
-      {!expanded && <p className="stage-note">Sample workspace. Open a ticket or send a local reply. Reload to reset.</p>}
     </section>
   );
 }

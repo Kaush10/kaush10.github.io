@@ -1,32 +1,22 @@
 import { motion, useReducedMotion, useTransform, type MotionValue } from "motion/react";
-import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { ProjectCover } from "@/components/paper/LiveStages";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Preview } from "@/content/previews";
 
-function Print({ title, slug, progress, index }: Preview & { progress: MotionValue<number>; index: number }) {
+function Print({ children, progress, index }: { children: ReactNode; progress: MotionValue<number>; index: number }) {
   const reduced = useReducedMotion();
   const start = .84 + Math.min(3, index) * .014;
   const y = useTransform(progress, [start, start + .11], [22, 0]);
   const opacity = useTransform(progress, [start, start + .09], [0, 1]);
 
-  return (
-    <motion.li style={reduced ? undefined : { y, opacity }}>
-      <a className="preview-link" href={`/projects/${slug}/`}>
-        <span className="preview-print">
-          <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" unoptimized />
-          <Image src={`/prints/${slug}-alt.webp`} width={850} height={548} alt="" unoptimized className="preview-alternate" />
-        </span>
-        <span className="preview-caption">
-          <span className="truncate">{title}</span> <span aria-hidden>→</span>
-        </span>
-      </a>
-    </motion.li>
-  );
+  return <motion.li style={reduced ? undefined : { y, opacity }}>{children}</motion.li>;
 }
 
 export function PreviewStrip({ previews, progress }: { previews: Preview[]; progress: MotionValue<number> }) {
   const list = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
+  const [hovered, setHovered] = useState<string>();
+  const [focused, setFocused] = useState<string>();
 
   useEffect(() => {
     const row = list.current;
@@ -65,8 +55,26 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
         event.preventDefault();
         links[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
       }} aria-label="Selected work">
-        {previews.map((preview, index) => (
-          <Print key={preview.slug} {...preview} progress={progress} index={index} />
+        {previews.map(({ slug, title }, index) => (
+          <Print key={slug} progress={progress} index={index}>
+            <a
+              className="preview-link"
+              href={`/projects/${slug}/`}
+              onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(slug); }}
+              onPointerLeave={() => setHovered(undefined)}
+              onFocus={event => {
+                if (!event.currentTarget.matches(":focus-visible")) return;
+                setHovered(undefined);
+                setFocused(slug);
+              }}
+              onBlur={() => setFocused(undefined)}
+            >
+              <ProjectCover slug={slug} active={slug === (hovered ?? focused)} eager={false} />
+              <span className="preview-caption">
+                <span className="truncate">{title}</span> <span aria-hidden>→</span>
+              </span>
+            </a>
+          </Print>
         ))}
       </ul>
       {previews.length > 1 && !(edges.start && edges.end) && (
