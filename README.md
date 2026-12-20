@@ -21,7 +21,7 @@ Each surface lives in its own Next.js App Router route group with an isolated st
 - **Projects (`/projects/`)**: Filterable archive and seven product case-study monographs ([Vinskal](https://kaushrajesh.com/projects/vinskal/), [Corp](https://kaushrajesh.com/projects/corp/), [Ridu Station](https://kaushrajesh.com/projects/ridu-station/), [ThorDDD](https://kaushrajesh.com/projects/thorddd/), [R&R Custom Homes](https://kaushrajesh.com/projects/rr-custom-homes/), [Thock & Co.](https://kaushrajesh.com/projects/thock-co/), and [Wirt Dash](https://kaushrajesh.com/projects/wirt-dash/)).
   - **Corp demo** (`/projects/corp/` and `/projects/corp/demo/`): Seeded interactive agent workspace running against a local in-memory API with fictional projects and agents.
   - **ThorDDD simulator** (`/projects/thorddd/#demo`): Interactive dual-display docking and quality-preset console running entirely in the browser.
-  - **Wirt Dash** (`/projects/wirt-dash/#demo` and `/wirt-dash/`): Click-to-play browser platformer packaged as a single standalone HTML file.
+  - [Wirt Dash](https://kaushrajesh.com/wirt-dash/) also runs in the [project demo](https://kaushrajesh.com/projects/wirt-dash/#demo). The game includes mobile fullscreen and Home Screen installation.
 - **World (`/world/`)**: Interactive 3D Three.js bamboo courtyard.
 - **Links (`/links/`)**: Direct index of case studies, live demos, external profiles, and résumé PDF.
 - **About (`/about/`)**: Classic bio room, spatial timeline, and résumé download.
@@ -70,6 +70,6 @@ node scripts/verify-projects.mjs
 - Published projects appear in the order listed in `src/content/projects/index.ts`; drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
 - Homepage previews in `src/content/previews.ts` are derived automatically from published projects.
 - Refresh the local copy of the `/about/` Unicorn Studio hero scene with `npm run scene:pull`.
-- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `6fdfb2c`. To ship an updated build, replace `public/wirt-dash/index.html` with the tested single-file `dist/index.html` and update the commit hash here.
+- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) is a standalone snapshot of game commit `ab2a440`. To ship an updated build, copy `index.html`, `manifest.webmanifest`, `wirt-192.png` and `wirt-512.png` from the tested game’s `dist/` to `public/wirt-dash/` and update the commit hash here.
 
 </details>

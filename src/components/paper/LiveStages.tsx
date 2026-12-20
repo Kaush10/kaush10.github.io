@@ -212,14 +212,14 @@ export function GameStage() {
   return (
     <Stage title="Wirt Dash" controls={playing && <button onClick={() => setPlaying(false)}>Close game</button>}>
       {playing ? (
-        <iframe className="game" title="Play Wirt Dash" src="/wirt-dash/" onLoad={event => event.currentTarget.focus()} />
+        <iframe className="game" title="Play Wirt Dash" src="/wirt-dash/" allowFullScreen onLoad={event => event.currentTarget.focus()} />
       ) : (
         <button className="game" onClick={() => setPlaying(true)}>
           <Image alt="" src={cover} unoptimized fill className="object-contain" />
           <span>Play here</span>
         </button>
       )}
-      <p className="stage-note">Enter to select, arrows to move, Space to jump, Shift to dash. On a phone, turn sideways to play.</p>
+      <p className="stage-note">Enter to select, arrows to move, Space to jump, Shift to dash. On a phone, tap Full screen and turn sideways.</p>
     </Stage>
   );
 }
