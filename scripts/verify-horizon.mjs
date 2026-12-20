@@ -666,7 +666,7 @@ try {
         for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"]) {
           if (!hrefs.includes(`/projects/${slug}/`)) problems.push(`/links/ missing ${slug}`);
         }
-        for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "/projects/thorddd/#demo", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
+        for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "https://github.com/Kaush10/ThorDDD", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
           if (!hrefs.includes(href)) problems.push(`/links/ missing ${href}`);
         }
       }

@@ -435,10 +435,6 @@ html:has(.inspector[open]) {
   .corp-stage .scene-buttons button { padding-inline: 5px; white-space: nowrap; font-size: 12px; }
 }
 .expanded .stage-bar { padding-inline: 12px; }
-/* The film bar already carries the article's launch link. */
-.article-header:has(+ .film-stage) div:has(> a:only-child:is([href="/wirt-dash/"], [href="https://github.com/Kaush10/ThorDDD"])) {
-  display: none;
-}
 .film-stage .stage-bar a {
   color: var(--paper);
   background: var(--ink);
@@ -446,11 +442,10 @@ html:has(.inspector[open]) {
 .film-stage .stage-bar a:hover { background: #444440; }
 .film-stage video {
   width: 100%;
-  aspect-ratio: 1200 / 774;
+  aspect-ratio: 16 / 9;
   border-radius: 8px;
   background: #141413;
 }
-.film-stage video[poster$="/wirt-dash-alt.webp"] { aspect-ratio: 16 / 9; }
 @media (max-width: 580px) {
   .stage-bar :is(a, button) { padding: 10px; }
   .scene-buttons { width: 100%; justify-content: space-between; }

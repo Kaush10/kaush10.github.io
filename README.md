@@ -20,7 +20,6 @@ Each surface lives in its own Next.js App Router route group with an isolated st
 - **Horizon (`/`)**: Opening WebGL horizon with act-by-act paging and interactive project previews.
 - **Projects (`/projects/`)**: Filterable archive and seven product case-study monographs ([Vinskal](https://kaushrajesh.com/projects/vinskal/), [Corp](https://kaushrajesh.com/projects/corp/), [Ridu Station](https://kaushrajesh.com/projects/ridu-station/), [ThorDDD](https://kaushrajesh.com/projects/thorddd/), [R&R Custom Homes](https://kaushrajesh.com/projects/rr-custom-homes/), [Thock & Co.](https://kaushrajesh.com/projects/thock-co/), and [Wirt Dash](https://kaushrajesh.com/projects/wirt-dash/)).
   - **Corp demo** (`/projects/corp/` and `/projects/corp/demo/`): Seeded interactive agent workspace running against a local in-memory API with fictional projects and agents.
-  - **ThorDDD simulator** (`/projects/thorddd/#demo`): Interactive dual-display docking and quality-preset console running entirely in the browser.
   - [Wirt Dash](https://kaushrajesh.com/wirt-dash/) also runs in the [project demo](https://kaushrajesh.com/projects/wirt-dash/#demo). The game includes mobile fullscreen and Home Screen installation.
 - **World (`/world/`)**: Interactive 3D Three.js bamboo courtyard.
 - **Links (`/links/`)**: Direct index of case studies, live demos, external profiles, and résumé PDF.

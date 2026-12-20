@@ -14,7 +14,6 @@ function Film({ slug, active, label }: { slug: string; active: boolean; label?: 
     let visible = false;
     function sync() {
       if (visible && motion.matches && !document.hidden) {
-        // A visit to the index shouldn't download seven films.
         if (!video.src) video.src = `/previews/${slug}.mp4`;
         void video.play().catch(() => { /* The poster stays visible if playback is blocked. */ });
       } else {
@@ -60,20 +59,8 @@ export function ProjectCover({ slug, active, eager }: { slug: string; active: bo
   return (
     <span className="project-cover relative block aspect-[850/548] overflow-hidden bg-[#e4e0d5]">
       <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" className="h-auto w-full" loading={eager ? "eager" : "lazy"} unoptimized />
-      <Film slug={slug} active={active} />
+      {slug !== "thorddd" && <Film slug={slug} active={active} />}
     </span>
-  );
-}
-
-export function DockStage() {
-  return (
-    <section id="demo" className="film-stage" aria-label="ThorDDD preview">
-      <div className="stage-bar">
-        <span className="mr-auto font-mono text-xs">USB docking simulation</span>
-        <a href="https://github.com/Kaush10/ThorDDD" target="_blank" rel="noreferrer">Open ThorDDD ↗</a>
-      </div>
-      <Film slug="thorddd" active label="An Ayn Thor streams to a 2560 × 1440 monitor and a 1920 × 1080 monitor below it." />
-    </section>
   );
 }
 

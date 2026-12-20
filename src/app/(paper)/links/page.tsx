@@ -23,7 +23,6 @@ export default function Links() {
           <ul className="paper-links">
             {listProjects().map(({ title, slug, links, demo }, index) => {
               const action = demo === "corp" ? { href: "/projects/corp/demo/", label: "Live demo" }
-                : demo === "thorddd" ? { href: "/projects/thorddd/#demo", label: "Try the dock" }
                 : links[0];
               return (
                 <li key={slug} className="paper-rule flex items-center justify-between gap-3" style={{ animationDelay: `${index * 45}ms` }}>

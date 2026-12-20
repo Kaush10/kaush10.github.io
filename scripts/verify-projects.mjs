@@ -97,14 +97,17 @@ async function verify(mobile) {
       if (name === "demo") await page.getByRole("button", { name: "Agents", pressed: true }).waitFor({ timeout: 13000 });
       await button("Pause").click();
     }
-    if (name === "thorddd" || name === "wirt-dash") {
+    if (name === "thorddd") {
+      assert.equal(await page.locator("article .plate img").count(), 2);
+      assert.equal(await page.locator("article video, article iframe, #demo").count(), 0);
+      assert.ok(await page.locator('article a[href="https://github.com/Kaush10/ThorDDD"]').isVisible());
+    }
+    if (name === "wirt-dash") {
       const stage = page.locator("#demo");
       const video = stage.locator("video");
-      const label = name === "thorddd" ? "Open ThorDDD ↗" : "Play Wirt Dash ↗";
-      const href = name === "thorddd" ? "https://github.com/Kaush10/ThorDDD" : "/wirt-dash/";
       assert.equal(await stage.locator("iframe, button, video[controls]").count(), 0);
       assert.equal(await stage.getByRole("link").count(), 1);
-      assert.equal(await stage.getByRole("link", { name: label, exact: true }).getAttribute("href"), href);
+      assert.equal(await stage.getByRole("link", { name: "Play Wirt Dash ↗", exact: true }).getAttribute("href"), "/wirt-dash/");
       assert.equal(await video.getAttribute("poster"), `/prints/${name}-alt.webp`);
       await stage.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 1);
