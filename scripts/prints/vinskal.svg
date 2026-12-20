@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 178 140">
+  <defs>
+    <g id="sheet">
+      <path class="paper" d="M59 14h46l14 14v83H59z"/>
+      <path class="ink" d="M105 14v14h14z"/>
+      <path stroke-width="4" d="M68 36h24"/>
+      <path d="M68 46h40M68 52h35M68 58h40M68 64h24"/>
+    </g>
+  </defs>
+  <use href="#sheet" transform="rotate(-39 89 99)"/>
+  <use href="#sheet" transform="rotate(-26 89 99)"/>
+  <use href="#sheet" transform="rotate(-13 89 99)"/>
+  <use href="#sheet" transform="rotate(39 89 99)"/>
+  <use href="#sheet" transform="rotate(26 89 99)"/>
+  <use href="#sheet" transform="rotate(13 89 99)"/>
+  <use href="#sheet"/>
+  <path class="ink" d="M59 75h60v36H59z"/>
+  <path class="cut" stroke-width="4" d="M78 92l8 8 15-16"/>
+</svg>
