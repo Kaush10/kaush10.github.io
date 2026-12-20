@@ -97,32 +97,25 @@ async function verify(mobile) {
       if (name === "demo") await page.getByRole("button", { name: "Agents", pressed: true }).waitFor({ timeout: 13000 });
       await button("Pause").click();
     }
-    if (name === "thorddd") {
-      await button("Dark").click();
-      await page.getByLabel("Quality preset").selectOption("0");
-      await page.getByLabel("Second monitor").selectOption("right");
-      await page.getByText("60 Hz · 48 Mbps").waitFor();
-      await button("Start Dual-Screen").click();
-      await page.getByText("Opening both streams").waitFor();
-      await page.getByText("Live Dual-Display").waitFor();
-      await shot("-live");
-      await checkFrame(page);
-      await button("Stop & undock").click();
-      await page.getByText("Restoring displays").waitFor();
-      await page.getByText("Ayn Thor is ready").waitFor();
-      await button("Expand ↗").click();
-      await button("Exit fullscreen").click();
-    }
-    if (name === "wirt-dash") {
-      await button("Play here").click();
-      await page.frameLocator(".game").locator("canvas").first().waitFor({ state: "attached" });
-      await page.waitForTimeout(1600);
-      await page.keyboard.press("Enter");
-      await page.waitForTimeout(600);
-      await page.keyboard.press("Enter");
-      await page.waitForTimeout(1500);
+    if (name === "thorddd" || name === "wirt-dash") {
+      const stage = page.locator("#demo");
+      const video = stage.locator("video");
+      const label = name === "thorddd" ? "Open ThorDDD ↗" : "Play Wirt Dash ↗";
+      const href = name === "thorddd" ? "https://github.com/Kaush10/ThorDDD" : "/wirt-dash/";
+      assert.equal(await stage.locator("iframe, button, video[controls]").count(), 0);
+      assert.equal(await stage.getByRole("link").count(), 1);
+      assert.equal(await stage.getByRole("link", { name: label, exact: true }).getAttribute("href"), href);
+      assert.equal(await video.getAttribute("poster"), `/prints/${name}-alt.webp`);
+      await stage.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 1);
       await shot("-playing");
-      await button("Close game").click();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.waitForFunction(() => {
+        const v = document.querySelector("#demo video");
+        return v.paused && !v.hasAttribute("src") && v.readyState === v.HAVE_NOTHING;
+      });
+      await shot("-poster");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
     }
     if (name === "links") await shot("-full", true);
     console.log(size, path, errors.length, "errors");

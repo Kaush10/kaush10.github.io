@@ -15,139 +15,71 @@ after(async () => {
   server?.close();
 });
 
-async function openStage(t, slug = "thorddd") {
-  const page = await browser.newPage();
-  page.setDefaultTimeout(5000);
+async function openStage(t, slug, reducedMotion = "no-preference") {
+  const page = await browser.newPage({ reducedMotion });
+  page.setDefaultTimeout(8000);
   const errors = [];
+  const films = [];
   page.on("pageerror", error => errors.push(error.message));
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/previews/")) films.push(path);
+  });
   t.after(async () => {
     await page.close();
     assert.deepEqual(errors, []);
   });
   await page.goto(`http://127.0.0.1:${server.address().port}/projects/${slug}/`, { waitUntil: "networkidle" });
-  const stage = page.locator(".live-stage");
-  const toggle = stage.locator(".stage-bar button").last();
-  const scroll = await toggle.evaluate(button => {
-    document.body.style.overflow = "auto";
-    button.scrollIntoView({ block: "start" });
-    button.focus();
-    return scrollY;
-  });
-  async function checkToggle(expanded) {
-    await page.locator(`.live-stage[data-expanded="${expanded}"] button[aria-expanded="${expanded}"]:focus`).waitFor();
-    assert.equal(await toggle.textContent(), expanded ? "Exit fullscreen" : "Expand ↗");
-  }
-  return { page, stage, toggle, scroll, checkToggle };
+  const stage = page.locator("#demo");
+  const video = stage.locator("video");
+  await video.scrollIntoViewIfNeeded();
+  return { page, stage, video, films };
 }
 
-const focused = locator => locator.evaluate(el => document.activeElement === el);
+for (const [slug, label, href] of [
+  ["wirt-dash", "Play Wirt Dash ↗", "/wirt-dash/"],
+  ["thorddd", "Open ThorDDD ↗", "https://github.com/Kaush10/ThorDDD"],
+]) {
+  test(`${slug} previews silently in view and keyboard navigation passes through one launch link`, async t => {
+    const { page, stage, video } = await openStage(t, slug);
+    assert.equal(await stage.locator("iframe, canvas, button, select, video[controls]").count(), 0);
+    assert.equal(await stage.getByRole("link").count(), 1);
+    const launch = stage.getByRole("link", { name: label, exact: true });
+    assert.equal(await launch.getAttribute("href"), href);
+    await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 0);
+    assert.deepEqual(await video.evaluate(v => [new URL(v.currentSrc).pathname, v.muted, v.loop, v.playsInline, v.paused]),
+      [`/previews/${slug}.mp4`, true, true, true, false]);
 
-for (const mode of ["disabled", "rejected"]) {
-  test(`${mode} fullscreen traps Tab in both directions and restores focus and scrolling`, async t => {
-    const { page, stage, toggle, scroll, checkToggle } = await openStage(t);
-    assert.ok(scroll > 0);
-    await stage.evaluate((el, mode) => {
-      document.querySelector(".article-end").inert = true;
-      Object.defineProperty(document, "fullscreenEnabled", { value: mode !== "disabled" });
-      el.requestFullscreen = async () => {
-        el.dataset.requested = "yes";
-        throw new DOMException("Fullscreen denied", "NotAllowedError");
-      };
-    }, mode);
-    await page.keyboard.press("Enter");
-    await checkToggle(true);
-    assert.equal(await stage.getAttribute("data-requested"), mode === "disabled" ? null : "yes");
-    assert.equal(await page.evaluate(() => document.body.style.overflow), "hidden");
-    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), "hidden");
-    const outside = page.locator(".article-header a").first();
-    await outside.focus();
-    assert.ok(await focused(toggle));
-    await page.evaluate(() => document.dispatchEvent(new Event("fullscreenchange")));
-
-    const first = stage.getByRole("button", { name: "Dark" });
-    const last = stage.getByRole("button", { name: "Start Dual-Screen" });
+    await launch.press("Tab");
+    assert.ok(await stage.evaluate(el => !el.contains(document.activeElement)));
     await page.keyboard.press("Shift+Tab");
-    assert.ok(await focused(first));
-    await page.keyboard.press("Shift+Tab");
-    assert.ok(await focused(last));
-    await page.keyboard.press("Tab");
-    assert.ok(await focused(first));
-    await page.keyboard.press("Escape");
-    await checkToggle(false);
-    assert.equal(await page.evaluate(() => document.body.style.overflow), "auto");
-    assert.equal(await page.evaluate(() => scrollY), scroll);
-    assert.ok(await page.locator(".article-end").evaluate(el => el.inert));
-    await outside.focus();
-    assert.ok(await focused(outside));
-    await page.keyboard.press("Escape");
-    assert.ok(await focused(outside));
+    assert.ok(await launch.evaluate(el => el === document.activeElement));
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await page.waitForFunction(() => document.querySelector("#demo video").paused);
+    await video.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !document.querySelector("#demo video").paused);
+  });
 
-    await toggle.press("Enter");
-    await checkToggle(true);
-    await page.keyboard.press("Enter");
-    await checkToggle(false);
-    assert.equal(await page.evaluate(() => document.body.style.overflow), "auto");
+  test(`${slug} reduced motion loads the full poster without requesting the preview`, async t => {
+    const { stage, video, films } = await openStage(t, slug, "reduce");
+    await stage.hover();
+    await stage.getByRole("link").focus();
+    assert.equal(await video.getAttribute("poster"), `/prints/${slug}-alt.webp`);
+    const dimensions = await video.evaluate(async v => {
+      const poster = new Image();
+      poster.src = v.poster;
+      await poster.decode();
+      return [poster.naturalWidth, poster.naturalHeight];
+    });
+    assert.deepEqual(dimensions, slug === "wirt-dash" ? [1280, 720] : [1700, 1096]);
+    assert.ok(await video.evaluate(v => v.paused && !v.currentSrc && v.currentTime === 0));
+    assert.deepEqual(films, []);
   });
 }
 
-test("a different fullscreen owner stays in control when the stage is toggled", async t => {
-  const { page, toggle, checkToggle } = await openStage(t);
-  await page.evaluate(() => document.querySelector("main").requestFullscreen());
-  await toggle.focus();
-  await checkToggle(false);
-  await page.keyboard.press("Enter");
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  assert.ok(await page.evaluate(() => document.fullscreenElement === document.querySelector("main")));
-  await checkToggle(false);
-  await page.evaluate(() => document.exitFullscreen());
-  await checkToggle(false);
-});
-
-test("native fullscreen handles rejected exit, keyboard retry and browser-initiated exit", async t => {
-  const { page, stage, scroll, checkToggle } = await openStage(t);
-  await page.keyboard.press("Enter");
-  await checkToggle(true);
-  assert.ok(await stage.evaluate(el => document.fullscreenElement === el));
-  assert.equal(await page.evaluate(() => document.body.style.overflow), "auto");
-  await page.evaluate(() => {
-    document.exitFullscreen = async () => {
-      delete document.exitFullscreen;
-      throw new TypeError("Exit denied");
-    };
-  });
-  await page.keyboard.press("Enter");
-  assert.ok(await page.evaluate(() => !Object.hasOwn(document, "exitFullscreen")));
-  await checkToggle(true);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Escape");
-  await checkToggle(false);
-  assert.equal(await page.evaluate(() => document.fullscreenElement), null);
-  assert.equal(await page.evaluate(() => scrollY), scroll);
-
-  await page.keyboard.press("Enter");
-  await checkToggle(true);
-  await page.keyboard.press("Tab");
-  await page.evaluate(() => document.exitFullscreen());
-  await checkToggle(false);
-  assert.equal(await page.evaluate(() => scrollY), scroll);
-});
-
-test("keyboard navigation reaches and leaves the running game without reloading it", async t => {
-  const { page, stage, checkToggle } = await openStage(t, "wirt-dash");
-  await page.evaluate(() => Object.defineProperty(document, "fullscreenEnabled", { value: false }));
-  await page.keyboard.press("Enter");
-  await checkToggle(true);
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Enter");
-  const game = stage.locator("iframe");
-  const canvas = game.contentFrame().locator("canvas");
-  await page.waitForFunction(() => document.activeElement.tagName === "IFRAME");
-  const start = await canvas.evaluate(() => performance.timeOrigin);
-  await page.keyboard.press("Tab");
-  assert.ok(await focused(stage.getByRole("button", { name: "Close game" })));
-  await page.keyboard.press("Shift+Tab");
-  assert.ok(await focused(game));
-  await page.keyboard.press("Escape");
-  await checkToggle(false);
-  assert.equal(await canvas.evaluate(() => performance.timeOrigin), start);
+test("Play Wirt Dash opens the standalone game in the same tab", async t => {
+  const { page, stage } = await openStage(t, "wirt-dash");
+  await stage.getByRole("link", { name: "Play Wirt Dash ↗" }).press("Enter");
+  await page.waitForURL(`http://127.0.0.1:${server.address().port}/wirt-dash/`);
+  await page.locator("canvas").first().waitFor({ state: "attached" });
 });

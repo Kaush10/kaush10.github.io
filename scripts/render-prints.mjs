@@ -40,7 +40,8 @@ function jacket([slug, title, category, year, paper], index) {
     svg { position:absolute; top:61px; left:243px }
     h1 { position:absolute; left:20px; top:191px; margin:0;
       font:700 57px/62px Arial,sans-serif; letter-spacing:-.065em }
-    .long { font-size:45px; line-height:42px; top:160px }
+    /* The R and H have the same 3.25px side bearing. Align both stems with the rule. */
+    .long { font-size:45px; line-height:42px; top:160px; left:20.75px; text-align:left }
   </style>
   <header><b>0${index + 1}</b><span>${category}</span>${year}</header>
   <svg width="160" height="100"><path d="${mark(index)}" fill="none" stroke="#44675E" stroke-width="2"/></svg>
