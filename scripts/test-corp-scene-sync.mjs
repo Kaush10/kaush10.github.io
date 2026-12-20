@@ -82,6 +82,7 @@ function stage(search, { expanded = true, loaded = false } = {}) {
   }
   render();
   return {
+    get listening() { return listeners.size > 0 || !!onLoad; },
     click(label) { buttons.get(label).onClick(); render(); },
     load() { frame.contentDocument.readyState = "complete"; onLoad(); render(); },
     startReload(name) { frame.contentDocument = frameDocument(name); },
@@ -151,12 +152,18 @@ test("load applies the deep link once, then a local pick survives a late reload"
   demo.selected("Releases");
 });
 
-test("invalid queries and article embeds start at Now, and an explicit Now wins", () => {
-  for (const demo of [stage("?scene=unknown"), stage("?scene=work", { expanded: false })]) {
-    demo.load();
-    demo.expectPost("now");
-    demo.selected("Now");
-  }
+test("the article poster ignores scene queries and never connects to a workspace", () => {
+  const poster = stage("?scene=work", { expanded: false, loaded: true });
+  assert.equal(poster.listening, false);
+  assert.deepEqual(poster.posts, []);
+});
+
+test("invalid queries use the startup scene and an explicit Now wins", () => {
+  const fallback = stage("?scene=unknown");
+  fallback.load();
+  fallback.expectPost("now");
+  fallback.selected("Now");
+
   const demo = stage("?scene=work");
   demo.click("Now");
   demo.load();
