@@ -1,0 +1,22 @@
+{
+  "title": "Wirt Dash",
+  "summary": "A browser platformer with ten tracks, a double jump and a dash.",
+  "lead": "I put the first few records in an arc over the gap. If you follow them, you'll land on the next roof.",
+  "frames": [
+    {
+      "heading": "Picking a track",
+      "caption": "After Hours, Overdrive and Inertia in the track list.",
+      "paragraphs": [
+        "Each track has its own sleeve and tempo. I put the record count next to my best time because I'm usually deciding which of the two to go after."
+      ]
+    },
+    {
+      "heading": "The first gap",
+      "caption": "Six records and the first checkpoint in After Hours.",
+      "paragraphs": [
+        "I can use the second jump to correct my height. Once I dash, I'm committed to that direction. On this run I jump again just above the lip of the roof and dash across.",
+        "The keyboard, touch controls and gamepad all drive the same moves. The playable version above loads the game and its soundtrack when you press play."
+      ]
+    }
+  ]
+}

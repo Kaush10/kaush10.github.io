@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import Image from "next/image";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { glide } from "./motion";
@@ -11,6 +11,47 @@ type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "d
 
 const number = (n: number) => String(n).padStart(2, "0");
 const viewport = { once: true, amount: 0.08 };
+
+export function useViewportVideo(player: RefObject<HTMLVideoElement | null>) {
+  useEffect(() => {
+    const el = player.current!;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let resume = !motion.matches;
+    let seen = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      el.autoplay = entry.isIntersecting && resume;
+      if (entry.isIntersecting) {
+        seen = true;
+        if (resume) void el.play().catch(() => {});
+      } else if (seen) {
+        resume = !el.paused;
+        el.pause();
+      }
+    });
+    function pause() {
+      if (!motion.matches) return;
+      resume = false;
+      el.autoplay = false;
+      el.pause();
+    }
+    observer.observe(el);
+    motion.addEventListener("change", pause);
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener("change", pause);
+    };
+  }, [player]);
+}
+
+function Clip({ video, image, alt }: ProductScreen) {
+  const player = useRef<HTMLVideoElement>(null);
+  useViewportVideo(player);
+  return (
+    <video ref={player} className="block h-auto w-full" aria-label={alt}
+      src={video} poster={image.src} width={image.width} height={image.height}
+      muted loop playsInline controls preload="none" />
+  );
+}
 
 function panOffset(start: number, direction: number, visible: number, total: number) {
   const step = Math.max(1, Math.round(visible / 4));
@@ -84,7 +125,8 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
   const activeIndex = index !== null && index >= 0 && index < screens.length ? index : null;
   const activeScreen = activeIndex !== null ? screens[activeIndex] : null;
 
-  function plate({ image, alt }: ProductScreen, position: number) {
+  function plate({ image, alt, video }: ProductScreen, position: number) {
+    if (video) return <Clip {...{ video, image, alt }} />;
     return (
       <motion.button
         type="button"
