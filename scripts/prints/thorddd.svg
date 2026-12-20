@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 0 188 149">
+  <g transform="matrix(1 -.16 0 1 24 24)">
+    <path class="ink" d="M6 0h113l5 3v61H11l-5-3z"/>
+    <path class="paper" d="M6 0h113v61H6z"/>
+    <path d="M11 5h103v51H11z"/>
+    <circle cx="84" cy="22" r="8"/>
+    <path d="M11 43l21-18 26 22 11-9 11 7 18-16 16 11"/>
+    <path class="ink" d="M11 51l20-13 12 6 18-25 29 37H11z"/>
+    <path class="cut" d="M40 48l4-5M48 49l13-21 15 21M54 50l7-12 8 12"/>
+    <path d="M48 64v9m32-9v9M61 115v7m7-7v7M43 122h43"/>
+    <path class="ink" d="M26 71h74l5 3v43H31l-5-3z"/>
+    <path class="paper" d="M26 71h74v43H26z"/>
+    <path d="M30 75h66v35H30z"/>
+    <path class="ink" d="M30 75l22 22 10-8 10 7 24-21z"/>
+    <path d="M30 87l19 18h25l22-17M30 99l11 11m43 0 12-10"/>
+    <path class="fine" d="M109 63q22 0 22 13v12q0 9-10 9h-16M112 64q13 0 13 9v9q0 6-8 6h-12"/>
+  </g>
+</svg>

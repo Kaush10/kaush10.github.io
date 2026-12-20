@@ -8,8 +8,7 @@
       "caption": "The top screen gets 99 Mbps and the bottom gets 48.",
       "paragraphs": [
         "My first script added a fixed number of pixels to the second window's position. Moving a monitor broke it. So did changing the display scale in Windows.",
-        "Now I read each monitor's bounds and convert them to physical pixels. ADB identifies the Android panels. I start a separate scrcpy stream for each one.",
-        "The simulator above uses two sample monitors. You can move the second monitor or change the streaming preset without connecting a Thor."
+        "Now I read each monitor's bounds and convert them to physical pixels. ADB identifies the Android panels. I start a separate scrcpy stream for each one."
       ]
     }
   ],

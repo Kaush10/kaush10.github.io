@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { CorpStage } from "@/components/paper/CorpStage";
-import { DockStage, GameStage } from "@/components/paper/LiveStages";
+import { GameStage } from "@/components/paper/LiveStages";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
 import { RiduPhoneStage } from "@/components/paper/RiduPhoneStage";
 import { notFound } from "next/navigation";
@@ -61,7 +61,6 @@ export default async function ProjectPage({ params }: Props) {
           </header>
           {demo === "corp" && <CorpStage />}
           {demo === "ridu-station" && <RiduPhoneStage />}
-          {demo === "thorddd" && <DockStage />}
           {demo === "wirt-dash" && <GameStage />}
           <ProjectGallery {...{ hero, frames, title, demo, lead, closing }}>
             <dl className="mt-6 grid grid-cols-[1fr_auto] gap-4 py-6 sm:grid-cols-[1fr_2.5fr_1fr] max-sm:[&>div:nth-child(2)]:order-last max-sm:[&>div:nth-child(2)]:col-span-full">

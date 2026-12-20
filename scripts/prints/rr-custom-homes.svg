@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 0 188 133">
+  <defs>
+    <g id="gable">
+      <path class="paper" d="M0 78V35L38 0l38 35v43h-5V37L38 7 5 37v41z"/>
+    </g>
+  </defs>
+  <path class="ink" d="M9 98l82-29 78 26v4l-82 31-78-28z"/>
+  <path class="paper" d="M9 98l82-29 78 26-82 31z"/>
+  <g transform="matrix(1 .35 0 1 10 20)">
+    <use href="#gable" x="80" y="-56"/>
+    <use href="#gable" x="60" y="-42"/>
+    <use href="#gable" x="40" y="-28"/>
+    <use href="#gable" x="20" y="-14"/>
+    <use href="#gable"/>
+    <path d="M0 35l80-56M76 35l80-56M38 0l80-56"/>
+    <path class="ink" d="M0 78V35L38 0l38 35v43h-5V37L38 7 5 37v41z"/>
+    <path stroke-width="3" d="M5 37h66M38 7v30M19 25l19 12 19-12"/>
+  </g>
+</svg>

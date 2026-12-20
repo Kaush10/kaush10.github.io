@@ -44,12 +44,17 @@ async function verify(mobile) {
     const shot = (tag = "", fullPage = false) => page.screenshot({
       path: resolve(shots, `qa-${size}-${name}${tag}.png`), fullPage,
     });
-    await page.goto(origin + path, { waitUntil: "networkidle" });
+    await page.goto(origin + path);
     await page.evaluate(async () => {
       await document.fonts.ready;
       for (const image of document.images) image.loading = "eager";
       await Promise.all([...document.images].map(image => image.decode()));
     });
+    if (name === "ridu-station") {
+      await page.locator(".ridu-phone video").scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => document.querySelector(".ridu-phone video").currentTime > 0);
+      await page.evaluate(() => scrollTo(0, 0));
+    }
     await page.waitForTimeout(800);
     for (const frame of page.frames()) await checkFrame(frame);
     await shot();
@@ -75,36 +80,39 @@ async function verify(mobile) {
         scrollTo(0, 0);
       });
       await page.waitForTimeout(850);
-      const workspace = name === "corp" && page.frames()[1];
-      const loaded = workspace && await workspace.evaluate(() => performance.timeOrigin);
       await shot("-full", true);
-      if (workspace) {
-        assert.equal(await workspace.evaluate(() => performance.timeOrigin), loaded);
-        assert(decodeURIComponent(workspace.url()).endsWith("/now"));
-        if (mobile) assert.equal(await workspace.locator('[data-page="now"]').evaluate(el => el.getBoundingClientRect().left), 0);
-      }
     }
-    if (name === "corp" || name === "demo") {
-      for (const [label, route] of [["Agents", mobile ? "people" : "S12"], ["Work", "work"], ["Releases", "releases"], ["Now", "now"]]) {
+    if (name === "corp") {
+      const launch = page.getByRole("link", { name: "Open Corp Workspace ↗" });
+      assert.equal(await launch.getAttribute("href"), "/projects/corp/demo/");
+    }
+    if (name === "demo") {
+      const frame = page.frames()[1];
+      const loaded = await frame.evaluate(() => performance.timeOrigin);
+      for (const [label, route] of [["Agents", mobile ? "people" : "S59"], ["Work", "work"], ["Releases", "releases"], ["Now", "now"]]) {
         await button(label).click();
-        const frame = page.frames()[1];
         await frame.waitForURL(url => decodeURIComponent(url.hash).endsWith("/" + route));
         await page.waitForTimeout(700);
         await checkFrame(frame);
-        if (name === "demo") await shot("-" + label);
+        await shot("-" + label);
       }
+      assert.equal(await frame.evaluate(() => performance.timeOrigin), loaded);
+      if (mobile) assert.equal(await frame.locator('[data-page="now"]').evaluate(el => el.getBoundingClientRect().left), 0);
       await button("Play tour").click();
-      if (name === "demo") await page.getByRole("button", { name: "Agents", pressed: true }).waitFor({ timeout: 13000 });
+      await page.getByRole("button", { name: "Work", pressed: true }).waitFor({ timeout: 13000 });
       await button("Pause").click();
     }
-    if (name === "thorddd" || name === "wirt-dash") {
+    if (name === "thorddd") {
+      assert.equal(await page.locator("article .plate img").count(), 2);
+      assert.equal(await page.locator("article video, article iframe, #demo").count(), 0);
+      assert.ok(await page.locator('article a[href="https://github.com/Kaush10/ThorDDD"]').isVisible());
+    }
+    if (name === "wirt-dash") {
       const stage = page.locator("#demo");
       const video = stage.locator("video");
-      const label = name === "thorddd" ? "Open ThorDDD ↗" : "Play Wirt Dash ↗";
-      const href = name === "thorddd" ? "https://github.com/Kaush10/ThorDDD" : "/wirt-dash/";
       assert.equal(await stage.locator("iframe, button, video[controls]").count(), 0);
       assert.equal(await stage.getByRole("link").count(), 1);
-      assert.equal(await stage.getByRole("link", { name: label, exact: true }).getAttribute("href"), href);
+      assert.equal(await stage.getByRole("link", { name: "Play Wirt Dash ↗", exact: true }).getAttribute("href"), "/wirt-dash/");
       assert.equal(await video.getAttribute("poster"), `/prints/${name}-alt.webp`);
       await stage.evaluate(el => el.scrollIntoView({ block: "center" }));
       await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 1);

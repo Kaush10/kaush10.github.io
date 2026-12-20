@@ -19,7 +19,7 @@ type ProjectDetails = {
   category: Category;
   title: string;
   lead?: string;
-  demo?: "corp" | "thorddd" | "wirt-dash" | "ridu-station";
+  demo?: "corp" | "wirt-dash" | "ridu-station";
   closing?: { heading: string; paragraphs: string[] };
   role: string;
   year: string;

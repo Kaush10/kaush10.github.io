@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 178 126">
+  <g transform="matrix(1 -.22 0 1 11 36)">
+    <path class="ink" d="M0 0h103l5 4v69H5l-5-4z"/>
+    <path class="paper" d="M0 0h103v69H0z"/>
+    <path d="M0 11h103M29 11v58M6 5.5h3m4 0h3m4 0h3"/>
+    <path stroke-width="3" d="M6 21h17M6 29h12M6 37h15M6 45h9"/>
+    <path d="M36 21h44M36 28h31M36 42h44M36 49h26"/>
+  </g>
+  <g transform="matrix(1 -.22 0 1 65 54)">
+    <path class="ink" d="M0 0h96l5 4v70H5l-5-4z"/>
+    <path class="paper" d="M0 0h96v70H0z"/>
+    <path d="M0 11h96M6 5.5h3m4 0h3m4 0h3M33 11v59M65 11v59"/>
+    <path class="ink" d="M6 18h21v13H6zM70 18h20v13H70z"/>
+    <path class="cut" d="M10 24h13M74 24h12"/>
+    <path d="M6 37h21v12H6zM38 18h22v22H38zM38 46h22v13H38zM70 37h20v12H70z"/>
+    <path class="fine" d="M42 24h14M42 29h10M42 34h14M10 43h12M42 52h13M74 43h12"/>
+  </g>
+</svg>

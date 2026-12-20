@@ -6,10 +6,10 @@ import type { Preview } from "@/content/previews";
 function Print({ children, progress, index }: { children: ReactNode; progress: MotionValue<number>; index: number }) {
   const reduced = useReducedMotion();
   const start = .84 + Math.min(3, index) * .014;
-  const y = useTransform(progress, [start, start + .11], [22, 0]);
-  const opacity = useTransform(progress, [start, start + .09], [0, 1]);
+  const y = useTransform(progress, [start, start + .11], [reduced ? 0 : 22, 0]);
+  const opacity = useTransform(progress, [start, start + .09], [reduced ? 1 : 0, 1]);
 
-  return <motion.li style={reduced ? undefined : { y, opacity }}>{children}</motion.li>;
+  return <motion.li style={{ y, opacity }}>{children}</motion.li>;
 }
 
 export function PreviewStrip({ previews, progress }: { previews: Preview[]; progress: MotionValue<number> }) {

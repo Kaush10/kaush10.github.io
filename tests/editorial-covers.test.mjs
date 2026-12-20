@@ -41,9 +41,6 @@ test("seven 2× jackets on the index play only the selected film and keep filter
   assert.equal(await covers.count(), slugs.length);
   assert.equal(await covers.locator("video[src]").count(), 0);
   for (const [i, slug] of slugs.entries()) {
-    const movie = readFileSync(resolve(out, "previews", slug + ".mp4"));
-    assert.ok(movie.length < 1_500_000 && movie.includes("avc1"), slug);
-    assert.ok(movie.indexOf("moov") > 0 && movie.indexOf("moov") < movie.indexOf("mdat"), slug);
     const cover = covers.nth(i);
     const img = cover.locator("img");
     assert.equal(await img.getAttribute("src"), `/prints/${slug}.webp`);
@@ -53,6 +50,13 @@ test("seven 2× jackets on the index play only the selected film and keep filter
       return [img.naturalWidth, img.naturalHeight];
     }), [1700, 1096]);
     await page.locator(".specimen-label").nth(i).hover();
+    if (slug === "thorddd") {
+      assert.equal(await cover.locator("video").count(), 0);
+      continue;
+    }
+    const movie = readFileSync(resolve(out, "previews", slug + ".mp4"));
+    assert.ok(movie.length < 1_500_000 && movie.includes("avc1"), slug);
+    assert.ok(movie.indexOf("moov") > 0 && movie.indexOf("moov") < movie.indexOf("mdat"), slug);
     await checkPlayback(cover.locator("video"), slug);
     assert.equal(await page.locator('video[data-playing="true"]').count(), 1);
   }
@@ -82,29 +86,53 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   assert.equal(await links.nth(2).locator("video").getAttribute("src"), null);
 });
 
-for (const [slug, href, label] of [
-  ["wirt-dash", "/wirt-dash/", "Play Wirt Dash ↗"],
-  ["thorddd", "https://github.com/Kaush10/ThorDDD", "Open ThorDDD ↗"],
-]) {
-  test(`${slug} has one launch action, a static reduced-motion poster and no embedded controls`, async t => {
-    const page = await open(t, `/projects/${slug}/`, {
-      viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce",
+test("a reduced-motion visit shows the seven static prints in the strip", async t => {
+  const page = await open(t, "/", { reducedMotion: "reduce" });
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await page.locator(".preview-link").first().hover();
+  const opacity = await page.locator(".previews li").evaluateAll(items => items.map(item => getComputedStyle(item).opacity));
+  assert.deepEqual(opacity, slugs.map(() => "1"));
+  assert.equal(await page.locator(".previews video[src]").count(), 0);
+});
+
+for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specimen-label"]]) {
+  test(`ThorDDD stays static on hover and keyboard focus on ${path}`, async t => {
+    const page = await open(t, path);
+    const requests = [];
+    page.on("request", request => {
+      const { pathname } = new URL(request.url());
+      if (pathname === "/previews/thorddd.mp4" || pathname === "/prints/thorddd-alt.webp") requests.push(pathname);
     });
-    const hero = page.locator("#demo");
-    const video = hero.locator("video");
-    await video.scrollIntoViewIfNeeded();
-    assert.equal(await hero.locator("iframe, button, video[controls], video[src]").count(), 0);
-    assert.equal(await page.locator(`article a[href="${href}"]:visible`).count(), 1);
-    assert.equal(await hero.getByRole("link", { name: label }).getAttribute("href"), href);
-    assert.ok(await video.evaluate(async v => {
-      const image = new Image();
-      image.src = v.poster;
-      await image.decode();
-      return v.paused && image.naturalWidth >= 1200 && image.naturalHeight < image.naturalWidth;
-    }));
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await checkPlayback(video, slug);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForFunction(() => !document.querySelector("#demo video").src);
+    if (path === "/") await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    const link = page.locator(selector + '[href="/projects/thorddd/"]');
+    await link.hover();
+    await page.mouse.move(1, 1);
+    await link.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await link.evaluate(el => el.matches(":focus-visible")));
+    await page.waitForLoadState("networkidle");
+    assert.deepEqual(requests, []);
   });
 }
+
+test("Wirt Dash has one launch action, a static reduced-motion poster and no embedded controls", async t => {
+  const page = await open(t, "/projects/wirt-dash/", {
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce",
+  });
+  const hero = page.locator("#demo");
+  const video = hero.locator("video");
+  await video.scrollIntoViewIfNeeded();
+  assert.equal(await hero.locator("iframe, button, video[controls], video[src]").count(), 0);
+  assert.equal(await page.locator('article a[href="/wirt-dash/"]:visible').count(), 1);
+  assert.equal(await hero.getByRole("link", { name: "Play Wirt Dash ↗" }).getAttribute("href"), "/wirt-dash/");
+  assert.ok(await video.evaluate(async v => {
+    const image = new Image();
+    image.src = v.poster;
+    await image.decode();
+    return v.paused && image.naturalWidth >= 1200 && image.naturalHeight < image.naturalWidth;
+  }));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await checkPlayback(video, "wirt-dash");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector("#demo video").src);
+});

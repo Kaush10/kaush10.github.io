@@ -9,7 +9,6 @@ export const thorDDD = {
   role: "Design & Windows engineering",
   year: "2026",
   specs: { scope: "Electron, USB over ADB, display placement and session recovery" },
-  demo: "thorddd",
   links: [
     { label: "Source", href: "https://github.com/Kaush10/ThorDDD" },
   ],
