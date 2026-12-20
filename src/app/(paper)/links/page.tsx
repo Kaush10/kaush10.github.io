@@ -34,9 +34,7 @@ export default function Links() {
             <ul className="paper-links">
               {listProjects().map(({ title, slug, links, demo }, index) => {
                 const project = `/projects/${slug}/`;
-                const action = demo === "corp" ? { href: `${project}demo/`, label: "Live demo" }
-                  : demo === "thorddd" ? { href: `${project}#demo`, label: "Try the dock" }
-                  : links[0];
+                const action = demo === "corp" ? { href: `${project}demo/`, label: "Live demo" } : links[0];
                 return (
                   <li key={slug} className={row} style={{ animationDelay: `${index * 40}ms` }}>
                     <a href={project} className={primary}>
@@ -59,14 +57,22 @@ export default function Links() {
           <section>
             <h2 className={heading}><span className={sectionNumber}>02</span>Profiles &amp; résumé</h2>
             <ul className="paper-links">
-              {profiles.map(({ href, label, note }, index) => (
-                <li key={href} className={row} style={{ animationDelay: `${index * 40}ms` }}>
-                  <a href={href} className={`${primary} flex items-baseline justify-between`}>
-                    <span className="paper-arrow">{label}</span>
-                    <span className={detail}>{note} <span aria-hidden>{href.startsWith("/") ? "→" : "↗"}</span></span>
-                  </a>
-                </li>
-              ))}
+              {profiles.map(({ href, label, note }, index) => {
+                const external = href.startsWith("https://");
+                return (
+                  <li key={href} className={row} style={{ animationDelay: `${index * 40}ms` }}>
+                    <a
+                      href={href}
+                      target={external ? "_blank" : undefined}
+                      rel={external ? "noreferrer" : undefined}
+                      className={`${primary} flex items-baseline justify-between`}
+                    >
+                      <span className="paper-arrow">{label}</span>
+                      <span className={detail}>{note} <span aria-hidden>{external ? "↗" : "→"}</span></span>
+                    </a>
+                  </li>
+                );
+              })}
             </ul>
           </section>
         </div>
