@@ -189,31 +189,11 @@ body {
     opacity: 1;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .preview-alternate {
-    transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-}
 
-/* Unpublished spaces echo the three positions of the horizon in fine lines. */
-.proof {
-  container-type: inline-size;
-  background: #e5e4de;
-  color: #b8b7b0;
-}
-.proof::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: repeating-radial-gradient(circle at 50% 180%, transparent 0 calc(4cqw - 2px), currentColor calc(4cqw - 1px), transparent 4cqw);
-  mask-image: radial-gradient(circle at 50% 180%, black 0 57%, transparent 77%);
-}
-.proof-eclipse::before {
-  background: repeating-radial-gradient(circle at 50% 50%, transparent 0 calc(2cqw - 2px), currentColor calc(2cqw - 1px), transparent 2cqw);
-  mask-image: radial-gradient(circle at 50% 50%, transparent 22%, black 22.5%, transparent 47%);
-}
-.proof-set::before {
-  transform: rotate(180deg);
+.preview-link:focus-visible .preview-alternate { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .preview-print img { transition: transform .55s cubic-bezier(.22,1,.36,1), opacity .24s; }
+  .preview-link:is(:focus-visible, :hover) .preview-alternate { transform: scale(1.035); }
 }
 
 @media (max-width: 767px) and (orientation: portrait) {

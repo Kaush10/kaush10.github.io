@@ -51,12 +51,12 @@ export function PaperPage({
 }) {
   return (
     <PaperFrame current={current}>
-      <main className="flex flex-1 flex-col pt-[clamp(72px,14vh,160px)] pb-16">
+      <main className="flex flex-1 flex-col pt-[clamp(72px,9vh,160px)] pb-16">
         <h1 className="paper-title font-serif text-[clamp(2.5rem,4.7vw,4.25rem)] leading-[0.98] font-normal tracking-[-0.025em]">
           <span>{title}</span>
           <span className="block text-ink-soft">{subtitle}</span>
         </h1>
-        <div className="mt-[clamp(48px,8vh,96px)] max-w-[640px]">{children}</div>
+        <div className="mt-[clamp(48px,8vh,96px)] max-w-[1120px]">{children}</div>
       </main>
     </PaperFrame>
   );

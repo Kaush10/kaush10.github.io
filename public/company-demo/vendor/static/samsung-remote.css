@@ -1,0 +1,19 @@
+
+.tv-remote { display: grid; gap: var(--k-s4); }
+.tv-remote > [data-tv-status] { min-block-size: 2lh; }
+.tv-remote [hidden] { display: none; }
+.tv-remote-controls { display: grid; gap: var(--k-s4); width: 100%; max-width: 22rem; justify-self: center; }
+.tv-remote-controls > .k-dpad { justify-self: center; }
+.tv-remote-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-s2); }
+.tv-remote-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tv-remote [data-tv-app-section] { min-width: 0; }
+.tv-remote [data-tv-phone] h3,
+.tv-remote [data-tv-phone] p { margin: 0; }
+.tv-remote [data-tv-phone] form { display: grid; gap: var(--k-s3); }
+.tv-remote [data-pair-form] > button { justify-self: start; }
+.tv-remote [data-tv-phone] textarea { resize: none; }
+.tv-remote [data-paired-tvs]:empty,
+.tv-remote [data-cast-status]:empty,
+.tv-remote [data-cast-reply]:empty { display: none; }
+
+.tv-remote [data-tv-phone] [hidden] { display: none; }

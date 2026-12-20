@@ -1,0 +1,1 @@
+export const changesLetterIntent = text => /^(?:(?:send|show|give) me (?:my |the |a )?(?:weekly changes|changes this week|weekly changes letter)|what(?:[’']s| is) new(?: this week)?|what (?:changed|shipped) this week|what can I (?:now )?(?:see|use)(?: or use)?)[.!?]?$/i.test(String(text || '').trim().replace(/^please\s+/i, ''));

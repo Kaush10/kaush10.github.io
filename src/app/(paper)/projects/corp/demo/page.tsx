@@ -1,0 +1,12 @@
+import { CorpStage } from "@/components/paper/CorpStage";
+
+export const metadata = { title: "Corp demo · Kaush Rajesh" };
+
+export default function Demo() {
+  return (
+    <main>
+      <h1 className="sr-only">Corp demo</h1>
+      <CorpStage expanded />
+    </main>
+  );
+}

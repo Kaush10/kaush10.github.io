@@ -9,10 +9,10 @@
 // act against its frame: mean RGB distance over a grid that skips text, plus
 // the centre and edge colour columns side by side.
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { serve } from "./serve-export.mjs";
 import { homedir } from "node:os";
-import { extname, join, normalize, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -26,22 +26,6 @@ const RETIRED = ["/room/", "/notes/", "/work/"];
 const ACT2_LINKS = ["/about/", VINSKAL, "/Kaushal_Rajesh_Resume.pdf", "/world/"];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
 const CHROME = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
-
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".pdf": "application/pdf", ".ico": "image/x-icon", ".txt": "text/plain" };
-
-function serve() {
-  const server = createServer((req, res) => {
-    const path = decodeURIComponent(new URL(req.url, "http://x").pathname);
-    const [base, rel] = path.startsWith("/__ref/") ? [REF_DIR, path.slice(7)] : [OUT, path];
-    let file = normalize(join(base, rel));
-    if (!file.startsWith(base)) return res.writeHead(403).end();
-    if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
-    if (!existsSync(file)) return res.writeHead(404).end(readFileSync(join(OUT, "404.html")));
-    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-    res.end(readFileSync(file));
-  });
-  return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
-}
 
 const problems = [];
 function watch(page, label) {
@@ -239,6 +223,13 @@ async function checkProjects(page, size) {
   if (size === "desktop") {
     await page.locator("header nav a").last().focus();
     await page.keyboard.press("Tab");
+    const filters = page.getByRole("group", { name: "Filter projects" });
+    if (!await filters.locator('button[aria-pressed=true]:focus').count()) problems.push(`${label} keyboard skips filters`);
+    await page.keyboard.press("ArrowRight");
+    if (!await filters.getByRole("button", { name: "Products", pressed: true }).count()) problems.push(`${label} keyboard filter`);
+    await page.keyboard.press("Home");
+    await filters.getByRole("button").last().focus();
+    await page.keyboard.press("Tab");
     if (!await page.locator("main li a:focus").count()) problems.push(`${label} keyboard skips entries`);
     await page.locator("main li a:focus").blur();
     // Vinskal may no longer lead the index after the next publication.
@@ -323,7 +314,7 @@ async function checkVinskal(page, size) {
   const label = `${size} ${VINSKAL}`;
   const header = page.locator("main header");
   if (await header.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
-  if (!/Founding Designer\s*\/\s*2026 — present/.test(await header.innerText()))
+  if (!/Founding Designer\s*\/\s*2026 to present/.test(await header.innerText()))
     problems.push(`${label} incorrect role or year`);
   for (const [name, href] of [["Try the demo", "https://vinskal.com/#/demo"], ["vinskal.com", "https://vinskal.com"]]) {
     const link = header.getByRole("link", { name, exact: true });
@@ -332,7 +323,7 @@ async function checkVinskal(page, size) {
   }
 
   const specs = await page.locator("dl dd").allTextContents();
-  if (specs.join("|") !== "Founding Designer|Product design, front-end architecture, and candidate telemetry|2026 — present")
+  if (specs.join("|") !== "Founding Designer|Product design, front-end architecture, and candidate telemetry|2026 to present")
     problems.push(`${label} incorrect specs: ${specs}`);
   const captions = await page.locator("figcaption").all();
   const images = await page.locator("main img").all();
@@ -530,7 +521,7 @@ async function checkTrackpad(browser, origin) {
   console.log("Trackpad acceleration, momentum, second swipe, reversal and fine scroll checked");
 }
 
-const server = await serve();
+const server = await serve(OUT, REF_DIR);
 const origin = `http://127.0.0.1:${server.address().port}`;
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(AUDIT, { recursive: true });
@@ -671,8 +662,14 @@ try {
       const hrefs = await page.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
       const dead = hrefs.filter((h) => RETIRED.includes(h));
       if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
-      if (route === "links" && hrefs.filter((h) => /^https?:|\.pdf$/.test(h)).length !== 6)
-        problems.push("/links/ should list 6 links");
+      if (route === "links") {
+        for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"]) {
+          if (!hrefs.includes(`/projects/${slug}/`)) problems.push(`/links/ missing ${slug}`);
+        }
+        for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "/projects/thorddd/#demo", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
+          if (!hrefs.includes(href)) problems.push(`/links/ missing ${href}`);
+        }
+      }
       if (route === "about" && await page.locator("html").getAttribute("data-theme") !== "dark")
         problems.push("/about/ should open in the dark theme");
       console.log(`${size} /${route}/: ${hrefs.length} links`);

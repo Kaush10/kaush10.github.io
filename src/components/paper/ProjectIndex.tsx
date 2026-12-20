@@ -1,13 +1,13 @@
 "use client";
 
-import { motion, useMotionTemplate, useReducedMotion, useSpring, useTransform } from "motion/react";
+import { LayoutGroup, motion, useMotionTemplate, useReducedMotion, useSpring, useTransform } from "motion/react";
 import Image from "next/image";
 import { useState, type PointerEvent } from "react";
-import type { ProductScreen, Project } from "@/content/projects";
+import type { Category, ProductScreen, Project } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { glide } from "./motion";
 
-type Entry = Pick<Project, "title" | "role" | "year" | "summary" | "hero" | "draft"> & { slug: string };
+type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "hero" | "draft"> & { slug: string };
 
 function Preview({ screen, eager }: { screen: ProductScreen; eager: boolean }) {
   const reduced = useReducedMotion();
@@ -39,37 +39,66 @@ function Preview({ screen, eager }: { screen: ProductScreen; eager: boolean }) {
   );
 }
 
+const filters: ("All" | Category)[] = ["All", "Products", "Apps & Tools", "Web & Client", "Experiments"];
+
 export function ProjectIndex({ entries }: { entries: Entry[] }) {
+  const [filter, setFilter] = useState(filters[0]);
   const [active, setActive] = useState(0);
+  const reduced = useReducedMotion();
+  const visible = entries.filter(entry => filter === "All" || entry.category === filter);
 
   return (
-    <ol className="specimens" style={{ gridTemplateRows: `repeat(${entries.length}, max-content) 1fr` }}>
-      {entries.map(({ slug, title, role, year, summary, hero, draft }, index) => (
-        <li key={slug} data-active={active === index}>
-          <a
-            className="specimen-label paper-rule"
-            href={`/projects/${slug}/`}
-            onFocus={() => setActive(index)}
-            onPointerEnter={(event) => { if (event.pointerType === "mouse") setActive(index); }}
-          >
-            <span className="font-mono text-xs text-[#555550]">{String(index + 1).padStart(2, "0")}</span>
-            <span className="text-[clamp(24px,2.2vw,32px)] leading-tight tracking-[-0.04em]">
-              {title} {draft && <span className="font-mono text-xs tracking-normal">[draft]</span>}
-            </span>
-            <span aria-hidden className="paper-arrow text-xl">→</span>
-            <span className="col-start-2 -col-end-1 font-mono text-[11px] text-[#555550]">{role}{role && year && " / "}{year}</span>
-            <span className="col-start-2 -col-end-1 mt-3 max-w-[32ch] text-base leading-snug tracking-[-0.015em] text-pretty">{summary}</span>
-          </a>
-          <a
-            href={`/projects/${slug}/`}
-            tabIndex={-1}
-            aria-hidden="true"
-            className="specimen-preview"
-          >
-            {hero ? <Preview screen={hero} eager={index === 0} /> : <DraftCover />}
-          </a>
-        </li>
-      ))}
-    </ol>
+    <>
+      <LayoutGroup>
+        <div role="group" aria-label="Filter projects" className="project-filters">
+          {filters.map((label, i) => (
+            <button
+              type="button"
+              key={label}
+              aria-pressed={label === filter}
+              onClick={() => { setActive(0); setFilter(label); }}
+              onKeyDown={event => {
+                const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: filters.length - 1 }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                const buttons = event.currentTarget.parentElement!.querySelectorAll("button");
+                const button = buttons[(next + buttons.length) % buttons.length];
+                button.focus();
+                button.click();
+              }}
+            >
+              {filter === label && <motion.span className="filter-ink" layoutId={reduced ? undefined : "filter"} transition={{ type: "spring", stiffness: 420, damping: 36 }} />}
+              {label}
+            </button>
+          ))}
+          <span role="status" className="ml-auto font-mono text-xs">{String(visible.length).padStart(2, "0")} <span className="sr-only">projects</span> / {String(entries.length).padStart(2, "0")}</span>
+        </div>
+      </LayoutGroup>
+      <ol key={filter} className="specimens" style={{ gridTemplateRows: `repeat(${visible.length}, max-content) 1fr` }}>
+        {visible.map(({ slug, title, category, year, summary, hero, draft }, index) => (
+          <li key={slug} data-active={active === index}>
+            <a
+              className="specimen-label paper-rule"
+              style={{ animationDelay: `${index * 45}ms` }}
+              href={`/projects/${slug}/`}
+              onFocus={() => setActive(index)}
+              onPointerEnter={event => { if (event.pointerType === "mouse") setActive(index); }}
+            >
+              <span className="font-mono text-xs text-[#555550]">{String(index + 1).padStart(2, "0")}</span>
+              <span className="font-serif text-[clamp(26px,2.65vw,40px)] leading-none tracking-[-0.035em]">
+                {title} {draft && <span className="font-mono text-xs tracking-normal">[draft]</span>}
+              </span>
+              <span aria-hidden className="paper-arrow text-xl">→</span>
+              <span className="col-start-2 -col-end-1 font-mono text-[11px] text-[#555550]">{category} / {year}</span>
+              <span className="sr-only">{summary}</span>
+            </a>
+            <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview">
+              {hero ? <Preview screen={hero} eager={index === 0} /> : <DraftCover />}
+              <span className="mt-4 block max-w-[45ch] text-base leading-snug tracking-tight text-pretty">{summary}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }

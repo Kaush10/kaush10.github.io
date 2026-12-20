@@ -1,0 +1,54 @@
+
+.cr-pager { margin-block: var(--k-s2) var(--k-s4); }
+.cr-jumps { position:sticky; top:0; margin-bottom: var(--k-s5); }
+body:not(.ph) .ca-context .cr-jumps { top:calc(-1 * var(--k-s6)); }
+.cr :is(#review-overview, #review-attention, #review-people, #review-notes) { scroll-margin-top: calc(var(--cr-jump-h, var(--k-tap)) + var(--k-s5)); }
+.cr-glance { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--k-s8); align-items: start; }
+.cr-glance > :only-child { grid-column: 1 / -1; max-width: 560px; }
+.cr-numbers .k-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cr-key { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cr-other { margin-top: var(--k-s3); }
+.cr-trend-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--k-s3); margin-bottom: var(--k-s2); }
+.cr-trend-head .k-eyebrow { flex: 1; margin: 0; }
+.cr-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); grid-template-areas: 'people attention' 'people context'; grid-template-rows: auto 1fr; gap: 0 var(--k-s8); align-items: start; }
+.cr-people-sec { grid-area: people; min-width: 0; }
+.cr-look-sec { grid-area: attention; min-width: 0; }
+.cr-context { grid-area: context; min-width: 0; }
+.cr-asof { margin: 0 0 var(--k-s3); }
+.cr-look + .cr-look { margin-top: var(--k-s3); }
+.cr-people { list-style: none; margin: 0; padding: 0; }
+
+.cr-person { border-bottom: 1px solid var(--k-line); }
+.cr-person > summary { display: flex; align-items: center; gap: var(--k-s3); min-height: 60px; padding: var(--k-s2) 0; cursor: pointer; list-style: none; }
+.cr-person > summary::-webkit-details-marker { display: none; }
+.cr-person > summary:focus-visible { outline: 2px solid var(--k-focus); outline-offset: 2px; border-radius: var(--k-r-sm); }
+.cr-who { display: grid; flex: 1; min-width: 0; }
+.cr-name { display: flex; align-items: baseline; gap: var(--k-s2); min-width: 0; }
+.cr-name b { font-weight: 500; white-space: nowrap; }
+.cr-who small, .cr-nums small { color: var(--k-text-3); font-size: var(--k-t-xs); }
+.cr-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cr-who .k-bar.share { max-width: 360px; }
+.cr-who .cr-flag { margin-top: var(--k-s1); }
+.cr-nums { display: grid; text-align: right; flex: none; min-width: 56px; }
+.cr-nums b { font: 600 var(--k-t-lg) / 1.1 var(--k-font-display); font-variant-numeric: tabular-nums; }
+.cr-nums small { font-variant-numeric: tabular-nums; }
+.cr-detail { padding: 0 0 var(--k-s3) var(--k-s12); }
+.cr-detail p { margin: 0 0 var(--k-s2); }
+.cr-gone { margin-top: var(--k-s2); }
+.cr-calm { margin: 0; }
+
+.cr-note + .cr-note { margin-top: var(--k-s5); }
+.cr-note header { display: flex; align-items: center; gap: var(--k-s3); margin-bottom: var(--k-s3); }
+.cr-note header span { display: grid; min-width: 0; }
+.cr-note ul { padding-left: var(--k-s5); margin: 0; }
+.cr-note li { padding-bottom: var(--k-s2); }
+.cr-context .k-fold { display: block; }
+@media (max-width: 1180px) {
+  .cr-glance { grid-template-columns: minmax(0, 1fr); gap: var(--k-s6); }
+  .cr-cols { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'attention' 'people' 'context'; }
+}
+body.ph .cr-numbers .k-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.ph .cr-detail { padding-left: 0; }
+
+body.ph .cr-jumps { top:0; background: var(--k-bg); }
+body.ph .cr :is(#review-overview, #review-attention, #review-people, #review-notes) { scroll-margin-top: calc(var(--os-row-h) + env(safe-area-inset-top, 0px) + var(--cr-jump-h, var(--k-tap)) + var(--k-s5)); }

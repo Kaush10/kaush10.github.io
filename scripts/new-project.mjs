@@ -33,6 +33,7 @@ export function buildProjectIndexSource(name, year = new Date().getFullYear()) {
 export default {
   title: ${JSON.stringify(name)},
   draft: true,
+  category: "Products",
   role: "",
   year: "${year}",
   summary: "",

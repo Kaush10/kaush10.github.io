@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
+    ".verify-shots/**",
+    "public/company-demo/vendor/**",
     "build/**",
     "next-env.d.ts",
   ]),
