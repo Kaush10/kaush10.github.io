@@ -69,6 +69,6 @@ node scripts/verify-projects.mjs
 - Published projects appear in the order listed in `src/content/projects/index.ts`; drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
 - Homepage previews in `src/content/previews.ts` are derived automatically from published projects.
 - Refresh the local copy of the `/about/` Unicorn Studio hero scene with `npm run scene:pull`.
-- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) serves game commit `71a9ca6`. With `cwebp` installed in the game project, run `npm run test:web`. Publish the contents of `dist/web/` to `public/wirt-dash/`, including `music/` and `carbon/`, and update this hash.
+- [Wirt Dash](https://kaushrajesh.com/wirt-dash/) serves game commit `41436e3`. With `cwebp` installed in the game project, run `npm run test:web`. Publish the contents of `dist/web/` to `public/wirt-dash/`, including `music/` and `carbon/`, and update this hash.
 
 </details>
