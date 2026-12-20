@@ -14,7 +14,7 @@ after(async () => {
   server?.close();
 });
 
-async function stage(t, { mobile = false, expanded = false, reducedMotion = "no-preference" } = {}) {
+async function stage(t, { mobile = false, reducedMotion = "no-preference" } = {}) {
   const page = await browser.newPage({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile, reducedMotion,
@@ -28,7 +28,16 @@ async function stage(t, { mobile = false, expanded = false, reducedMotion = "no-
     await page.close();
     assert.deepEqual(errors, []);
   });
-  await page.goto(`http://127.0.0.1:${server.address().port}/projects/corp/${expanded ? "demo/" : ""}`);
+  const article = `http://127.0.0.1:${server.address().port}/projects/corp/`;
+  await page.goto(article);
+  const launch = page.getByRole("link", { name: "Open Corp Workspace ↗", exact: true });
+  assert.equal(await launch.getAttribute("href"), "/projects/corp/demo/");
+  assert.equal(await page.locator("iframe").count(), 0);
+  const poster = launch.locator("img");
+  await poster.waitFor();
+  assert.ok(await poster.evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+  await launch.click();
+  await page.waitForURL(article + "demo/");
   const host = page.locator("#demo");
   await host.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
   const frame = await host.locator("iframe").elementHandle().then(el => el.contentFrame());
@@ -70,7 +79,7 @@ test("desktop opens a running chat, keeps the six scenes in sync and resolves a 
 });
 
 test("expanded chat honors reduced motion while still responding to a visitor", async t => {
-  const { frame, button } = await stage(t, { expanded: true, reducedMotion: "reduce" });
+  const { frame, button } = await stage(t, { reducedMotion: "reduce" });
   await button("Play").waitFor();
   const pausedAt = await frame.evaluate(() => window.companyDemoLocation.now);
   const composer = frame.locator("textarea[data-say]");

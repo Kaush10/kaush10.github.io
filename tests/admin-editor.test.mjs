@@ -245,7 +245,7 @@ test("network errors and malformed copy never authorize a blind write", async t 
   assert.deepEqual(api.puts, []);
 });
 
-test("every exported article exposes its own copy on mobile and keeps drafts separate", async t => {
+test("each exported article round-trips its copy.json through mobile drafts and publishing", async t => {
   const { page, api, button, field, unlock, visit, storage } = await setup(t, true);
   await page.goto(origin + "/projects/?admin=1");
   await unlock();
@@ -254,22 +254,37 @@ test("every exported article exposes its own copy on mobile and keeps drafts sep
   const root = resolve(import.meta.dirname, "../out/projects");
   const projects = readdirSync(root, { withFileTypes: true });
   for (const dir of projects.filter(entry => existsSync(resolve(root, entry.name, "index.html")))) {
+    const copy = JSON.parse(readFileSync(resolve(import.meta.dirname, "../src/content/projects", dir.name, "copy.json"), "utf8"));
+    api.file = copy;
+    api.sha = "abc1234";
     await visit(dir.name);
     await field("Title").waitFor();
     assert.equal(api.requests.at(-1)[1], path(dir.name) + "?ref=main");
     assert.equal(await page.locator('a[href="/projects/"]:visible').count(), 1);
     assert.equal(await page.locator(".chapter-copy h2 .admin-field").count(), await page.locator(".chapter").count());
     assert.equal(await page.locator("figcaption .admin-field").count(), await page.locator("figcaption").count());
-    assert.ok(await field("Lead").innerText());
-    assert.ok(await field("Summary").innerText());
-    assert.ok(await field("Title").innerText());
+    assert.equal(await field("Lead").innerText(), copy.lead);
+    assert.equal(await field("Summary").innerText(), copy.summary);
+    assert.equal(await field("Title").innerText(), copy.title);
+    assert.deepEqual(await page.locator("figcaption .admin-field").allTextContents(), copy.frames.map(frame => frame.caption));
+    const sections = copy.closing ? [...copy.frames, copy.closing] : copy.frames;
+    assert.deepEqual(await page.locator(".chapter-copy h2 .admin-field").allTextContents(), sections.map(section => section.heading));
+    assert.deepEqual(await page.locator(".chapter-copy p .admin-field").allTextContents(), sections.flatMap(section => section.paragraphs));
     assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     if (dir.name === "wirt-dash") assert.equal(await page.locator('.article-header a[href="/wirt-dash/"]:visible').count(), 0);
     if (dir.name === "vinskal") assert.equal(await page.locator(".article-header a[target=_blank]:visible").count(), 1);
-    await field("Summary").fill("Draft for " + dir.name);
+    const edited = { ...copy, summary: "Draft for " + dir.name };
+    await field("Summary").fill(edited.summary);
     await button("Save Draft").click();
     await page.getByText("Local Draft Saved").waitFor();
-    assert.equal(JSON.parse(await storage("paper.draft." + dir.name)).copy.summary, "Draft for " + dir.name);
+    assert.deepEqual(JSON.parse(await storage("paper.draft." + dir.name)), { sha: api.sha, copy: edited });
+    await button("Publish Live →").click();
+    await page.getByText("Committed", { exact: true }).waitFor();
+    assert.deepEqual(api.requests.at(-1), ["PUT", path(dir.name), "Bearer test-only"]);
+    const payload = api.puts.at(-1);
+    assert.equal(payload.branch, "main");
+    assert.equal(payload.sha, "abc1234");
+    assert.deepEqual(decode(payload), edited);
   }
 });
 
