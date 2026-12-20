@@ -1,0 +1,141 @@
+// Run after next build. Keep the high-density review images out of the export.
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { chromium } from "playwright-core";
+import { serve } from "./serve-export.mjs";
+
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"];
+const routes = ["/", "/projects/", ...slugs.map(slug => `/projects/${slug}/`), "/projects/corp/demo/", "/links/"];
+const shots = resolve(import.meta.dirname, "../.verify-shots");
+mkdirSync(shots, { recursive: true });
+const server = await serve(resolve(import.meta.dirname, "../out"));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+const errors = [];
+
+async function checkFrame(frame) {
+  const result = await frame.evaluate(() => ({
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    broken: [...document.images].filter(img => img.complete && !img.naturalWidth).length,
+    missing: /\b(undefined|NaN)\b/.test(document.body.innerText),
+  }));
+  assert.deepEqual(result, { overflow: 0, broken: 0, missing: false }, frame.url());
+}
+
+async function verify(mobile) {
+  const size = mobile ? "mobile" : "desktop";
+  const page = await browser.newPage({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 },
+    deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile,
+  });
+  page.setDefaultTimeout(10000);
+  page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("response", res => { if (res.status() >= 400) errors.push(res.status() + " " + res.url()); });
+  page.on("request", req => {
+    const url = new URL(req.url());
+    if (/^https?:$/.test(url.protocol) && url.origin !== origin) errors.push("Unexpected request to " + url.origin);
+  });
+  const button = name => page.getByRole("button", { name, exact: true });
+
+  for (const path of routes) {
+    const name = path.split("/").filter(Boolean).at(-1) || "home";
+    const shot = (tag = "", fullPage = false) => page.screenshot({
+      path: resolve(shots, `qa-${size}-${name}${tag}.png`), fullPage,
+    });
+    await page.goto(origin + path, { waitUntil: "networkidle" });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      for (const image of document.images) image.loading = "eager";
+      await Promise.all([...document.images].map(image => image.decode()));
+    });
+    await page.waitForTimeout(800);
+    for (const frame of page.frames()) await checkFrame(frame);
+    await shot();
+    if (name === "home") {
+      assert.equal(await page.locator(".preview-link").count(), slugs.length);
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      await page.waitForTimeout(1200);
+      await shot("-strip");
+    }
+    if (name === "projects") {
+      for (const [category, count] of [["Products", 2], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 1], ["All", 7]]) {
+        await button(category).click();
+        assert.equal(await page.locator(".specimens li").count(), count);
+      }
+    }
+    if (slugs.includes(name)) {
+      assert.equal(await page.locator(".article-end a").count(), 2);
+      await page.evaluate(async () => {
+        for (const node of document.querySelectorAll(".plate,.chapter-copy")) {
+          node.scrollIntoView({ block: "center" });
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        }
+        scrollTo(0, 0);
+      });
+      await page.waitForTimeout(850);
+      const workspace = name === "corp" && page.frames()[1];
+      const loaded = workspace && await workspace.evaluate(() => performance.timeOrigin);
+      await shot("-full", true);
+      if (workspace) {
+        assert.equal(await workspace.evaluate(() => performance.timeOrigin), loaded);
+        assert(decodeURIComponent(workspace.url()).endsWith("/now"));
+        if (mobile) assert.equal(await workspace.locator('[data-page="now"]').evaluate(el => el.getBoundingClientRect().left), 0);
+      }
+    }
+    if (name === "corp" || name === "demo") {
+      for (const [label, route] of [["Agents", mobile ? "people" : "S12"], ["Work", "work"], ["Releases", "releases"], ["Now", "now"]]) {
+        await button(label).click();
+        const frame = page.frames()[1];
+        await frame.waitForURL(url => decodeURIComponent(url.hash).endsWith("/" + route));
+        await page.waitForTimeout(700);
+        await checkFrame(frame);
+        if (name === "demo") await shot("-" + label);
+      }
+      await button("Play tour").click();
+      if (name === "demo") await page.getByRole("button", { name: "Agents", pressed: true }).waitFor({ timeout: 13000 });
+      await button("Pause").click();
+    }
+    if (name === "thorddd") {
+      await button("Dark").click();
+      await page.getByLabel("Quality preset").selectOption("0");
+      await page.getByLabel("Second monitor").selectOption("right");
+      await page.getByText("60 Hz · 48 Mbps").waitFor();
+      await button("Start Dual-Screen").click();
+      await page.getByText("Opening both streams").waitFor();
+      await page.getByText("Live Dual-Display").waitFor();
+      await shot("-live");
+      await checkFrame(page);
+      await button("Stop & undock").click();
+      await page.getByText("Restoring displays").waitFor();
+      await page.getByText("Ayn Thor is ready").waitFor();
+      await button("Expand ↗").click();
+      await button("Exit fullscreen").click();
+    }
+    if (name === "wirt-dash") {
+      await button("Play here").click();
+      await page.frameLocator(".game").locator("canvas").first().waitFor({ state: "attached" });
+      await page.waitForTimeout(1600);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(600);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(1500);
+      await shot("-playing");
+      await button("Close game").click();
+    }
+    if (name === "links") await shot("-full", true);
+    console.log(size, path, errors.length, "errors");
+  }
+  await page.close();
+}
+
+try {
+  await verify(false);
+  await verify(true);
+  assert.deepEqual(errors, []);
+  console.log("22 route checks at 2x. No console, page, HTTP, image or overflow errors.");
+} finally {
+  await browser.close();
+  server.close();
+}

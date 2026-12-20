@@ -1,0 +1,11 @@
+
+.app-loading { justify-content: center; padding-top: max(var(--k-s6), env(safe-area-inset-top, 0px)); padding-bottom: max(var(--k-s6), env(safe-area-inset-bottom, 0px)); }
+.app-loading .k-loading { min-height: 0; }
+
+.app-loading .k-loading > h1 { margin: var(--k-s2) 0 0; color: var(--k-text); }
+
+.app-loading-cover { position: fixed; inset: 0; z-index: var(--k-z-sheet, 100); background: var(--k-bg); }
+
+body[data-booting] #app { visibility: hidden; }
+.app-loading-cover[data-boot-cover] { transition: opacity var(--k-dur-2) var(--k-ease); }
+.app-loading-cover[data-boot-cover].leaving { opacity: 0; pointer-events: none; }

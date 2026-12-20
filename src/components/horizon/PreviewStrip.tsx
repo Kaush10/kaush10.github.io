@@ -1,10 +1,30 @@
+import { motion, useReducedMotion, useTransform, type MotionValue } from "motion/react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { Preview } from "@/content/previews";
 
-const phases = ["rise", "eclipse", "set"];
+function Print({ title, slug, progress, index }: Preview & { progress: MotionValue<number>; index: number }) {
+  const reduced = useReducedMotion();
+  const start = .84 + Math.min(3, index) * .014;
+  const y = useTransform(progress, [start, start + .11], [22, 0]);
+  const opacity = useTransform(progress, [start, start + .09], [0, 1]);
 
-export function PreviewStrip({ previews }: { previews: Preview[] }) {
+  return (
+    <motion.li style={reduced ? undefined : { y, opacity }}>
+      <a className="preview-link" href={`/projects/${slug}/`}>
+        <span className="preview-print">
+          <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" unoptimized />
+          <Image src={`/prints/${slug}-alt.webp`} width={850} height={548} alt="" unoptimized className="preview-alternate" />
+        </span>
+        <span className="preview-caption">
+          <span className="truncate">{title}</span> <span aria-hidden>→</span>
+        </span>
+      </a>
+    </motion.li>
+  );
+}
+
+export function PreviewStrip({ previews, progress }: { previews: Preview[]; progress: MotionValue<number> }) {
   const list = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
 
@@ -37,24 +57,16 @@ export function PreviewStrip({ previews }: { previews: Preview[] }) {
 
   return (
     <div className="preview-space">
-      <ul ref={list} className="previews" aria-label="Selected work">
-        {previews.map(({ href, title, image, hoverImage }) => (
-          <li key={href}>
-            <a className="preview-link" href={href}>
-              <span className="preview-print">
-                <Image src={image} alt="" unoptimized />
-                {hoverImage && <Image src={hoverImage} alt="" unoptimized className="preview-alternate" />}
-              </span>
-              <span className="preview-caption">
-                <span className="truncate">{title}</span> <span aria-hidden>{href.startsWith("https:") ? "↗" : "→"}</span>
-              </span>
-            </a>
-          </li>
-        ))}
-        {phases.slice(0, Math.max(0, 4 - previews.length)).map((phase) => (
-          <li key={phase} aria-hidden="true">
-            <span className={`preview-print proof proof-${phase}`} />
-          </li>
+      <ul ref={list} className="previews" onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        const links = Array.from(event.currentTarget.querySelectorAll("a"));
+        const index = links.findIndex(link => link === event.target);
+        if (index < 0) return;
+        event.preventDefault();
+        links[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
+      }} aria-label="Selected work">
+        {previews.map((preview, index) => (
+          <Print key={preview.slug} {...preview} progress={progress} index={index} />
         ))}
       </ul>
       {previews.length > 1 && !(edges.start && edges.end) && (

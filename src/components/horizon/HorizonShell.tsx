@@ -227,18 +227,19 @@ function ActTwo({ progress, reduceMotion, onFocusLink }: ProgressProps & { reduc
 }
 
 function ActThree({ progress, previews, onFocusLink }: ProgressProps & { previews: Preview[]; onFocusLink: () => void }) {
+  const reduced = useReducedMotion();
   const opacity = useTransform(progress, [0.84, 0.95], [0, 1]);
   const y = useTransform(progress, [0.84, 0.95], [18, 0]);
   const pointerEvents = useTransform(opacity, (o) => (o > 0.6 ? "auto" : "none"));
 
   return (
     <motion.div
-      style={{ opacity, y, pointerEvents }}
+      style={{ opacity, y: reduced ? 0 : y, pointerEvents }}
       className="elsewhere"
       data-act="3"
       onFocus={onFocusLink}
     >
-      <PreviewStrip previews={previews} />
+      <PreviewStrip previews={previews} progress={progress} />
       <div className="elsewhere-footer">
         <h2 className="horizon-display">
           <span className="block" style={{ color: INK }}>
@@ -250,13 +251,13 @@ function ActThree({ progress, previews, onFocusLink }: ProgressProps & { preview
         </h2>
         <div className="flex items-end justify-between gap-6">
           <p className="text-[clamp(12.5px,1.12vw,16px)] leading-[1.45] tracking-[-0.01em]" style={{ color: INK_SOFT }}>
-            Vinskal, GitHub, LinkedIn, and
+            Live demos, source code,
             <br />
-            more rooms as they&rsquo;re built.
+            profiles and my résumé.
           </p>
           <a
             href="/links/"
-            className="inline-flex h-[clamp(40px,3.3vw,48px)] min-w-[clamp(112px,9.8vw,160px)] shrink-0 items-center justify-center rounded-full bg-[#141413] px-[clamp(18px,1.6vw,24px)] text-[clamp(12px,0.98vw,14px)] font-medium tracking-[-0.01em] text-[#f0efe9] transition-[background-color,transform] duration-300 hover:bg-[#2a2a27] active:scale-[0.98] focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-[#141413]"
+            className="inline-flex h-[clamp(40px,3.3vw,48px)] min-w-[clamp(112px,9.8vw,160px)] shrink-0 items-center justify-center rounded-full bg-[#141413] px-[clamp(18px,1.6vw,24px)] text-[clamp(12px,0.98vw,14px)] font-medium tracking-[-0.01em] text-[#f0efe9] transition-[background-color,transform] duration-300 hover:bg-[#2a2a27] motion-safe:active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-[#141413]"
           >
             View links
           </a>

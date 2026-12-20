@@ -1,0 +1,26 @@
+
+.hw-upgrade-head { padding-top: 0; }
+.hw-upgrades > li { padding-block: var(--k-s4); }
+.hw-upgrades article { width: 100%; min-width: 0; }
+.hw-upgrades h3 { margin-block: var(--k-s2) 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.hw-upgrade-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--k-s2) var(--k-s3); color: var(--k-text-3); font-size: var(--k-t-xs); }
+
+.hw-steps { flex-wrap: wrap; gap: var(--k-s2) 0; margin: var(--k-s3) 0 0; padding: 0; list-style: none; font-size: var(--k-t-xs); color: var(--k-text-3); }
+.hw-steps li { display: inline-flex; align-items: center; gap: var(--k-s2); white-space: nowrap; }
+.hw-steps li + li::before { content: ""; width: var(--k-s4); height: 1px; margin-inline: var(--k-s1) var(--k-s1); background: var(--k-line-strong); }
+.hw-steps li.done, .hw-steps li.next { color: var(--k-text-2); }
+.hw-steps i { flex: none; }
+.hw-repair { margin-top: var(--k-s3); }
+.hw-upgrades .k-fold { display: block; margin-top: var(--k-s1); }
+.hw-upgrade-detail { display: grid; gap: var(--k-s3); margin-block: var(--k-s1) var(--k-s2); justify-items: start; }
+.hw-upgrade-detail p { margin: 0; }
+.hw-upgrade-table { overflow-x: auto; justify-self: stretch; max-width: 60ch; }
+.hw-upgrade-table table { width: 100%; border-collapse: collapse; font-size: var(--k-t-sm); }
+.hw-upgrade-table th, .hw-upgrade-table td { padding-block: var(--k-s2); padding-left: var(--k-s3); text-align: right; border-bottom: 1px solid var(--k-line); }
+.hw-upgrade-table th:first-child { padding-left: 0; text-align: left; }
+.hw-upgrade-table thead th { font-weight: 500; font-size: var(--k-t-xs); color: var(--k-text-3); }
+.hw-upgrade-table tbody th { font-weight: 400; color: var(--k-text-2); }
+.hw-upgrade-table td { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--k-text); }
+.hw-upgrade-table td.gap { color: var(--k-text-4); }
+.hw-method { display: block; margin-top: var(--k-s8); }
+.hw-upgrades > li:first-child { padding-top: 0; }

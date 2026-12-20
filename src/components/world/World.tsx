@@ -175,7 +175,7 @@ export function World({ projects }: { projects: Project[] }) {
       </div>
     )),
     "Work Desk": (
-      <>
+      <div className="desk-links">
         {projects.map((project) => (
           <a key={project.slug} className="row" href={`/projects/${project.slug}/`}>
             {project.title} <span>{project.year} →</span>
@@ -184,7 +184,7 @@ export function World({ projects }: { projects: Project[] }) {
         <a className="row" href="/about/">
           About &amp; timeline <span>→</span>
         </a>
-      </>
+      </div>
     ),
   };
 

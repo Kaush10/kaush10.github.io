@@ -1,0 +1,71 @@
+
+.company-speed{display:block;}
+.cs-block{display: grid;gap: var(--k-s3);}
+.cs-head{padding-bottom: 0;}
+.cs-fine{margin: 0;color: var(--k-text-3);font-size: var(--k-t-sm);line-height: 1.45;}
+.cs-now{margin:var(--k-s3) 0 0;min-height:0;color:var(--k-text-3);font-size:var(--k-t-xs);line-height:1.5;}
+.cs-now::before{content:none;}
+.cs-now > summary::before{content:'';width:calc(var(--k-s3)/2);height:calc(var(--k-s3)/2);flex:none;border-radius:50%;background:var(--k-ok);box-shadow:0 0 calc(var(--k-s3)/2) var(--k-ok);margin-right:calc(var(--k-s3)/2);}
+.cs-crew-detail{margin-top:var(--k-s2);font-size:var(--k-t-xs);}
+.cs-crew-detail > p{margin:0;}
+.cs-game-help > summary{list-style:none;cursor:pointer;}
+.cs-game-help > summary::-webkit-details-marker{display:none;}
+.cs-game-help > summary > span{display:flex;align-items:center;}
+.cs-game-help > summary svg{width:var(--k-s3);height:var(--k-s3);}
+.cs-game-help[open] > p{margin-bottom:var(--k-s3);}
+body.ph .cs-game-help > summary{min-height:var(--k-tap);}
+.cs-now > summary { width:100%; }
+.company-speed > [data-budget-permission]:not([hidden]) { margin-bottom:var(--k-s5); }
+.company-speed .k-settings-group-head > h3 { margin:0;font:inherit; }
+.company-speed [data-line] > summary { min-height:0; }
+body.ph .company-speed [data-line] > summary { min-height:var(--k-tap); }
+.cs-now strong{color: var(--k-text);font-weight: 600;}
+.cs-cutoff-row{justify-content: space-between;}
+.cs-cutoff{margin-left: calc(-1 * var(--k-s3));color: var(--k-text-2);}
+.cs-cutoff svg{width: 14px;height: 14px;color: var(--k-text-3);}
+.cs-cutoff-form{display: grid;gap: var(--k-s4);}
+.cs-editor-actions{display: flex;justify-content: flex-end;gap: var(--k-s2);}
+.cs-provider .k-switch-label{margin-left: auto;}
+.cs-wait{display: block;}
+.cs-wait > summary{list-style: none;min-height: var(--k-tap);display: flex;align-items: center;margin: 0;}
+.cs-wait > summary::-webkit-details-marker{display: none;}
+.cs-now.cs-wait > summary{min-height:var(--k-t-lg);}
+body.ph .cs-now.cs-wait > summary{min-height:var(--k-tap);}
+.cs-wait:has(ol) > summary{cursor: pointer;}
+.cs-wait:has(ol) > summary::after{content: "· show";margin-left: 0.3em;color: var(--k-text-3);}
+.cs-wait[open]:has(ol) > summary::after{content: "· hide";}
+.cs-wait > ol{margin-top: var(--k-s2) !important;}
+.cs-wait[hidden]{display: none;}
+.cs-wait ol{margin: 0;padding: 0 0 0 1.4em;display: grid;gap: var(--k-s2);font-size: var(--k-t-sm);line-height: 1.45;}
+.cs-wait li::marker{color: var(--k-text-3);}
+.cs-wait-who{display: block;}
+.cs-wait-who strong{font-weight: 600;}
+.cs-wait-why{display: block;color: var(--k-text-2);}
+.cs-prio{list-style: none;margin: 0;padding: 0;display: grid;border-top: 1px solid var(--k-line);}
+.cs-prio li{border-top:0;border-bottom: 1px solid var(--k-line);padding-block:0;}
+.cs-prio-n{width: 1.5em;color: var(--k-text-3);font-size: var(--k-t-sm);text-align: center;}
+.cs-prio-name{flex: 1;font-weight: 500;}
+.cs-prio.flat .cs-prio-name{color: var(--k-text-2);font-weight: 400;}
+.cs-prio-up{height: 36px;padding: 0 var(--k-s3);gap: var(--k-s2);font-size: var(--k-t-sm);font-weight: 400;color: var(--k-text-3);}
+.cs-prio-up:hover:not(:disabled){color: var(--k-text);}
+.cs-prio-up.icon{width: 36px;padding: 0;border-radius: 50%;color: var(--k-text-2);}
+body.ph .cs-prio-up{height: 44px;}
+body.ph .cs-prio-up.icon{width: 44px;}
+.cs-prio-reset{justify-self: start;margin-left: calc(var(--k-s4) * -1);}
+.cs-prio-reset[hidden]{display: none;}
+.cs-providers{list-style: none;margin: 0;padding: 0;display: grid;gap: var(--k-s5);}
+.cs-provider{display: grid;gap: var(--k-s2);}
+
+.cs-plan{min-height: 3lh;}
+.cs-provider-top{display: flex;align-items: center;gap: var(--k-s3);}
+.cs-skel-tap{min-height: var(--k-tap);}
+.cs-provider-name{font-weight: 600;}
+.cs-amount{flex: 1;color: var(--k-text-2);font-size: var(--k-t-sm);}
+.cs-meter{position: relative;height: 8px;border-radius: var(--k-r-pill);background: var(--k-surface-3);}
+.cs-meter > i:first-child{position: absolute;inset: 0 auto 0 0;border-radius: inherit;background: var(--k-claude);}
+.cs-provider.codex .cs-meter > i:first-child{background: var(--k-codex);}
+.cs-meter.full > i:first-child{opacity: .55;}
+.cs-tick{position: absolute;top: -4px;bottom: -4px;width: 2px;margin-left: -1px;border-radius: 1px;background: var(--k-text);}
+.cs-feedback{min-height: 1.4em;}
+@media (max-width: 480px){.cs-provider-top{flex-wrap: wrap;}
+}

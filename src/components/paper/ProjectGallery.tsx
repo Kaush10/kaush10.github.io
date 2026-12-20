@@ -1,18 +1,19 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { glide } from "./motion";
 
-type Props = Pick<Project, "title" | "hero" | "frames"> & { children: ReactNode };
+type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { children: ReactNode };
 
 const number = (n: number) => String(n).padStart(2, "0");
 const viewport = { once: true, amount: 0.08 };
 
-export function ProjectGallery({ title, hero, frames, children }: Props) {
+export function ProjectGallery({ title, hero, frames, lead, closing, demo, children }: Props) {
+  const { scrollYProgress } = useScroll();
   const screens = hero ? [{ ...hero, caption: title }, ...frames] : frames;
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -106,7 +107,8 @@ export function ProjectGallery({ title, hero, frames, children }: Props) {
 
   return (
     <>
-      {hero ? plate(hero, 0) : <DraftCover />}
+      <motion.div aria-hidden className="reading-line" style={{ scaleX: scrollYProgress }} />
+      {!demo && (hero ? plate(hero, 0) : <DraftCover />)}
       <motion.div
         className="spec-strip paper-rule"
         viewport={viewport}
@@ -114,14 +116,28 @@ export function ProjectGallery({ title, hero, frames, children }: Props) {
       >
         {children}
       </motion.div>
-      <div className="mt-10 space-y-10 md:mt-16 md:space-y-16">
-        {frames.map((frame, i) => (
-          <figure key={frame.image.src}>
-            {plate(frame, hero ? i + 1 : i)}
-            <figcaption className="mt-3 text-[13px] text-[#555550] sm:text-sm">{frame.caption}</figcaption>
-          </figure>
-        ))}
-      </div>
+      {lead && <p className="article-lead">{lead}</p>}
+      {demo && hero && plate(hero, 0)}
+      {[...frames, ...(closing ? [closing] : [])].map((section, i) => (
+        <section className="chapter" key={section.heading}>
+          <motion.div
+            className="chapter-copy"
+            viewport={viewport}
+            onViewportEnter={entry => entry?.target.classList.add("revealed")}
+          >
+            <h2><span aria-hidden>{number(i + 1)} / </span>{section.heading}</h2>
+            <div className="space-y-5">
+              {section.paragraphs.map(text => <p key={text}>{text}</p>)}
+            </div>
+          </motion.div>
+          {frames[i] && (
+            <figure>
+              {plate(frames[i], hero ? i + 1 : i)}
+              <figcaption className="mt-3 text-[13px] text-[#555550] sm:text-sm">{frames[i].caption}</figcaption>
+            </figure>
+          )}
+        </section>
+      ))}
       <dialog
         ref={dialog}
         className="inspector"

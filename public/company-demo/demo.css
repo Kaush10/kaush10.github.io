@@ -1,0 +1,9 @@
+.demo-loading { margin: 0; padding: 1.5rem; color: var(--k-muted); }
+.demo-notice { position: fixed; z-index: 999; inset: auto 1rem 1rem; width: fit-content; max-width: calc(100% - 2rem); margin: auto; padding: 0.7rem 1rem; border: 1px solid #45464b; border-radius: 0.6rem; color: #ededed; background: #191a1e; font: 0.85rem system-ui, sans-serif; box-shadow: 0 0.5rem 2rem #0006; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { --k-dur-1: 0ms !important; animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* The portfolio supplies the same four destinations above the phone shell. */
+.preview .corp-top .k-pagestrip { display: none; }

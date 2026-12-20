@@ -1,0 +1,9 @@
+
+.k-settings-native-source{display:none!important}
+.k-setting-row[hidden]{display:none}
+.k-settings-control{display:contents}
+ul.k-settings-group-body,ol.k-settings-group-body{list-style:none;margin:0;padding:0}
+.k-settings-group-body>.k-settings-control:not(:first-child)>.k-setting-row::before{content:'';position:absolute;top:0;right:0;left:var(--k-s4);height:1px;background:var(--k-line)}
+.k-setting-label>.k-row-title,.k-setting-label>.k-row-sub{display:block}
+.k-setting-label>.k-row-sub{margin-top:2px;font-size:var(--k-t-xs);line-height:1.4;color:var(--k-text-3)}
+@media(max-width:699px){.k-setting-rail>button{min-height:var(--k-tap)}.k-setting-gauges{font-size:var(--k-t-sm)}}

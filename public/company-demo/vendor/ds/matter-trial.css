@@ -1,0 +1,5 @@
+@import url("/company-demo/vendor/ds/matter-faces.css");
+
+
+body:is([data-app="company"],[data-tab="company"],[data-view="chat"],[data-view="jane"]){--k-font:"Matter Trial",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--k-font-display:var(--k-font);--k-ledger-font:"Matter Ledger Figures",var(--k-font);--k-ledger-numerals:normal;font-family:var(--k-font)}
+:where(body[data-app="company"],body[data-tab="company"],body[data-view="chat"],body[data-view="jane"]) :where(button,input,textarea,select){font-family:inherit}
