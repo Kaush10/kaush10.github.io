@@ -9,34 +9,22 @@ import { sleeve } from "./music";
 
 export type Courtyard = Awaited<ReturnType<typeof mount>>;
 
-export type DisposableTexture = { dispose: () => void };
-export type DisposableMaterial = {
-  dispose: () => void;
-  map?: DisposableTexture | null;
-};
+type DisposableTexture = Pick<THREE.Texture, "dispose">;
+type DisposableMaterial = Pick<THREE.Material, "dispose"> & { map?: DisposableTexture | null };
 
 export function disposeMaterial(
-  material: THREE.Material | THREE.Material[] | DisposableMaterial | DisposableMaterial[] | null | undefined,
-  onTexture?: (texture: DisposableTexture) => void,
+  material: DisposableMaterial | DisposableMaterial[] | null | undefined,
+  onTexture: (texture: DisposableTexture) => void = (texture) => texture.dispose(),
 ) {
   if (!material) return;
-  const materials = Array.isArray(material) ? material : [material];
-  for (const item of materials) {
-    if (!item) continue;
-    const map = "map" in item ? (item.map as DisposableTexture | null | undefined) : undefined;
-    if (map && typeof map.dispose === "function") {
-      if (onTexture) onTexture(map);
-      else map.dispose();
-    }
-    if (typeof item.dispose === "function") {
-      item.dispose();
-    }
+  for (const item of Array.isArray(material) ? material : [material]) {
+    if (item.map) onTexture(item.map);
+    item.dispose();
   }
 }
 
 export function sanitizeDefineName(name: string) {
   const sanitized = name.toUpperCase().replace(/[^A-Z0-9_]/g, "_");
-  if (!sanitized) return "";
   return /^[0-9]/.test(sanitized) ? `_${sanitized}` : sanitized;
 }
 
@@ -65,9 +53,7 @@ export async function mount(
   pick: (name: Station) => void,
   signal?: AbortSignal,
 ) {
-  if (signal?.aborted) {
-    throw signal.reason ?? new Error("Courtyard mount aborted");
-  }
+  signal?.throwIfAborted();
   const scene = new THREE.Scene();
   const loader = new THREE.TextureLoader();
   const textures = new Set<DisposableTexture>();
@@ -84,8 +70,7 @@ export async function mount(
   scene.add(pond);
   scene.background = new THREE.Color("#ffefbf");
   const tall = { value: 0 };
-  const time = { value: 0 };
-  (pond.material as THREE.ShaderMaterial).uniforms.time = time;
+  const time = (pond.material as THREE.ShaderMaterial).uniforms.time;
   const events = new AbortController();
   let prints: ReturnType<typeof addPrints> | undefined;
   let resizeObserver: ResizeObserver | undefined;
@@ -98,11 +83,7 @@ export async function mount(
     if (ready) dispose();
   }
   signal?.addEventListener("abort", onAbort, { once: true });
-  function throwIfAborted() {
-    if (signal?.aborted || events.signal.aborted) {
-      throw signal?.reason ?? events.signal.reason ?? new Error("Courtyard mount aborted");
-    }
-  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -131,26 +112,25 @@ export async function mount(
   try {
     const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync("/world/courtyard.glb");
     scene.add(gltf.scene);
-    throwIfAborted();
+    events.signal.throwIfAborted();
     const [brush, contact, art] = await Promise.all(
       ["/world/gouache.png", "/world/contact.png", sleeve].map(async (url) => {
         const texture = await loader.loadAsync(url);
-        if (signal?.aborted || events.signal.aborted) texture.dispose();
+        if (events.signal.aborted) texture.dispose();
         else textures.add(texture);
         return texture;
       }),
     );
-    throwIfAborted();
+    events.signal.throwIfAborted();
     brush.wrapS = brush.wrapT = THREE.RepeatWrapping;
     art.colorSpace = THREE.SRGBColorSpace;
     const replacedTextures = new Set<DisposableTexture>();
     gltf.scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
       disposeMaterial(object.material, (texture) => replacedTextures.add(texture));
-      const name = object.name;
-      const defineName = sanitizeDefineName(name);
-      const defines: Record<string, number> = defineName ? { [defineName]: 1 } : {};
-      if (name === "Studio" || name === "Table") defines.WOOD = 1;
+      // Only define branches used in GLSL so desk, games, garden and trim share one program.
+      const name = sanitizeDefineName(object.name);
+      const defines = ["STUDIO", "TABLE", "WIND", "TURNTABLE", "LANTERN"].includes(name) ? { [name]: 1 } : {};
       object.material = new THREE.ShaderMaterial({
         vertexColors: true,
         side: THREE.DoubleSide,
@@ -181,9 +161,6 @@ export async function mount(
     let inset = 0;
     let last = 0;
     let initialized = false;
-    let width = 0;
-    let height = 0;
-    let pixelRatio = 0;
     let pointerDirty = false;
     let pointerX = 0;
     let pointerY = 0;
@@ -200,7 +177,7 @@ export async function mount(
     }
     function flushHover() {
       hoverFrame = 0;
-      if (disposed || events.signal.aborted || !pointerDirty || document.hidden) return;
+      if (disposed || !pointerDirty || document.hidden) return;
       pointerDirty = false;
       canvas.style.cursor = updatePointer(pointerX, pointerY) && pickAtPointer() ? "pointer" : "";
     }
@@ -247,7 +224,7 @@ export async function mount(
 
     function draw(now: number) {
       frame = 0;
-      if (disposed || events.signal.aborted || document.hidden) {
+      if (disposed || document.hidden) {
         last = 0;
         return;
       }
@@ -305,72 +282,28 @@ export async function mount(
       if (!reduced.matches && !document.hidden) frame = requestAnimationFrame(draw);
     }
     function refresh() {
-      if (disposed || events.signal.aborted || document.hidden || canvas.clientWidth <= 0 || canvas.clientHeight <= 0) {
-        pause();
-        return;
-      }
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(draw);
-    }
-    function syncSize() {
-      const w = canvas.clientWidth;
-      const h = canvas.clientHeight;
-      if (w <= 0 || h <= 0) {
-        width = 0;
-        height = 0;
-        return false;
-      }
-      const dpr = Math.min(devicePixelRatio, 1.65);
-      if (w !== width || h !== height || dpr !== pixelRatio) {
-        width = w;
-        height = h;
-        pixelRatio = dpr;
-        renderer.setPixelRatio(dpr);
-        renderer.setSize(w, h, false);
-      }
-      return true;
+      if (!frame && !disposed && !document.hidden) frame = requestAnimationFrame(draw);
     }
     function resize() {
-      if (disposed || events.signal.aborted || !syncSize() || document.hidden) {
-        pause();
-        return;
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (!w || !h || document.hidden) return pause();
+      const dpr = Math.min(devicePixelRatio, 1.65);
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        renderer.setDrawingBufferSize(w, h, dpr);
       }
       cancelAnimationFrame(frame);
-      frame = 0;
       draw(performance.now());
     }
-    function onVisibilityChange() {
-      if (disposed || events.signal.aborted || document.hidden) {
-        pause();
-        return;
-      }
-      last = 0;
-      if (!syncSize()) return;
-      refresh();
-    }
     window.addEventListener("resize", resize, options);
-    document.addEventListener("visibilitychange", onVisibilityChange, options);
+    document.addEventListener("visibilitychange", resize, options);
     reduced.addEventListener("change", refresh, options);
-    if (!events.signal.aborted && typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => {
-        const w = canvas.clientWidth;
-        const h = canvas.clientHeight;
-        const dpr = Math.min(devicePixelRatio, 1.65);
-        if (w <= 0 || h <= 0) {
-          width = 0;
-          height = 0;
-          pause();
-          return;
-        }
-        if (w === width && h === height && dpr === pixelRatio && initialized && (frame || reduced.matches)) return;
-        resize();
-      });
-      resizeObserver.observe(canvas);
-    }
+    resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(canvas);
     renderer.debug.onShaderError = () => {
       throw new Error("Could not compile courtyard shaders");
     };
-    throwIfAborted();
+    events.signal.throwIfAborted();
     ready = true;
     resize();
     return {

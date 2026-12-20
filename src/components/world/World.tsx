@@ -19,63 +19,36 @@ const icons = [
 export function World({ projects }: { projects: Project[] }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const railRef = useRef<HTMLElement>(null);
-  const railButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const [scene, setScene] = useState<Courtyard>();
   const [fallback, setFallback] = useState(false);
   const [station, setStation] = useState<Station>("Overview");
   const [failedArtUrl, setFailedArtUrl] = useState<string | null>(null);
   const music = useMusic();
-  const artSrc = music.art !== sleeve && failedArtUrl === music.art ? sleeve : music.art;
+  const artSrc = failedArtUrl === music.art ? sleeve : music.art;
 
   useEffect(() => {
     if (fallback) return;
-    let mounted = true;
-    let view: Courtyard | undefined;
+    const element = canvas.current!;
     const controller = new AbortController();
+    const { signal } = controller;
     function fail() {
       controller.abort();
-      view?.dispose();
-      view = undefined;
-      if (mounted) {
-        setScene(undefined);
-        setFallback(true);
-      }
+      setScene(undefined);
+      setFallback(true);
     }
-    const element = canvas.current;
-    if (!element) {
-      fail();
-      return () => {
-        mounted = false;
-        controller.abort();
-      };
-    }
-    function onContextLost(event: Event) {
-      if (event.cancelable) event.preventDefault();
-      fail();
-    }
-    element.addEventListener("webglcontextlost", onContextLost);
-    async function start(target: HTMLCanvasElement) {
-      const context = target.getContext("webgl2", { alpha: false, antialias: true });
+    element.addEventListener("webglcontextlost", fail, { signal });
+    async function start() {
+      const context = element.getContext("webgl2", { alpha: false, antialias: true });
       if (!context) return fail();
       const { mount } = await import("./scene");
-      if (!mounted || controller.signal.aborted) return;
-      view = await mount(target, context, setStation, controller.signal);
-      if (mounted && !controller.signal.aborted) setScene(view);
-      else {
-        view.dispose();
-        view = undefined;
-      }
+      if (signal.aborted) return;
+      const view = await mount(element, context, setStation, signal);
+      if (!signal.aborted) setScene(view);
     }
-    start(element).catch(() => {
-      if (!controller.signal.aborted) fail();
+    start().catch(() => {
+      if (!signal.aborted) fail();
     });
-    return () => {
-      mounted = false;
-      controller.abort();
-      element.removeEventListener("webglcontextlost", onContextLost);
-      view?.dispose();
-      view = undefined;
-    };
+    return () => controller.abort();
   }, [fallback]);
 
   useEffect(() => {
@@ -84,49 +57,34 @@ export function World({ projects }: { projects: Project[] }) {
   useEffect(() => {
     scene?.artwork(artSrc);
   }, [scene, artSrc]);
+
+  function selectStation(index: number) {
+    setStation(stops[index]);
+    railRef.current?.querySelectorAll("button")[index].focus();
+  }
+
   useEffect(() => {
-    function isEditableTarget(target: EventTarget | null) {
-      if (!(target instanceof HTMLElement)) return false;
-      if (target.isContentEditable) return true;
-      const tag = target.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-      const contentEditable = target.getAttribute("contenteditable");
-      return contentEditable === "" || contentEditable === "true" || contentEditable === "plaintext-only";
-    }
-    function canNavigateWithArrows(target: EventTarget | null) {
-      const owner =
-        target instanceof Node && target !== document && target !== document.documentElement && target !== document.body
-          ? target
-          : document.activeElement;
-      if (!owner || owner === document.body || owner === document.documentElement) return true;
-      if (owner === canvas.current) return true;
-      if (railRef.current?.contains(owner)) return true;
-      return false;
-    }
     function navigate(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (isEditableTarget(event.target)) return;
-      if (event.key === "Escape") {
-        if (station !== "Overview") {
-          event.preventDefault();
-          setStation("Overview");
-        }
+      if (event.key === "Escape" && station !== "Overview") {
+        event.preventDefault();
+        selectStation(0);
         return;
       }
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-        if (!canNavigateWithArrows(event.target)) return;
-        event.preventDefault();
-        const delta = event.key === "ArrowRight" ? 1 : -1;
-        const next = (stops.indexOf(station) + delta + stops.length) % stops.length;
-        setStation(stops[next]);
-        railButtons.current[next]?.focus();
-      }
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      const target = document.activeElement;
+      if (target !== document.body && !railRef.current?.contains(target)) return;
+      event.preventDefault();
+      const delta = event.key === "ArrowRight" ? 1 : -1;
+      selectStation((stops.indexOf(station) + delta + stops.length) % stops.length);
     }
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
   }, [station]);
 
+  const overview = station === "Overview";
+  const directory = fallback && overview;
   const cards = {
     Turntable: (
       <>
@@ -156,8 +114,8 @@ export function World({ projects }: { projects: Project[] }) {
         )}
       </>
     ),
-    Games: games.map((game, index) => (
-      <div className="game" key={index}>
+    Games: games.filter((game) => !directory || game.title).map((game) => (
+      <div className="game" key={game.mark}>
         <b style={{ color: game.ink }}>{game.mark}</b>
         <div>
           {game.title ? (
@@ -189,8 +147,8 @@ export function World({ projects }: { projects: Project[] }) {
   };
 
   return (
-    <main className={fallback ? "flat" : ""}>
-      <canvas ref={canvas} aria-hidden hidden={fallback} />
+    <main aria-label="Courtyard" className={fallback ? "flat" : undefined}>
+      {!fallback && <canvas ref={canvas} aria-hidden />}
       <header>
         <a href="/">← horizon</a>
         <nav aria-label="Rooms">
@@ -201,34 +159,11 @@ export function World({ projects }: { projects: Project[] }) {
           ))}
         </nav>
       </header>
-      <section aria-live="polite">
-        {station === "Overview" && <h1>Courtyard</h1>}
-        {!scene && !fallback && <p>Opening the studio…</p>}
-        {Object.entries(cards).map(
-          ([name, card]) =>
-            (station === name || (fallback && station === "Overview")) && (
-              <article key={name}>
-                <h2>
-                  {name}
-                  {station !== "Overview" && (
-                    <button type="button" aria-label="Back to overview" onClick={() => setStation("Overview")}>
-                      ×
-                    </button>
-                  )}
-                </h2>
-                {card}
-              </article>
-            ),
-        )}
-      </section>
       <nav ref={railRef} className="rail" aria-label="Stations">
         {stops.map((name, i) => (
           <button
             type="button"
             key={name}
-            ref={(node) => {
-              railButtons.current[i] = node;
-            }}
             aria-pressed={station === name}
             onClick={() => setStation(name)}
           >
@@ -239,6 +174,26 @@ export function World({ projects }: { projects: Project[] }) {
           </button>
         ))}
       </nav>
+      <section className={directory ? "directory" : undefined} aria-live="polite">
+        {overview && !scene && <h1>Courtyard</h1>}
+        {!scene && !fallback && overview && <p>Opening the studio…</p>}
+        {Object.entries(cards).map(
+          ([name, card]) =>
+            (station === name || directory) && (
+              <article key={name}>
+                <h2>
+                  {name}
+                  {!overview && (
+                    <button type="button" aria-label={`Close ${name}`} onClick={() => selectStation(0)}>
+                      ×
+                    </button>
+                  )}
+                </h2>
+                {card}
+              </article>
+            ),
+        )}
+      </section>
     </main>
   );
 }

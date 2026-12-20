@@ -5,8 +5,8 @@
 :root {
   --background: #000000;
   --foreground: #ededed;
-  --muted: #888888;
-  --faint: #444444;
+  --muted: #aaa;
+  --faint: #777;
 
   /* The page frame continues the one drawn in the hero scene: rails 4.92% in
      from each side, a header rule 7.1% down each page. */
@@ -35,16 +35,19 @@ html {
   scrollbar-width: thin;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+
+.theme-lamp:focus-visible {
+  outline-offset: -3px;
 }
 
 ::selection {
@@ -101,9 +104,14 @@ body {
     translate 0.45s cubic-bezier(0.16, 1, 0.3, 1) var(--chrome-delay, 0.45s),
     color 0.15s ease;
 }
-html[data-entered] .room-chrome {
+html[data-entered] .room-chrome,
+.room-chrome:focus-within {
   opacity: 1;
   translate: none;
+}
+
+.room-chrome:focus-within {
+  transition: none;
 }
 
 /* Only if the scene fails or never arrives: a still, soft glow where the
@@ -114,42 +122,40 @@ html[data-entered] .room-chrome {
     var(--background);
 }
 
-/* Scroll cue: the line draws down (0–40%), the arrowhead's arms grow out of
-   its tip (40–55%), it holds, then the line erases from the top while the
-   arms fold back into the tip (75–95%), and it begins again. Each path has
-   pathLength 1, so a dash offset of 1 is hidden and 0 is fully drawn. */
-.scroll-arrow path {
-  stroke-dasharray: 1;
+/* The WebGL scene normally draws the heading. Keep it visible without the scene. */
+@media (scripting: none) {
+  .room-chrome { opacity: 1; translate: none; }
+  .theme-lamp { display: none; }
+  .entry-dim { --lit: 1; }
+  main h1 { clip-path: none; }
 }
-.scroll-arrow-line {
-  animation: scroll-arrow-line 2.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+section:has(.hero-fallback) h1 { clip-path: none; }
+main h1 {
+  width: auto;
+  height: auto;
+  font: 400 clamp(2.5rem, 6vw, 6rem)/1 var(--font-eb-garamond), serif;
 }
-.scroll-arrow-head {
-  animation: scroll-arrow-head 2.8s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+
+.scroll-arrow {
+  color: rgb(255 255 255 / 0.65);
 }
-@keyframes scroll-arrow-line {
-  0% { stroke-dashoffset: 1; }
-  40%, 75% { stroke-dashoffset: 0; }
-  95%, 100% { stroke-dashoffset: -1; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-arrow {
+    animation: scroll-cue 2.8s ease-in-out infinite;
+  }
 }
-@keyframes scroll-arrow-head {
-  0%, 38% { stroke-dashoffset: 1; }
-  55%, 78% { stroke-dashoffset: 0; }
-  95%, 100% { stroke-dashoffset: 1; }
+@keyframes scroll-cue {
+  50% { transform: translateY(4px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scroll-arrow path {
-    animation: none;
-  }
   .hero-scene[data-ready] {
     animation: hero-fade 0.6s ease-out both;
   }
   .room-chrome {
     translate: none;
-  }
-  .scroll-arrow path {
-    stroke-dashoffset: 0;
+    transition: none;
   }
 }
 
@@ -163,7 +169,7 @@ html[data-entered] .room-chrome {
  * BioSpotlight sets data-lit on .spot when the section is in view. Every
  * transition here is opacity or transform, so it costs nothing per frame.
  * Order when it switches on: filament warms (0–0.9s), halo comes
- * up with it, the beam unrolls (0.35s on), the text rises (0.7s on).
+ * up with it, then the beam unrolls. The text stays readable throughout.
  */
 
 .spot {
@@ -276,7 +282,8 @@ html[data-entered] .room-chrome {
   transition: opacity 0.4s ease;
   will-change: transform;
 }
-.spot-dust span {
+.spot-dust span,
+.resume-dust span {
   position: absolute;
   border-radius: 9999px;
   background: #fff;
@@ -333,19 +340,6 @@ html[data-entered] .room-chrome {
   transition: opacity 1.6s ease 0.7s;
 }
 
-/* Text: dim until lit, then lit by the lamp: brightest at the top centre,
-   falling off down and out. Opacity and a static mask on the text itself,
-   so nothing darkens the light behind it. */
-.spot-text {
-  opacity: 0.2;
-  mask-image: radial-gradient(ellipse 75% 125% at 50% -15%, #000 45%, rgb(0 0 0 / 0.55) 100%);
-  transition: opacity 0.5s ease;
-}
-.spot[data-lit] .spot-text {
-  opacity: 0.9;
-  transition: opacity 1.6s ease 0.7s;
-}
-
 /* ---- Recess: the panel the bio sits on, set --d in from the frame. ---- */
 .recess {
   --d: clamp(18px, 4.5vw, 72px);
@@ -361,8 +355,8 @@ html[data-entered] .room-chrome {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spot *,
-  .spot[data-lit] * {
+  .entry-dim { --lit: 1; }
+  .spot * {
     animation: none !important;
     transition: none !important;
   }
@@ -375,7 +369,7 @@ html[data-entered] .room-chrome {
 /* Timeline entries stay dim until their dot on the spine lights; --lit (0–1)
    is set on each entry's <li> by SpineNode as the dot comes up. */
 .entry-dim {
-  opacity: calc(0.16 + 0.84 * var(--lit, 0));
+  opacity: calc(0.5 + 0.5 * var(--lit, 0));
 }
 
 /* ---- Résumé drop: the spotlight at the end of the timeline -------------
@@ -457,12 +451,6 @@ html[data-entered] .room-chrome {
   opacity: 1;
   transition: opacity 2.6s ease 1s;
 }
-.resume-dust span {
-  position: absolute;
-  border-radius: 9999px;
-  background: #fff;
-  animation: mote-drift 14s ease-in-out infinite alternate;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .resume-drop.is-lit .resume-filament,
@@ -534,10 +522,6 @@ html[data-entered] .room-chrome {
     clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
     opacity: 0.75;
   }
-  .spot-dust {
-    width: 100%;
-    margin-left: -50%;
-  }
   .spot-wash {
     background: radial-gradient(
       ellipse 50% 60% at 50% 38%,
@@ -546,8 +530,16 @@ html[data-entered] .room-chrome {
       transparent 100%
     );
   }
-  .spot-text {
-    mask-image: radial-gradient(ellipse 120% 140% at 50% -10%, #000 55%, rgb(0 0 0 / 0.7) 100%);
+  .spot {
+    padding: calc(var(--frame-top) + 6rem) calc(var(--frame-x) + 1.25rem) 4rem;
+  }
+  #archive {
+    padding-inline: calc(var(--frame-x) + 1rem);
+    padding-top: 3rem;
+  }
+  #archive [data-track] > li {
+    padding-left: 1.5rem;
+    margin-block: 3.5rem;
   }
 }
 
@@ -579,7 +571,7 @@ html[data-theme="light"] {
 /* The theme switch: a pendant lamp hanging from the top edge. Dim until
    hovered or focused; pulling it dips the cord and flickers the bulb. */
 .theme-lamp {
-  opacity: 0.32;
+  opacity: 0.65;
   transition: opacity 0.3s ease;
 }
 .theme-lamp:hover,
@@ -626,6 +618,7 @@ html[data-theme="light"] {
 }
 @media (prefers-reduced-motion: reduce) {
   html {
+    scroll-behavior: auto;
     transition: none;
   }
   .theme-lamp-hang.is-pulled * {

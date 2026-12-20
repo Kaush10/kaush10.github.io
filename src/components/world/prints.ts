@@ -104,27 +104,19 @@ export function addPrints(scene: THREE.Scene, art: THREE.Texture, refresh: () =>
   label.rotation.x = -Math.PI / 2;
   const loader = new THREE.TextureLoader();
   let latest = sleeve;
-  let applied: string | null = sleeve;
-  let pending: string | null = null;
   let disposed = false;
   function update(texture: THREE.Texture) {
     const previous = label.material.map;
     jacket.material.map = label.material.map = texture;
-    jacket.material.needsUpdate = true;
-    label.material.needsUpdate = true;
     if (previous !== art && previous !== texture) previous?.dispose();
   }
   return {
     label,
     artwork(url: string) {
-      if (disposed) return;
-      if (url === latest && (applied === url || pending === url)) return;
+      if (disposed || url === latest) return;
       latest = url;
-      pending = null;
       update(art);
-      applied = sleeve;
       if (url === sleeve) return;
-      pending = url;
       loader.load(
         url,
         (texture) => {
@@ -132,26 +124,19 @@ export function addPrints(scene: THREE.Scene, art: THREE.Texture, refresh: () =>
             texture.dispose();
             return;
           }
-          pending = null;
           texture.colorSpace = THREE.SRGBColorSpace;
           update(texture);
-          applied = url;
           refresh();
         },
         undefined,
         () => {
           if (disposed || url !== latest) return;
-          pending = null;
-          update(art);
-          applied = sleeve;
-          refresh();
+          latest = sleeve;
         },
       );
     },
     dispose() {
       disposed = true;
-      pending = null;
-      applied = sleeve;
       update(art);
     },
   };
