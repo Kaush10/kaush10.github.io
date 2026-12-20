@@ -24,7 +24,7 @@ export const pigmentFragment = /* glsl */ `
     float nLen = length(n);
     vec3 normal = nLen > 1e-5 ? n / nLen : vec3(0.0, 1.0, 0.0);
     vec2 uv = vec2(p.x + p.z*.4, p.z + p.y);
-    #ifdef WOOD
+    #if defined(STUDIO) || defined(TABLE)
       uv *= vec2(.34, 2.5);
       if (abs(normal.x) > .8) uv = vec2(p.y*.32, p.z*2.5);
     #endif

@@ -49,10 +49,6 @@ export default function RoomLayout({ children }: { children: React.ReactNode }) 
       <body className="flex min-h-full flex-col">
         {children}
         <ThemeToggle />
-        {/* The chrome waits for the scene (see .room-chrome); without script there is no scene to wait for. */}
-        <noscript>
-          <style>{".room-chrome{opacity:1;translate:none}"}</style>
-        </noscript>
       </body>
     </html>
   );
