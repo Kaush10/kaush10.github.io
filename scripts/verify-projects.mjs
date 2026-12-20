@@ -44,12 +44,17 @@ async function verify(mobile) {
     const shot = (tag = "", fullPage = false) => page.screenshot({
       path: resolve(shots, `qa-${size}-${name}${tag}.png`), fullPage,
     });
-    await page.goto(origin + path, { waitUntil: "networkidle" });
+    await page.goto(origin + path);
     await page.evaluate(async () => {
       await document.fonts.ready;
       for (const image of document.images) image.loading = "eager";
       await Promise.all([...document.images].map(image => image.decode()));
     });
+    if (name === "ridu-station") {
+      await page.locator(".ridu-phone video").scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => document.querySelector(".ridu-phone video").currentTime > 0);
+      await page.evaluate(() => scrollTo(0, 0));
+    }
     await page.waitForTimeout(800);
     for (const frame of page.frames()) await checkFrame(frame);
     await shot();
