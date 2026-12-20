@@ -209,7 +209,9 @@ async function checkRooms(page, size) {
   const hrefs = await nav.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   const path = new URL(page.url()).pathname;
   if (hrefs.join() !== "/projects/,/about/,/world/,/links/") problems.push(`${size} ${path} rooms: ${hrefs}`);
-  if (path !== "/" && !(await nav.locator(`a[href="/${path.split("/")[1]}/"][aria-current]`).isVisible()))
+  if (path === VINSKAL) {
+    if (!await page.locator('.article-header a[href="/projects/"]').isVisible()) problems.push(`${size} missing project index link`);
+  } else if (path !== "/" && !(await nav.locator(`a[href="/${path.split("/")[1]}/"][aria-current]`).isVisible()))
     problems.push(`${size} ${path} missing active room`);
 }
 
@@ -244,23 +246,20 @@ async function checkProjects(page, size) {
   if (overflow > 0 || !(await preview.isVisible()) || await page.locator("h1").innerText() !== "Projects")
     problems.push(`${label} invalid index, overflow ${overflow}px`);
   await page.screenshot({ path: join(AUDIT, `projects-${size}.png`), fullPage: true });
-  const lens = entry.locator(".specimen-lens");
+  const film = entry.locator("video");
   if (size === "desktop") {
-    const bounds = await preview.boundingBox();
-    await preview.hover({ position: { x: bounds.width * .65, y: bounds.height * .29 } });
-    await page.waitForTimeout(750);
-    if (!await lens.evaluate((el) => getComputedStyle(el).opacity === "1" && getComputedStyle(el).clipPath.startsWith("circle(")))
-      problems.push(`${label} lens did not engage`);
+    await film.hover();
+    await page.waitForFunction(v => !v.paused && getComputedStyle(v).opacity === "1", await film.elementHandle());
     await page.screenshot({ path: join(AUDIT, "projects-desktop-hover.png") });
-    await preview.click();
+    await film.click();
   } else {
-    if (await lens.isVisible()) problems.push(`${label} unexpected touch lens`);
-    await preview.tap();
+    if (await film.getAttribute("src")) problems.push(`${label} unexpected touch playback`);
+    await entry.locator(".specimen-preview").tap();
   }
   await page.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
   await page.getByRole("link", { name: "← All projects" }).click();
   await page.waitForURL(origin + "/projects/", { waitUntil: "networkidle" });
-  console.log(`${label} ${size === "desktop" ? "keyboard and pointer lens" : "inline touch preview"}, Vinskal and back, overflow ${overflow}px`);
+  console.log(`${label} ${size === "desktop" ? "keyboard and hover film" : "inline touch preview"}, Vinskal and back, overflow ${overflow}px`);
 }
 
 async function checkInspector(page, size, images) {
@@ -316,14 +315,12 @@ async function checkVinskal(page, size) {
   if (await header.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
   if (!/Founding Designer\s*\/\s*2026 to present/.test(await header.innerText()))
     problems.push(`${label} incorrect role or year`);
-  for (const [name, href] of [["Try the demo", "https://vinskal.com/#/demo"], ["vinskal.com", "https://vinskal.com"]]) {
-    const link = header.getByRole("link", { name, exact: true });
-    if (!(await link.isVisible()) || await link.getAttribute("href") !== href)
-      problems.push(`${label} missing or incorrect ${name} link`);
-  }
+  const demo = header.getByRole("link", { name: "Try the demo", exact: true });
+  if (!await demo.isVisible() || await demo.getAttribute("href") !== "https://vinskal.com/#/demo")
+    problems.push(`${label} missing or incorrect demo link`);
 
   const specs = await page.locator("dl dd").allTextContents();
-  if (specs.join("|") !== "Founding Designer|Product design, front-end architecture, and candidate telemetry|2026 to present")
+  if (specs.join("|") !== "Founding Designer|Product design, front-end architecture, and application tracking|2026 to present")
     problems.push(`${label} incorrect specs: ${specs}`);
   const captions = await page.locator("figcaption").all();
   const images = await page.locator("main img").all();
@@ -415,9 +412,7 @@ async function checkGestures(browser, origin) {
           problems.push("Horizontal preview swipe moved the wrong axis");
       } else {
         await card.hover();
-        await page.waitForTimeout(300);
-        if (!await card.locator(".preview-alternate").evaluate((el) => getComputedStyle(el).opacity === "1"))
-          problems.push("Vinskal hover preview missing");
+        await page.waitForFunction(v => !v.paused && getComputedStyle(v).opacity === "1", await card.locator("video").elementHandle());
       }
     }
     await page.keyboard.press("PageDown");
@@ -645,7 +640,7 @@ try {
     await horizon.locator(`[data-act="2"] a[href="${VINSKAL}"]`).click();
     await horizon.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
     await checkVinskal(horizon, size);
-    await horizon.locator('header nav a[href="/projects/"]').click();
+    await horizon.getByRole("link", { name: "← All projects" }).click();
     await horizon.waitForURL(origin + "/projects/", { waitUntil: "networkidle" });
     await checkProjects(horizon, size);
     await horizon.close();
@@ -918,9 +913,9 @@ try {
   await still.screenshot({ path: join(SHOTS, "reduced-motion-p050.png") });
   await still.goto(origin + "/projects/", { waitUntil: "networkidle" });
   await still.locator(`main a[href="${VINSKAL}"]`).first().hover();
-  await still.locator(`main a[href="${VINSKAL}"] img`).hover();
-  if (await still.locator(".specimen-lens").first().isVisible() || await still.evaluate(() => document.getAnimations().length))
-    problems.push("reduced motion: index lens or animation active");
+  await still.locator(`main a[href="${VINSKAL}"] video`).hover();
+  if (await still.locator(".project-cover video[src]").count() || await still.evaluate(() => document.getAnimations().length))
+    problems.push("reduced motion: index preview or animation active");
   await still.goto(origin + VINSKAL, { waitUntil: "networkidle" });
   await still.locator('button[aria-haspopup="dialog"]').first().click();
   await still.getByRole("dialog").waitFor();

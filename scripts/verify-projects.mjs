@@ -75,26 +75,26 @@ async function verify(mobile) {
         scrollTo(0, 0);
       });
       await page.waitForTimeout(850);
-      const workspace = name === "corp" && page.frames()[1];
-      const loaded = workspace && await workspace.evaluate(() => performance.timeOrigin);
       await shot("-full", true);
-      if (workspace) {
-        assert.equal(await workspace.evaluate(() => performance.timeOrigin), loaded);
-        assert(decodeURIComponent(workspace.url()).endsWith("/now"));
-        if (mobile) assert.equal(await workspace.locator('[data-page="now"]').evaluate(el => el.getBoundingClientRect().left), 0);
-      }
     }
-    if (name === "corp" || name === "demo") {
-      for (const [label, route] of [["Agents", mobile ? "people" : "S12"], ["Work", "work"], ["Releases", "releases"], ["Now", "now"]]) {
+    if (name === "corp") {
+      const launch = page.getByRole("link", { name: "Open Corp Workspace ↗" });
+      assert.equal(await launch.getAttribute("href"), "/projects/corp/demo/");
+    }
+    if (name === "demo") {
+      const frame = page.frames()[1];
+      const loaded = await frame.evaluate(() => performance.timeOrigin);
+      for (const [label, route] of [["Agents", mobile ? "people" : "S59"], ["Work", "work"], ["Releases", "releases"], ["Now", "now"]]) {
         await button(label).click();
-        const frame = page.frames()[1];
         await frame.waitForURL(url => decodeURIComponent(url.hash).endsWith("/" + route));
         await page.waitForTimeout(700);
         await checkFrame(frame);
-        if (name === "demo") await shot("-" + label);
+        await shot("-" + label);
       }
+      assert.equal(await frame.evaluate(() => performance.timeOrigin), loaded);
+      if (mobile) assert.equal(await frame.locator('[data-page="now"]').evaluate(el => el.getBoundingClientRect().left), 0);
       await button("Play tour").click();
-      if (name === "demo") await page.getByRole("button", { name: "Agents", pressed: true }).waitFor({ timeout: 13000 });
+      await page.getByRole("button", { name: "Work", pressed: true }).waitFor({ timeout: 13000 });
       await button("Pause").click();
     }
     if (name === "thorddd") {
