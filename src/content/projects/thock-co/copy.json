@@ -1,0 +1,23 @@
+{
+  "title": "Thock & Co.",
+  "summary": "Mechanical keyboards I build, photograph and record.",
+  "lead": "I type a few sentences, then tap the space bar on the left, in the middle and on the right. If one end rattles, the caps come back off.",
+  "frames": [
+    {
+      "heading": "On the desk",
+      "caption": "The Azoth with the spare caps still out.",
+      "paragraphs": [
+        "I take close shots so you can read the legends. I also step back far enough to show the typing angle and how much room I have left for the mouse.",
+        "I record one switch, then a stretch of typing. That's usually when I hear how much louder the space bar is."
+      ]
+    },
+    {
+      "heading": "One folder per build",
+      "caption": "Bauer Lite, Azoth, Neo Ergo and NuPhy 65.",
+      "paragraphs": [
+        "A cover photo is enough to publish a board. I can add numbered build shots and a sound test to the same folder later.",
+        "At build time Sharp makes several WebP sizes. The gallery loads small copies for the grid and keeps the larger ones for close inspection."
+      ]
+    }
+  ]
+}

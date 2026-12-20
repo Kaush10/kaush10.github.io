@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CorpStage } from "@/components/paper/CorpStage";
 import { DockStage, GameStage } from "@/components/paper/LiveStages";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
+import { RiduPhoneStage } from "@/components/paper/RiduPhoneStage";
 import { notFound } from "next/navigation";
 import { PaperFrame } from "@/components/paper/PaperPage";
 import { getProjectBySlug, listProjects } from "@/content/projects";
@@ -59,6 +60,7 @@ export default async function ProjectPage({ params }: Props) {
             </div>
           </header>
           {demo === "corp" && <CorpStage />}
+          {demo === "ridu-station" && <RiduPhoneStage />}
           {demo === "thorddd" && <DockStage />}
           {demo === "wirt-dash" && <GameStage />}
           <ProjectGallery {...{ hero, frames, title, demo, lead, closing }}>

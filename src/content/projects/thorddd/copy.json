@@ -1,0 +1,23 @@
+{
+  "title": "ThorDDD",
+  "summary": "Play both screens of an Ayn Thor on Windows over one USB cable.",
+  "lead": "I wanted to close my Thor, plug it in and play with the bottom screen on the monitor below my main one. Then I moved that monitor to the left.",
+  "frames": [
+    {
+      "heading": "Where the windows go",
+      "caption": "The top screen gets 99 Mbps and the bottom gets 48.",
+      "paragraphs": [
+        "My first script added a fixed number of pixels to the second window's position. Moving a monitor broke it. So did changing the display scale in Windows.",
+        "Now I read each monitor's bounds and convert them to physical pixels. ADB identifies the Android panels. I start a separate scrcpy stream for each one.",
+        "The simulator above uses two sample monitors. You can move the second monitor or change the streaming preset without connecting a Thor."
+      ]
+    }
+  ],
+  "closing": {
+    "heading": "After I unplug",
+    "paragraphs": [
+      "The lower panel needs its original resolution and density back. Windows needs to close the extra desktop.",
+      "I log each change during the session. If the app crashes or the cable comes out, ThorDDD checks that log on the next launch and restores any settings it left behind."
+    ]
+  }
+}

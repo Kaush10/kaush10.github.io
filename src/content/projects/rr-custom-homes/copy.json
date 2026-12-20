@@ -1,0 +1,23 @@
+{
+  "title": "R&R Custom Homes",
+  "summary": "A gallery and inquiry form for a custom home builder near Oklahoma City.",
+  "lead": "When I look at a kitchen photo, I end up peering past the island to see how it opens into the living room. Sometimes I just want to see another kitchen.",
+  "frames": [
+    {
+      "heading": "One photo, two paths",
+      "caption": "The gallery filters by room or neighborhood.",
+      "paragraphs": [
+        "In Sanity, the builder picks a room and a home for each photo. The home supplies the neighborhood. That lets me follow one house room by room or compare kitchens across town.",
+        "The team sets the crop and caption once. A checkbox puts the same photo on the homepage."
+      ]
+    },
+    {
+      "heading": "The first inquiry",
+      "caption": "Home, gallery and process on a phone.",
+      "paragraphs": [
+        "Some people have blueprints and a lot. Others know roughly where they want to live. I left room for either answer on the contact form.",
+        "A server action checks the contact details and sends the inquiry through Resend. The builder can reply to the email to reach the client."
+      ]
+    }
+  ]
+}

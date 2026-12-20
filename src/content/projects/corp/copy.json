@@ -1,0 +1,31 @@
+{
+  "title": "Corp",
+  "summary": "I use Corp to run a team of agents in KaushOS and T3.",
+  "lead": "When I get back to my desk I want to know who needs an answer. In Now I can see the two questions waiting for me while three agents keep working.",
+  "frames": [
+    {
+      "heading": "The failing test",
+      "caption": "Mara adds a 120-entry notebook to the test.",
+      "paragraphs": [
+        "I asked Mara to reopen a notebook where I'd left it. A short list passed. On a longer one, I left at entry 84 and came back to entry 1.",
+        "The chat shows what she tried. Only the first 50 entries had loaded when the app tried to scroll."
+      ]
+    },
+    {
+      "heading": "Who goes next?",
+      "caption": "Two requests need an answer before work can continue.",
+      "paragraphs": [
+        "A ticket keeps the request, its owner and the checks they've run. When another agent takes over, I can still find the original ask.",
+        "Work puts questions I can answer above the builds already running."
+      ]
+    },
+    {
+      "heading": "What's live?",
+      "caption": "A station update is building while the previous release is live.",
+      "paragraphs": [
+        "A build can pass its tests and still be waiting to ship. Releases shows the candidate beside the version serving traffic. The last check asks the server which version it's running.",
+        "The demo runs the Corp interface with 12 sample agents. Try replying in a thread or answering a question in Now. Reload to reset the workspace."
+      ]
+    }
+  ]
+}
