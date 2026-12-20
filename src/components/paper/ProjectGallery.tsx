@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { glide } from "./motion";
@@ -12,35 +12,38 @@ type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "d
 const number = (n: number) => String(n).padStart(2, "0");
 const viewport = { once: true, amount: 0.08 };
 
+function panOffset(start: number, direction: number, visible: number, total: number) {
+  const step = Math.max(1, Math.round(visible / 4));
+  return Math.max(0, Math.min(total - visible, start + direction * step));
+}
+
 export function ProjectGallery({ title, hero, frames, lead, closing, demo, children }: Props) {
   const { scrollYProgress } = useScroll();
   const screens = hero ? [{ ...hero, caption: title }, ...frames] : frames;
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const indexRef = useRef<number | null>(null);
-  const zoomFrame = useRef<number | null>(null);
   const [index, setIndex] = useState<number | null>(null);
   const view = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(false);
+  const zoomButton = useRef<HTMLButtonElement>(null);
+  const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const reduced = useReducedMotion();
 
-  function cancelZoomFrame() {
-    if (zoomFrame.current !== null) {
-      cancelAnimationFrame(zoomFrame.current);
-      zoomFrame.current = null;
-    }
-  }
-
-  useEffect(() => () => {
-    if (zoomFrame.current !== null) {
-      cancelAnimationFrame(zoomFrame.current);
-      zoomFrame.current = null;
-    }
-  }, []);
+  useLayoutEffect(() => {
+    const container = view.current;
+    if (!zoom || !container) return;
+    container.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => {
+      container.scrollTo(
+        zoom.x * container.scrollWidth - container.clientWidth / 2,
+        zoom.y * container.scrollHeight - container.clientHeight / 2,
+      );
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [zoom]);
 
   function select(next: number) {
-    cancelZoomFrame();
-    setZoom(false);
+    setZoom(null);
     if (screens.length === 0) {
       indexRef.current = null;
       setIndex(null);
@@ -61,25 +64,19 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
   }
 
   function toggleZoom(x = .5, y = .5) {
-    cancelZoomFrame();
-    const nextZoom = !zoom;
-    setZoom(nextZoom);
-    if (!nextZoom) return;
-    const ratioX = Number.isFinite(x) ? x : .5;
-    const ratioY = Number.isFinite(y) ? y : .5;
-    zoomFrame.current = requestAnimationFrame(() => {
-      zoomFrame.current = null;
-      const container = view.current;
-      if (!container || indexRef.current === null) return;
-      container.scrollTo(
-        ratioX * container.scrollWidth - container.clientWidth / 2,
-        ratioY * container.scrollHeight - container.clientHeight / 2,
-      );
+    if (zoom) {
+      setZoom(null);
+      zoomButton.current?.focus({ preventScroll: true });
+      return;
+    }
+    setZoom({
+      x: Number.isFinite(x) ? x : .5,
+      y: Number.isFinite(y) ? y : .5,
     });
   }
 
   function close() {
-    cancelZoomFrame();
+    setZoom(null);
     indexRef.current = null;
     setIndex(null);
   }
@@ -147,10 +144,23 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
         onClose={() => { if (indexRef.current !== null) close(); }}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}
         onKeyDown={(event) => {
-          if (activeIndex === null) return;
-          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          if (activeIndex === null || event.defaultPrevented) return;
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          const dx = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+          const dy = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+          if (!dx && !dy) return;
+
+          const container = view.current;
+          if (zoom && container && event.target === container) {
             event.preventDefault();
-            select(activeIndex + (event.key === "ArrowRight" ? 1 : -1));
+            container.scrollTo({
+              left: panOffset(container.scrollLeft, dx, container.clientWidth, container.scrollWidth),
+              top: panOffset(container.scrollTop, dy, container.clientHeight, container.scrollHeight),
+              behavior: reduced || event.repeat ? "instant" : "smooth",
+            });
+          } else if (dx) {
+            event.preventDefault();
+            select(activeIndex + dx);
           }
         }}
       >
@@ -175,8 +185,11 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
               <div
                 key={activeIndex}
                 ref={view}
-                className="inspector-view"
-                data-zoom={zoom}
+                className="inspector-view focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+                data-zoom={!!zoom}
+                tabIndex={zoom ? 0 : undefined}
+                role={zoom ? "region" : undefined}
+                aria-label={zoom ? "Zoomed screenshot. Use arrow keys to pan." : undefined}
                 onClick={(event) => {
                   if (!(event.target instanceof HTMLImageElement)) return close();
                   const rect = event.target.getBoundingClientRect();
@@ -189,7 +202,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
               </div>
               <div className="inspector-bar">
                 <p aria-live="polite">{activeScreen.caption}</p>
-                <button type="button" onClick={() => toggleZoom()}>{zoom ? "Fit" : "1:1"}</button>
+                <button ref={zoomButton} type="button" onClick={() => toggleZoom()}>{zoom ? "Fit" : "1:1"}</button>
                 {screens.length > 1 && (
                   <>
                     <button type="button" aria-label="Previous screen" onClick={() => select(activeIndex - 1)}>←</button>
