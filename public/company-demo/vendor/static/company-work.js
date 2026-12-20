@@ -1,3 +1,4 @@
+import { preview as shot } from '../../previews.js';
 import { api, companyTap, onCompanyTaps } from './api.js';
 import { tapTicket } from './company-tap-device.js';
 import { provideJaneSubject, refreshJaneSubject } from './jane-page-subject.js';
@@ -31,7 +32,6 @@ const page = () => (document.body.classList.contains('ph') ? 3 : 8);
 const lineCount = () => (document.body.classList.contains('ph') ? 3 : 10);
 const dayRows = () => (memory.stage === 'shipped' || !document.body.classList.contains('ph') ? 20 : 5);
 const dayPics = () => (memory.stage === 'shipped' || !document.body.classList.contains('ph') ? 10 : 4);
-const shot = (src) => `/api/shots?f=${encodeURIComponent(src)}`;
 const when = (iso) => { if (!iso)
     return ''; const d = fmtDay(iso); return `${d === 'Today' ? '' : `${d === 'Yesterday' ? 'yesterday' : d} `}${fmtTime(iso)}`; };
 const first = (p) => String(p?.name || '').split(' ')[0];

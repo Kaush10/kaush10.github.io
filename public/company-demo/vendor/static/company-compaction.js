@@ -95,7 +95,7 @@ export function mountCompaction(root, status, { request = api, draft: settings =
         const employees = provider.employees || [];
         const open = container.querySelector('details')?.open;
         const focused = container.contains(document.activeElement) ? document.activeElement : null;
-        stableHTML(container, employees.length ? `<details class="k-fold"${open ? ' open' : ''}><summary>Using this setting · ${employees.length} ${employees.length === 1 ? 'agent' : 'agents'}</summary><ul class="k-list">${employees.map(e => `<li class="k-row wrap" data-key="${esc(e.id)}">${avatar({ id: e.id, name: e.name }, { size: 'sm' })}<div class="k-row-main"><div class="k-row-title">${esc(e.name)}</div><div class="k-row-sub">${esc(e.label)}${e.tokens == null ? '' : ` · ${short(e.tokens)} tokens`}</div>${e.state === 'applied' ? `<div class="k-row-sub">${esc(e.evidence || '')}</div>` : `<div class="k-row-sub">${esc(e.reason || 'Ready to pause and resume this conversation.')}</div>`}</div>${canSave && e.state !== 'applied' ? `<button type="button" class="k-btn ghost" data-apply="${esc(e.id)}" aria-label="Apply compaction now for ${esc(e.name)}" ${e.canApply ? '' : 'disabled'}>Apply now</button>` : ''}</li>`).join('')}</ul><p role="status" data-apply-result data-k-own></p></details>` : provider.applicationError ? `<p role="status">${esc(provider.applicationError)}</p>` : '');
+        stableHTML(container, employees.length ? `<details class="k-fold"${open ? ' open' : ''}><summary>Using this setting · ${employees.length} ${employees.length === 1 ? 'agent' : 'agents'}</summary><ul class="k-list">${employees.map(e => `<li class="k-row wrap" data-key="${esc(e.id)}">${avatar(e, { size: 'sm' })}<div class="k-row-main"><div class="k-row-title">${esc(e.name)}</div><div class="k-row-sub">${esc(e.label)}${e.tokens == null ? '' : ` · ${short(e.tokens)} tokens`}</div>${e.state === 'applied' ? `<div class="k-row-sub">${esc(e.evidence || '')}</div>` : `<div class="k-row-sub">${esc(e.reason || 'Ready to pause and resume this conversation.')}</div>`}</div>${canSave && e.state !== 'applied' ? `<button type="button" class="k-btn ghost" data-apply="${esc(e.id)}" aria-label="Apply compaction now for ${esc(e.name)}" ${e.canApply ? '' : 'disabled'}>Apply now</button>` : ''}</li>`).join('')}</ul><p role="status" data-apply-result data-k-own></p></details>` : provider.applicationError ? `<p role="status">${esc(provider.applicationError)}</p>` : '');
         if (provider.provider === 'claudeAgent' && !employees.length && !provider.applicationError)
             stableHTML(container, '<p class="k-muted cc-employee-status" role="status">Reading who uses this setting…</p>');
         if (!employeeLists.has(container))
@@ -179,10 +179,9 @@ export function mountCompaction(root, status, { request = api, draft: settings =
             const data = await request('GET', '/api/company/controls/compaction/employees');
             if (gone || saves || seq !== version)
                 return;
-            const block = [...providers.children].find(b => b.dataset.provider === 'claudeAgent');
-            if (block) {
+            for (const block of providers.children) {
                 const container = block.querySelector('[data-employees]');
-                drawEmployees(container, { ...data, provider: 'claudeAgent' }, canSave);
+                drawEmployees(container, { ...data, provider: block.dataset.provider, employees: data.employees.filter(e => e.provider === block.dataset.provider) }, canSave);
                 if (!data.employees?.length && !data.applicationError)
                     stableHTML(container, '<p class="k-muted cc-employee-status" role="status">Nobody uses this setting yet.</p>');
             }

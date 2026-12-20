@@ -8,7 +8,7 @@ import { howStyles, mountUpgrades } from './company-upgrades.js';
 import { flowTies, routeFlow } from './flow-route.js';
 import { pathName } from './plain-ids.js';
 export const HOW = '/apps/company/how';
-const DOC = 'projects/company/OPERATING-MODEL.md';
+const DOC = 'handbook/Operating-Model.md';
 let modelDoc = null;
 const KIND = { input: 'Input', jane: 'Jane', agent: 'Agent', code: 'Automatic', store: 'Record', output: 'Output', guard: 'Safeguard' };
 let cached = null;

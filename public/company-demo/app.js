@@ -70,13 +70,14 @@ export function mountDemo(root, location, onUnavailable) {
   });
   addRedirect(/^\/(?:apps\/company)?$/, () => "/apps/company/people");
   addRedirect(/^\/settings\/company(?:\/([\w-]+))?$/, ([, section]) => `/apps/company/settings${section ? `/${section}` : ""}`);
-  const canOpen = path => path === "/" || patterns.some(pattern => pattern.test(path)) || /^\/(?:apps\/company|settings\/company(?:\/(?:speed|connections|models|compaction|storage|github))?)$/.test(path);
+  addRedirect(/^\/apps\/company\/mail$/, () => "/apps/company/S59/mail");
+  const canOpen = path => path === "/apps/company/mail" || path === "/" || patterns.some(pattern => pattern.test(path)) || /^\/(?:apps\/company|settings\/company(?:\/(?:speed|connections|models|compaction|storage|github))?)$/.test(path);
   window.companyDemoRoute = path => {
     if (canOpen(path)) return true;
     onUnavailable();
     return false;
   };
-  if (!canOpen(location.pathname)) window.history.replaceState(null, "", "/apps/company/S12");
+  if (!canOpen(location.pathname)) window.history.replaceState(null, "", "/apps/company/S59");
 
   bootMotion();
   store.connection = "connected";

@@ -1,3 +1,4 @@
+import { preview as shotUrl } from '../../previews.js';
 import { api } from './api.js';
 import { brainShort } from './company.js';
 import { avatar, esc, fmtDay, fmtTime, ICONS } from './ui.js';
@@ -5,7 +6,6 @@ import { schedulesHtml } from './company-schedules.js';
 const slug = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const kTok = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1000)}K`);
 const when = (iso) => (iso ? `${fmtDay(iso)} ${fmtTime(iso)}` : '');
-const shotUrl = (f) => `/api/shots?f=${encodeURIComponent(f)}`;
 const lower = (s) => String(s || '').replace(/^\w/, (c) => c.toLowerCase());
 const upper = (s) => String(s || '').replace(/^\w/, (c) => c.toUpperCase());
 export const loadProfile = (id) => api('GET', `/api/company/people/${id}`, undefined, { fresh: true });

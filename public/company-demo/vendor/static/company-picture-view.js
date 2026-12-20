@@ -58,6 +58,10 @@ export function pictureHtml(p, { slots = '' } = {}) {
         if (controls.left.length)
             parts.push(section('Left out', controls.left.length, list(controls.left.map(item => row({ tone: item.choice ? 'idle' : 'hold', title: esc(item.title), lines: [item.owner?.id ? `<a href="/apps/company/${encodeURIComponent(item.owner.id)}" data-link>${esc(item.owner.name)}</a>` : esc(typeof item.owner === 'string' ? item.owner : item.owner?.name || 'Owner unknown'), esc(item.why)] })))));
     }
+    if (p.threads) {
+        const rest = [p.threads.resting && `${p.threads.resting} resting`, p.threads.private && `${p.threads.private} private`].filter(Boolean).join(' · ');
+        parts.push(section('T3 threads', p.threads.rows.length, `${p.threads.rows.length ? list(p.threads.rows.map(threadRow)) : ''}${rest ? `<p class="k-muted cp-rest">${esc(rest)}</p>` : ''}`));
+    }
     if (p.unread.length)
         parts.push(`<p class="rl-empty" data-state="unknown">Can’t read ${esc(p.unread.join(', '))} right now, so this may not be everything.</p>`);
     const actionable = p.flags.filter(flag => !flag.key?.startsWith('orphan-')), informational = p.flags.filter(flag => flag.key?.startsWith('orphan-'));
@@ -73,10 +77,6 @@ export function pictureHtml(p, { slots = '' } = {}) {
         parts.push(slots);
     if (p.jobs.length)
         parts.push(section('Scheduled jobs', p.jobs.length, list(p.jobs.map(job => row({ tone: 'run', title: esc(job.name), time: known(job.ms) ? mins(job.ms) : '' })))));
-    if (p.threads) {
-        const rest = [p.threads.resting && `${p.threads.resting} resting`, p.threads.private && `${p.threads.private} private`].filter(Boolean).join(' · ');
-        parts.push(section('T3 threads', p.threads.rows.length, `${p.threads.rows.length ? list(p.threads.rows.map(threadRow)) : ''}${rest ? `<p class="k-muted cp-rest">${esc(rest)}</p>` : ''}`));
-    }
     if (p.processes) {
         const head = `${plural(p.processes.agents, 'agent program')} open in T3`;
         const named = p.processes.work.filter(row => row.job), helpers = p.processes.work.filter(row => !row.job);

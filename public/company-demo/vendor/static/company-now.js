@@ -64,9 +64,9 @@ export function mountNow(root, { request = api, openSheet = sheet } = {}) {
             return;
         const healthOpen = host.querySelector('[data-health-details]')?.open;
         const details = [...host.querySelectorAll('[data-improvement-details][open]')].map(element => element.dataset.improvementDetails);
-        keepChartReading(body, () => stableHTML(body, nowBoardHtml(shown, { now: Date.now(), speed, health, improvement, saving, canStop, canEvents: events?.canSave === true,
+        keepChartReading(body, () => stableHTML(body, nowBoardHtml(shown, { now: state.at, speed, health, improvement, saving, canStop, canEvents: events?.canSave === true,
             mark, release: ships ? widgetHtml(ships) : '', open: pops.kind, quietAction })));
-        pulseStrip.update(state.heartbeat, { crew: shown.crew, now: Date.now() });
+        pulseStrip.update(state.heartbeat, { crew: shown.crew, now: state.at });
         pops.update();
         if (healthOpen)
             host.querySelector('[data-health-details]')?.setAttribute('open', '');
@@ -284,7 +284,7 @@ export function mountNow(root, { request = api, openSheet = sheet } = {}) {
     const offEvents = mountSystemEvents(root, { request, openSheet, onChange: read, reading: () => ({ current: state?.event }) });
     globalThis.addEventListener?.('hashchange', revealBoardTarget);
     const clock = setInterval(() => { if (document.visibilityState === 'visible')
-        tickBoard(root); }, 1000);
+        tickBoard(root, state?.at); }, 1000);
     const seen = () => { if (document.visibilityState === 'visible')
         read(); };
     document.addEventListener('visibilitychange', seen);

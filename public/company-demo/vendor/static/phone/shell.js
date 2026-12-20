@@ -5,7 +5,7 @@ import { createStack } from './nav.js';
 import { startViewportProbe } from './viewport-probe.js';
 import { mountSystemHeader } from '../system-header.js';
 import { isCorpPlace, mountCorpHeader } from '../corp-pager.js';
-export const PHONE_QUERY = '(max-width: 700px), (max-height: 500px) and (max-width: 940px)';
+export const PHONE_QUERY = '(max-width: 759px), (max-height: 500px) and (max-width: 940px)';
 export const isPhone = () => matchMedia(PHONE_QUERY).matches;
 export const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 let stack = null;

@@ -17,7 +17,7 @@ export function workSentence(steps = []) {
     const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
     return text[0].toUpperCase() + text.slice(1);
 }
-export function workedClock(iso, now = Date.now()) {
+export function workedClock(iso, now = globalThis.companyDemoLocation.now) {
     const s = Math.floor(Math.max(0, now - Date.parse(iso)) / 1000);
     if (!Number.isFinite(s))
         return '';

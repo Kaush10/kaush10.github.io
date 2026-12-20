@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { liveRefresh } from './live.js';
 import { avatar, esc, ICONS } from './ui.js';
 import { effortName, modelName } from './company.js';
 import { barChart } from '/company-demo/vendor/ds/chart.js';
@@ -210,8 +211,10 @@ export function mountReview(root, [week = ''] = []) {
     };
     if (memory.data && Date.now() - memory.at < 60000)
         draw(memory.data);
-    api('GET', '/api/company/review').then((d) => { memory.data = d; memory.at = Date.now(); draw(d); }, (err) => { if (!gone && !memory.data)
+    const load = () => api('GET', '/api/company/review').then((d) => { memory.data = d; memory.at = Date.now(); draw(d); }, (err) => { if (!gone && !memory.data)
         body._viewHTML = null, body.innerHTML = `<p class="k-notice bad" role="alert"><span>The review couldn’t load. ${esc(err.message)}</span></p>`; });
+    load();
+    const stop = liveRefresh(load, '/api/company/review');
     const onToggle = (e) => { const p = e.target, w = p.closest?.('[data-week]')?.dataset.week; if (w && p.dataset.fold) {
         const key = `${w}:${p.dataset.fold}`;
         p.open ? memory.open.add(key) : memory.open.delete(key);
@@ -222,7 +225,7 @@ export function mountReview(root, [week = ''] = []) {
         target.focus({ preventScroll: true }); };
     root.addEventListener('toggle', onToggle, true);
     root.addEventListener('click', onJump);
-    return () => { gone = true; root.removeEventListener('toggle', onToggle, true); root.removeEventListener('click', onJump); pane?.removeEventListener('scroll', schedule); resize?.disconnect(); if (frame)
+    return () => { stop(); gone = true; root.removeEventListener('toggle', onToggle, true); root.removeEventListener('click', onJump); pane?.removeEventListener('scroll', schedule); resize?.disconnect(); if (frame)
         cancelAnimationFrame(frame); if (pane)
         window.removeEventListener('resize', schedule); };
 }
