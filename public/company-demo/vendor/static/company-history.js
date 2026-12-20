@@ -1,3 +1,4 @@
+import { preview } from '../../previews.js';
 import { liveRefresh } from './live.js';
 import { api } from './api.js';
 import { live } from './live.js';
@@ -32,7 +33,7 @@ const usd = (n) => `$${n < 0.01 && n > 0 ? '<0.01' : n.toLocaleString('en-US', {
 const short$ = (n) => (n >= 10 ? `$${Math.round(n)}` : `$${n.toFixed(2)}`);
 const spentOf = (r) => (r.costs || []).filter((x) => x.value != null).reduce((a, x) => a + x.value, 0);
 const liveNow = (r) => r.state === 'live' && memory.index && !memory.index.stale && Date.now() - Date.parse(memory.index.at) < 90000;
-const runClock = (r) => (liveNow(r) ? Date.now() - Date.parse(r.start) : r.duration);
+const runClock = (r) => (liveNow(r) ? globalThis.companyDemoLocation.now - Date.parse(r.start) : r.duration);
 function spend(r) {
     const pieces = [];
     if (r.usage?.value != null)
@@ -128,7 +129,7 @@ export function detailHtml(r, { phone = false } = {}) {
       <p class="k-faint rn-note">At API prices, not a bill.</p></section>
     ${r.lanes?.length ? `<section class="rn-card k-card k-glass" aria-label="Who worked when"><div class="rn-card-head k-card-head"><h3 class="k-card-title">Who worked when</h3><span class="rn-legend"><span><i class="rn-sw c"></i>Claude turn</span><span><i class="rn-sw g"></i>ChatGPT turn</span></span></div><div data-lanes class="rn-plot"></div></section>` : ''}
     <section class="rn-card k-card k-glass" aria-label="Shipped"><div class="rn-card-head k-card-head"><h3 class="k-card-title">Shipped</h3><span class="rn-legend">${r.shipped.length ? `${r.shipped.length} in this run` : 'Nothing shipped in this run'}</span></div>
-      ${pictures.length ? `<div class="rn-tiles" data-view-group>${pictures.map((s, i) => `<button type="button" class="rn-tile" data-shot="${i}" aria-label="View ${esc(s.label)}"><img src="/api/shots?f=${encodeURIComponent(s.shots[0])}" alt="" loading="lazy"><span>${esc(s.label)}<small>${esc(time(s.at))}</small></span></button>`).join('')}</div>` : ''}
+      ${pictures.length ? `<div class="rn-tiles" data-view-group>${pictures.map((s, i) => `<button type="button" class="rn-tile" data-shot="${i}" aria-label="View ${esc(s.label)}"><img src="${preview(s.shots[0])}" alt="" loading="lazy"><span>${esc(s.label)}<small>${esc(time(s.at))}</small></span></button>`).join('')}</div>` : ''}
       ${plain.length ? `<ul class="k-list rn-shipped">${plain.map((s) => `<li><a class="k-row" data-link href="${esc(s.href)}"><span class="k-row-main"><span class="k-row-title">${esc(s.label)}</span><span class="k-row-sub">Shipped ${esc(time(s.at))}</span></span></a></li>`).join('')}</ul>` : ''}</section>
     <div class="rn-folds">
       ${fold('people', 'Agents and models', `${(r.workers || []).length} in this run`, peopleHtml(r))}
@@ -394,7 +395,7 @@ export function mountHistory(root, [id] = []) {
         const shot = e.target.closest('[data-shot]');
         if (shot) {
             const r = memory.details.get(selected);
-            const images = r?.shipped.filter((s) => s.shots?.length).map((s) => ({ src: `/api/shots?f=${encodeURIComponent(s.shots[0])}`, alt: s.label })) || [];
+            const images = r?.shipped.filter((s) => s.shots?.length).map((s) => ({ src: preview(s.shots[0]), alt: s.label })) || [];
             openViewer(images, Number(shot.dataset.shot));
         }
     }

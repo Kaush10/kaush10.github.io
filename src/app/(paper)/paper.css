@@ -417,8 +417,9 @@ html:has(.inspector[open]) {
 .stage-bar :is(a, button):hover { background: #deded9; }
 .stage-bar [aria-pressed=true], .stage-bar [aria-pressed=true]:hover { color: var(--paper); background: var(--ink); }
 .stage-note { font-size: 13px; color: #555550; margin-top: 12px; }
-.corp-stage iframe {
-  width: 100%;
+.corp-viewport {
+  overflow: hidden;
+  position: relative;
   height: clamp(520px, 70svh, 830px);
   background: #060606;
   border-radius: 8px;
@@ -432,7 +433,26 @@ html:has(.live-stage[data-expanded=true]) { overflow: hidden; }
   background: var(--paper);
   overflow: auto;
 }
-.expanded iframe { flex: 1; min-height: 0; border-radius: 0; }
+.expanded .corp-viewport { flex: 1; min-height: 0; border-radius: 0; }
+.corp-viewport iframe {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  transform-origin: top left;
+}
+@media (min-width: 760px) {
+  .corp-viewport iframe {
+    width: 125%;
+    height: 125%;
+    max-width: none;
+    transform: scale(.8);
+  }
+}
+@media (max-width: 759px) {
+  .corp-stage .scene-buttons { gap: 0; flex-wrap: nowrap; overflow-x: auto; }
+  .corp-stage .scene-buttons button { padding-inline: 5px; white-space: nowrap; font-size: 12px; }
+}
 .expanded .stage-bar, .live-stage[data-expanded=true] .stage-bar { padding-inline: 12px; }
 .live-stage[data-expanded=true] .stage-note { display: none; }
 .live-stage[data-expanded=true] > :nth-child(2) { flex: 1; min-height: 0; }

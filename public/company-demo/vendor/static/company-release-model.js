@@ -116,7 +116,7 @@ function nowLine(r, steps, st, pc, d = {}) {
     return [(r.stage || c?.name || 'working').toLowerCase(), load];
 }
 const lineHtml = ([b, rest = ''], esc) => `<b>${esc(b)}</b>${esc(rest)}`;
-export function liveModel(d, { pc = null, now = Date.now(), esc = String, tickets = null, people = () => [], modelName = () => '' } = {}) {
+export function liveModel(d, { pc = null, now = d.at, esc = String, tickets = null, people = () => [], modelName = () => '' } = {}) {
     const r = activeRequest(d), base = (row) => ({ faces: people(row), model: modelName(row) || '', commit: row.commit || '', commits: row.commits || 0, sub: row.commits ? `${row.commits} ${row.commits === 1 ? 'commit' : 'commits'}` : '', title: row.tickets?.[0]?.title || 'A change', changes: tickets?.(row) || row.tickets || [], count: row.ticketPage?.counts?.tickets ?? row.tickets?.length ?? 0, pc });
     if (r?.flood) {
         const steps = floodSteps(r, now, r.usual), st = floodState(r, steps, now);

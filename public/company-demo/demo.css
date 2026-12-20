@@ -5,5 +5,11 @@
   *, *::before, *::after { --k-dur-1: 0ms !important; animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
 
-/* The portfolio supplies the same four destinations above the phone shell. */
+.paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+
+/* The portfolio supplies the main destinations above the phone shell. */
 .preview .corp-top .k-pagestrip { display: none; }
+
+body:not(.ph) .nw-seatgrid { grid-template-columns: repeat(auto-fit, minmax(216px, 1fr)); }
+.nw-seatgrid .k-seatcard-who b { white-space: normal; }
+.ca-msg-head .k-avatar { vertical-align: middle; margin-right: .5em; }

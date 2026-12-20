@@ -63,9 +63,9 @@ export function nowDashHtml(st, { now = Date.now(), speed = null, release = '', 
     const disabled = !speed?.canSave || saving ? ' disabled' : '';
     return `<div class="nw" data-now>
   ${release ? `<div class="nw-ship">${release}</div>` : ''}
-  ${companyEventHtml(st.event, { now, face: avatar, personHref: chatHref, actions: eventActions })}
   <div class="nw-cols"><div class="nw-main"><section class="nw-pulse k-glass" aria-label="Heartbeat"><header class="nw-head" data-pulse-head data-k-own></header><div class="nw-track" data-pulse-track data-k-own tabindex="0" aria-label="Heartbeat history. Drag or scroll sideways.">${st.heartbeat ? '' : '<p class="nw-quiet">Heartbeat records are not available yet.</p>'}</div>${quietAction}</section>${seats(st, { now, mark, speed })}</div>
   <div class="nw-side">${waitingCard(st, open)}${nextCard(st, now, speed?.canSave === true && !saving)}${healthCard(health, open)}${budgetCard(st)}${betterCard(improvement, open)}</div></div>
+  ${companyEventHtml(st.event, { now, face: avatar, personHref: chatHref, actions: eventActions })}
   ${system(st, { speed, disabled, open })}
 </div>`;
 }

@@ -1,3 +1,4 @@
+import { preview } from '../../previews.js';
 import { linkHref } from './internal-links.js';
 import { api, libraryQueue, onLibraryQueue } from './api.js';
 import { live, liveRefresh } from './live.js';
@@ -27,7 +28,7 @@ const base = () => room?.base || LIBRARY;
 const enc = (p) => p.split('/').map(encodeURIComponent).join('/');
 const itemHref = (i) => `${base()}/${enc(i.path)}`;
 const folderHref = (id) => (room?.id === id ? room.base : `${base()}/folder/${encodeURIComponent(id)}`);
-const raw = (p) => `/api/library/raw?p=${encodeURIComponent(p)}`;
+const raw = path => preview(path.split('/').at(-1).split('.')[0]);
 const day = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const sv = (d) => `<svg class="lb-g" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const GLYPH = {

@@ -388,6 +388,9 @@ async function followAction(receipt, onProgress) {
     return state.result;
 }
 export async function api(method, path, body, options) {
+    // The in-memory demo has no server push to invalidate a cached reading.
+    if (globalThis.companyDemoLocation)
+        options = { ...options, fresh: true };
     if (options?.fresh || method !== 'GET' || !screenRead(path)) {
         const value = await networkApi(method, path, body, undefined, options);
         return method === 'GET' ? companyTaps.project(path, value, readChecks.get(path) || 0) : value;

@@ -189,13 +189,13 @@ export function readStamp(iso, word = 'Read') {
     return `<time${days ? ' class="k-faint"' : ''} datetime="${esc(iso)}">${word} ${days ? `${days} day${days === 1 ? '' : 's'} ago` : ago(at)}</time>`;
 }
 export const LONG_TURN = 90 * 60e3;
-export function worked(iso, now = Date.now()) {
+export function worked(iso, now = globalThis.companyDemoLocation.now) {
     const s = Math.max(0, now - Date.parse(iso)) / 1000;
     return !Number.isFinite(s) ? '' : s < 60 ? `${Math.floor(s)}s` : fmtDuration(s);
 }
 let ticking = null, clockText = worked;
 const tickWorked = () => {
-    const now = Date.now();
+    const now = globalThis.companyDemoLocation.now;
     document.querySelectorAll('[data-worked]').forEach((n) => {
         const text = ('workedClock' in n.dataset ? clockText : worked)(n.dataset.worked, now);
         if (n.textContent !== text)

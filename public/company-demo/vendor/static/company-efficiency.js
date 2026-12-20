@@ -14,7 +14,7 @@ export function efficiencyHtml(d, { folds = new Set(), stale = false } = {}) {
     const open = key => folds.has(key) ? ' open' : '';
     const row = (key, title, body, value = '') => `<details class="rn-fold" data-fold="${key}"${open(key)}><summary><span>${title}</span>${value ? `<small>${esc(value)}</small>` : ''}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><div class="rn-fold-body">${body}</div></details>`;
     const threads = d.topThreads.map(t => `<details class="k-fold" data-key="${esc(t.threadId)}" data-eff-thread data-fold="${esc(`eff-thread:${t.threadId}`)}"${open(`eff-thread:${t.threadId}`)}>
-    <summary>${avatar({ id: t.staff, name: t.name })}<span>${esc(t.name)} · ${esc(price(t))}</span></summary>
+    <summary>${avatar({ id: t.staff, name: t.name, picture: t.picture })}<span>${esc(t.name)} · ${esc(price(t))}</span></summary>
     <p class="k-faint">${t.shipped.length} shipped ticket${t.shipped.length === 1 ? '' : 's'} · ${t.records} recorded replies</p>
     <a class="k-row wrap" href="${esc(t.href)}" data-link><span class="k-row-title">Open this thread</span></a>
     ${t.shipped.length ? `<ul class="k-list">${t.shipped.map(s => `<li><a class="k-row wrap" href="${esc(s.href)}" data-link><span class="k-row-main"><span class="k-row-title">${esc(s.title)}</span></span></a></li>`).join('')}</ul>` : '<p class="k-muted">No ticket delivery is recorded for this thread in these seven days. Its work may still be in progress.</p>'}

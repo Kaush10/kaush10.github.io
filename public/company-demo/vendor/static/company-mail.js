@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { syncFrameMarks } from './frame-marks.js';
+import { avatar } from './person-avatar.js';
 import { live, liveRefresh } from './live.js';
 import { esc, fmtTime, fmtDay, ICONS } from './ui.js';
 import { md } from './md.js';
@@ -108,7 +109,9 @@ export function mountCompanyMail(el, { personId, targetMail = null, head = null 
     function convRow(node, c) {
         const owner = c.work?.ownerName || c.waitingName || c.ownerName;
         const last = c.messages[c.messages.length - 1];
-        node.querySelector('[data-who]').textContent = `${last?.from || 'Company'} → ${owner}${c.cc.length ? ` · CC ${c.cc.map((p) => p.name).join(', ')}` : ''}`;
+        const cc = c.cc.map(p => p.name).filter(name => name !== last?.from);
+        const participants = last?.from === owner ? owner : `${last?.from || 'Company'} → ${owner}`;
+        node.querySelector('[data-who]').textContent = participants + (cc.length ? ` · CC ${cc.join(', ')}` : '');
         node.querySelector('[data-when]').textContent = `${fmtDay(c.updatedAt || c.at)} · ${fmtTime(c.updatedAt || c.at)}`;
         const opening = oneLine(c.messages[0]?.text);
         const echo = !!opening && opening.startsWith(oneLine(c.topic).replace(/…$/, '').slice(0, 40)), topic = node.querySelector('[data-topic]');
@@ -124,7 +127,7 @@ export function mountCompanyMail(el, { personId, targetMail = null, head = null 
         const key = JSON.stringify(c.messages.map((m) => [m.id, m.text]));
         const history = node.querySelector('[data-history]');
         if (history.dataset.version !== key) {
-            history.innerHTML = c.messages.map((m) => `<li class="ca-msg" data-mail-key="${esc(m.id)}"><p class="ca-msg-head"><b>${esc(m.from)}</b><time>${esc(fmtDay(m.at))} · ${esc(fmtTime(m.at))}</time></p><div class="k-prose">${md(m.text)}</div></li>`).join('');
+            history.innerHTML = c.messages.map((m) => `<li class="ca-msg" data-mail-key="${esc(m.id)}"><p class="ca-msg-head"><b>${m.sender ? avatar(m.sender, { size: 'sm' }) : ''}${esc(m.from)}</b><time>${esc(fmtDay(m.at))} · ${esc(fmtTime(m.at))}</time></p><div class="k-prose">${md(m.text)}</div></li>`).join('');
             history.dataset.version = key;
         }
         const reply = node.querySelector('[data-reply]');
@@ -185,6 +188,8 @@ export function mountCompanyMail(el, { personId, targetMail = null, head = null 
         const subject = t.c?.topic || mailSubject(t.letter?.text) || t.letter?.title || oneLine(t.letter?.text).slice(0, 120);
         item.querySelector('[data-subject]').textContent = subject;
         item.querySelector('[data-sender]').textContent = last?.from || t.letter?.from || 'Company';
+        if (last?.sender)
+            item.querySelector('[data-sender]').insertAdjacentHTML('afterbegin', avatar(last.sender, { size: 'xs' }) + ' ');
         const time = item.querySelector('[data-time]');
         time.textContent = short(t.at);
         time.dateTime = t.at;
@@ -234,6 +239,8 @@ export function mountCompanyMail(el, { personId, targetMail = null, head = null 
             if (closed || version !== loadVersion)
                 return;
             convs = next.conversations;
+            if (firstDraw && wide.matches && !selected)
+                selected = threads()[0]?.key;
             list.removeAttribute('aria-busy');
             if (chat)
                 letters = chat.items.filter((i) => ['mail-in', 'mail-out'].includes(i.kind)).map((i, index) => ({ ...i, key: String(i.id || `${i.kind}:${i.at}:${index}`) }));

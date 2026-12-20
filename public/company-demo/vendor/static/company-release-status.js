@@ -65,7 +65,7 @@ export const track = (r, { labels = false, timers = true } = {}) => {
     const at = stepAt(r), p = phaseProgress(r), steps = stepsFor(r);
     return `<ol class="k-release-track${labels ? ' big' : ''}" aria-label="Step ${at + 1} of ${steps.length}: ${esc(steps[at]?.[1] || '')}">${steps.map(([, label], i) => {
         const current = i === at, measured = current && p;
-        return `<li class="${i < at ? 'done' : current ? 'on' : ''}"${measured ? ` data-progress style="--k-release-progress:${p.completed / p.total}"` : ''}><i${current ? ` role="progressbar" aria-label="${label}"${measured ? ` aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${p.completed}" aria-valuetext="${esc(p.text)}"` : ''}` : ''}></i>${labels ? `<span>${label}</span>${timers && current && r.stepAt && r.stepAt !== r.startedAt ? `<time data-ships-since="${r.stepAt}">${clockHTML(Date.now() - r.stepAt)}</time>` : ''}` : ''}</li>`;
+        return `<li class="${i < at ? 'done' : current ? 'on' : ''}"${measured ? ` data-progress style="--k-release-progress:${p.completed / p.total}"` : ''}><i${current ? ` role="progressbar" aria-label="${label}"${measured ? ` aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${p.completed}" aria-valuetext="${esc(p.text)}"` : ''}` : ''}></i>${labels ? `<span>${label}</span>${timers && current && r.stepAt && r.stepAt !== r.startedAt ? `<time data-ships-since="${r.stepAt}">${clockHTML(globalThis.companyDemoLocation.now - r.stepAt)}</time>` : ''}` : ''}</li>`;
     }).join('')}</ol>`;
 };
 const plainFail = (f) => { const m = String(f?.message || f?.outcome || ''); return /merge-tree|ticket integration/i.test(m) ? 'Couldn’t merge with the latest code' : /\bgit\b|exit \d+|[a-f0-9]{12,}/i.test(m) ? 'A step failed. See Releases' : m; };
@@ -91,7 +91,7 @@ export function widgetHtml(d) {
     const head = r ? `<b>${r.kind === 'daily-check' ? 'Daily report' : r.step === 'hand-in' ? 'Checking hand-in' : 'Shipping'}</b><span class="k-release-who">${esc(who(r))}</span><span class="k-release-what">${esc(what(r))}</span>`
         : fail ? `<b>${esc(outcomeText(fail))}</b><span class="k-release-what">${esc(failureReason)}</span>`
             : d.live ? `<b>Live</b><span class="k-release-what">${esc(ago(d.live.at))}</span>` : '<b>No release yet</b>';
-    const tail = r ? `${track(r)}<time data-ships-since="${r.startedAt}">${clockHTML(Date.now() - r.startedAt)}</time>` : '';
+    const tail = r ? `${track(r)}<time data-ships-since="${r.startedAt}">${clockHTML(globalThis.companyDemoLocation.now - r.startedAt)}</time>` : '';
     const sub = r ? '' : `<span class="k-release-sub">${fail ? esc(failureReason) : d.live ? esc(ago(d.live.at)) : '&nbsp;'}</span>`;
     const wait = d.waiting.length ? `<span class="k-release-wait">${d.waiting.length} waiting · ${esc(stripReason(waitText(d.waiting[0])))}</span>` : '';
     return `<a class="k-release" href="${RELEASES}" data-link data-state="${state}" aria-label="Releases: ${esc(r ? `${who(r)} is shipping` : fail ? `${outcomeText(fail)}: ${failureReason}` : 'nothing shipping')}"><i class="k-release-dot" aria-hidden="true"></i><span class="k-release-head">${head}</span>${tail}${sub}${wait}<span class="k-release-go" aria-hidden="true">${ICONS.chevron || '›'}</span></a>`;
@@ -103,7 +103,7 @@ export function watch(draw, { history = false, query = () => '?view=history&limi
     const readPath = () => '/api/company/ships' + (history ? query() : '');
     const paint = () => { if (gone)
         return; draw(data); clearInterval(tick); if (data && activeRequest(data))
-        tick = setInterval(() => document.querySelectorAll('[data-ships-since]').forEach((t) => { setClock(t, Date.now() - Number(t.dataset.shipsSince)); }), 1000); };
+        tick = setInterval(() => document.querySelectorAll('[data-ships-since]').forEach((t) => { setClock(t, globalThis.companyDemoLocation.now - Number(t.dataset.shipsSince)); }), 1000); };
     const read = async () => {
         clearTimeout(timer);
         if (gone || paused)
@@ -164,7 +164,7 @@ export function chipHtml(d) {
         return `<span class="k-live-chip k-glass" data-loading aria-label="Reading releases"><i aria-hidden="true"></i><b><span class="k-skel-t" style="--w:2em"></span></b><span><span class="k-skel-t" style="--w:5em"></span></span>${ICONS.chevron}</span>`;
     const r = activeRequest(d), fail = recentFailure(d);
     const state = r ? 'run' : fail ? tone(fail) : d.live ? 'ok' : 'idle';
-    const body = r ? `<b>${r.step === 'test capacity' ? 'Waiting for tests' : r.step === 'hand-in' ? 'Hand-in' : r.kind === 'daily-check' ? 'Checking' : 'Shipping'}</b><span>${esc(who(r).split(' ')[0])}</span><time data-ships-since="${r.startedAt}">${clockHTML(Date.now() - r.startedAt)}</time>`
+    const body = r ? `<b>${r.step === 'test capacity' ? 'Waiting for tests' : r.step === 'hand-in' ? 'Hand-in' : r.kind === 'daily-check' ? 'Checking' : 'Shipping'}</b><span>${esc(who(r).split(' ')[0])}</span><time data-ships-since="${r.startedAt}">${clockHTML(globalThis.companyDemoLocation.now - r.startedAt)}</time>`
         : fail ? `<b>${esc(outcomeText(fail))}</b>` : d.live ? `<b>Live</b><span>${esc(ago(d.live.at))}</span>` : '<b>No release yet</b>';
     const wait = d.waiting.length ? `<span>· ${d.waiting.some((w) => w.held === 'game') ? 'held for your game' : `${d.waiting.length} waiting`}</span>` : '';
     return `<a class="k-live-chip k-glass" href="${RELEASES}" data-link data-state="${state}" aria-label="Releases: ${esc(r ? `${who(r)} is shipping` : fail ? fail.message || fail.outcome : d.live ? `live, updated ${ago(d.live.at)}` : 'nothing shipping')}"><i aria-hidden="true"></i>${body}${wait}${ICONS.chevron}</a>`;
