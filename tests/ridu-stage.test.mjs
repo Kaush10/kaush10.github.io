@@ -33,7 +33,27 @@ async function supportRanges(page) {
   });
 }
 
-async function article(t, slug, mobile = false) {
+// The player asks for the walkthrough as media. Only the seekable local copy comes from fetch().
+function localCopies(page) {
+  const copies = [];
+  page.on("request", request => {
+    if (request.resourceType() === "fetch" && request.url().endsWith("/ridu-iphone-walkthrough.mp4")) copies.push(request.url());
+  });
+  return copies;
+}
+
+// Keep the local copy downloading until the test delivers it with true or fails it with false.
+async function holdCopy(page) {
+  let settle;
+  const pending = new Promise(done => { settle = done; });
+  await page.route("**/ridu-iphone-walkthrough.mp4", async route => {
+    if (route.request().resourceType() !== "fetch") return route.fallback();
+    return await pending ? route.fallback() : route.abort();
+  });
+  return settle;
+}
+
+async function article(t, slug, { mobile = false, ranges = !mobile && slug === "ridu-station" } = {}) {
   const page = await browser.newPage({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile,
@@ -44,10 +64,12 @@ async function article(t, slug, mobile = false) {
   page.on("pageerror", error => errors.push(error.message));
   page.on("response", response => { if (response.status() >= 400) errors.push(response.url()); });
   t.after(async () => {
+    // A range request can still be in flight when the test ends.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.close();
     assert.deepEqual(errors, []);
   });
-  if (!mobile && slug === "ridu-station") await supportRanges(page);
+  if (ranges) await supportRanges(page);
   await page.goto(`http://127.0.0.1:${server.address().port}/projects/${slug}/`);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   return page;
@@ -55,6 +77,7 @@ async function article(t, slug, mobile = false) {
 
 test("the exported walkthrough loops, pauses on each chapter and keeps position across fullscreen", async t => {
   const page = await article(t, "ridu-station");
+  const copies = localCopies(page);
   const host = page.locator("#demo");
   const button = name => host.getByRole("button", { name, exact: true });
   await host.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -78,10 +101,63 @@ test("the exported walkthrough loops, pauses on each chapter and keeps position 
   assert.equal(await video.evaluate(v => v.currentTime), .1);
   await button("Play").click();
   await page.waitForFunction(() => document.querySelector("#demo video").currentTime > .2);
+  assert.deepEqual(copies, []);
+});
+
+test("without byte ranges, jumps share one local copy and Play starts at the latest chapter", async t => {
+  const page = await article(t, "ridu-station", { ranges: false });
+  const copies = localCopies(page);
+  const settle = await holdCopy(page);
+  const host = page.locator("#demo");
+  const button = name => host.getByRole("button", { name, exact: true });
+  await host.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await button("Pause").waitFor();
+  await page.waitForFunction(() => document.querySelector("#demo video").currentTime > .5);
+  await button("Today").click();
+  // Every position the walkthrough shows while it runs, from the first jump on.
+  await host.locator("video").evaluate(el => {
+    window.shown = [];
+    el.addEventListener("timeupdate", () => { if (!el.paused) window.shown.push(el.currentTime); });
+  });
+  await button("Play").click();
+  await button("Pause").waitFor();
+  await button("Refunds").click();
+  await button("Play").click();
+  await button("Pause").waitFor();
+  // Long enough for a stream that kept playing to show a position.
+  await page.waitForTimeout(800);
+  assert.equal(await button("Refunds").getAttribute("aria-current"), "step");
+  assert.deepEqual(await page.evaluate(() => window.shown), []);
+  settle(true);
+  await page.waitForFunction(() => {
+    const v = document.querySelector("#demo video");
+    return !v.paused && v.currentTime > 16.2;
+  });
+  await button("Pause").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 16)), []);
+  assert.equal(copies.length, 1);
+});
+
+test("a failed local copy stops the walkthrough and disables its controls", async t => {
+  const page = await article(t, "ridu-station", { ranges: false });
+  const settle = await holdCopy(page);
+  const host = page.locator("#demo");
+  const button = name => host.getByRole("button", { name, exact: true });
+  await host.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await button("Pause").waitFor();
+  await button("Refunds").click();
+  await button("Play").click();
+  await button("Pause").waitFor();
+  settle(false);
+  await host.getByRole("alert").waitFor();
+  assert.deepEqual(await host.evaluate(el => {
+    const play = el.querySelector(".stage-bar button");
+    return [play.textContent, play.disabled, el.querySelector("video").paused];
+  }), ["Play", true, true]);
 });
 
 test("mobile reduced motion keeps the poster still and supports chapters without byte ranges or native fullscreen", async t => {
-  const page = await article(t, "ridu-station", true);
+  const page = await article(t, "ridu-station", { mobile: true });
   const host = page.locator("#demo");
   await host.evaluate(el => { el.requestFullscreen = undefined; el.scrollIntoView({ block: "center", behavior: "instant" }); });
   await page.waitForFunction(() => document.querySelector("#demo video").readyState >= 1);
