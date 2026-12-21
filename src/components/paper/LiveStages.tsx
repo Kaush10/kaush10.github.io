@@ -46,7 +46,7 @@ function Film({ slug, active, label }: { slug: string; active: boolean; label?: 
       muted loop playsInline preload="metadata"
       aria-label={label}
       aria-hidden={!label}
-      poster={label || active ? `/prints/${slug}-alt.webp` : undefined}
+      poster={label ? `/prints/${slug}-alt.webp` : undefined}
       data-playing={active && playing}
       onPlaying={() => setPlaying(true)}
       onPause={() => setPlaying(false)}

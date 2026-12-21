@@ -18,10 +18,14 @@ after(async () => {
   server?.close();
 });
 
-async function open(t, path, options = {}) {
+// Covers already show their print, so a second still is a wasted download.
+const secondStills = requests => requests.filter(path => path.endsWith("-alt.webp"));
+
+async function open(t, path, options = {}, requests = []) {
   const page = await browser.newPage(options);
   t.after(() => page.close());
   page.setDefaultTimeout(8000);
+  page.on("request", request => requests.push(new URL(request.url()).pathname));
   await page.goto(`http://127.0.0.1:${server.address().port}${path}`, { waitUntil: "networkidle" });
   return page;
 }
@@ -31,12 +35,13 @@ async function checkPlayback(video, slug) {
     await video.elementHandle());
   assert.ok(await video.evaluate((v, slug) =>
     v.muted && v.loop && v.playsInline && v.preload === "metadata" &&
-    v.currentSrc.endsWith(`/previews/${slug}.mp4`) && v.poster.endsWith(`/prints/${slug}-alt.webp`) &&
+    v.currentSrc.endsWith(`/previews/${slug}.mp4`) &&
     v.duration >= 4 && v.duration <= 8 && v.videoWidth >= 1200, slug), slug);
 }
 
 test("seven 2× jackets on the index play only the selected film and keep filtering by keyboard", async t => {
-  const page = await open(t, "/projects/");
+  const requests = [];
+  const page = await open(t, "/projects/", {}, requests);
   const covers = page.locator(".specimens .project-cover");
   assert.equal(await covers.count(), slugs.length);
   assert.equal(await covers.locator("video[src]").count(), 0);
@@ -67,10 +72,12 @@ test("seven 2× jackets on the index play only the selected film and keep filter
   assert.equal(await page.locator(".specimen-label span").first().textContent(), "07");
   await page.keyboard.press("Tab");
   await checkPlayback(covers.locator("video"), "wirt-dash");
+  assert.deepEqual(secondStills(requests), []);
 });
 
 test("the strip keeps keyboard navigation and stops playback on a motion preference change", async t => {
-  const page = await open(t, "/");
+  const requests = [];
+  const page = await open(t, "/", {}, requests);
   const links = page.locator(".preview-link");
   assert.deepEqual(await links.locator("img").evaluateAll(images => images.map(img => img.getAttribute("src"))),
     slugs.map(slug => `/prints/${slug}.webp`));
@@ -80,6 +87,7 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   await links.first().press("ArrowRight");
   await checkPlayback(links.nth(1).locator("video"), "corp");
   assert.equal(await links.locator('video[data-playing="true"]').count(), 1);
+  assert.deepEqual(secondStills(requests), []);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => [...document.querySelectorAll("video")].every(v => v.paused && getComputedStyle(v).opacity === "0"));
   await links.nth(2).hover();
@@ -87,12 +95,15 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
 });
 
 test("a reduced-motion visit shows the seven static prints in the strip", async t => {
-  const page = await open(t, "/", { reducedMotion: "reduce" });
+  const requests = [];
+  const page = await open(t, "/", { reducedMotion: "reduce" }, requests);
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.locator(".preview-link").first().hover();
   const opacity = await page.locator(".previews li").evaluateAll(items => items.map(item => getComputedStyle(item).opacity));
   assert.deepEqual(opacity, slugs.map(() => "1"));
   assert.equal(await page.locator(".previews video[src]").count(), 0);
+  assert.deepEqual(requests.filter(path => path.endsWith(".mp4")), []);
+  assert.deepEqual(secondStills(requests), []);
 });
 
 for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specimen-label"]]) {
