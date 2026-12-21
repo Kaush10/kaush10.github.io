@@ -51,7 +51,12 @@ export function RiduPhoneStage() {
       video.currentTime = pendingSeek.current ?? 0;
       pendingSeek.current = null;
     }
-    load().catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    load().catch(() => {
+      if (controller.signal.aborted) return;
+      // Clear a Play pressed while the copy was downloading.
+      video.pause();
+      setFailed(true);
+    });
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
@@ -105,6 +110,14 @@ export function RiduPhoneStage() {
     setTime(seconds);
     const canSeek = video.seekable.length && video.seekable.end(0) > 0;
     if (pendingSeek.current !== null || (!cacheVideo && video.readyState > 0 && !canSeek)) {
+      if (pendingSeek.current === null) {
+        // Unload the stream so the old position cannot play while the copy downloads.
+        // The empty player keeps the latest Play or Pause, and the copy starts in that state.
+        video.removeAttribute("src");
+        video.load();
+        // load() drops the pause event queued above.
+        setPlaying(false);
+      }
       pendingSeek.current = seconds;
       setCacheVideo(true);
     } else {
