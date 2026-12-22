@@ -29,3 +29,6 @@ export const STOPS = [
 ] as const satisfies readonly StopId[];
 
 export const stopLabel = (id: StopId) => (id === "overview" ? hud.overview.label : artifacts[id].title);
+
+/** `#turntable` to its stop. Anything unknown is the overview. */
+export const stopFromHash = (hash: string): StopId => STOPS.find((id) => hash === `#${id}`) ?? "overview";
