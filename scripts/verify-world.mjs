@@ -1,8 +1,13 @@
+// Drive the exported /world/ in headless Chrome. Needs `npm run build` first.
+//   node scripts/verify-world.mjs [desktop] [mobile] [fallback] [motion] [--gpu]
+// No part named means all of them. The software rasteriser is the default, --gpu uses the hardware
+// and prints a frame rate. Screenshots go to .verify-shots/.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { register } from "node:module";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { NO_GL, SOFTWARE_GL, deviceFor, isMain, launchChrome, settled } from "./world/capture.mjs";
 
 const types = {
   ".html": "text/html",
@@ -11,10 +16,15 @@ const types = {
   ".woff2": "font/woff2",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".glb": "model/gltf-binary",
 };
+const HARDWARE_GL = ["--use-angle=default", "--ignore-gpu-blocklist"];
+const MAX_TRANSFER = 2_500_000;
 
-const names = ["Overview", "Turntable", "Games", "Work Desk"];
+const root = resolve(import.meta.dirname, "..");
+const read = (file) => readFileSync(file, "utf8");
+const { artifacts, hud } = JSON.parse(read(join(root, "src/components/world/plaques.json")));
+const STOPS = ["overview", "keyboard", "riduMonitor", "thorHandheld", "turntable", "gamesShelf", "deskIndex"];
+const nameOf = (stop) => (stop === "overview" ? hud.overview.label : artifacts[stop].title);
 
 export function resolveStaticPath(outDir, rawUrl) {
   if (typeof outDir !== "string" || !outDir || typeof rawUrl !== "string" || !rawUrl) {
@@ -54,184 +64,396 @@ export function computeFps(frames, elapsedMs) {
   return Math.round((frames * 1000) / elapsedMs);
 }
 
-export async function check(browser, viewport, size, fallback, { url, shots, errors }) {
-  const page = await browser.newPage({ viewport });
+/** Open a page that records every console, page and HTTP error, run the checks, and always close it. */
+export async function withPage(browser, options, errors, run) {
+  const page = await browser.newPage(options);
   try {
-    page.on("console", (msg) => {
-      if (msg.type() === "error" || /THREE\.WebGL|GL_INVALID|WebGL: |hydrat/i.test(msg.text())) {
-        errors.push(msg.text());
-        console.error(msg.text());
+    page.on("console", (message) => {
+      const text = message.text();
+      // The fallback check loses the context on purpose. Anywhere else a loss fails the wait for a view.
+      if (/context.?lost/i.test(text)) return;
+      if (message.type() === "error" || /THREE\.WebGL|GL_INVALID|WebGL: |hydrat/i.test(text)) {
+        errors.push(text);
+        console.error(text);
       }
     });
     page.on("pageerror", (error) => errors.push(error.message));
-    page.on("response", (res) => {
-      if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
+    page.on("response", (response) => {
+      if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
     });
-    await page.goto(url);
-    const settled = (name) => page.locator(`canvas[data-view="${name}"]`).waitFor({ timeout: 12000 });
-    if (fallback) await page.locator(".flat").waitFor();
-    else await settled("Overview");
-    await page.evaluate(() => document.fonts.ready);
-    if (!fallback) {
-      const { frames, elapsed } = await page.evaluate(async () => {
-        const frame = () => new Promise(requestAnimationFrame);
-        await frame();
-        const start = await frame();
-        let frames = 0,
-          elapsed = 0;
-        while (elapsed < 1500) {
-          elapsed = (await frame()) - start;
-          frames++;
-        }
-        return { frames, elapsed };
-      });
-      const fps = computeFps(frames, elapsed);
-      console.log(size, "Overview, headless Chrome, frames/s", fps);
-    }
-    for (const name of fallback ? ["Fallback"] : names) {
-      if (!fallback) {
-        await page.getByRole("button", { name, exact: true }).click();
-        await settled(name);
-      }
-      const file = `world-${size}-${name.toLowerCase().replace(" ", "-")}.png`;
-      await page.screenshot({ path: join(shots, file) });
-      const overflow = await page.evaluate(() =>
-        [...document.querySelectorAll("body, header, article, button, a, .rail")]
-          .filter((el) => {
-            const box = el.getBoundingClientRect();
-            return (
-              box.left < 0 ||
-              box.right > innerWidth + 1 ||
-              el.scrollWidth > el.clientWidth + 1 ||
-              (!el.closest(".flat article") && (box.y < 0 || box.bottom > innerHeight + 1))
-            );
-          })
-          .map((el) => el.outerHTML.slice(0, 90)),
-      );
-      assert.deepEqual(overflow, []);
-      assert(
-        await page.locator("section").evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
-        file + " card clipped",
-      );
-      if (name === "Games" || fallback) assert(await page.getByText("Zenless Zone Zero").isVisible());
-      if (name === "Work Desk" || fallback)
-        assert(await page.locator('article a[href="/projects/vinskal/"]').isVisible());
-      if (name === "Turntable" || fallback) assert(await page.locator(".track small").isVisible());
-      console.log(file);
-    }
-    if (!fallback) {
-      await page.keyboard.press("Escape");
-      await settled("Overview");
-      if (size === "desktop") {
-        // Editable targets and modifier combinations must not trigger station navigation.
-        await page.evaluate(() => {
-          const input = document.createElement("input");
-          input.id = "verify-world-input";
-          document.body.append(input);
-          input.focus();
-        });
-        try {
-          await page.keyboard.press("ArrowRight");
-        } finally {
-          await page.evaluate(() => document.getElementById("verify-world-input")?.remove());
-        }
-        assert.equal(await page.locator("canvas").getAttribute("data-view"), "Overview");
-        await page.keyboard.press("Shift+ArrowRight");
-        assert.equal(await page.locator("canvas").getAttribute("data-view"), "Overview");
-
-        // Coalesced pointermove updates hover cursor on animation frame without errors.
-        await page.mouse.move(551, 543);
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        assert.equal(await page.locator("canvas").evaluate((el) => el.style.cursor), "pointer");
-        await page.mouse.move(10, 10);
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        assert.equal(await page.locator("canvas").evaluate((el) => el.style.cursor), "");
-
-        // Zero-dimension canvas collapse and restore must not throw or poison WebGL state.
-        await page.evaluate(async () => {
-          const el = document.querySelector("canvas");
-          el.style.width = "0px";
-          el.style.height = "0px";
-          window.dispatchEvent(new Event("resize"));
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          el.style.width = "";
-          el.style.height = "";
-          window.dispatchEvent(new Event("resize"));
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        });
-
-        // Visibility pause and clean resume without dt spike or stalled RAF loop.
-        await page.evaluate(async () => {
-          const previousDescriptor = Object.getOwnPropertyDescriptor(document, "hidden");
-          Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
-          try {
-            document.dispatchEvent(new Event("visibilitychange"));
-            await new Promise((r) => setTimeout(r, 120));
-          } finally {
-            if (previousDescriptor) {
-              Object.defineProperty(document, "hidden", previousDescriptor);
-            } else {
-              delete document.hidden;
-            }
-            document.dispatchEvent(new Event("visibilitychange"));
-          }
-        });
-        await page.keyboard.press("ArrowRight");
-        await settled("Turntable");
-        await page.keyboard.press("Escape");
-        await settled("Overview");
-      }
-      await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.keyboard.press("ArrowRight");
-      await settled("Turntable");
-      if (size === "desktop") {
-        for (const [name, x, y] of [
-          ["Games", 314, 487],
-          ["Turntable", 551, 543],
-          ["Work Desk", 891, 590],
-        ]) {
-          await page.keyboard.press("Escape");
-          await settled("Overview");
-          await page.mouse.click(x, y);
-          await settled(name);
-        }
-        console.log("Three raycast targets, Escape, visibility resume, 0x0 guard, and reduced motion passed");
-      }
-      const metrics = await page.evaluate(() => {
-        const all = [...performance.getEntriesByType("resource"), ...performance.getEntriesByType("navigation")];
-        return {
-          total: all.reduce((n, e) => n + e.transferSize, 0),
-          assets: all
-            .filter((e) => e.entryType === "resource" && new URL(e.name).pathname.startsWith("/world/"))
-            .map((e) => [new URL(e.name).pathname, e.transferSize]),
-        };
-      });
-      console.log(size, metrics);
-      assert(metrics.assets.some(([file, bytes]) => file.endsWith(".glb") && bytes > 0));
-      assert(metrics.total < 8_000_000);
-    }
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith(".glb")) errors.push(`model requested: ${request.url()}`);
+    });
+    return await run(page);
   } finally {
     await page.close();
   }
 }
 
-async function main() {
-  const { chromium } = await import("playwright-core");
-  const root = resolve(import.meta.dirname, "..");
-  const out = join(root, "out");
-  const shots = join(root, ".verify-shots");
-  mkdirSync(shots, { recursive: true });
-  const read = (file) => readFileSync(file, "utf8");
+const hashOf = (page) => page.evaluate(() => location.hash);
+const rail = (page, stop) => page.locator(".rail").getByRole("button", { name: nameOf(stop), exact: true });
+const heading = (page, stop) => page.getByRole("heading", { level: 2, name: nameOf(stop), exact: true });
+const frames = (page, count = 3) =>
+  page.evaluate(async (n) => {
+    for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+  }, count);
+
+async function arrived(page, stop) {
+  await settled(page, stop);
+  assert.equal(await hashOf(page), stop === "overview" ? "" : `#${stop}`);
+  assert.equal(await page.locator(".plaque article").count(), stop === "overview" ? 0 : 1);
+  if (stop !== "overview") assert(await heading(page, stop).isVisible(), `${stop} plaque`);
+}
+
+/** Nothing leaves the viewport, no text is cut, and nothing in the interface overlaps. */
+async function assertFits(page, label) {
+  const problems = await page.evaluate(() => {
+    const found = [];
+    const visible = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
+    const note = (what, el) => found.push(`${what}: ${el.outerHTML.slice(0, 90)}`);
+    const flat = document.querySelector(".directory");
+    for (const el of document.querySelectorAll("body, header, header *, .rail, .rail *, .hint, .plaque, article, article *, .directory *")) {
+      if (!visible(el)) continue;
+      const box = el.getBoundingClientRect();
+      if (box.left < -1 || box.right > innerWidth + 1) note("off the side", el);
+      if (!flat && (box.top < -1 || box.bottom > innerHeight + 1)) note("off the page", el);
+      if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) note("text cut", el);
+    }
+    if (flat) return found;
+    const card = document.querySelector(".plaque");
+    if (card.scrollHeight > card.clientHeight + 1) note("plaque scrolls", card);
+    const parts = [".back", "header nav", ".rail", ".plaque", ".hint"]
+      .map((name) => document.querySelector(name))
+      .filter((el) => el && visible(el) && el.getBoundingClientRect().height > 0);
+    parts.forEach((a, i) =>
+      parts.slice(i + 1).forEach((b) => {
+        const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+        if (p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom) note(`overlaps ${b.className || b.tagName}`, a);
+      }),
+    );
+    return found;
+  });
+  assert.deepEqual(problems, [], label);
+}
+
+/** Where an artifact stands on screen in the overview. The hover chip confirms the aim. */
+async function aim(page, id) {
+  const { Vector3, PerspectiveCamera } = await import("three");
+  const { FOV, frame, shotFor } = await import("../src/components/world/shots.ts");
+  const { coverFor } = await import("../src/components/world/World.tsx");
+  const boxes = await page.evaluate(() =>
+    [".studio", "header", ".rail", ".plaque"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()),
+  );
+  const { width, height } = boxes[0];
+  const shot = shotFor("overview", { width, height });
+  const { distance, shiftX, shiftY } = frame(shot, { width, height }, coverFor(...boxes));
+  const camera = new PerspectiveCamera(FOV, width / height, 0.05, 14);
+  const target = new Vector3(...shot.target);
+  camera.position.setFromSphericalCoords(distance, Math.PI / 2 - shot.pitch, shot.yaw).add(target);
+  camera.lookAt(target);
+  camera.setViewOffset(width, height, shiftX, shiftY, width, height);
+  camera.updateMatrixWorld();
+  const point = new Vector3(...shotFor(id, { width, height }).target).project(camera);
+  const [x, y] = [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
+  for (const [dx, dy] of [[0, 0], [0, 14], [0, 28], [-20, 10], [20, 10], [0, -14], [-40, 20], [40, 20], [0, 44]]) {
+    await page.mouse.move(x + dx, y + dy);
+    await frames(page, 2);
+    const chip = page.locator(".chip.shown");
+    if ((await chip.count()) && (await chip.textContent()).startsWith(nameOf(id))) return [x + dx, y + dy];
+  }
+  assert.fail(`${id} not found near ${Math.round(x)}, ${Math.round(y)}`);
+}
+
+async function assertTransfer(page, label) {
+  const total = await page.evaluate(() =>
+    [...performance.getEntriesByType("resource"), ...performance.getEntriesByType("navigation")].reduce(
+      (sum, entry) => sum + entry.transferSize,
+      0,
+    ),
+  );
+  console.log(label, "transferred without compression", total);
+  assert(total > 0 && total < MAX_TRANSFER, `${label} transferred ${total} bytes`);
+}
+
+/** Every stop and every control except the ones that need motion. */
+async function desktop(browser, { url, shots, errors }) {
+  const options = { ...deviceFor(1440, 900).options, reducedMotion: "reduce" };
+  await withPage(browser, options, errors, async (page) => {
+    await page.goto(url);
+    await arrived(page, "overview");
+    assert(await page.locator(".hint").isVisible());
+    await assertTransfer(page, "desktop");
+    for (const stop of STOPS) {
+      await rail(page, stop).click();
+      await arrived(page, stop);
+      assert.equal(await rail(page, stop).getAttribute("aria-current"), "true");
+      await assertFits(page, `desktop ${stop}`);
+      await page.screenshot({ path: join(shots, `world-desktop-${stop}.png`), timeout: 90_000 });
+      if (stop === "turntable") await deck(page);
+    }
+    assert(await page.locator('.plaque a[href="/projects/vinskal/"]').isVisible());
+    console.log("desktop: seven stops by rail, deck toggle");
+
+    const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-current"));
+    await page.keyboard.press("Escape");
+    await arrived(page, "overview");
+    assert.equal(await focused(), "true", "Escape returns focus to the rail");
+    assert(!(await page.locator(".hint").isVisible()), "the hint does not come back");
+    for (const [key, stop] of [["ArrowRight", "keyboard"], ["ArrowLeft", "overview"], ["ArrowLeft", "deskIndex"]]) {
+      await page.keyboard.press(key);
+      await arrived(page, stop);
+    }
+    await page.getByRole("button", { name: hud.controls.closeButtonAria, exact: true }).click();
+    await arrived(page, "overview");
+    assert.equal(await focused(), "true", "closing returns focus to the rail");
+
+    await page.keyboard.press("Shift+ArrowRight");
+    await page.evaluate(() => {
+      const input = document.createElement("input");
+      input.id = "verify-input";
+      document.body.append(input);
+      input.focus();
+    });
+    await page.keyboard.press("ArrowRight");
+    await page.evaluate(() => document.getElementById("verify-input").remove());
+    await arrived(page, "overview");
+    console.log("desktop: arrows, Escape, close, editable and modifier guards");
+
+    for (const id of ["turntable", "keyboard", "deskIndex"]) {
+      await page.mouse.click(...(await aim(page, id)));
+      await arrived(page, id);
+      assert.equal(await page.locator(".chip.shown").count(), 0, "the chip leaves with the pick");
+      await page.keyboard.press("Escape");
+      await arrived(page, "overview");
+    }
+    console.log("desktop: three artifacts picked in the overview");
+
+    // Collapse and restore must not throw or poison the renderer.
+    for (const size of ["0px", ""]) {
+      await page.locator("canvas").evaluate((el, value) => {
+        el.style.width = el.style.height = value;
+      }, size);
+      await frames(page);
+    }
+    await page.evaluate(() => (location.hash = "thorHandheld"));
+    await arrived(page, "thorHandheld");
+    await page.evaluate(() => (location.hash = "nowhere"));
+    await settled(page, "overview");
+    assert.equal(await page.locator(".plaque article").count(), 0);
+
+    // 1440 x 900 at 200% zoom.
+    await page.setViewportSize({ width: 720, height: 450 });
+    for (const stop of STOPS) {
+      await page.evaluate((id) => (location.hash = id), stop);
+      await settled(page, stop);
+      await assertFits(page, `zoomed ${stop}`);
+    }
+    console.log("desktop: empty canvas, hashchange, unknown hash, 200% zoom");
+  });
+  await withPage(browser, options, errors, async (page) => {
+    await page.goto(`${url}#gamesShelf`);
+    await arrived(page, "gamesShelf");
+    assert(await page.getByRole("heading", { name: "Zenless Zone Zero" }).isVisible());
+    await page
+      .locator("canvas")
+      .evaluate((el) => el.getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+    await assertDirectory(page, "lost context");
+    console.log("desktop: hash on load, lost context shows the directory");
+  });
+}
+
+/** The plaque and the deck itself run the same record. */
+async function deck(page) {
+  const toggle = page.locator(".plaque button[aria-pressed]");
+  const before = await toggle.getAttribute("aria-pressed");
+  const expect = (value) => page.locator(`.plaque button[aria-pressed="${value}"]`).waitFor({ timeout: 10_000 });
+  await toggle.click();
+  await expect(before === "true" ? "false" : "true");
+  const [x, y] = await page.evaluate(() => {
+    const [header, card, rail] = ["header", ".plaque", ".rail"].map((name) => document.querySelector(name).getBoundingClientRect());
+    return [card.left / 2, (header.bottom + rail.top) / 2];
+  });
+  await page.mouse.click(x, y);
+  await expect(before);
+}
+
+/** The pager, swipes, target sizes, and a phone on its side. */
+async function mobile(browser, { url, shots, errors }) {
+  const options = { ...deviceFor(390, 844).options, reducedMotion: "reduce" };
+  await withPage(browser, options, errors, async (page) => {
+    await page.goto(url);
+    await arrived(page, "overview");
+    await assertTransfer(page, "mobile");
+    const [back, next] = [page.locator(".pager button").first(), page.locator(".pager button").last()];
+    for (const stop of STOPS) {
+      if (stop !== "overview") await next.tap();
+      await arrived(page, stop);
+      await assertFits(page, `mobile ${stop}`);
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll(".pager button, .plaque a, .plaque button, header a")]
+          .filter((el) => el.checkVisibility() && el.getBoundingClientRect().height < 43.9)
+          .map((el) => el.textContent),
+      );
+      assert.deepEqual(small, [], `mobile ${stop} targets`);
+      const share = await page.locator(".plaque").evaluate((el) => el.offsetHeight / innerHeight);
+      assert(share <= 0.38, `mobile ${stop} plaque takes ${share}`);
+      await page.screenshot({ path: join(shots, `world-mobile-${stop}.png`), timeout: 90_000 });
+    }
+    await next.tap();
+    await arrived(page, "overview");
+    await back.tap();
+    await arrived(page, "deskIndex");
+    await swipe(page, ".plaque .about", 120);
+    await arrived(page, "gamesShelf");
+    await swipe(page, ".pager p", -120);
+    await arrived(page, "deskIndex");
+    console.log("mobile: seven stops by pager, wrap, swipes, 44 px targets");
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    for (const stop of STOPS) {
+      await page.evaluate((id) => (location.hash = id), stop);
+      await settled(page, stop);
+      await assertFits(page, `landscape ${stop}`);
+      await page.screenshot({ path: join(shots, `world-landscape-${stop}.png`), timeout: 90_000 });
+    }
+    console.log("mobile: seven stops in landscape");
+  });
+}
+
+async function swipe(page, selector, dx) {
+  const box = await page.locator(selector).boundingBox();
+  const [x, y] = [box.x + box.width / 2 - dx / 2, box.y + box.height / 2];
+  const session = await page.context().newCDPSession(page);
+  const send = (type, touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await send("touchStart", [{ x, y }]);
+  for (let i = 1; i <= 6; i++) await send("touchMove", [{ x: x + (dx * i) / 6, y }]);
+  await send("touchEnd", []);
+  await session.detach();
+}
+
+async function assertDirectory(page, label) {
+  await page.locator(".directory").waitFor();
+  for (const stop of STOPS.slice(1)) assert(await heading(page, stop).isVisible(), `${label} ${stop}`);
+  const hrefs = await page.locator(".directory article a").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+  const expected = Object.values(artifacts).flatMap(({ primaryAction, secondaryAction, links = [] }) =>
+    [primaryAction, secondaryAction, ...links].flatMap((action) => action?.href ?? []),
+  );
+  assert.deepEqual(expected.filter((href) => !hrefs.includes(href)), [], label);
+  await assertFits(page, label);
+  await page.mouse.wheel(0, 600);
+  await page.waitForFunction(() => scrollY > 0);
+}
+
+async function fallback(browser, { url, shots, errors }) {
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const { name, options } = deviceFor(width, height);
+    for (const javaScriptEnabled of [true, false]) {
+      // Touch emulation has no wheel, so the scroll check runs on a plain page of the same size.
+      await withPage(browser, { viewport: options.viewport, javaScriptEnabled }, errors, async (page) => {
+        await page.goto(url);
+        const label = `${name} ${javaScriptEnabled ? "without WebGL" : "without scripts"}`;
+        if (javaScriptEnabled) {
+          await assertDirectory(page, label);
+          await page.evaluate(() => scrollTo(0, 0));
+        } else {
+          for (const stop of STOPS.slice(1)) await heading(page, stop).waitFor();
+        }
+        await page.screenshot({ path: join(shots, `world-${label.replaceAll(" ", "-")}.png`), fullPage: true });
+        console.log("fallback:", label);
+      });
+    }
+  }
+}
+
+/** The checks that need a running loop: wheel, typing, drag, a hidden tab, and a move cut short. */
+async function motion(browser, { url, errors, gpu }) {
+  const viewport = gpu ? { width: 1440, height: 900 } : { width: 720, height: 450 };
+  await withPage(browser, { viewport, reducedMotion: "no-preference" }, errors, async (page) => {
+    await page.goto(url);
+    await arrived(page, "overview");
+    if (gpu) {
+      const { count, elapsed } = await page.evaluate(async () => {
+        const frame = () => new Promise(requestAnimationFrame);
+        const start = await frame();
+        let count = 0;
+        let elapsed = 0;
+        while (elapsed < 2000) {
+          elapsed = (await frame()) - start;
+          count++;
+        }
+        return { count, elapsed };
+      });
+      console.log("motion: overview frames/s", computeFps(count, elapsed));
+    }
+
+    const [x, y] = [viewport.width / 2, viewport.height / 2];
+    await page.mouse.move(x, y);
+    // One flick, sent as one burst so that the software renderer cannot stretch it into several.
+    const flick = (init) =>
+      page.locator("canvas").evaluate((el, options) => {
+        for (let i = 0; i < 4; i++) el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, ...options }));
+      }, init);
+    await flick({ deltaY: 100, ctrlKey: true });
+    assert.equal(await hashOf(page), "", "pinch zoom is not a step");
+    await flick({ deltaY: 100 });
+    await arrived(page, "keyboard");
+    await page.waitForTimeout(900);
+    await page.mouse.wheel(0, -120);
+    await arrived(page, "overview");
+    console.log("motion: one stop per wheel gesture");
+
+    // The stage says whether it used a key, and the page then keeps that key from the browser.
+    await page.evaluate(() => {
+      window.lastKeys = {};
+      window.addEventListener("keydown", (event) => (window.lastKeys[event.code] = event));
+    });
+    const used = async (code) => {
+      await page.keyboard.press(code);
+      return page.evaluate((name) => window.lastKeys[name].defaultPrevented, code);
+    };
+    assert.equal(await used("KeyA"), false, "the overview does not type");
+    await page.keyboard.press("ArrowRight");
+    await arrived(page, "keyboard");
+    assert.equal(await used("KeyA"), true, "a letter presses its key");
+    assert.equal(await used("Space"), true, "Space types while the rail has focus");
+    assert.equal(await hashOf(page), "#keyboard");
+    assert.equal(await used("Tab"), false, "Tab still moves focus");
+    console.log("motion: typing");
+
+    await page.mouse.move(x / 2, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 5; i++) await page.mouse.move(x / 2 + i * 16, y);
+    assert.equal(await page.locator("canvas").evaluate((el) => el.style.cursor), "grabbing");
+    await page.mouse.up();
+    assert.equal(await hashOf(page), "#keyboard", "a drag does not pick");
+
+    await page.evaluate(async () => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      try {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await new Promise((done) => setTimeout(done, 200));
+      } finally {
+        delete document.hidden;
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+    });
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await arrived(page, "thorHandheld");
+    console.log("motion: drag, hidden tab, interrupted move");
+  });
+}
+
+const parts = { desktop, mobile, fallback, motion };
+
+/** The studio's code may load on /world/ only. */
+function checkIsolation(out) {
   const chunks = join(out, "_next/static/chunks");
   const world = readdirSync(chunks).filter(
-    (name) =>
-      name.endsWith(".js") && /courtyard\.glb|Opening the studio|\/world\/dusk\.svg/.test(read(join(chunks, name))),
+    (name) => name.endsWith(".js") && /\/world\/dusk\.svg|Could not compile a studio shader/.test(read(join(chunks, name))),
   );
-  assert(world.length >= 2);
-  console.log(
-    "World chunks",
-    world.map((name) => [name, statSync(join(chunks, name)).size]),
-  );
+  assert(world.length >= 2, "the stage has a chunk of its own");
+  console.log("World chunks", world.map((name) => [name, statSync(join(chunks, name)).size]));
   for (const [route, entry] of Object.entries({
     "/": "(horizon)",
     "/about/": "(classic)/about",
@@ -243,13 +465,21 @@ async function main() {
     const scripts = [...html.matchAll(/src="(\/_next\/static\/chunks\/[^"]+\.js)"/g)].map((match) => match[1]);
     assert(scripts.length);
     const initial = html + manifest + scripts.map((file) => read(join(out, file))).join("");
-    assert(
-      !world.some((file) => initial.includes(file)) &&
-        !/components\/world\/|courtyard\.glb|\/world\/dusk\.svg/.test(initial),
-      route,
-    );
+    assert(!world.some((file) => initial.includes(file)) && !/components\/world\/|\/world\/dusk\.svg/.test(initial), route);
     console.log(route, scripts.length, "initial scripts and route manifest clean");
   }
+}
+
+async function main(args) {
+  const gpu = args.includes("--gpu");
+  const named = args.filter((arg) => arg !== "--gpu");
+  const unknown = named.filter((name) => !Object.hasOwn(parts, name));
+  assert.deepEqual(unknown, [], `parts are ${Object.keys(parts).join(", ")}`);
+  const out = join(root, "out");
+  const shots = join(root, ".verify-shots");
+  mkdirSync(shots, { recursive: true });
+  checkIsolation(out);
+  register("./world/ts-loader.mjs", import.meta.url);
 
   const server = createServer((req, res) => {
     const file = resolveStaticPath(out, req.url ?? "");
@@ -265,39 +495,23 @@ async function main() {
     }
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  const url = `http://127.0.0.1:${server.address().port}/world/`;
-  const errors = [];
-  const chrome = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
-
+  const run = { url: `http://127.0.0.1:${server.address().port}/world/`, shots, errors: [], gpu };
   try {
-    for (const fallback of [false, true]) {
-      const browser = await chromium.launch({
-        ...chrome,
-        args: fallback ? ["--disable-3d-apis"] : ["--use-angle=default", "--ignore-gpu-blocklist"],
-      });
+    for (const name of named.length ? named : Object.keys(parts)) {
+      const started = Date.now();
+      const browser = await launchChrome(name === "fallback" ? NO_GL : gpu ? HARDWARE_GL : SOFTWARE_GL);
       try {
-        await check(browser, { width: 1440, height: 900 }, "desktop", fallback, { url, shots, errors });
-        await check(browser, { width: 390, height: 844 }, "mobile", fallback, { url, shots, errors });
+        await parts[name](browser, run);
       } finally {
         await browser.close();
       }
+      console.log(name, `passed in ${Math.round((Date.now() - started) / 1000)} s`);
     }
-    assert.deepEqual(errors, []);
+    assert.deepEqual(run.errors, []);
     console.log("World passed. Zero console, page, hydration, HTTP or WebGL errors.");
   } finally {
     server.close();
   }
 }
 
-function isMainModule(metaUrl) {
-  if (!process.argv[1]) return false;
-  const entryPath = resolve(process.argv[1]);
-  const modulePath = resolve(fileURLToPath(metaUrl));
-  return process.platform === "win32"
-    ? entryPath.toLowerCase() === modulePath.toLowerCase()
-    : entryPath === modulePath;
-}
-
-if (isMainModule(import.meta.url)) {
-  await main();
-}
+if (isMain(import.meta.url)) await main(process.argv.slice(2));
