@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 // Every material map is drawn on the GPU once at load, so the room ships no texture files.
 // Each sheet tiles: noise wraps on its period, and geometry UVs are in metres.
@@ -188,10 +187,28 @@ export function metricUV(geometry: THREE.BufferGeometry) {
   return geometry;
 }
 
-/** A box with eased edges. The highlight along the edge is what makes a part read as machined. */
+/**
+ * A box with eased edges. The highlight along the edge is what makes a part read as machined.
+ * three's RoundedBoxGeometry only rounds a unit cube correctly: smaller parts shrink and turn inside out.
+ */
 export function block(width: number, height: number, depth: number, radius = 0.003, segments = 3) {
-  const limit = Math.min(width, height, depth) / 2 - 1e-5;
-  return metricUV(new RoundedBoxGeometry(width, height, depth, segments, Math.min(radius, limit)));
+  const edge = Math.min(radius, Math.min(width, height, depth) / 2 - 1e-5);
+  const steps = segments * 2 + 1;
+  const geometry = new THREE.BoxGeometry(1, 1, 1, steps, steps, steps).toNonIndexed();
+  const core = new THREE.Vector3(width, height, depth).divideScalar(2).subScalar(edge);
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  const corner = new THREE.Vector3();
+  const facing = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    facing.fromBufferAttribute(position, i);
+    corner.set(Math.sign(facing.x), Math.sign(facing.y), Math.sign(facing.z));
+    facing.addScaledVector(corner, -0.5 / steps).normalize();
+    corner.multiply(core).addScaledVector(facing, edge);
+    position.setXYZ(i, corner.x, corner.y, corner.z);
+    normal.setXYZ(i, facing.x, facing.y, facing.z);
+  }
+  return metricUV(geometry);
 }
 
 /** A canvas drawing as a texture, for legends, labels and printed sheets. */
