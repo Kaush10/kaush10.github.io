@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer } from "react";
+import { artifacts } from "./plaques";
 
 const endpoint = process.env.NEXT_PUBLIC_SPOTIFY_API_URL;
 const POLL_INTERVAL_MS = 30_000;
@@ -8,16 +9,38 @@ const MAX_RETRY_AFTER_MS = 300_000;
 const MAX_STALE_FAILURES = 2;
 
 export const sleeve = "/world/dusk.svg";
-const preview = {
-  status: "Preview",
-  title: "Afterglow",
-  artist: "Courtyard sessions",
+
+export type MusicTrack = {
+  /** `recent` also covers a track the feed can no longer confirm. */
+  state: "playing" | "recent" | "idle";
+  title: string;
+  artist: string;
+  album: string;
+  art: string;
+  url: string;
+};
+
+const idle: MusicTrack = {
+  state: "idle",
+  title: artifacts.turntable.states.fallbackTitle,
+  artist: artifacts.turntable.states.fallbackArtist,
   album: "",
   art: sleeve,
   url: "",
 };
 
-export type MusicTrack = typeof preview;
+export type Deck = { track: MusicTrack; spinning: boolean };
+export const restingDeck: Deck = { track: idle, spinning: false };
+
+/**
+ * A new track from the feed, or a press of the deck. The visitor's choice holds
+ * until the feed starts or stops playing.
+ */
+export function nextDeck({ track, spinning }: Deck, event: MusicTrack | "toggle"): Deck {
+  if (event === "toggle") return { track, spinning: !spinning };
+  const playing = event.state === "playing";
+  return { track: event, spinning: playing === (track.state === "playing") ? spinning : playing };
+}
 
 export class PollError extends Error {
   retryAfterMs: number | null;
@@ -72,7 +95,7 @@ export function parseTrackPayload(track: unknown): MusicTrack | null {
     throw new PollError("Invalid track");
   }
   return {
-    status: data.isPlaying ? "Live" : "Last played",
+    state: data.isPlaying ? "playing" : "recent",
     title: data.title,
     artist: data.artist,
     album: data.album,
@@ -130,7 +153,8 @@ async function readTrack(url: string, signal: AbortSignal): Promise<MusicTrack |
 }
 
 export function useMusic() {
-  const [music, setMusic] = useState(preview);
+  const [deck, dispatch] = useReducer(nextDeck, restingDeck);
+  const toggle = useCallback(() => dispatch("toggle"), []);
   useEffect(() => {
     if (!endpoint) return;
     const url = endpoint;
@@ -173,10 +197,10 @@ export function useMusic() {
         retryAfterUntil = 0;
         if (track) {
           lastLive = track;
-          setMusic(track);
+          dispatch(track);
         } else {
           lastLive = null;
-          setMusic(preview);
+          dispatch(idle);
         }
       } catch (error) {
         if (disposed || request.signal.aborted) return;
@@ -189,10 +213,10 @@ export function useMusic() {
           nextDelay = RETRY_DELAY_MS;
         }
         if (lastLive && failures <= MAX_STALE_FAILURES) {
-          setMusic({ ...lastLive, status: "Offline · Last synced" });
+          dispatch({ ...lastLive, state: "recent" });
         } else {
           lastLive = null;
-          setMusic({ ...preview, status: "Offline · Preview" });
+          dispatch(idle);
         }
       } finally {
         cleanupTimeout?.();
@@ -224,5 +248,5 @@ export function useMusic() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
-  return music;
+  return { ...deck, toggle };
 }
