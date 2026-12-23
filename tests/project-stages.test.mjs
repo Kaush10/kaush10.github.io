@@ -7,7 +7,7 @@ import { chromium } from "playwright-core";
 import { serve } from "../scripts/serve-export.mjs";
 
 const out = resolve(import.meta.dirname, "../out");
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"];
 const copy = Object.fromEntries(slugs.map(slug =>
   [slug, JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/content/projects/${slug}/copy.json`), "utf8"))]));
 
@@ -210,7 +210,7 @@ describe("Project index", { concurrency: 2 }, () => {
     const filters = page.getByRole("group", { name: "Filter projects" }).getByRole("button");
     await filters.first().press("ArrowRight");
     assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");
-    assert.equal(await page.getByRole("status").innerText().then(text => text.includes("2 of 7 projects")), true);
+    assert.equal(await page.getByRole("status").innerText().then(text => text.includes("2 of 8 projects")), true);
     assert.equal(await filters.nth(1).evaluate(el => el.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }))), true);
     assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");

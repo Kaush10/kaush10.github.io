@@ -191,8 +191,8 @@ test("Wirt Dash gallery clips play inline, keep their posters and stop for reduc
   await page.waitForFunction(() => [...document.querySelectorAll("article video")].every(el => el.paused));
 });
 
-test("all seven exported articles match their editable copy and frame order", () => {
-  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"]) {
+test("all exported articles match their editable copy and frame order", () => {
+  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"]) {
     const copy = JSON.parse(readFileSync(new URL(`../src/content/projects/${slug}/copy.json`, import.meta.url)));
     const html = readFileSync(new URL(`../out/projects/${slug}/index.html`, import.meta.url), "utf8")
       .replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&quot;", '"');

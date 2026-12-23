@@ -84,7 +84,7 @@ export function GameStage() {
         muted loop playsInline preload="none"
         src="/previews/wirt-dash.mp4"
         poster="/prints/wirt-dash-alt.webp"
-        aria-label="Wirt Dash gameplay on the After Hours rooftops"
+        aria-label="Wirt Dash gameplay racing the Gold ghost through Freefall"
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}

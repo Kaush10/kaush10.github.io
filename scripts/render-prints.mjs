@@ -1,11 +1,11 @@
-// Render the seven project covers at 2× the homepage's 850 × 548 slot:
+// Render the project covers at 2× the homepage's 850 × 548 slot:
 //
 //   node --experimental-strip-types --no-warnings scripts/render-prints.mjs [slug ...]
 //
 // Side by side they are one walk through the light at `/`, in the colours
 // measured there: each cover picks up where the one before left off, from the
-// white heat at the limb out to rose, and the last is the night on its other
-// side. Needs Chrome or CHROME_PATH.
+// white heat at the limb out to rose, and the last two are the night on its
+// other side: into its blue edge, then away from it. Needs Chrome or CHROME_PATH.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -20,26 +20,29 @@ const PLUME = [0.075, 0.77];
 
 // The drawing's width, right and top, then the wordmark: an image that wide, some text, or both.
 const covers = [
-  { slug: "vinskal", drawing: [338, -52, -22], mark: 206 },
+  { slug: "vinskal", drawing: [322, -48, -4], mark: 206 },
   { slug: "corp", drawing: [350, -76, -14], text: "Corp" },
   { slug: "ridu-station", drawing: [366, -84, -46], mark: 244 },
   { slug: "thorddd", drawing: [318, -34, -34], text: "ThorDDD" },
   { slug: "rr-custom-homes", drawing: [330, -44, -18], mark: 86, text: "Custom<br>Homes" },
   { slug: "thock-co", drawing: [322, -62, -22], mark: 240 },
-  { slug: "wirt-dash", drawing: [300, -56, -14], mark: 152, night: true },
+  { slug: "cyberworlds", drawing: [322, -49, -20], mark: 236, night: [0.62, 0.02] },
+  { slug: "wirt-dash", drawing: [300, -56, -14], mark: 152, night: [0.02, 0.62] },
 ];
 
 /** The stretch of a ramp from one point to another, left to right across the cover. */
-const across = (ramp, from, to) =>
-  `linear-gradient(97deg, ${ramp.map(([t, hex]) => `${hex} ${((100 * (t - from)) / (to - from)).toFixed(1)}%`).join(",")})`;
+const across = (ramp, from, to) => {
+  const stops = ramp.map(([t, hex]) => [(100 * (t - from)) / (to - from), hex]).sort(([a], [b]) => a - b);
+  return `linear-gradient(97deg, ${stops.map(([at, hex]) => `${hex} ${at.toFixed(1)}%`).join(",")})`;
+};
 
 function light(index, night) {
-  if (night) return across(HANGING_BODY, 0.02, 0.62);
-  const step = (PLUME[1] - PLUME[0]) / (covers.length - 1);
+  if (night) return across(HANGING_BODY, ...night);
+  const step = (PLUME[1] - PLUME[0]) / covers.filter((entry) => !entry.night).length;
   return across(RAMP, PLUME[0] + index * step, PLUME[0] + (index + 1) * step);
 }
 
-function cover({ slug, drawing: [width, right, top], mark, text = "", night = false }, index) {
+function cover({ slug, drawing: [width, right, top], mark, text = "", night }, index) {
   const source = (type) => readFileSync(join(import.meta.dirname, "prints", `${slug}.${type}`));
   const image = mark ? `<img width="${mark}" src="data:image/png;base64,${source("png").toString("base64")}">` : "";
   const [ink, paper] = night ? ["#fccf90", "#0a1a30"] : ["#141413", "#fdf3df"];

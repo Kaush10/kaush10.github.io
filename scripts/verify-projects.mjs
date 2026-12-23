@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { serve } from "./serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"];
 const routes = ["/", "/projects/", ...slugs.map(slug => `/projects/${slug}/`), "/projects/corp/demo/", "/links/"];
 const shots = resolve(import.meta.dirname, "../.verify-shots");
 mkdirSync(shots, { recursive: true });
@@ -65,7 +65,7 @@ async function verify(mobile) {
       await shot("-strip");
     }
     if (name === "projects") {
-      for (const [category, count] of [["Products", 2], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 1], ["All", 7]]) {
+      for (const [category, count] of [["Products", 2], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 2], ["All", 8]]) {
         await button(category).click();
         assert.equal(await page.locator(".specimens li").count(), count);
       }
@@ -154,10 +154,9 @@ async function verify(mobile) {
 }
 
 try {
-  await verify(false);
-  await verify(true);
+  await Promise.all([verify(false), verify(true)]);
   assert.deepEqual(errors, []);
-  console.log("22 route checks at 2x. No console, page, HTTP, image or overflow errors.");
+  console.log(`${2 * routes.length} route checks at 2x. No console, page, HTTP, image or overflow errors.`);
 } finally {
   await browser.close();
   server.close();
