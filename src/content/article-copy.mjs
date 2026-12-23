@@ -1,0 +1,12 @@
+import corp from "./projects/corp/copy.json" with { type: "json" };
+import ridu from "./projects/ridu-station/copy.json" with { type: "json" };
+import homes from "./projects/rr-custom-homes/copy.json" with { type: "json" };
+import thock from "./projects/thock-co/copy.json" with { type: "json" };
+import thor from "./projects/thorddd/copy.json" with { type: "json" };
+import vinskal from "./projects/vinskal/copy.json" with { type: "json" };
+import wirt from "./projects/wirt-dash/copy.json" with { type: "json" };
+
+export const articles = {
+  corp, "ridu-station": ridu, "rr-custom-homes": homes, "thock-co": thock,
+  thorddd: thor, vinskal, "wirt-dash": wirt,
+};
