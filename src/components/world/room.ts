@@ -72,7 +72,11 @@ function windowWall(s: Surfaces) {
 
   // Leaves outside. They are never framed, but they break up the light on the wall.
   const random = sequence(11);
-  const leaf = new THREE.CircleGeometry(0.05, 6).scale(1, 0.34, 1);
+  const blade = new THREE.Shape();
+  blade.moveTo(-0.056, 0);
+  blade.quadraticCurveTo(-0.006, 0.04, 0.056, 0);
+  blade.quadraticCurveTo(-0.006, -0.04, -0.056, 0);
+  const leaf = new THREE.ShapeGeometry(blade, 8);
   const leaves = new THREE.InstancedMesh(leaf, new THREE.MeshBasicMaterial({ color: "#7c8a5a", side: THREE.DoubleSide }), 170);
   const pose = new THREE.Object3D();
   for (let i = 0; i < leaves.count; i++) {
@@ -154,7 +158,7 @@ function branch(s: Surfaces) {
   }
   grow(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(0.12, 1, 0.05), 0.42, 0.0042, 0);
   group.add(mesh(mergeGeometries(twigs), new THREE.MeshStandardMaterial({ color: "#3a2920", roughness: 0.9 })));
-  const petal = new THREE.SphereGeometry(0.007, 8, 5).scale(1, 0.3, 0.86).translate(0.0074, 0, 0);
+  const petal = new THREE.SphereGeometry(0.007, 14, 8).scale(1, 0.3, 0.86).translate(0.0074, 0, 0);
   const flower = mergeGeometries(Array.from({ length: 5 }, (_, i) => petal.clone().rotateZ(0.5).rotateY((i * Math.PI * 2) / 5)));
   const flowers = new THREE.InstancedMesh(flower, new THREE.MeshStandardMaterial({ roughness: 0.8 }), buds.length);
   const pose = new THREE.Object3D();
