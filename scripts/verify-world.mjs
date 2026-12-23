@@ -1,5 +1,5 @@
 // Drive the exported /world/ in headless Chrome. Needs `npm run build` first.
-//   node scripts/verify-world.mjs [desktop] [mobile] [fallback] [motion] [keys] [moods] [--gpu]
+//   node scripts/verify-world.mjs [desktop] [mobile] [zones] [fallback] [motion] [keys] [moods] [--gpu]
 // No part named means all of them. The software rasteriser is the default, --gpu uses the hardware
 // and prints a frame rate. Screenshots go to .verify-shots/.
 import assert from "node:assert/strict";
@@ -16,14 +16,19 @@ const types = {
   ".woff2": "font/woff2",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
+  ".wasm": "application/wasm",
 };
 const HARDWARE_GL = ["--use-angle=default", "--ignore-gpu-blocklist"];
-const MAX_TRANSFER = 2_500_000;
+/** The whole visit, models and light included, on a server that compresses nothing. */
+const MAX_TRANSFER = 9_000_000;
 
 const root = resolve(import.meta.dirname, "..");
 const read = (file) => readFileSync(file, "utf8");
 const { artifacts, hud } = JSON.parse(read(join(root, "src/components/world/plaques.json")));
-const STOPS = ["overview", "keyboard", "riduMonitor", "thorHandheld", "turntable", "gamesShelf", "deskIndex"];
+const STOPS = ["overview", "projects", "keyboard", "rig", "music", "games"];
+const games = JSON.parse(read(join(root, "src/content/games.json")));
 const nameOf = (stop) => (stop === "overview" ? hud.overview.label : artifacts[stop].title);
 
 export function resolveStaticPath(outDir, rawUrl) {
@@ -83,15 +88,13 @@ export async function withPage(browser, options, errors, run) {
     page.on("response", (response) => {
       if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
     });
-    page.on("request", (request) => {
-      if (new URL(request.url()).pathname.endsWith(".glb")) errors.push(`model requested: ${request.url()}`);
-    });
     return await run(page);
   } finally {
     await page.close();
   }
 }
 
+const pressedRow = (page) => page.locator('.case[aria-pressed="true"]');
 const hashOf = (page) => page.evaluate(() => location.hash);
 const rail = (page, stop) => page.locator(".rail").getByRole("button", { name: nameOf(stop), exact: true });
 const heading = (page, stop) => page.getByRole("heading", { level: 2, name: nameOf(stop), exact: true });
@@ -116,10 +119,13 @@ async function assertFits(page, label) {
     const flat = document.querySelector(".directory");
     for (const el of document.querySelectorAll("body, header, header *, .rail, .rail *, .hint, .plaque, article, article *, .directory *")) {
       if (!visible(el)) continue;
+      // A strip of covers or tabs slides sideways, so what is in it may lie past the edge.
+      if (el.closest(".strip") && el.closest(".strip").scrollWidth > el.closest(".strip").clientWidth) continue;
       const box = el.getBoundingClientRect();
       if (box.left < -1 || box.right > innerWidth + 1) note("off the side", el);
       if (!flat && (box.top < -1 || box.bottom > innerHeight + 1)) note("off the page", el);
-      if (el.clientWidth && el.scrollWidth > el.clientWidth + 1) note("text cut", el);
+      // The strip of covers bleeds to the edge of the panel, past the box it is in.
+      if (el.clientWidth && el.scrollWidth > el.clientWidth + 1 && !el.querySelector(".strip")) note("text cut", el);
     }
     if (flat) return found;
     const card = document.querySelector(".plaque");
@@ -201,17 +207,16 @@ async function desktop(browser, { url, shots, errors }) {
       assert.equal(await rail(page, stop).getAttribute("aria-current"), "true");
       await assertFits(page, `desktop ${stop}`);
       await page.screenshot({ path: join(shots, `world-desktop-${stop}.png`), timeout: 90_000 });
-      if (stop === "turntable") await deck(page);
+      if (stop === "music") await deck(page);
     }
-    assert(await page.locator('.plaque a[href="/projects/vinskal/"]').isVisible());
-    console.log("desktop: seven stops by rail, live-only deck");
+    console.log("desktop: six stops by rail, live-only deck");
 
     const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-current"));
     await page.keyboard.press("Escape");
     await arrived(page, "overview");
     assert.equal(await focused(), "true", "Escape returns focus to the rail");
     assert(!(await page.locator(".hint").isVisible()), "the hint does not come back");
-    for (const [key, stop] of [["ArrowRight", "keyboard"], ["ArrowLeft", "overview"], ["ArrowLeft", "deskIndex"]]) {
+    for (const [key, stop] of [["ArrowRight", "projects"], ["ArrowLeft", "overview"], ["ArrowLeft", "games"]]) {
       await page.keyboard.press(key);
       await arrived(page, stop);
     }
@@ -231,7 +236,7 @@ async function desktop(browser, { url, shots, errors }) {
     await arrived(page, "overview");
     console.log("desktop: arrows, Escape, close, editable and modifier guards");
 
-    for (const id of ["turntable", "keyboard", "deskIndex"]) {
+    for (const id of ["music", "rig", "games"]) {
       await page.mouse.click(...(await aim(page, id)));
       await arrived(page, id);
       assert.equal(await page.locator(".chip.shown").count(), 0, "the chip leaves with the pick");
@@ -247,8 +252,8 @@ async function desktop(browser, { url, shots, errors }) {
       }, size);
       await frames(page);
     }
-    await page.evaluate(() => (location.hash = "thorHandheld"));
-    await arrived(page, "thorHandheld");
+    await page.evaluate(() => (location.hash = "rig"));
+    await arrived(page, "rig");
     await page.evaluate(() => (location.hash = "nowhere"));
     await settled(page, "overview");
     assert.equal(await page.locator(".plaque article").count(), 0);
@@ -263,8 +268,8 @@ async function desktop(browser, { url, shots, errors }) {
     console.log("desktop: empty canvas, hashchange, unknown hash, 200% zoom");
   });
   await withPage(browser, options, errors, async (page) => {
-    await page.goto(`${url}#gamesShelf`);
-    await arrived(page, "gamesShelf");
+    await page.goto(`${url}#games`);
+    await arrived(page, "games");
     assert(await page.getByRole("heading", { name: "Zenless Zone Zero" }).isVisible());
     await page
       .locator("canvas")
@@ -274,9 +279,93 @@ async function desktop(browser, { url, shots, errors }) {
   });
 }
 
+/** Playback comes from the feed alone. Nothing here starts the record. */
 async function deck(page) {
   await page.locator(".plaque .track").waitFor();
-  assert.equal(await page.locator(".plaque button[aria-pressed]").count(), 0);
+  assert.equal(await page.locator(".plaque .track button").count(), 0);
+}
+
+/** Move over the canvas until something on it can be pressed. */
+async function findPressable(page, points) {
+  for (const [x, y] of points) {
+    await page.mouse.move(x, y);
+    await frames(page, 2);
+    if ((await page.locator("canvas").evaluate((el) => el.style.cursor)) === "pointer") return [x, y];
+  }
+  assert.fail("nothing to press on the model");
+}
+
+/** The three browsers. Each works from its panel and from the model, and the two stay in step. */
+async function zones(browser, { url, shots, errors }) {
+  const options = { ...deviceFor(1440, 900).options, reducedMotion: "reduce" };
+  const shoot = (page, name) => page.screenshot({ path: join(shots, `world-zone-${name}.png`), timeout: 90_000 });
+  await withPage(browser, options, errors, async (page) => {
+    const title = page.locator(".plaque .detail h3");
+    await page.goto(`${url}#projects`);
+    await arrived(page, "projects");
+    const tabs = page.locator(".plaque .tabs button");
+    const names = await tabs.allTextContents();
+    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "About"]);
+    for (const [i, name] of names.entries()) {
+      await tabs.nth(i).click();
+      assert.equal(await title.textContent(), name);
+      const href = await page.locator(".plaque .actions a").first().getAttribute("href");
+      assert(href.startsWith("/") && resolveStaticPath(join(root, "out"), href), href);
+      statSync(resolveStaticPath(join(root, "out"), href));
+    }
+    // The monitor lists the same projects down its left side.
+    const column = Array.from({ length: 24 }, (_, i) => [150 + (i % 2) * 60, 700 - i * 22]);
+    await page.mouse.click(...(await findPressable(page, column)));
+    await frames(page, 2);
+    const picked = await title.textContent();
+    assert.notEqual(picked, "About", "the monitor picks a project");
+    await page.keyboard.press("Escape");
+    await arrived(page, "overview");
+    await page.keyboard.press("1");
+    await arrived(page, "projects");
+    assert.equal(await title.textContent(), picked, "the project stays open");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await title.textContent(), names[(names.indexOf(picked) + 1) % names.length]);
+    await shoot(page, "projects");
+    console.log("zones: eight projects by tab, by key and on the monitor");
+
+    await page.keyboard.press("4");
+    await arrived(page, "music");
+    const covers = page.locator(".plaque .covers button");
+    assert((await covers.count()) >= 6);
+    await covers.nth(1).click();
+    const name = await covers.nth(1).getAttribute("aria-label");
+    assert.equal(await title.textContent(), name);
+    const player = page.locator(".plaque .actions button");
+    assert.equal(await player.textContent().then((words) => words.trim()), artifacts.music.rack.load);
+    await player.click();
+    assert.equal(await player.textContent().then((words) => words.trim()), artifacts.music.rack.eject);
+    await frames(page);
+    await shoot(page, "music");
+    await player.click();
+    await covers.nth(1).click();
+    assert.equal(await title.count(), 0, "the disc goes back");
+    await page.mouse.click(...(await findPressable(page, Array.from({ length: 30 }, (_, i) => [560 + (i % 10) * 40, 460 - Math.floor(i / 10) * 60]))));
+    await title.waitFor();
+    console.log("zones: a CD out, into the player and back, from the panel and from the rack");
+
+    await page.keyboard.press("5");
+    await arrived(page, "games");
+    const rows = page.locator(".plaque .games li");
+    assert.equal(await rows.count(), 3);
+    await page.getByRole("button", { name: new RegExp(`^${artifacts.games.libraryLabel}`) }).click();
+    assert.equal(await rows.count(), games.length);
+    await page.getByRole("button", { name: "Cyberpunk 2077", exact: true }).click();
+    assert.equal(await pressedRow(page).count(), 1);
+    await frames(page);
+    await shoot(page, "games");
+    await page.getByRole("button", { name: "Cyberpunk 2077", exact: true }).click();
+    assert.equal(await pressedRow(page).count(), 0, "the case goes back");
+    await page.mouse.click(...(await findPressable(page, Array.from({ length: 30 }, (_, i) => [200 + (i % 10) * 60, 360 + Math.floor(i / 10) * 60]))));
+    await pressedRow(page).waitFor({ state: "attached" });
+    assert.equal(await page.locator(".sound").count(), games.some(({ audioSrc }) => audioSrc) ? 1 : 0);
+    console.log("zones: top three, library and a case from either side");
+  });
 }
 
 /** The pager, swipes, target sizes, and a phone on its side. */
@@ -304,12 +393,12 @@ async function mobile(browser, { url, shots, errors }) {
     await next.tap();
     await arrived(page, "overview");
     await back.tap();
-    await arrived(page, "deskIndex");
+    await arrived(page, "games");
     await swipe(page, ".plaque .about", 120);
-    await arrived(page, "gamesShelf");
+    await arrived(page, "music");
     await swipe(page, ".pager p", -120);
-    await arrived(page, "deskIndex");
-    console.log("mobile: seven stops by pager, wrap, swipes, 44 px targets");
+    await arrived(page, "games");
+    console.log("mobile: six stops by pager, wrap, swipes, 44 px targets");
 
     await page.setViewportSize({ width: 844, height: 390 });
     for (const stop of STOPS) {
@@ -318,7 +407,7 @@ async function mobile(browser, { url, shots, errors }) {
       await assertFits(page, `landscape ${stop}`);
       await page.screenshot({ path: join(shots, `world-landscape-${stop}.png`), timeout: 90_000 });
     }
-    console.log("mobile: seven stops in landscape");
+    console.log("mobile: six stops in landscape");
   });
 }
 
@@ -338,19 +427,19 @@ async function keys(browser, { url, errors }) {
     await page.goto(url);
     await arrived(page, "overview");
     // The keyboard comes last, because it keeps the digits once the camera is on it.
-    for (const digit of [6, 5, 4, 3, 2, 1]) {
+    for (const digit of [5, 4, 3, 1, 2]) {
       await page.keyboard.press(String(digit));
       await arrived(page, STOPS[digit]);
     }
-    for (const code of ["Digit1", "Digit2", "Digit6", "BracketLeft", "BracketRight"]) {
+    for (const code of ["Digit1", "Digit2", "Digit5", "BracketLeft", "BracketRight"]) {
       assert.equal(await typed(page, code), true, `${code} presses its key`);
       assert.equal(await hashOf(page), "#keyboard", `${code} does not leave the keyboard`);
     }
-    console.log("keys: 1 to 6, and the Neo Ergo types its own digits and brackets");
+    console.log("keys: 1 to 5, and the keyboard types its own digits and brackets");
 
     for (const [key, stop] of [
-      ["Escape", "overview"], ["]", "keyboard"], ["ArrowRight", "riduMonitor"], ["]", "thorHandheld"],
-      ["[", "riduMonitor"], ["[", "keyboard"], ["Escape", "overview"], ["[", "deskIndex"], ["]", "overview"],
+      ["Escape", "overview"], ["]", "projects"], ["ArrowRight", "keyboard"], ["ArrowRight", "rig"], ["]", "music"],
+      ["[", "rig"], ["[", "keyboard"], ["Escape", "overview"], ["[", "games"], ["]", "overview"],
     ]) {
       await page.keyboard.press(key);
       await arrived(page, stop);
@@ -377,12 +466,12 @@ async function keys(browser, { url, errors }) {
     await arrived(page, "overview");
     await page.locator(".mood button").last().click();
     await page.keyboard.press("3");
-    await arrived(page, "thorHandheld");
+    await arrived(page, "rig");
     console.log("keys: modifiers and fields are left alone, and a pressed button does not hold on to them");
   });
 }
 
-/** Text on the interface with less than 4.5:1 contrast against the paper it is on. */
+/** Text on the interface with less than 4.5:1 contrast against the panel it is on. */
 const faint = (page) =>
   page.evaluate(() => {
     const light = (color) => {
@@ -427,8 +516,8 @@ async function moods(browser, { url, shots, errors }) {
   async function relight(width, height) {
     const { name, options } = deviceFor(width, height);
     await withPage(browser, { ...options, reducedMotion: "reduce" }, errors, async (page) => {
-      await page.goto(`${url}#riduMonitor`);
-      await arrived(page, "riduMonitor");
+      await page.goto(`${url}#projects`);
+      await arrived(page, "projects");
       const tones = {};
       for (const mood of MOODS) {
         await button(page, mood).click();
@@ -440,14 +529,15 @@ async function moods(browser, { url, shots, errors }) {
         tones[mood] = await tone(page);
         await page.screenshot({ path: join(shots, `world-${name}-${mood}.png`), timeout: 90_000 });
       }
-      const { daylight, golden, night } = tones;
-      assert(golden.r / golden.b > daylight.r / daylight.b, "golden hour is warmer than daylight");
-      assert(night.sum < golden.sum && golden.sum < daylight.sum, "the room darkens as the evening goes on");
+      const { afterHours, twilight, studioLamp } = tones;
+      const warmth = ({ r, b }) => r / b;
+      assert(warmth(studioLamp) > warmth(afterHours) && warmth(afterHours) > warmth(twilight), "the lamps are warm and the dusk is cool");
+      for (const [mood, { sum }] of Object.entries(tones)) assert(sum > 45 && sum < 330, `${mood} is a night that can be seen: ${sum}`);
       console.log("moods:", name, "average colour", JSON.stringify(tones));
       if (name === "mobile") return;
       await page.reload();
-      await pressed(page, "night");
-      await lit(page, "night");
+      await pressed(page, "studioLamp");
+      await lit(page, "studioLamp");
       console.log("moods: kept over a reload");
     });
   }
@@ -462,9 +552,9 @@ async function moods(browser, { url, shots, errors }) {
         }),
       );
       await page.goto(url);
-      await pressed(page, "daylight");
-      await button(page, "night").click();
-      await pressed(page, "night");
+      await pressed(page, "afterHours");
+      await button(page, "twilight").click();
+      await pressed(page, "twilight");
       console.log("moods: work with storage blocked");
     });
   }
@@ -489,10 +579,12 @@ async function assertDirectory(page, label) {
   await page.locator(".directory").waitFor();
   for (const stop of STOPS.slice(1)) assert(await heading(page, stop).isVisible(), `${label} ${stop}`);
   const hrefs = await page.locator(".directory article a").evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  const expected = Object.values(artifacts).flatMap(({ primaryAction, secondaryAction, links = [] }) =>
-    [primaryAction, secondaryAction, ...links].flatMap((action) => action?.href ?? []),
+  const expected = Object.values(artifacts).flatMap(({ primaryAction, secondaryAction, about }) =>
+    [primaryAction, secondaryAction, about].flatMap((action) => action?.href ?? []),
   );
   assert.deepEqual(expected.filter((href) => !hrefs.includes(href)), [], label);
+  assert(hrefs.includes("/projects/vinskal/") && hrefs.includes("/projects/ridu-station/"), `${label} projects`);
+  assert.equal(await page.locator(".directory .games li").count(), games.length, label);
   await assertFits(page, label);
   await page.mouse.wheel(0, 600);
   await page.waitForFunction(() => scrollY > 0);
@@ -557,14 +649,14 @@ async function motion(browser, { url, errors, gpu }) {
     await flick({ deltaY: 100, ctrlKey: true });
     assert.equal(await hashOf(page), "", "pinch zoom is not a step");
     await flick({ deltaY: 100 });
-    await arrived(page, "keyboard");
+    await arrived(page, "projects");
     await page.waitForTimeout(900);
     await page.mouse.wheel(0, -120);
     await arrived(page, "overview");
     console.log("motion: one stop per wheel gesture");
 
     assert.equal(await typed(page, "KeyA"), false, "the overview does not type");
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("2");
     await arrived(page, "keyboard");
     assert.equal(await typed(page, "KeyA"), true, "a letter presses its key");
     assert.equal(await typed(page, "Space"), true, "Space types while the rail has focus");
@@ -591,7 +683,7 @@ async function motion(browser, { url, errors, gpu }) {
     });
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    await arrived(page, "thorHandheld");
+    await arrived(page, "music");
     console.log("motion: drag, hidden tab, interrupted move");
 
     // The software rasteriser is slow enough to step down on its own.
@@ -601,9 +693,9 @@ async function motion(browser, { url, errors, gpu }) {
 
     await page.locator(".mood button").last().click();
     await frames(page, 2);
-    assert.equal(await page.locator("canvas").getAttribute("data-mood"), "daylight", "night does not fall at once");
-    await page.locator('canvas[data-mood="night"]').waitFor({ timeout: 90_000 });
-    console.log("motion: night falls gradually");
+    assert.equal(await page.locator("canvas").getAttribute("data-mood"), "afterHours", "the light does not jump");
+    await page.locator('canvas[data-mood="studioLamp"]').waitFor({ timeout: 90_000 });
+    console.log("motion: the light changes gradually");
 
     const resting = (wanted) =>
       page.waitForFunction((rest) => performance.now() - window.lastRequest > 1500 === rest, wanted, { polling: 250, timeout: 60_000 });
@@ -614,7 +706,7 @@ async function motion(browser, { url, errors, gpu }) {
   });
 }
 
-const parts = { desktop, mobile, fallback, motion, keys, moods };
+const parts = { desktop, mobile, zones, fallback, keys, moods, motion };
 
 /** The studio's code may load on /world/ only. */
 function checkIsolation(out) {

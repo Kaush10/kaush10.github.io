@@ -72,17 +72,12 @@ describe("verify-world.mjs helpers", () => {
         withPage({ newPage: async () => page }, {}, errors, () => {
           listeners.pageerror(new Error("boom"));
           listeners.response({ status: () => 404, url: () => "http://127.0.0.1/missing.js" });
-          listeners.request({ url: () => "http://127.0.0.1/world/room.glb" });
           throw new Error("check failed");
         }),
       /check failed/,
     );
     assert.equal(closed, 1);
-    assert.deepEqual(errors, [
-      "boom",
-      "404 http://127.0.0.1/missing.js",
-      "model requested: http://127.0.0.1/world/room.glb",
-    ]);
+    assert.deepEqual(errors, ["boom", "404 http://127.0.0.1/missing.js"]);
   });
 });
 

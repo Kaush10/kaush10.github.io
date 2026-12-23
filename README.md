@@ -21,7 +21,7 @@ Each section lives in its own Next.js App Router route group with an isolated st
 
 - **Horizon** [`/`](https://kaushrajesh.com/): Opening WebGL horizon with act-by-act paging and project previews.
 - **Projects** [`/projects/`](https://kaushrajesh.com/projects/): Filterable archive and seven case studies: [Vinskal](https://kaushrajesh.com/projects/vinskal/), [Corp](https://kaushrajesh.com/projects/corp/), [Ridu Station](https://kaushrajesh.com/projects/ridu-station/), [ThorDDD](https://kaushrajesh.com/projects/thorddd/), [R&R Custom Homes](https://kaushrajesh.com/projects/rr-custom-homes/), [Thock & Co.](https://kaushrajesh.com/projects/thock-co/), and [Wirt Dash](https://kaushrajesh.com/projects/wirt-dash/). Includes the seeded local Corp demo at [`/projects/corp/demo/`](https://kaushrajesh.com/projects/corp/demo/) and the playable Wirt Dash demo at [`/wirt-dash/`](https://kaushrajesh.com/wirt-dash/).
-- **World** [`/world/`](https://kaushrajesh.com/world/): Interactive Three.js 3D studio with project artifacts, live Spotify turntable, games shelf, and a non-WebGL directory fallback.
+- **World** [`/world/`](https://kaushrajesh.com/world/): Interactive Three.js 3D studio at night: a project viewer on the monitor, a listening table with a live Spotify turntable and CD rack, a games wall, and a directory for browsers without WebGL. Its models come from Blender scripts in [`assets/blender/`](assets/blender/README.md).
 - **Links** [`/links/`](https://kaushrajesh.com/links/): Direct index of case studies, live demos, external profiles, and resume PDF.
 - **About** [`/about/`](https://kaushrajesh.com/about/): Bio, work timeline, and resume PDF.
 

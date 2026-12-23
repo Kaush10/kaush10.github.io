@@ -3,8 +3,8 @@ import { fontVariables } from "@/app/fonts";
 import "./world.css";
 
 export const viewport: Viewport = {
-  themeColor: "#cdb797",
-  colorScheme: "light",
+  themeColor: "#0a0910",
+  colorScheme: "dark",
   viewportFit: "cover",
 };
 

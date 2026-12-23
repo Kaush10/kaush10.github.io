@@ -24,8 +24,8 @@ export type MusicTrack = {
 
 const idle: MusicTrack = {
   state: "idle",
-  title: artifacts.turntable.states.fallbackTitle,
-  artist: hasFeed ? artifacts.turntable.states.fallbackArtist : "",
+  title: artifacts.music.states.fallbackTitle,
+  artist: hasFeed ? artifacts.music.states.fallbackArtist : "",
   album: "",
   art: sleeve,
   url: "",

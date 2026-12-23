@@ -1,9 +1,9 @@
 /** What each tier spends, as a share of the best. Pixels cost the most, so they go first. */
 export const TIERS = [
-  { pixels: 1, shadow: 1 },
-  { pixels: 0.82, shadow: 1 },
-  { pixels: 0.67, shadow: 0.5 },
-  { pixels: 0.5, shadow: 0.5 },
+  { pixels: 1, mirror: true },
+  { pixels: 0.82, mirror: true },
+  { pixels: 0.67, mirror: true },
+  { pixels: 0.5, mirror: false },
 ] as const;
 
 export type Quality = {

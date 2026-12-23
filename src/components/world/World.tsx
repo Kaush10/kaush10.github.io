@@ -2,19 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ROOMS } from "@/components/rooms";
-import games from "@/content/games.json";
-import { createGameThemes, type GameThemes } from "./artifacts/game-themes";
+import { createGameThemes } from "./artifacts/game-themes";
+import { clipsOf, useCatalog, type Disc, type Entry, type Game } from "./catalog";
+import { Action, CdRack, GameList, GamesWall, Label, NowPlaying, Playlists, Projects, Specs, type Music } from "./labels";
 import { MOODS, moodLabel, recallMood, rememberMood, type Mood } from "./mood";
-import { hasFeed, sleeve, useMusic, type Deck } from "./music";
-import { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel, type ArtifactId, type StopId } from "./plaques";
+import { sleeve, useMusic } from "./music";
+import { STOPS, hud, page, stopFromHash, stopLabel, type ArtifactId, type StopId } from "./plaques";
 import type { Cover } from "./shots";
 import type { Stage } from "./stage";
-
-const ARTIFACTS = STOPS.filter((id) => id !== "overview");
-/** A game plays the file it names as `audioSrc`, such as `/world/audio/deadlock.mp3`. */
-const clips: Record<string, string> = Object.fromEntries(
-  games.flatMap((game: { mark: string; audioSrc?: string }) => (game.audioSrc ? [[game.mark, game.audioSrc]] : [])),
-);
 
 // The address bar owns the current stop. `replaceState` is silent, so `go` announces it.
 function subscribeToHash(changed: () => void) {
@@ -27,7 +22,7 @@ function go(stop: StopId) {
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
-/** The saved mood is read once, after the server's daylight has hydrated. */
+/** The saved mood is read once, after the server's first mood has hydrated. */
 const subscribeToNothing = () => () => {};
 
 const neighbour = (stop: StopId, by: number) => STOPS[(STOPS.indexOf(stop) + by + STOPS.length) % STOPS.length];
@@ -87,7 +82,7 @@ const browserKeeps = (element: HTMLElement, code: string) =>
 
 const STEPS: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1, "[": -1, "]": 1 };
 
-/** The stop a key asks for. The Neo Ergo has digits and brackets of its own, so there they are typed. */
+/** The stop a key asks for. The keyboard has digits and brackets of its own, so there they are typed. */
 function stopForKey(key: string, stop: StopId) {
   if (key === "Escape") return "overview";
   if (key.length === 1 && stop === "keyboard") return undefined;
@@ -115,129 +110,12 @@ export function routeKey(event: KeyPress, target: HTMLElement, stop: StopId): St
   return browserKeeps(target, event.code) ? null : "type";
 }
 
-type Music = Deck & { art: string; onArtError(): void };
+type Content = { entries: Entry[]; games: Game[]; discs: Disc[]; music: Music };
 
-function Action({ href, children }: { href: string; children: React.ReactNode }) {
-  const external = !href.startsWith("/");
-  return (
-    <a className="action" href={href} {...(external && { target: "_blank", rel: "noreferrer" })}>
-      {children} <span aria-hidden>{external ? "↗" : "→"}</span>
-    </a>
-  );
-}
-
-function Track({ track, art, onArtError }: Music) {
-  return (
-    <div className="track">
-      {/* The feed supplies remote, changing image URLs and the site is a static export. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={art} alt="" width="72" height="72" onError={onArtError} />
-      <div>
-        <p className="eyebrow">{artifacts.turntable.states[track.state]}</p>
-        <h3>{track.title}</h3>
-        {track.artist && <p>{track.artist}</p>}
-        {track.album && <p>{track.album}</p>}
-      </div>
-    </div>
-  );
-}
-
-const useThemes = (themes: GameThemes) => useSyncExternalStore(themes.subscribe, themes.state, themes.state);
-
-/** Covers its row. Pointing at it previews the theme, pressing it pulls the case out and holds the theme. */
-function ThemeButton({ themes, mark, title }: { themes: GameThemes; mark: string; title: string }) {
-  const { selected, playing } = useThemes(themes);
-  return (
-    <button
-      type="button"
-      className="theme"
-      aria-label={`${title} theme`}
-      aria-pressed={selected === mark}
-      data-playing={playing === mark || undefined}
-      onClick={() => themes.select(mark)}
-      onPointerEnter={() => themes.hover(mark)}
-      onPointerLeave={() => themes.hover(null)}
-      onFocus={() => themes.hover(mark)}
-      onBlur={() => themes.hover(null)}
-    />
-  );
-}
-
-function SoundButton({ themes }: { themes: GameThemes }) {
-  const { muted } = useThemes(themes);
-  return (
-    <button type="button" className="sound" aria-pressed={!muted} onClick={() => themes.mute(!muted)}>
-      sound <span aria-hidden className="disc" />
-    </button>
-  );
-}
-
-/** `themes` is left out where there is no shelf to play them. */
-function Games({ themes }: { themes?: GameThemes }) {
-  return (
-    <ul className="games">
-      {games.map((game) => (
-        <li key={game.mark}>
-          {themes && clips[game.mark] && <ThemeButton themes={themes} mark={game.mark} title={game.title} />}
-          <b aria-hidden style={{ "--game": game.ink } as React.CSSProperties}>
-            {game.mark}
-          </b>
-          {game.title ? (
-            <div>
-              <p className="eyebrow">
-                {game.status} · {game.platform}
-              </p>
-              <h3>{game.title}</h3>
-              <p>{game.note}</p>
-            </div>
-          ) : (
-            <p>{artifacts.gamesShelf.openSlotLabel}</p>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function OtherWork() {
-  return (
-    <ul className="index">
-      {artifacts.deskIndex.links.map(({ slug, title, caption, href }) => (
-        <li key={slug}>
-          <Action href={href}>{title}</Action>
-          <p>{caption}</p>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-type LabelProps = { id: ArtifactId; music: Music; themes?: GameThemes };
-
-function Label({ id, music, themes }: LabelProps) {
-  const { eyebrow, title, caption, detail, primaryAction, secondaryAction } = plaque(id);
-  const primaryHref = id === "turntable" ? music.track.url : primaryAction?.href;
-  return (
-    <>
-      <div className="about">
-        <p className="eyebrow">{eyebrow}</p>
-        <h2>{title}</h2>
-        {(id !== "turntable" || hasFeed) && <p className="caption">{caption}</p>}
-        {detail && <p>{detail}</p>}
-      </div>
-      {/* Not announced: the track changes on its own, and the links follow in reading order. */}
-      <div className="body" aria-live="off">
-        {id === "turntable" && <Track {...music} />}
-        {id === "gamesShelf" && <Games themes={themes} />}
-        {id === "gamesShelf" && themes && Object.keys(clips).length > 0 && <SoundButton themes={themes} />}
-        {id === "deskIndex" && <OtherWork />}
-        <div className="actions">
-          {primaryAction && primaryHref && <Action href={primaryHref}>{primaryAction.label}</Action>}
-          {secondaryAction && <Action href={secondaryAction.href}>{secondaryAction.label}</Action>}
-        </div>
-      </div>
-    </>
-  );
+/** Open a link that was pressed on the monitor. */
+function visit(href: string) {
+  if (href.startsWith("/")) location.assign(href);
+  else window.open(href, "_blank", "noopener,noreferrer");
 }
 
 function MoodSwitch({ mood, onPick }: { mood: Mood; onPick(mood: Mood): void }) {
@@ -271,22 +149,49 @@ function Header({ ref, children }: { ref?: React.Ref<HTMLElement>; children?: Re
 }
 
 /** Every label on one page, for a browser that cannot draw the room. */
-function Directory({ music }: { music: Music }) {
+function Directory({ entries, games, discs, music }: Content) {
+  const stations: Record<ArtifactId, React.ReactNode> = {
+    projects: (
+      <ul className="index">
+        {entries.map(({ slug, title, summary, href }) => (
+          <li key={slug}>
+            <Action href={href}>{title}</Action>
+            <p>{summary}</p>
+          </li>
+        ))}
+      </ul>
+    ),
+    keyboard: null,
+    rig: <Specs />,
+    music: (
+      <>
+        <NowPlaying {...music} />
+        <Playlists discs={discs} />
+      </>
+    ),
+    games: <GameList games={games} />,
+  };
   return (
     <main className="directory">
       <Header />
       <h1>{page.fallbackHeading}</h1>
       <p className="note">{page.fallbackNote}</p>
-      {ARTIFACTS.map((id) => (
+      {STOPS.filter((id) => id !== "overview").map((id) => (
         <article key={id} id={id}>
-          <Label id={id} music={music} />
+          <Label id={id}>{stations[id]}</Label>
         </article>
       ))}
     </main>
   );
 }
 
-function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
+/** Whether a strip can move sideways under the pointer. It then keeps the wheel and the swipe. */
+const slides = (target: EventTarget) => {
+  const strip = (target as Element).closest(".strip");
+  return strip !== null && strip.scrollWidth > strip.clientWidth;
+};
+
+function Studio({ entries, games, discs, music, onFail }: Content & { onFail: () => void }) {
   const view = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const header = useRef<HTMLElement>(null);
@@ -295,26 +200,32 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
   const chip = useRef<HTMLParagraphElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const [turnWheel] = useState(wheelSteps);
-  const [themes] = useState(() => createGameThemes(clips));
+  const [themes] = useState(() => createGameThemes(clipsOf(games)));
   const [stage, setStage] = useState<Stage>();
   const [hovered, setHovered] = useState<ArtifactId | null>(null);
   const [toured, setToured] = useState(false);
+  const [project, setProject] = useState(0);
+  const [pickedDisc, setPickedDisc] = useState<string | null>(null);
+  const [loadedDisc, setLoadedDisc] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState(false);
   const stop = useSyncExternalStore(subscribeToHash, () => stopFromHash(location.hash), () => "overview" as const);
   const at = STOPS.indexOf(stop);
-  const saved = useSyncExternalStore(subscribeToNothing, recallMood, () => "daylight" as const);
+  const saved = useSyncExternalStore(subscribeToNothing, recallMood, () => MOODS[0]);
   const [picked, setPicked] = useState<Mood | null>(null);
   const mood = picked ?? saved;
   if (stop !== "overview" && !toured) setToured(true);
+  const pickDisc = useCallback((id: string) => setPickedDisc((now) => (now === id ? null : id)), []);
 
   useEffect(() => {
     const element = canvas.current!;
     const controller = new AbortController();
     const { signal } = controller;
     async function start() {
-      const context = element.getContext("webgl2", { alpha: false, antialias: true });
+      const context = element.getContext("webgl2", { alpha: false, antialias: false });
       if (!context) return onFail();
       const { mount } = await import("./stage");
-      setStage(await mount(element, context, { pick: go, hover: setHovered, toggleDeck() {}, themes }, signal));
+      const events = { pick: go, hover: setHovered, project: setProject, visit, pickDisc, loadDisc: setLoadedDisc, themes };
+      setStage(await mount(element, context, events, entries, signal));
     }
     element.addEventListener("webglcontextlost", onFail, { signal });
     start().catch((error) => {
@@ -323,11 +234,11 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
       onFail();
     });
     return () => controller.abort();
-  }, [onFail, themes]);
+  }, [entries, onFail, pickDisc, themes]);
 
   useEffect(() => {
     // `go` announces a stop inside the click or key press that asked for it, in time to unlock audio.
-    const unlock = () => stopFromHash(location.hash) === "gamesShelf" && themes.unlock();
+    const unlock = () => stopFromHash(location.hash) === "games" && themes.unlock();
     const hush = () => document.hidden && themes.leave();
     const gestures = ["hashchange", "click", "keydown"];
     gestures.forEach((name) => window.addEventListener(name, unlock));
@@ -338,7 +249,7 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
     };
   }, [themes]);
   useEffect(() => {
-    if (stop === "gamesShelf") return themes.leave;
+    if (stop === "games") return themes.leave;
   }, [stop, themes]);
 
   useEffect(() => {
@@ -358,8 +269,17 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
     const room = getComputedStyle(view.current!).getPropertyValue("--room");
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", room);
   }, [mood]);
-  useEffect(() => stage?.artwork(music.art), [stage, music.art]);
-  useEffect(() => stage?.spin(music.spinning), [stage, music.spinning]);
+  useEffect(() => stage?.listen(music.track, music.art), [stage, music.track, music.art]);
+  useEffect(() => stage?.project(project), [stage, project]);
+  useEffect(() => stage?.rack(discs), [stage, discs]);
+  // The disc goes back into the rack when the visitor walks away. The one in the player stays.
+  const inHand = stop === "music" ? pickedDisc : null;
+  useEffect(() => stage?.disc(inHand, loadedDisc), [stage, discs, inHand, loadedDisc]);
+  useEffect(() => {
+    themes.stock(clipsOf(games));
+    stage?.library(games);
+  }, [stage, themes, games]);
+  useEffect(() => stage?.drawer(drawer), [stage, drawer]);
 
   useEffect(() => {
     const held = new Set<string>();
@@ -397,7 +317,7 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
 
   function onWheel(event: React.WheelEvent) {
     const plaque = card.current!;
-    if (event.ctrlKey) return;
+    if (event.ctrlKey || slides(event.target)) return;
     if (plaque.contains(event.target as Node) && plaque.scrollHeight > plaque.clientHeight) return;
     const { deltaX, deltaY, deltaMode, timeStamp } = event;
     const delta = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
@@ -408,7 +328,7 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
   function onPointerDown(event: React.PointerEvent) {
     if (event.pointerType !== "touch" || !event.isPrimary) return;
     const ours = [rail, card].some((part) => part.current!.contains(event.target as Node));
-    swipe.current = ours ? { x: event.clientX, y: event.clientY } : null;
+    swipe.current = ours && !slides(event.target) ? { x: event.clientX, y: event.clientY } : null;
   }
 
   function onPointerUp(event: React.PointerEvent) {
@@ -425,6 +345,21 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
     chip.current!.style.transform =
       `translate(${clientX + (flip ? -14 : 14)}px, ${clientY - 56}px)` + (flip ? " translateX(-100%)" : "");
   }
+
+  const stations: Record<ArtifactId, React.ReactNode> = {
+    projects: <Projects entries={entries} index={project} onPick={setProject} />,
+    keyboard: null,
+    rig: <Specs />,
+    music: (
+      <>
+        <NowPlaying {...music} />
+        <CdRack discs={discs} picked={pickedDisc} loaded={loadedDisc} onPick={pickDisc} onLoad={setLoadedDisc} />
+      </>
+    ),
+    games: (
+      <GamesWall games={games} themes={themes} open={drawer} onOpen={setDrawer} sound={games.some(({ audioSrc }) => audioSrc)} />
+    ),
+  };
 
   return (
     <main
@@ -497,7 +432,7 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
       <section ref={card} className="plaque" aria-live="polite">
         {stop !== "overview" && (
           <article key={stop}>
-            <Label id={stop} music={music} themes={themes} />
+            <Label id={stop}>{stations[stop]}</Label>
             <button
               type="button"
               className="close"
@@ -523,8 +458,9 @@ function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
   );
 }
 
-export function World() {
+export function World({ entries }: { entries: Entry[] }) {
   const deck = useMusic();
+  const catalog = useCatalog();
   const [failedArt, setFailedArt] = useState<string | null>(null);
   const [fallback, setFallback] = useState(false);
   const fail = useCallback(() => setFallback(true), []);
@@ -535,12 +471,13 @@ export function World() {
       if (deck.track.art !== sleeve) setFailedArt(deck.track.art);
     },
   };
-  if (fallback) return <Directory music={music} />;
+  const content = { entries, music, ...catalog };
+  if (fallback) return <Directory {...content} />;
   return (
     <>
-      <Studio music={music} onFail={fail} />
+      <Studio {...content} onFail={fail} />
       <noscript>
-        <Directory music={music} />
+        <Directory {...content} />
       </noscript>
     </>
   );

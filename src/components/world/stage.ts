@@ -1,39 +1,38 @@
 import * as THREE from "three";
-import { deskIndex } from "./artifacts/desk-index";
-import { gamesShelf } from "./artifacts/games-shelf";
-import { keyboard } from "./artifacts/keyboard";
 import type { GameThemes } from "./artifacts/game-themes";
-import type { Artifact, Kit } from "./artifacts/kit";
-import { riduMonitor } from "./artifacts/ridu-monitor";
-import { thorHandheld } from "./artifacts/thor-handheld";
-import { turntable } from "./artifacts/turntable";
-import { glide } from "./lighting";
+import { games } from "./artifacts/games";
+import { keyboard } from "./artifacts/keyboard";
+import { music } from "./artifacts/music";
+import type { Hit, Part, Target } from "./artifacts/part";
+import { readyType, typefaces } from "./artifacts/print";
+import { projects } from "./artifacts/projects";
+import { rig } from "./artifacts/rig";
+import type { Disc, Entry, Game } from "./catalog";
+import { createCity } from "./city";
+import { blend, darkness, glide } from "./lighting";
 import { MOODS, type Mood } from "./mood";
+import type { MusicTrack } from "./music";
 import type { ArtifactId, StopId } from "./plaques";
+import { createPost } from "./post";
 import { BEST, TIERS, nextQuality, pixelRatio, type Quality } from "./quality";
-import { buildRoom } from "./room";
+import { createMirror, createReflections } from "./reflections";
 import { frame, isPortrait, shotFor, type Cover } from "./shots";
-import { createSurfaces } from "./surfaces";
+import { loadStudio } from "./studio";
 
 export type Stage = Awaited<ReturnType<typeof mount>>;
 export type StageEvents = {
-  /** An artifact was clicked while the camera was elsewhere. */
-  pick(id: ArtifactId): void;
-  /** The pointer is over an artifact the camera is not on. */
+  /** Something was clicked while the camera was elsewhere, or a station was picked on the strip display. */
+  pick(id: StopId): void;
+  /** The pointer is over a station the camera is not on. */
   hover(id: ArtifactId | null): void;
-  /** The deck was pressed. The page answers with `spin`. */
-  toggleDeck(): void;
+  /** A project was picked on the monitor, or a link on it was pressed. */
+  project(index: number): void;
+  visit(href: string): void;
+  /** A CD was pulled out, or loaded into the player. */
+  pickDisc(id: string): void;
+  loadDisc(id: string | null): void;
   /** Shared with the label, so that a case and its row agree. */
   themes: GameThemes;
-};
-
-const places: Record<ArtifactId, { at: [number, number, number]; turn: number }> = {
-  turntable: { at: [-0.71, 0, -0.03], turn: 0.1 },
-  riduMonitor: { at: [-0.04, 0, -0.17], turn: 0.04 },
-  keyboard: { at: [-0.02, 0, 0.2], turn: -0.03 },
-  thorHandheld: { at: [0.36, 0, 0.09], turn: -0.2 },
-  deskIndex: { at: [0.72, 0, 0.07], turn: -0.14 },
-  gamesShelf: { at: [0.52, 0.4, -0.46], turn: 0 },
 };
 
 export function pointerToNdc(
@@ -48,55 +47,56 @@ export function pointerToNdc(
   };
 }
 
-const { clamp, smoothstep } = THREE.MathUtils;
+const { clamp } = THREE.MathUtils;
 const CAMERA_RATE = 5.2;
-/** Day turns to golden hour in about two seconds. */
-const EVENING_RATE = 2.4;
+/** One mood turns into the next in about a second and a half. */
+const MOOD_RATE = 3.4;
 /** Without input the studio comes to rest and stops drawing, unless the record is playing. */
 const REST_AFTER_MS = 15_000;
-const CENTRE = { x: 0, y: 0 };
+/** Which table top mirrors the room at each stop. The wall shots have none in view. */
+const MIRRORS: Record<StopId, number | null> = { overview: 0, projects: 0, keyboard: 0.0032, rig: 0, music: -0.0598, games: null };
 
 export async function mount(
   canvas: HTMLCanvasElement,
   context: WebGL2RenderingContext,
   events: StageEvents,
+  entries: Entry[],
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
   const compact = isPortrait({ width: canvas.clientWidth, height: canvas.clientHeight });
-  const renderer = new THREE.WebGLRenderer({ canvas, context });
-  renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.3;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.shadowMap.autoUpdate = false;
-  renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
-    throw new Error(`Could not compile a studio shader: ${gl.getShaderInfoLog(vertex) ?? ""}${gl.getShaderInfoLog(fragment) ?? ""}`);
-  };
+  const type = typefaces();
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 14);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const surfaces = createSurfaces(renderer);
-  const room = buildRoom(renderer, scene, surfaces, compact);
-  const kit: Kit = { surfaces, refresh, toggleDeck: events.toggleDeck, themes: events.themes };
-  const deck = turntable(kit);
-  const artifacts: Record<ArtifactId, Artifact> = {
-    turntable: deck,
-    riduMonitor: riduMonitor(kit),
-    keyboard: keyboard(kit),
-    thorHandheld: thorHandheld(kit),
-    deskIndex: deskIndex(kit),
-    gamesShelf: gamesShelf(kit),
-  };
-  const ids = Object.keys(artifacts) as ArtifactId[];
-  for (const id of ids) {
-    const { object } = artifacts[id];
-    object.name = id;
-    object.position.set(...places[id].at);
-    object.rotation.y = places[id].turn;
-    scene.add(object);
+  const [studio] = await Promise.all([loadStudio(scene), readyType(type)]);
+  if (signal?.aborted) {
+    studio.dispose();
+    signal.throwIfAborted();
   }
-  room.settle();
+  const { materials } = studio;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+    const logs = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)];
+    throw new Error(`Could not compile a studio shader: ${logs.filter(Boolean).join("\n")}`);
+  };
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 16);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const post = createPost(renderer, 4);
+  const mirror = createMirror(renderer, scene, materials);
+  const reflections = createReflections(renderer, scene, materials, compact ? 128 : 256);
+  const light = darkness();
+  const city = createCity(studio.face("city"), light);
+
+  const screens = projects(studio, entries, type, { project: events.project, visit: events.visit, go: events.pick, refresh });
+  const table = music(studio, type, { ...events, refresh });
+  const wall = games(studio, type, events.themes, { refresh });
+  const typing = keyboard(studio);
+  const parts: Record<ArtifactId, Part> = { projects: screens, keyboard: typing, rig: rig(studio), music: table, games: wall };
+  const all = Object.values(parts);
+  const targets = all.flatMap((part) => part.targets);
+  const owner = new Map<THREE.Object3D, Target>();
+  targets.forEach((target) => target.object.traverse((object) => owner.set(object, target)));
+  const reachable = targets.map(({ object }) => object);
 
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
@@ -117,13 +117,16 @@ export async function mount(
   let clock = 0;
   let woken = 0;
   let playing = false;
+  /** Nothing is drawn before every shader is built, or the page would freeze for each one. */
+  let built = false;
   let settled = false;
   let disposed = false;
   let quality: Quality = BEST;
   let mood: Mood | undefined;
-  // Smoothed like the camera. The sun, the lamp, the sky and the haze all follow from this one number.
-  let hour = 0;
-  let hourSpeed = 0;
+  // The share of each mood in the room, smoothed like the camera.
+  const shares = Object.fromEntries(MOODS.map((each) => [each, 0])) as Record<Mood, number>;
+  const drift = { ...shares };
+  const unsubscribe = events.themes.subscribe(refresh);
 
   function dispose() {
     if (disposed) return;
@@ -132,22 +135,14 @@ export async function mount(
     cancelAnimationFrame(frameId);
     observer.disconnect();
     listeners.abort();
-    ids.forEach((id) => artifacts[id].dispose?.());
-    const materials = new Set<THREE.Material>();
-    scene.traverse((object) => {
-      if (!(object instanceof THREE.Mesh || object instanceof THREE.Points)) return;
-      object.geometry.dispose();
-      if (object instanceof THREE.InstancedMesh) object.dispose();
-      [object.material].flat().forEach((material: THREE.Material) => materials.add(material));
-    });
-    const textures = new Set<THREE.Texture>();
-    materials.forEach((material) => {
-      Object.values(material).forEach((value) => value instanceof THREE.Texture && textures.add(value));
-      material.dispose();
-    });
-    textures.forEach((texture) => texture.dispose());
-    room.dispose();
-    surfaces.dispose();
+    unsubscribe();
+    all.forEach((part) => part.dispose?.());
+    scene.traverse((object) => object instanceof THREE.Mesh && object.geometry.dispose());
+    city.dispose();
+    studio.dispose();
+    mirror.dispose();
+    reflections.dispose();
+    post.dispose();
     renderer.dispose();
   }
 
@@ -177,30 +172,33 @@ export async function mount(
     return moving;
   }
 
-  /** Move the evening towards the mood. Returns true once it is there. */
+  /** Move the light towards the mood. Returns true once it is there. */
   function pass(to: Mood, dt: number) {
-    const goal = MOODS.indexOf(to);
-    if (hour === goal) return true;
-    [hour, hourSpeed] = glide(hour, hourSpeed, goal, EVENING_RATE, dt);
-    if (Math.abs(hour - goal) < 0.002) [hour, hourSpeed] = [goal, 0];
-    room.light(hour);
-    renderer.shadowMap.needsUpdate = true;
-    return hour === goal;
+    if (shares[to] === 1) return true;
+    for (const each of MOODS) {
+      const wanted = each === to ? 1 : 0;
+      [shares[each], drift[each]] = glide(shares[each], drift[each], wanted, MOOD_RATE, dt);
+      if (Math.abs(shares[each] - wanted) < 0.002) [shares[each], drift[each]] = [wanted, 0];
+    }
+    materials.light(blend(shares, light));
+    reflections.invalidate();
+    return shares[to] === 1;
   }
 
-  function hitAt(clientX: number, clientY: number) {
+  function hitAt(clientX: number, clientY: number): { stop: ArtifactId; hit: Hit } | null {
     const ndc = pointerToNdc(clientX, clientY, canvas.getBoundingClientRect());
     if (!ndc) return null;
     ray.setFromCamera(pointer.set(ndc.x, ndc.y), camera);
-    const hit = ray.intersectObjects(ids.map((id) => artifacts[id].object), true)[0];
-    if (!hit) return null;
-    const id = ids.find((name) => {
-      for (let node: THREE.Object3D | null = hit.object; node; node = node.parent) {
-        if (node === artifacts[name].object) return true;
-      }
-      return false;
+    const found = ray.intersectObjects(reachable, true).filter(({ object }) => {
+      for (let at: THREE.Object3D | null = object; at; at = at.parent) if (!at.visible) return false;
+      return true;
     });
-    return id ? { id, hit } : null;
+    // The box around a station catches what its pieces let through, so a piece always wins.
+    const first = found[0] && owner.get(found[0].object)!.stop;
+    const best = found.find(({ object }) => owner.get(object)!.stop === first && owner.get(object)!.item) ?? found[0];
+    if (!best) return null;
+    const target = owner.get(best.object)!;
+    return { stop: target.stop, hit: { item: target.item, point: best.point, uv: best.uv } };
   }
 
   function setHover(id: ArtifactId | null, cursor: string) {
@@ -214,7 +212,7 @@ export async function mount(
     frameId = 0;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    if (disposed || document.hidden || !width || !height) {
+    if (!built || disposed || document.hidden || !width || !height) {
       last = 0;
       return;
     }
@@ -231,14 +229,8 @@ export async function mount(
     const moving = travel(goal(), settled ? dt : Infinity);
     settled = true;
     const lit = mood && pass(mood, dt);
-    const dark = smoothstep(hour, 1, 2);
-    room.tick(clock);
-    let shadows = false;
-    for (const id of ids) {
-      const focused = id === stop;
-      if (artifacts[id].tick?.({ time: clock, dt, dark, focused, pointer: reduced.matches ? CENTRE : parallax })) shadows = true;
-    }
-    if (shadows) renderer.shadowMap.needsUpdate = true;
+    city.tick(clock);
+    for (const part of all) part.tick?.({ time: clock, dt, stop });
 
     const flat = Math.cos(now.pitch) * now.distance;
     camera.position.set(
@@ -249,9 +241,10 @@ export async function mount(
     camera.lookAt(now.x, now.y, now.z);
     camera.aspect = width / height;
     camera.fov = now.fov;
-    room.haze(now.distance);
     camera.setViewOffset(width, height, now.shiftX, now.shiftY, width, height);
-    renderer.render(scene, camera);
+    reflections.update(still || !canvas.dataset.view);
+    mirror.render(camera, TIERS[quality.tier].mirror ? MIRRORS[stop] : null);
+    post.render(scene, camera, still ? 0 : (clock * 61) % 97);
     if (!moving && canvas.dataset.view !== stop) canvas.dataset.view = stop;
     if (lit && canvas.dataset.mood !== mood) canvas.dataset.mood = mood;
 
@@ -273,25 +266,23 @@ export async function mount(
   function adopt(next: Quality) {
     quality = next;
     canvas.dataset.quality = String(quality.tier);
-    room.shadowDetail(TIERS[quality.tier].shadow);
-    renderer.shadowMap.needsUpdate = true;
   }
 
   function fit() {
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
     const scale = pixelRatio(quality.tier, Math.min(devicePixelRatio, compact ? 1.75 : 2));
-    if (canvas.width !== Math.floor(width * scale) || canvas.height !== Math.floor(height * scale)) {
-      renderer.setDrawingBufferSize(width, height, scale);
-    }
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight].map((side) => Math.floor(side * scale));
+    if (canvas.width === width && canvas.height === height) return;
+    renderer.setDrawingBufferSize(width, height, 1);
+    post.size(width, height);
+    mirror.size(width, height);
   }
 
   function refresh() {
     woken = performance.now();
-    if (!frameId && !disposed && !document.hidden) frameId = requestAnimationFrame(draw);
+    if (built && !frameId && !disposed && !document.hidden) frameId = requestAnimationFrame(draw);
   }
 
-  /** The pointer moves the camera and the eyes, except under reduced motion. */
+  /** The pointer moves the camera, except under reduced motion. */
   function stir() {
     if (!reduced.matches) refresh();
   }
@@ -301,7 +292,7 @@ export async function mount(
     frameId = 0;
     last = 0;
     woken = performance.now();
-    if (!canvas.clientWidth || !canvas.clientHeight || document.hidden) return;
+    if (!built || !canvas.clientWidth || !canvas.clientHeight || document.hidden) return;
     fit();
     draw(performance.now());
   }
@@ -318,8 +309,8 @@ export async function mount(
       if (!drag.moved && Math.hypot(dx, dy) < 6) return;
       Object.assign(drag, { x: event.clientX, y: event.clientY, moved: true });
       const overview = stop === "overview";
-      orbit.yaw = clamp(orbit.yaw - dx * 0.0032, overview ? -0.28 : -0.55, overview ? 0.28 : 0.55);
-      orbit.pitch = clamp(orbit.pitch + dy * 0.0026, overview ? -0.12 : -0.3, overview ? 0.3 : 0.4);
+      orbit.yaw = clamp(orbit.yaw - dx * 0.0032, overview ? -0.2 : -0.5, overview ? 0.2 : 0.5);
+      orbit.pitch = clamp(orbit.pitch + dy * 0.0026, overview ? -0.05 : -0.1, overview ? 0.16 : 0.4);
       setHover(null, "grabbing");
       refresh();
       return;
@@ -328,9 +319,11 @@ export async function mount(
     const ndc = pointerToNdc(event.clientX, event.clientY, canvas.getBoundingClientRect());
     if (ndc) parallax.set(ndc.x, ndc.y);
     const found = hitAt(event.clientX, event.clientY);
-    setHover(found && found.id !== stop ? found.id : null, found ? "pointer" : "grab");
-    if (stop !== "overview") artifacts[stop].hover?.(found?.id === stop ? found.hit : null);
-    stir();
+    const here = found?.stop === stop ? found.hit : null;
+    const pressable = stop !== "overview" && parts[stop].hover?.(here);
+    setHover(found && found.stop !== stop ? found.stop : null, pressable || (found && !here) ? "pointer" : "grab");
+    if (reduced.matches && here) refresh();
+    else stir();
   }, options);
   canvas.addEventListener("pointerup", (event) => {
     const click = drag && !drag.moved;
@@ -339,8 +332,8 @@ export async function mount(
     if (!click) return;
     const found = hitAt(event.clientX, event.clientY);
     if (!found) return;
-    if (found.id === stop) artifacts[found.id].press?.(found.hit);
-    else events.pick(found.id);
+    if (found.stop === stop) parts[stop].press?.(found.hit);
+    else events.pick(found.stop);
     refresh();
   }, options);
   canvas.addEventListener("pointercancel", () => (drag = null), options);
@@ -348,7 +341,7 @@ export async function mount(
   canvas.addEventListener("pointerout", () => {
     parallax.set(0, 0);
     setHover(null, "");
-    if (stop !== "overview") artifacts[stop].hover?.(null);
+    if (stop !== "overview") parts[stop].hover?.(null);
     stir();
   }, options);
   window.addEventListener("resize", resize, options);
@@ -362,11 +355,14 @@ export async function mount(
   signal?.addEventListener("abort", dispose, { once: true });
 
   try {
-    room.light(hour);
     adopt(BEST);
-    fit();
-    await renderer.compileAsync(scene, camera);
+    pass(MOODS[0], Infinity);
+    renderer.setRenderTarget(post.picture);
+    const ready = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await ready;
     signal?.throwIfAborted();
+    built = true;
     resize();
   } catch (error) {
     dispose();
@@ -375,7 +371,10 @@ export async function mount(
 
   return {
     focus(next: StopId, nextCover: Cover) {
-      if (next !== stop) Object.assign(orbit, { yaw: 0, pitch: 0 });
+      if (next !== stop) {
+        Object.assign(orbit, { yaw: 0, pitch: 0 });
+        if (stop !== "overview") parts[stop].hover?.(null);
+      }
       stop = next;
       cover = nextCover;
       refresh();
@@ -387,21 +386,42 @@ export async function mount(
       if (first) pass(next, Infinity);
       refresh();
     },
-    artwork(url: string) {
-      deck.artwork(url);
+    project(index: number) {
+      screens.show(index);
       refresh();
     },
-    spin(on: boolean) {
-      playing = on;
-      deck.spin(on);
+    /** The record turns while the feed says that a song is playing, and at no other time. */
+    listen(track: MusicTrack, sleeve: string) {
+      playing = track.state === "playing";
+      canvas.dataset.record = playing ? "spinning" : "parked";
+      table.spin(playing);
+      table.sleeve(sleeve);
+      screens.playing(track);
+      refresh();
+    },
+    rack(discs: Disc[]) {
+      table.stock(discs);
+      refresh();
+    },
+    disc(selected: string | null, loaded: string | null) {
+      table.select(selected);
+      table.load(loaded);
+      refresh();
+    },
+    library(list: Game[]) {
+      wall.stock(list);
+      refresh();
+    },
+    /** Pull the drawer with the whole library out, or push it back. */
+    drawer(open: boolean) {
+      wall.open(open);
       refresh();
     },
     key(code: string, down: boolean) {
-      const used = stop !== "overview" && (artifacts[stop].key?.(code, down) ?? false);
+      const used = stop !== "overview" && (parts[stop].key?.(code, down) ?? false);
       if (used) refresh();
       return used;
     },
     dispose,
   };
 }
-

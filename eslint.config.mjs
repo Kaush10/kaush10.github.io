@@ -20,6 +20,7 @@ const eslintConfig = defineConfig([
     "workers/*/.wrangler/**",
     ".verify-shots/**",
     "public/company-demo/vendor/**",
+    "public/world/draco/**",
     "build/**",
     "next-env.d.ts",
   ]),

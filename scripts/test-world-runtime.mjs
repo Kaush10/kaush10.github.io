@@ -17,8 +17,10 @@ const { frame, shotFor } = await import("../src/components/world/shots.ts");
 const { mount, pointerToNdc } = await import("../src/components/world/stage.ts");
 const { World, coverFor, routeKey, wheelSteps } = await import("../src/components/world/World.tsx");
 const { MOODS, moodLabel, parseMood, recallMood, rememberMood } = await import("../src/components/world/mood.ts");
-const { between, evening, glide } = await import("../src/components/world/lighting.ts");
+const { SOURCES, blend, darkness, glide, lights } = await import("../src/components/world/lighting.ts");
 const { BEST, TIERS, nextQuality, pixelRatio } = await import("../src/components/world/quality.ts");
+const { arrange, clipsOf, plainText, previewDiscs, topThree } = await import("../src/components/world/catalog.ts");
+const { armAngle } = await import("../src/components/world/artifacts/music.ts");
 const { default: games } = await import("../src/content/games.json");
 
 function sleep(ms) {
@@ -229,7 +231,7 @@ describe("world record", () => {
   const after = (...events) => events.reduce(nextDeck, restingDeck);
 
   it("rests with the words from the plaque, and names spotify only when the build has a feed", async () => {
-    const { fallbackTitle, fallbackArtist } = artifacts.turntable.states;
+    const { fallbackTitle, fallbackArtist } = artifacts.music.states;
     const rest = (artist) => ({
       track: { state: "idle", title: fallbackTitle, artist, album: "", art: sleeve, url: "" },
       spinning: false,
@@ -252,7 +254,7 @@ describe("world record", () => {
   });
 
   it("has a label on the plaque for every state", () => {
-    for (const state of ["playing", "recent", "idle"]) assert(artifacts.turntable.states[state], state);
+    for (const state of ["playing", "recent", "idle"]) assert(artifacts.music.states[state], state);
   });
 });
 
@@ -299,7 +301,7 @@ describe("world framing", () => {
   it("moves the centre by half of what is covered", () => {
     const size = { width: 1440, height: 900 };
     const centre = (cover) => {
-      const { target, project } = lens(shotFor("turntable", size), size, cover);
+      const { target, project } = lens(shotFor("music", size), size, cover);
       return project(target);
     };
     const near = (actual, expected) => assert(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
@@ -332,7 +334,7 @@ describe("world stage helpers", () => {
   });
 
   it("rejects mount immediately when the signal is already aborted", async () => {
-    await assert.rejects(() => mount(null, null, {}, AbortSignal.abort(new Error("pre-aborted"))), /pre-aborted/);
+    await assert.rejects(() => mount(null, null, {}, [], AbortSignal.abort(new Error("pre-aborted"))), /pre-aborted/);
   });
 });
 
@@ -418,16 +420,16 @@ describe("world moods", () => {
     return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => void items.set(key, value) };
   };
 
-  it("reads only its own three names and falls back to daylight", () => {
+  it("reads only its own three names and falls back to after hours", () => {
     for (const mood of MOODS) assert.equal(parseMood(mood), mood);
-    for (const saved of [null, "", "Night", " night", "dusk", "0", "toString", "null", '"night"']) {
-      assert.equal(parseMood(saved), "daylight", String(saved));
+    for (const saved of [null, "", "Twilight", " twilight", "daylight", "night", "0", "toString", "null", '"twilight"']) {
+      assert.equal(parseMood(saved), "afterHours", String(saved));
     }
   });
 
   it("remembers the mood between visits", () => {
     withStorage({ value: memory() }, () => {
-      assert.equal(recallMood(), "daylight");
+      assert.equal(recallMood(), "afterHours");
       for (const mood of MOODS) {
         rememberMood(mood);
         assert.equal(recallMood(), mood);
@@ -441,40 +443,26 @@ describe("world moods", () => {
     };
     for (const descriptor of [{ get: blocked }, { value: { getItem: blocked, setItem: blocked } }, { value: undefined }]) {
       withStorage(descriptor, () => {
-        rememberMood("night");
-        assert.equal(recallMood(), "daylight");
+        rememberMood("twilight");
+        assert.equal(recallMood(), "afterHours");
       });
     }
   });
 
-  it("puts every mood on the evening in order, and holds the ends", () => {
-    MOODS.forEach((mood, hour) => {
-      const { a, b, t } = between(hour);
-      assert.equal(t === 1 ? b : a, evening.find((key) => key.hour === hour), mood);
-      assert(t === 0 || t === 1);
-    });
-    assert.equal(between(-1).a, evening[0]);
-    assert.equal(between(-1).t, 0);
-    assert.equal(between(9).b, evening.at(-1));
-    assert.equal(between(9).t, 1);
+  it("mixes every light by the share each mood has", () => {
+    const share = (of) => Object.fromEntries(MOODS.map((mood) => [mood, of[mood] ?? 0]));
+    for (const mood of MOODS) assert.deepEqual(blend(share({ [mood]: 1 }), darkness()), lights[mood]);
+    const half = blend(share({ afterHours: 0.5, studioLamp: 0.5 }), darkness());
+    for (const name of SOURCES) {
+      const between = (lights.afterHours[name].r + lights.studioLamp[name].r) / 2;
+      assert(Math.abs(half[name].r - between) < 1e-9, name);
+    }
   });
 
-  it("blends neighbours, so day reaches night through sunset", () => {
-    const { a, b, t } = between(0.25);
-    assert.deepEqual([a.hour, b.hour, t], [0, 1, 0.25]);
-    const sunset = between(1.25);
-    assert(sunset.a.hour === 1 && sunset.b.hour > 1 && sunset.b.hour < 2);
-  });
-
-  it("lowers and warms the sun, then hands the room to the lamp", () => {
-    const [day, golden, night] = MOODS.map((_, hour) => evening.find((key) => key.hour === hour));
-    const height = ({ toSun }) => toSun.clone().normalize().y;
-    const warmth = ({ sun }) => sun.r / sun.b;
-    assert(height(golden) < height(day));
-    assert(warmth(golden) > warmth(day) && warmth(night) < 1);
-    assert(night.sunPower < golden.sunPower / 4);
-    assert(day.lamp < golden.lamp && golden.lamp < night.lamp);
-    assert.equal(Math.min(...evening.map((key) => key.sunPower)), evening.find((key) => key.hour > 1 && key.hour < 2).sunPower);
+  it("lets the neon lead after hours, the sky at twilight and the lamps by lamplight", () => {
+    const power = ({ r, g, b }) => r + g + b;
+    const most = (name) => MOODS.toSorted((a, b) => power(lights[b][name]) - power(lights[a][name]))[0];
+    assert.deepEqual(["underglow", "magenta", "sky", "lamp"].map(most), ["afterHours", "afterHours", "twilight", "studioLamp"]);
   });
 
   it("glides to its goal without passing it, at any frame rate, and turns round midway", () => {
@@ -515,9 +503,9 @@ describe("world keys", () => {
   it("focuses the station with the number on the rail", () => {
     for (const from of elsewhere) {
       stations.forEach((stop, i) => assert.equal(press(String(i + 1), from), stop === from ? null : stop, `${i + 1} from ${from}`));
-      for (const key of ["0", "7", "8", "9"]) assert.equal(press(key, from), "type");
+      for (const key of ["0", "6", "7", "8", "9"]) assert.equal(press(key, from), "type");
     }
-    assert.equal(press("2", "overview", { code: "Numpad2" }), "riduMonitor");
+    assert.equal(press("2", "overview", { code: "Numpad2" }), "keyboard");
   });
 
   it("steps with the brackets as with the arrows", () => {
@@ -525,16 +513,16 @@ describe("world keys", () => {
       assert.equal(press("]", from), press("ArrowRight", from));
       assert.equal(press("[", from), press("ArrowLeft", from));
     }
-    assert.equal(press("]", "riduMonitor"), "thorHandheld");
-    assert.equal(press("[", "thorHandheld"), "riduMonitor");
-    assert.equal(press("]", "deskIndex"), "overview");
+    assert.equal(press("]", "rig"), "music");
+    assert.equal(press("[", "music"), "rig");
+    assert.equal(press("]", "games"), "overview");
   });
 
-  it("types digits and brackets on the Neo Ergo, which has those keys, and still leaves by arrow and Escape", () => {
+  it("types digits and brackets on the keyboard, which has those keys, and still leaves by arrow and Escape", () => {
     for (const key of ["1", "2", "3", "4", "5", "6", "[", "]"]) assert.equal(press(key, "keyboard"), "type", key);
     assert.equal(press("4", "keyboard", { code: "Numpad4" }), "type");
-    assert.equal(press("ArrowRight", "keyboard"), "riduMonitor");
-    assert.equal(press("ArrowLeft", "keyboard"), "overview");
+    assert.equal(press("ArrowRight", "keyboard"), "rig");
+    assert.equal(press("ArrowLeft", "keyboard"), "projects");
     assert.equal(press("Escape", "keyboard"), "overview");
   });
 
@@ -560,7 +548,7 @@ describe("world keys", () => {
     for (const key of ["ArrowRight", "ArrowLeft", "Escape"]) {
       for (const stop of STOPS) assert.equal(press(key, stop, { shiftKey: true }), null, key);
     }
-    assert.equal(press("2", "overview", { shiftKey: true, code: "Digit2" }), "riduMonitor", "a French layout shifts for its digits");
+    assert.equal(press("2", "overview", { shiftKey: true, code: "Digit2" }), "keyboard", "a French layout shifts for its digits");
   });
 
   it("leaves Tab and function keys to the browser, and Enter and Space to a focused control", () => {
@@ -569,7 +557,7 @@ describe("world keys", () => {
       assert.equal(press("Enter", "keyboard", { target }), null);
       assert.equal(press(" ", "keyboard", { target }), null);
       assert.equal(press("a", "keyboard", { target }), "type");
-      assert.equal(press("2", "overview", { target }), "riduMonitor");
+      assert.equal(press("2", "overview", { target }), "keyboard");
     }
     assert.equal(press(" ", "keyboard", { target: element("button", "aria-current") }), "type");
   });
@@ -602,8 +590,8 @@ describe("world wheel", () => {
 describe("world plaques", () => {
   const ids = Object.keys(artifacts);
   const links = ids.flatMap((id) => {
-    const { primaryAction, secondaryAction, links = [] } = artifacts[id];
-    return [primaryAction, secondaryAction, ...links].flatMap((action) => action?.href ?? []);
+    const { primaryAction, secondaryAction, about } = artifacts[id];
+    return [primaryAction, secondaryAction, about].flatMap((action) => action?.href ?? []);
   });
 
   it("gives every artifact an eyebrow, a title and a caption", () => {
@@ -620,7 +608,7 @@ describe("world plaques", () => {
 
   it("reads a stop from the hash and sends anything else to the overview", () => {
     for (const stop of STOPS) assert.equal(stopFromHash(`#${stop}`), stop);
-    for (const hash of ["", "#", "#nowhere", "#Turntable", "turntable", "#toString"]) assert.equal(stopFromHash(hash), "overview");
+    for (const hash of ["", "#", "#nowhere", "#Music", "music", "#turntable", "#toString"]) assert.equal(stopFromHash(hash), "overview");
   });
 
   it("links inside the site only to pages that exist", () => {
@@ -639,20 +627,23 @@ describe("world plaques", () => {
 });
 
 describe("world page without a browser", () => {
-  const html = renderToStaticMarkup(createElement(World));
+  const { about } = artifacts.projects;
+  const entries = [{ ...about, slug: "one", title: "One & Only", href: "/projects/vinskal/" }, about];
+  const html = renderToStaticMarkup(createElement(World, { entries }));
   const text = (value) => renderToStaticMarkup(createElement("i", null, value)).slice(3, -4);
   const directory = /<noscript>(.*)<\/noscript>/s.exec(html)[1];
 
   it("serves the whole directory to a browser that runs no scripts", () => {
     assert(directory.includes(text(page.fallbackHeading)) && directory.includes(text(page.fallbackNote)));
     for (const id of Object.keys(artifacts)) {
-      const { title, caption, detail, secondaryAction, links = [] } = artifacts[id];
+      const { title, caption, silentCaption, detail, secondaryAction } = artifacts[id];
       // This build has no feed, so the turntable may not claim one.
-      const about = id === "turntable" ? [title] : [title, caption, detail];
-      const words = [...about, secondaryAction?.label, ...links.flatMap((link) => [link.title, link.caption])];
+      const words = [title, silentCaption ?? caption, detail, secondaryAction?.label];
       for (const word of words.filter(Boolean)) assert(directory.includes(text(word)), `${id}: ${word}`);
     }
-    for (const game of games) assert(directory.includes(text(game.title || artifacts.gamesShelf.openSlotLabel)));
+    for (const { title, href } of entries) assert(directory.includes(text(title)) && directory.includes(`href="${href}"`), title);
+    for (const game of games) assert(directory.includes(text(game.title)));
+    for (const { name } of previewDiscs) assert.equal(directory.includes(`>${name}`), false, "a blank disc leads nowhere");
   });
 
   it("does not mention spotify without a feed", () => {
@@ -666,15 +657,61 @@ describe("world page without a browser", () => {
     }
   });
 
-  it("offers three kinds of light and starts in daylight", () => {
+  it("offers three kinds of light and starts after hours", () => {
     const pressed = [...html.matchAll(/<button type="button" aria-pressed="(true|false)">([^<]*)<\/button>/g)];
-    assert.deepEqual(pressed.map(([, on, label]) => [label, on]), MOODS.map((mood) => [moodLabel[mood], String(mood === "daylight")]));
-    assert.equal(directory.includes(moodLabel.golden), false, "the directory has no room to light");
+    assert.deepEqual(pressed.map(([, on, label]) => [label, on]), MOODS.map((mood) => [moodLabel[mood], String(mood === "afterHours")]));
+    assert.equal(directory.includes(moodLabel.twilight), false, "the directory has no room to light");
   });
 
   it("lists every stop on the rail and marks the overview", () => {
     const names = [...html.matchAll(/<li><button type="button"( aria-current="true")?.*?<\/span>(.*?)<\/button>/g)];
     assert.deepEqual(names.map((match) => match[2]), STOPS.map((stop) => text(stopLabel(stop))));
     assert.deepEqual(names.map((match) => Boolean(match[1])), STOPS.map((stop) => stop === "overview"));
+  });
+});
+
+describe("world catalog", () => {
+  const list = (id, more = {}) => ({
+    id, name: `List ${id}`, description: "", trackCount: 12,
+    coverUrl: `https://i.scdn.co/image/${id}`, spotifyUrl: `https://open.spotify.com/playlist/${id}`, ...more,
+  });
+  const rack = { pinned: [], hidden: [], order: [] };
+
+  it("keeps the order of the feed until the rack says otherwise", () => {
+    const lists = ["a", "b", "c", "d"].map((id) => list(id));
+    const ids = (config) => arrange(lists, { ...rack, ...config }).map(({ id }) => id);
+    assert.deepEqual(ids({}), ["a", "b", "c", "d"]);
+    assert.deepEqual(ids({ order: ["d", "c", "b", "a"] }), ["d", "c", "b", "a"]);
+    assert.deepEqual(ids({ order: ["b", "a", "c", "d"], pinned: ["c"], hidden: ["a"] }), ["c", "b", "d"]);
+  });
+
+  it("drops what it cannot trust and keeps the rest", () => {
+    const [disc, ...others] = arrange([
+      list("ok", { name: "Rock &amp; Roll", description: "Loud &#38; <a href='x'>fast</a>", coverUrl: "https://i.scdn.co.evil.example/1" }),
+      list("link", { spotifyUrl: "https://evil.example/playlist/1" }), list("empty", { name: "  " }), null,
+    ], rack);
+    assert.deepEqual(others, []);
+    assert.deepEqual([disc.name, disc.description, disc.cover, disc.count], ["Rock & Roll", "Loud & fast", null, 12]);
+  });
+
+  it("reads entities as characters and never twice", () => {
+    assert.equal(plainText("a &lt;b&gt; &quot;c&quot; &#x1F3B5; &nope;"), 'a <b> "c" \u{1F3B5} &nope;');
+    assert.equal(plainText("&amp;lt;"), "&lt;");
+  });
+
+  it("fills the rack with blanks that claim nothing", () => {
+    for (const { count, cover, url } of previewDiscs) assert.deepEqual([count, cover, url], [null, null, null]);
+    assert.equal(new Set(previewDiscs.map(({ id }) => id)).size, previewDiscs.length);
+  });
+
+  it("ranks three favourites and plays only games that have a clip", () => {
+    assert.deepEqual(topThree(games).map(({ title }) => title), ["Deadlock", "Fortnite", "Zenless Zone Zero"]);
+    assert.deepEqual(topThree(games.filter(({ featuredRank }) => featuredRank !== 2)).length, 2);
+    assert.deepEqual(clipsOf([{ mark: "DL", audioSrc: "/dl.mp3" }, { mark: "FN", audioSrc: null }]), { DL: "/dl.mp3" });
+  });
+
+  it("swings the arm from its rest to the edge of the record and on to the middle", () => {
+    const [edge, middle] = [armAngle(0.146), armAngle(0.066)];
+    assert(edge > 0.05 && middle > edge && middle < 0.95, `${edge} ${middle}`);
   });
 });

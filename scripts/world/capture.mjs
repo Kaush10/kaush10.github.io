@@ -1,5 +1,5 @@
 // Capture the studio, one settled frame per stop.
-//   node scripts/world/capture.mjs <origin> <folder> [--size 1440x900] [--scale 1] [--stops overview,keyboard] [--mood night] [--fallback]
+//   node scripts/world/capture.mjs <origin> <folder> [--size 1440x900] [--scale 1] [--stops overview,keyboard] [--mood twilight] [--fallback]
 // Writes <desktop|mobile>-<size>-<stop>[-<mood>]-<scale>x.png. --fallback captures the whole directory page without WebGL.
 // Runs headless on the software rasteriser with reduced motion, so it needs no GPU and starts no render loop.
 import { mkdirSync, readFileSync } from "node:fs";
@@ -46,7 +46,7 @@ async function main([origin, folder, ...rest]) {
   const { artifacts } = JSON.parse(readFileSync(new URL("../../src/components/world/plaques.json", import.meta.url), "utf8"));
   const size = option("size", "1440x900");
   const scale = Number(option("scale", "1"));
-  const mood = option("mood", "daylight");
+  const mood = option("mood", "afterHours");
   const fallback = rest.includes("--fallback");
   const stops = fallback ? ["fallback"] : option("stops", ["overview", ...Object.keys(artifacts)].join()).split(",");
   const device = deviceFor(...size.split("x").map(Number));
@@ -67,7 +67,7 @@ async function main([origin, folder, ...rest]) {
         await page.locator(`canvas[data-mood="${mood}"]`).waitFor({ timeout: 90_000 });
         await settled(page, stop);
       }
-      const file = `${device.name}-${size}-${stop}${mood === "daylight" ? "" : `-${mood}`}-${scale}x.png`;
+      const file = `${device.name}-${size}-${stop}${mood === "afterHours" ? "" : `-${mood}`}-${scale}x.png`;
       await page.screenshot({ path: join(folder, file), fullPage: fallback, timeout: 90_000 });
       console.log(file, `${Date.now() - started} ms`);
     }
