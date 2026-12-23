@@ -5,6 +5,7 @@ import { riduStation } from "./ridu-station";
 import { thorDDD } from "./thorddd";
 import { rrCustomHomes } from "./rr-custom-homes";
 import { thockCo } from "./thock-co";
+import { cyberworlds } from "./cyberworlds";
 import { wirtDash } from "./wirt-dash";
 
 export type Category = "Products" | "Apps & Tools" | "Web & Client" | "Experiments";
@@ -40,6 +41,7 @@ const projects: Record<string, Project> = {
   thorddd: thorDDD,
   "rr-custom-homes": rrCustomHomes,
   "thock-co": thockCo,
+  cyberworlds,
   "wirt-dash": wirtDash,
 };
 

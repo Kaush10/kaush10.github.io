@@ -17,7 +17,7 @@
      content can run right up to it. */
   --m: clamp(20px, 2.85vw, 56px);
   /* The header sits in the band of night that hangs at the top of act 3. */
-  --header: 6dvh;
+  --header: 6lvh;
   /* How far the scroll travels from one act to the next. A finger moves the
      scene one to one. A wheel gets more room, so an ordinary flick lands on
      the next act instead of flying past it. */
@@ -39,8 +39,17 @@
 html {
   color-scheme: light;
   background: var(--bone);
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-soft) transparent;
+}
+
+/* Everything still scrolls. The bars just don't show. */
+html,
+body,
+.previews {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+:is(html, body, .previews)::-webkit-scrollbar {
+  display: none;
 }
 
 /* No rubber-band at either end: on a Mac the overscroll bounce would drag the
@@ -70,12 +79,22 @@ body {
   position: relative;
   height: calc(2 * var(--act) + 100dvh);
 }
-/* Clipped, not hidden: focus must never scroll the stage itself. */
+/* Clipped, not hidden: focus must never scroll the stage itself.
+   The stage follows a phone's toolbar, but what is in it is measured in lvh
+   and svh, so nothing jumps or repaints when the toolbar slides away. Only
+   act 3's footer uses the room that frees. */
 .stage {
   position: sticky;
   top: 0;
   height: 100dvh;
   overflow: clip;
+}
+
+.horizon-light {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 100lvh;
 }
 
 /* The serif headings in every act: two lines, the second quieter. */
@@ -178,12 +197,13 @@ body {
 /* One narrow column in the middle of the dark. */
 .act-two {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
   z-index: 2;
+  height: 100svh;
   display: grid;
   grid-template-columns: min(100%, 36rem);
   place-content: center;
-  gap: clamp(28px, 4.2dvh, 44px);
+  gap: clamp(28px, 4.2svh, 44px);
   padding-inline: var(--m);
   pointer-events: none;
   color: var(--paper-ink);
@@ -212,7 +232,7 @@ body {
   align-items: baseline;
   align-content: center;
   min-height: 44px;
-  padding-block: clamp(14px, 2dvh, 19px);
+  padding-block: clamp(14px, 2svh, 19px);
   color: var(--paper-soft);
   font-size: 12.5px;
   transition: opacity 0.3s;
@@ -272,7 +292,7 @@ body {
 .act-three {
   position: absolute;
   z-index: 2;
-  inset: 42.5% 0 0;
+  inset: 42.5lvh 0 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   padding-bottom: max(var(--m), env(safe-area-inset-bottom));
@@ -299,7 +319,6 @@ body {
   padding: 40px 0 40px var(--m);
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  scrollbar-width: none;
   scroll-padding-left: var(--m);
   scroll-snap-type: x mandatory;
 }
@@ -409,7 +428,7 @@ body {
   padding-inline: var(--m);
 }
 .act-three-footer .horizon-display {
-  font-size: clamp(2.2rem, min(4.2vw, 7.4dvh), 4.8rem);
+  font-size: clamp(2.2rem, min(4.2vw, 7.4svh), 4.8rem);
 }
 .act-three-footer .horizon-display > span {
   display: inline;
@@ -440,11 +459,11 @@ body {
 /* The rail fills the right margin, so it can never cover content. */
 .act-rail {
   position: absolute;
-  top: 50%;
+  top: 50svh;
   right: 0;
   z-index: 3;
   width: var(--m);
-  height: clamp(88px, 13dvh, 128px);
+  height: clamp(88px, 13svh, 128px);
   translate: 0 -50%;
 }
 .act-rail::before {
@@ -516,7 +535,7 @@ body {
     padding-block: 6px;
   }
   .act-three {
-    top: 38%;
+    top: 38lvh;
     padding-bottom: 12px;
   }
   .act-three-footer .horizon-display {

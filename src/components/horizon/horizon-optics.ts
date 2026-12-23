@@ -147,6 +147,6 @@ export function cssHorizon({ limb, rimY, curvature, plumeCenter, plumeEdge }: Ho
     stop(GLINT, 0.001),
     ...plume.slice(1).map(([t, hex]) => stop(hex, t * depth)),
   ];
-  const size = `calc(${across} * ${radius.toFixed(4)}) ${(100 * radius).toFixed(3)}dvh`;
-  return `radial-gradient(${size} at 50% ${(100 * centre).toFixed(3)}dvh, ${stops.join(", ")})`;
+  const size = `calc(${across} * ${radius.toFixed(4)}) ${(100 * radius).toFixed(3)}lvh`;
+  return `radial-gradient(${size} at 50% ${(100 * centre).toFixed(3)}lvh, ${stops.join(", ")})`;
 }

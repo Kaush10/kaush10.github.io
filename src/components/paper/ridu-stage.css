@@ -1,3 +1,5 @@
+.ridu-player { scrollbar-width: none; -ms-overflow-style: none; }
+.ridu-player::-webkit-scrollbar { display: none; }
 .ridu-player .stage-bar { flex-wrap: nowrap; gap: 8px; }
 .ridu-player .stage-bar button { min-height: 45px; white-space: nowrap; }
 .ridu-player .stage-bar button:first-child { width: 66px; }

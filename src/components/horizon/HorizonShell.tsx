@@ -122,7 +122,7 @@ function ActTwo({ progress, reduceMotion, onFocusLink }: ActProps & { onFocusLin
 function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & { previews: Preview[]; onFocusLink: () => void }) {
   // The work comes up from below as one sheet, right behind the horizon.
   const opacity = useTransform(progress, [0.66, 0.78], [0, 1]);
-  const y = useTransform(progress, [0.66, 1], ["44dvh", "0dvh"]);
+  const y = useTransform(progress, [0.66, 1], ["44lvh", "0lvh"]);
   const pointerEvents = useTransform(progress, (p) => (p > 0.85 ? "auto" : "none"));
 
   return (

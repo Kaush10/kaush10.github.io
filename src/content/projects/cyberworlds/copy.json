@@ -1,0 +1,39 @@
+{
+  "title": "Cyberworlds",
+  "summary": "A quiet 3D journey for the browser, where you pilot a solar-foil skiff through drowned observatories and wake what their builders left running.",
+  "lead": "Cyberworlds opens on a small skiff in still water, facing an arch over 200 meters tall. The first realm, The Glass Meridian, is playable from start to finish in a browser tab. Six more realms are charted on the Realm Atlas and still sealed.",
+  "frames": [
+    {
+      "heading": "Water and sky",
+      "caption": "The skiff with its foils spread above the raised astrolabe.",
+      "paragraphs": [
+        "On the water the skiff tucks its foils in and skims, trailing a wake. Hold rise and the foils open into wings. Columns of warm air carry you up past the top of the arch, and currents in the sea and the sky run between the landmarks.",
+        "You can fly it with a keyboard, a gamepad, or two thumbs. On a phone the left thumb gets a floating stick, and rise, dive, and pulse sit on the right."
+      ]
+    },
+    {
+      "heading": "Three relays and a tide ray",
+      "caption": "The tide ray leaps in front of the astrolabe as the first relay wakes.",
+      "paragraphs": [
+        "The realm starts asleep under gray mist. Three relays sit in it, and a Resonance Pulse wakes them in whatever order you like. The tide relay raises a sunken astrolabe out of the lagoon. The chord relay needs three tuning stones sounded first. The sky relay is at the crown of the arch.",
+        "The first one you wake also stirs a 38-meter tide ray that was sleeping beside the astrolabe. The light warms with every relay, from pewter to gold, and once all three are awake the Meridian Gate opens."
+      ]
+    },
+    {
+      "heading": "Seven realms on one line",
+      "caption": "The Realm Atlas, with two of The Glass Meridian's three relays awake.",
+      "paragraphs": [
+        "The Atlas lays out all seven realms, from The Glass Meridian to The Quiet Continuum. Only Realm I is open today.",
+        "Each realm is written as data in src/realms: ground, sea, monuments, relays, currents, thermals, light, and score. The simulation, the renderer, and the audio all read that same description."
+      ]
+    },
+    {
+      "heading": "A game that runs without a screen",
+      "caption": "Photo Mode holds the world still while the camera orbits the skiff.",
+      "paragraphs": [
+        "The whole game lives in src/sim on a fixed 120 Hz clock: craft, camera, water, collision, realm state, and saves. It has no rendering, audio, or DOM code, so the tests fly the full realm directly as four different pilots, from a hesitant beginner on keys to a gamepad player. Photo Mode leans on the same split. It stops the simulation and lets you orbit, change lenses, and save a PNG.",
+        "Three.js and custom GLSL draw it in src/render. Python scripts sculpt every model in headless Blender and write the collision shapes along with them. WebAudio synthesizes the score and every sound, so there are no audio files to download."
+      ]
+    }
+  ]
+}

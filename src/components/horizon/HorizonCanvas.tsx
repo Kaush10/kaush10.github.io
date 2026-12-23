@@ -166,14 +166,14 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
   return (
     <>
       {!live && <CssLight progress={progress} />}
-      <canvas ref={canvasRef} aria-hidden data-live={live} className="absolute inset-0 block size-full data-[live=false]:invisible" />
+      <canvas ref={canvasRef} aria-hidden data-live={live} className="horizon-light block data-[live=false]:invisible" />
     </>
   );
 }
 
-const ONE_HEIGHT_ACROSS = `min(100dvh, ${(100 / NARROWEST).toFixed(3)}dvw)`;
+const ONE_HEIGHT_ACROSS = `min(100lvh, ${(100 / NARROWEST).toFixed(3)}dvw)`;
 
 function CssLight({ progress }: { progress: MotionValue<number> }) {
   const background = useTransform(progress, (p) => cssHorizon(poseAt(p), ONE_HEIGHT_ACROSS));
-  return <motion.div aria-hidden data-css-light style={{ background }} className="absolute inset-0" />;
+  return <motion.div aria-hidden data-css-light style={{ background }} className="horizon-light" />;
 }
