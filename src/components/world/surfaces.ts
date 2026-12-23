@@ -154,7 +154,6 @@ export function createSurfaces(renderer: THREE.WebGLRenderer) {
       transparent: true,
       opacity: 0.14,
       specularIntensity: 1,
-      envMapIntensity: 1.5,
       depthWrite: false,
     }),
     sheets: { timber, plaster, blast, paper, linen },

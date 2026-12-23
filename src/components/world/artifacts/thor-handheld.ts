@@ -265,7 +265,7 @@ export function thorHandheld({ surfaces: s }: Kit): Artifact {
   );
   // Flat glass turns the whole window toward the camera at once, where the visor's dome only catches a corner.
   const glass = lens(s);
-  glass.envMapIntensity = 0.35;
+  glass.specularIntensity = 0.12;
   object.add(
     screen(onLid(pane(outline(mainScreen)), -0.001), 0),
     screen(onBody(pane(outline(lowerScreen)), -0.001), 1),

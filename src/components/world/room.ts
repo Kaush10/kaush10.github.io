@@ -4,7 +4,7 @@ import { bakeOcclusion, occlusionUV, type Receiver } from "./occlusion";
 import { block, mesh, metricUV, type Surfaces } from "./surfaces";
 
 // The desk top is y = 0. The wall is behind it, the window is on the left.
-export const DESK = { width: 2.5, depth: 0.82, back: -0.42 } as const;
+export const DESK = { width: 2.1, depth: 0.82, back: -0.42 } as const;
 const WALL = -0.46;
 const FLOOR = -0.74;
 const SIDE = -1.72;
@@ -264,9 +264,9 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   const skirting = mesh(block(8, 0.11, 0.018), s.oak, 0.9, FLOOR + 0.055, WALL + 0.009);
   scene.add(table.group, wall, ground, skirting, windowWall(s));
   const light = lamp(s);
-  light.position.set(-0.45, 0, -0.27);
+  light.position.set(-0.36, 0, -0.27);
   const bough = branch(s);
-  bough.position.set(1.13, 0, -0.27);
+  bough.position.set(0.94, 0, -0.27);
   scene.add(light, bough);
 
   const dust = motes();
@@ -274,7 +274,7 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   sun.position.copy(toSun).multiplyScalar(4);
   sun.castShadow = true;
   // Redrawn only while something moves, so it can be large.
-  sun.shadow.mapSize.setScalar(compact ? 2048 : 4096);
+  sun.shadow.mapSize.setScalar(compact ? 3072 : 4096);
   Object.assign(sun.shadow.camera, { left: -1.75, right: 1.75, top: 1.4, bottom: -1.05, near: 0.5, far: 7 });
   sun.shadow.bias = -0.0002;
   sun.shadow.normalBias = 0.0016;
