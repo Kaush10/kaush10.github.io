@@ -37,8 +37,8 @@ body {
 
 .paper-nav a {
   position: relative;
-  padding-block: 12px;
-  margin-block: -12px;
+  padding-block: 15px;
+  margin-block: -15px;
 }
 
 .paper-nav a::after,
@@ -54,7 +54,7 @@ body {
 
 .paper-nav a::after {
   top: auto;
-  bottom: 7px;
+  bottom: 10px;
   background: currentColor;
   transform: scaleX(0);
 }
@@ -326,8 +326,8 @@ html:has(.inspector[open]) {
   position: absolute;
   left: clamp(16px, 2.85vw, 48px);
   top: clamp(16px, 2vw, 28px);
-  padding-block: 12px;
-  margin: -12px 0;
+  padding-block: 15px;
+  margin: -15px 0;
   font-size: 13px;
   line-height: 1.5;
 }
