@@ -9,7 +9,7 @@ export const wirtDash = {
   category: "Experiments",
   role: "Game design & development",
   year: "2026",
-  specs: { scope: "Canvas, level design, keyboard, touch and controller input" },
+  specs: { scope: "Canvas engine, movement tuning, Gold Line ghosts, keyboard, touch, and gamepad" },
   demo: "wirt-dash",
   links: [
     { label: "Play Wirt Dash", href: "/wirt-dash/" },

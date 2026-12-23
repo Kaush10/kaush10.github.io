@@ -78,10 +78,10 @@ function ActOne({ progress }: Pick<ActProps, "progress">) {
 
 /** Act 2's index: where to go from the eclipse. */
 const INDEX = [
-  { title: "About & Timeline", note: "experience, bio, résumé", href: "/about/" },
-  { title: "Vinskal", note: "shipped product · live demo", href: "/projects/vinskal/" },
-  { title: "Résumé", note: "PDF", href: "/Kaushal_Rajesh_Resume.pdf" },
-  { title: "Studio", note: "explore the 3D studio", href: "/world/" },
+  { title: "About & Timeline", note: "background & work", href: "/about/" },
+  { title: "Vinskal", note: "job search · live demo", href: "/projects/vinskal/" },
+  { title: "Resume", note: "PDF", href: "/Kaushal_Rajesh_Resume.pdf" },
+  { title: "World", note: "3D studio", href: "/world/" },
 ] as const;
 
 function ActTwo({ progress, reduceMotion, onFocusLink }: ActProps & { onFocusLink: () => void }) {
@@ -132,7 +132,7 @@ function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & 
         <h2 className="horizon-display">
           <span>Elsewhere</span> <span>&amp; links</span>
         </h2>
-        <p>Live demos, source code, profiles and my résumé.</p>
+        <p>Demos, source code, profiles, and my resume.</p>
         <a href="/links/">View links</a>
       </div>
     </motion.div>

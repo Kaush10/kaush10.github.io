@@ -47,12 +47,12 @@ const entries: Entry[] = [
   {
     kind: "role",
     side: "left",
-    period: "2026 — present",
+    period: "2026 to present",
     title: "Co-founder & Product Lead",
     glyph: <VinskalGlyph />,
     org: "Vinskal",
-    summary: "Product design, front-end architecture, and candidate telemetry.",
-    stack: ["React", "Tailwind", "FastAPI", "Claude Code", "Tokens"],
+    summary: "Product design and front-end engineering for the job search app.",
+    stack: ["React", "Tailwind", "FastAPI"],
   },
   {
     kind: "role",
@@ -62,7 +62,7 @@ const entries: Entry[] = [
     glyph: <YonseiGlyph />,
     org: "Yonsei University (SeoulWalk)",
     summary:
-      "Zero-guess spatial navigation engine mitigating LLM hallucinations.",
+      "Built a spatial navigation app using computer vision and RAG to cut down LLM hallucinations.",
     stack: ["Expo", "React Native", "FastAPI", "CV", "RAG"],
   },
   {
@@ -73,25 +73,25 @@ const entries: Entry[] = [
     glyph: <RRGlyph />,
     org: "R&R Custom Homes",
     summary:
-      "Editorial web architecture and typography for luxury residential builds.",
-    stack: ["Next.js", "Tailwind CSS", "Typography Systems"],
+      "Designed and built the website and project gallery for a custom home builder in Oklahoma.",
+    stack: ["Next.js", "Tailwind CSS", "Sanity"],
   },
   {
     kind: "role",
     side: "left",
-    period: "2024 — 2025",
+    period: "2024 to 2025",
     earlier: { title: "VP", period: "2023" },
     title: "Student Chapter President",
     glyph: <HfesGlyph />,
     org: "Human Factors & Ergonomics Society (HFES)",
     summary:
-      "Directed executive operations, cognitive ergonomics research, and UX workshops across UIUC.",
+      "Led the UIUC student chapter, ran UX workshops, and coordinated ergonomics research projects.",
   },
   {
     kind: "cluster",
     side: "right",
-    label: "Enterprise systems & industrial ergonomics",
-    period: "2024 — 2025",
+    label: "Enterprise & industrial UX",
+    period: "2024 to 2025",
     roles: [
       {
         period: "2025",
@@ -99,7 +99,7 @@ const entries: Entry[] = [
         glyph: <MetalTekGlyph />,
         org: "MetalTek International",
         summary:
-          "Corporate intranet information architecture and internal discovery search.",
+          "Rebuilt the company intranet structure and internal search.",
       },
       {
         period: "2025",
@@ -107,7 +107,7 @@ const entries: Entry[] = [
         glyph: <HoerbigerGlyph />,
         org: "HOERBIGER",
         summary:
-          "Fleet-wide migration design systems and automated power workflows.",
+          "Built UI standards and automated workflows for a company-wide system migration.",
       },
       {
         period: "2024",
@@ -115,7 +115,7 @@ const entries: Entry[] = [
         glyph: <DeublinGlyph />,
         org: "Deublin Company",
         summary:
-          "Global people & culture portal architecture and ERP process blueprints.",
+          "Designed the global HR portal and mapped out ERP workflows.",
       },
     ],
   },
@@ -127,12 +127,12 @@ const entries: Entry[] = [
     glyph: <UiucGlyph />,
     org: "Dr. Zhang Lab (UIUC)",
     summary:
-      "Large-scale algorithmic data modeling and decision tree optimization.",
+      "Worked on data modeling and decision tree optimization on large datasets.",
   },
   {
     kind: "role",
     side: "right",
-    period: "2021 — 2023",
+    period: "2021 to 2023",
     title: "Student Council Vice President",
     glyph: <StevensonGlyph />,
     org: "Adlai E. Stevenson High School",

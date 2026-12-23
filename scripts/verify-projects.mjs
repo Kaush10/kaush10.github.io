@@ -103,7 +103,7 @@ async function verify(mobile) {
       await button("Pause").click();
     }
     if (name === "thorddd") {
-      assert.equal(await page.locator("article .plate img").count(), 2);
+      assert.equal(await page.locator("article .plate img").count(), 4);
       assert.equal(await page.locator("article video, article iframe, #demo").count(), 0);
       assert.ok(await page.locator('article a[href="https://github.com/Kaush10/ThorDDD"]').isVisible());
     }

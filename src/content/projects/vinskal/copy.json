@@ -1,30 +1,30 @@
 {
   "title": "Vinskal",
-  "summary": "Find jobs, tailor your résumé and track who writes back.",
-  "lead": "I can usually remember why I saved a job. A week later I'm less sure which résumé I sent, what I said in the letter or whether I got past the last page of the form.",
+  "summary": "I'm the founding product designer and frontend architect at Vinskal, turning a messy job search into one Package per role.",
+  "lead": "Most job searches fall apart across ten browser tabs, three resume files, and a spreadsheet you stop updating after week one. At Vinskal, I designed the frontend around one core object, a Package for each role that keeps your resume, cover letter, employer questions, and contact details together from discovery through interview prep.",
   "frames": [
     {
-      "heading": "Writing the letter",
-      "caption": "Studio keeps my work history beside the draft.",
+      "heading": "Studio and provenance",
+      "caption": "Career Vault history beside a tailored draft.",
       "paragraphs": [
-        "I leave the search results in place while I check the pay, where the team works and why a role came up.",
-        "When I sit down to write, the useful part of my résumé might be two lines from one project. I can try a detail in the letter and decide if it earns the space."
+        "The flow starts in Jobs, where match scores break down why a role fits, and you batch roles into the Tailor Dock instead of starting from scratch each time. Opening a Package in Studio puts your Career Vault right next to the draft so you can toggle which real projects feed the letter.",
+        "Every span in the cover letter tracks its provenance: verbatim lines from your vault, tailored phrasing, or direct edits you wrote yourself. The same clarity applies to your resume, so you always know whether a Package carries your Base Resume, a tailored pass, or your own revision."
       ]
     },
     {
-      "heading": "Ready to send",
-      "caption": "Each card shows what's missing.",
+      "heading": "Four doors to send",
+      "caption": "Each Package shows what is ready to send.",
       "paragraphs": [
-        "One of these six applications still needs two answers from me. If I call all six drafts, I have to open every one to find the work.",
-        "I split out the documents, form fields and contact details. The button on each card takes me to the unfinished form or opens the package for review."
+        "In Applications, every Package checks four explicit readiness doors before anything goes out: resume, cover letter, pre-read employer form questions, and contact details. When an employer site gates its questions behind a login or multi-step form, the card says so plainly instead of pretending it knows.",
+        "Clicking Review and send runs an automated fill plan with Run Replay. If a posting asks a new question mid-run, the run pauses right there and hands control back to you so nothing gets submitted blindly."
       ]
     },
     {
-      "heading": "Who wrote back?",
+      "heading": "Shared timeline and prep",
       "caption": "Applications and replies share a timeline.",
       "paragraphs": [
-        "I plot the day I applied and each reply on the same line. The gap tells me how long I've been waiting.",
-        "If someone writes back, the job moves up to the group that needs my attention. It stays there even if I've applied to five other places since."
+        "Once a Package is sent, the timeline plots the submission date and every inbox reply on the same track. Any role that writes back climbs to Needs you so a live interview thread never gets buried under newer applications.",
+        "Because every submitted document and answer stays tied to that Package, Interview prep pulls directly from what you actually sent that company. I architect the frontend in React and TypeScript, design flows in Paper, and run strict automated checks so our team can ship across the app without regressions."
       ]
     }
   ]

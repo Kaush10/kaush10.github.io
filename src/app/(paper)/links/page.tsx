@@ -4,14 +4,14 @@ import { PaperFrame } from "@/components/paper/PaperPage";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",
-  description: "Where to find Kaush Rajesh: projects, demos, profiles and résumé.",
+  description: "Projects, demos, profiles, and resume for Kaush Rajesh.",
 };
 
 const profiles = [
   { label: "LinkedIn", href: "https://www.linkedin.com/in/kaushrajesh", note: "work history" },
   { label: "GitHub", href: "https://github.com/Kaush10", note: "code" },
   { label: "Steam", href: "https://steamcommunity.com/id/kaushreverse/", note: "backlog" },
-  { label: "Résumé", href: "/Kaushal_Rajesh_Resume.pdf", note: "PDF" },
+  { label: "Resume", href: "/Kaushal_Rajesh_Resume.pdf", note: "PDF" },
 ];
 
 const heading = "mb-2.5 font-serif text-[27px] leading-none tracking-tight lg:mb-4 lg:text-[35px]";
@@ -26,7 +26,6 @@ export default function Links() {
       <main className="pt-9 pb-4 lg:pt-[9vh] lg:pb-16">
         <h1 className="paper-title font-serif text-[clamp(3.625rem,7vw,5.5rem)] leading-none tracking-tight">
           <span>Links</span>
-          <span className="mt-1 text-[clamp(1.5625rem,3vw,2.5rem)] text-[#595955]">products, profiles &amp; résumé</span>
         </h1>
         <div className="mt-9 grid gap-7 lg:mt-[8vh] lg:grid-cols-[1.4fr_1fr] lg:gap-[9vw]">
           <section>
@@ -55,7 +54,7 @@ export default function Links() {
             </ul>
           </section>
           <section>
-            <h2 className={heading}><span className={sectionNumber}>02</span>Profiles &amp; résumé</h2>
+            <h2 className={heading}><span className={sectionNumber}>02</span>Profiles &amp; resume</h2>
             <ul className="paper-links">
               {profiles.map(({ href, label, note }, index) => {
                 const external = href.startsWith("https://");

@@ -10,15 +10,14 @@ export const riduStation = {
   category: "Apps & Tools",
   role: "Design & iOS engineering",
   year: "2026",
-  specs: { scope: "SwiftUI, WidgetKit, Live Activities and watchOS" },
+  specs: { scope: "SwiftUI, WidgetKit, Live Activities, Keychain sync, and watchOS" },
   links: [
     { label: "Visit Ridu Station", href: "https://kaushrajesh.com/ridu-station/" },
     { label: "Source", href: "https://github.com/Kaush10/ridu-station" },
   ],
   hero: {
     image: hero,
-    video: new URL("./first-signal.mp4", import.meta.url).pathname,
-    alt: "The opening film beside Today with Battery Charge, time to full and daily check-in rewards.",
+    alt: "Ridu Station Today screen showing Battery Charge, time to full, HoYoLAB daily check-in, Inter-Knot Pass ticket, and Deadly Assault timer.",
   },
   frames: [
     { ...copy.frames[0], image: glance, alt: "The Pulls drawer shows the odds for both targets, then the patch income and the probability curve." },

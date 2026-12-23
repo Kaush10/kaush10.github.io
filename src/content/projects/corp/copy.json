@@ -1,30 +1,30 @@
 {
   "title": "Corp",
-  "summary": "I use Corp to run a team of agents in KaushOS and T3.",
-  "lead": "When I get back to my desk I want to know who needs an answer. In Now I can see the two questions waiting for me while three agents keep working.",
+  "summary": "A multi-agent workspace I built to run coding agents, track tickets, and stage verified releases.",
+  "lead": "When I built Corp, I was running multiple coding agents in parallel and kept losing track of which one was blocked on a decision. Now puts every agent seat, the recent Heartbeat, and the exact questions waiting on me on one screen.",
   "frames": [
     {
-      "heading": "The failing test",
-      "caption": "Mara adds a 120-entry notebook to the test.",
+      "heading": "Watching an agent debug",
+      "caption": "In the recorded demo, Mara adds a 120-entry notebook to reproduce a scroll bug.",
       "paragraphs": [
-        "I asked Mara to reopen a notebook where I'd left it. A short list passed. On a longer one, I left at entry 84 and came back to entry 1.",
-        "The chat shows what she tried. Only the first 50 entries had loaded when the app tried to scroll."
+        "Instead of hiding agent work behind a spinner, every thread logs files read, edits made, helper spawns, and test failures in order. In this sample run, Mara reproduces a bug where reopening a long notebook jumps from entry 84 back to entry 1 because only the first 50 rows had loaded.",
+        "Keeping that trace readable meant I could step in when an assumption drifted, rather than reviewing a huge diff blind at the end."
       ]
     },
     {
-      "heading": "Who goes next?",
-      "caption": "Two requests need an answer before work can continue.",
+      "heading": "Tickets and handoffs",
+      "caption": "Work pins blocked decisions above active agent builds.",
       "paragraphs": [
-        "A ticket keeps the request, its owner and the checks they've run. When another agent takes over, I can still find the original ask.",
-        "Work puts questions I can answer above the builds already running."
+        "Agents lose context fast across handoffs unless the ticket carries the whole contract. Every item on the Work board stores the original ask, current owner, and verification receipts so a second agent can pick up cleanly.",
+        "The top of the board separates Needs you from Building, so quick product calls never stall behind long test runs."
       ]
     },
     {
-      "heading": "What's live?",
-      "caption": "A station update is building while the previous release is live.",
+      "heading": "Staged releases and where my workflow went",
+      "caption": "A candidate build runs 118 checks beside the version serving traffic.",
       "paragraphs": [
-        "A build can pass its tests and still be waiting to ship. Releases shows the candidate beside the version serving traffic. The last check asks the server which version it's running.",
-        "The demo runs the Corp interface with 12 sample agents. Try replying in a thread or answering a question in Now. Reload to reset the workspace."
+        "Passing unit tests is not the same as shipping cleanly. Releases stages each candidate build through build, tests, browser verification, restart, and live health checks right next to the commit currently serving traffic.",
+        "The interactive recorded show above runs the real Corp UI with a seeded 12-agent roster, so you can click through tabs, reply in threads, or answer a Needs you prompt. I have since migrated my agentic workflow into an agent + bot partner setup with OpenBot and T3 Code."
       ]
     }
   ]

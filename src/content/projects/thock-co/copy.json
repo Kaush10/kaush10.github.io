@@ -1,22 +1,30 @@
 {
   "title": "Thock & Co.",
-  "summary": "Mechanical keyboards I build, photograph and record.",
-  "lead": "I type a few sentences, then tap the space bar on the left, in the middle and on the right. If one end rattles, the caps come back off.",
+  "summary": "Custom mechanical keyboards I build, tune, and photograph, paired with an interactive acoustic web studio at thockco.com.",
+  "lead": "Every board starts on the bench. I type a few sentences, then tap the space bar on the left, middle, and right. If one stabilizer wire rattles, the keycaps come right back off before a camera ever comes out.",
   "frames": [
     {
-      "heading": "On the desk",
-      "caption": "The Azoth with the spare caps still out.",
+      "heading": "Bench craft and photography",
+      "caption": "The Azoth mid-build with spare keycaps still on the desk.",
       "paragraphs": [
-        "I take close shots so you can read the legends. I also step back far enough to show the typing angle and how much room I have left for the mouse.",
-        "I record one switch, then a stretch of typing. That's usually when I hear how much louder the space bar is."
+        "Thock & Co. began as a log of my own builds, switches, lube recipes, and tuning notes. I shoot close-ups so you can inspect legends and finish, then pull back far enough to show the real typing angle and desk footprint.",
+        "Recording a single switch and then a stretch of normal typing usually exposes the exact frequency peaks your ear misses while soldering or swapping plates."
       ]
     },
     {
-      "heading": "One folder per build",
-      "caption": "Bauer Lite, Azoth, Neo Ergo and NuPhy 65.",
+      "heading": "Six-board acoustic matrix",
+      "caption": "Dual-spectrum A/B overlay comparing Bauer Lite and Azoth GMK across pitch and decay.",
       "paragraphs": [
-        "A cover photo is enough to publish a board. I can add numbered build shots and a sound test to the same folder later.",
-        "At build time Sharp makes several WebP sizes. The gallery loads small copies for the grid and keeps the larger ones for close inspection."
+        "To make sound profiles comparable instead of relying on adjectives like clacky or creamy, I built an interactive acoustic matrix across six builds: Bauer Lite, Azoth Dev, Neo Ergo, Azoth, NuPhy 65, and Azoth GMK.",
+        "You can overlay any two boards on the frequency spectrum, read the exact pitch and decay gap in hertz and milliseconds, and press individual keys like space, enter, shift, and backspace to hear per-key voicing directly in the browser."
+      ]
+    },
+    {
+      "heading": "Local keystroke analyzer and commissions",
+      "caption": "Matching a recorded board locally in the browser against the studio lineup.",
+      "paragraphs": [
+        "Visitors can also drop in a recording or tap their own keyboard into a local in-browser analyzer. It measures pitch, decay, and spectral energy without uploading audio anywhere, then plots your board right inside the six-board matrix.",
+        "From there, the closest acoustic match links straight into an auditionable commission request, so someone asking for a build can point to an exact measured sound instead of guessing in an email."
       ]
     }
   ]
