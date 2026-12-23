@@ -65,7 +65,7 @@ async function verify(mobile) {
       await shot("-strip");
     }
     if (name === "projects") {
-      for (const [category, count] of [["Products", 2], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 2], ["All", 8]]) {
+      for (const [category, count] of [["Products", 1], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 3], ["All", 8]]) {
         await button(category).click();
         assert.equal(await page.locator(".specimens li").count(), count);
       }

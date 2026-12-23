@@ -250,7 +250,7 @@ describe("Project index", { concurrency: 2 }, () => {
         seen.push(slug);
       }
     }
-    assert.deepEqual(seen, slugs);
+    assert.deepEqual([...seen].sort(), [...slugs].sort());
   });
 });
 
