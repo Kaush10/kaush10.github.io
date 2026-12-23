@@ -117,7 +117,8 @@ test("a turn mid-flight goes back from where the picture is", () => {
   assert.ok(Math.max(...jumps) < 0.09, `jumped ${Math.max(...jumps)} acts in a frame`);
 });
 
-// A finger: how far it drags the page, move by move, then how far momentum carries it.
+// A finger: how far it drags the page, a frame a move, then how far momentum
+// carries it. It lifts with the last move unless it stops first, for some ms.
 const swipes = [
   ["a short quick swipe", 0, [-50, -60, -50, -45], [300, 200, 120, 60, 20], 1],
   ["a swipe with no momentum", 1, [-60, -60, -60, -60], [], 2],
@@ -125,20 +126,27 @@ const swipes = [
   ["a swipe back", 2, [60, 70, 60], [-400, -200, -60], 1],
   ["a swipe taken back before letting go", 0, [-80, -80, -80, 60, 60], [], 0],
   ["a tap that slips", 1, [-8, 4], [], 1],
+  ["a light flick", 0, [-5, -9, -12], [100, 60, 20], 1],
+  ["a light flick back", 1, [5, 9, 12], [], 0],
+  ["a slow drag that stops short", 1, Array(20).fill(-1), [], 1],
+  ["a short drag held still before it lifts", 1, [-5, -9, -12], [], 1, 200],
+  ["a flick back after a short drag on", 0, [-10, -10, 8, 8], [], 0],
 ];
-for (const [name, from, drag, momentum, to] of swipes) {
+for (const [name, from, drag, momentum, to, stopped = 0] of swipes) {
   test(`${name} lands on act ${to + 1}`, () => {
     const engine = new ActEngine(844, from * 844);
     let y = from * 844;
+    let time = 1000;
     const move = (by) => {
       y = Math.min(2 * 844, Math.max(0, y + by));
-      engine.scrolled(y, 0);
+      time += 16;
+      engine.scrolled(y, time);
       engine.step(1 / 60);
     };
-    engine.hold();
+    engine.hold(time);
     drag.forEach((by) => move(-by));
     assert.equal(engine.goal, y / 844, "left the finger");
-    engine.release();
+    engine.release(time + stopped);
     momentum.forEach(move);
     assert.equal(engine.rest(), to * 844);
     while (engine.step(1 / 60));
@@ -149,15 +157,46 @@ for (const [name, from, drag, momentum, to] of swipes) {
 test("a second swipe before the first has landed goes on to the next act", () => {
   const engine = new ActEngine(844, 0);
   const swipe = (y) => {
-    engine.hold();
-    engine.scrolled(y, 0);
-    engine.release();
+    engine.hold(0);
+    engine.scrolled(y, 100);
+    engine.release(100);
     engine.step(1 / 60);
     return engine.rest();
   };
   assert.equal(swipe(200), 844);
   assert.ok(engine.at < 0.5);
   assert.equal(swipe(844 + 200), 2 * 844);
+});
+
+test("a scroll with no finger behind it sets out from the act on screen", () => {
+  const engine = new ActEngine(844, 0);
+  engine.hold(0);
+  engine.scrolled(300, 100);
+  engine.release(100);
+  assert.equal(engine.rest(), 844);
+  engine.scrolled(300, 2000);
+  assert.equal(engine.rest(), 0);
+});
+
+test("the picture keeps within a twentieth of a second of a finger", () => {
+  const engine = new ActEngine(844, 0);
+  engine.hold(0);
+  for (let i = 1; i <= 40; i++) {
+    engine.scrolled(i * 8, i * 16);
+    engine.step(0.016);
+  }
+  const behind = (320 - engine.at * 844) / 8 * 16;
+  assert.ok(behind >= 0 && behind <= 50, `${behind}ms behind`);
+});
+
+test("a landing survives the browser rounding the scroll to device pixels", () => {
+  const engine = new ActEngine(LENGTH, 0);
+  const scroll = engine.goTo(1) + 0.4;
+  engine.placed(scroll);
+  engine.scrolled(scroll, 16);
+  assert.equal(engine.landing, 1);
+  while (engine.step(1 / 60));
+  assert.equal(engine.at, 1);
 });
 
 test("a scrollbar drag stays where it is left", () => {

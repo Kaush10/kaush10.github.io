@@ -8,6 +8,11 @@ export const LAST_ACT = 2;
 
 /** Moving less than this is drift. Moving more is a decision to leave the act. */
 const DECISIVE_PX = 32;
+/** A finger still going this fast as it lifts, in px per ms, has flicked. A flick only has to move this far. */
+const FLICK = 0.3;
+const FLICK_PX = 10;
+/** A finger that hasn't scrolled for this long before it lifts had stopped. */
+const STOPPED_MS = 50;
 /** A gesture that slows to this share of its top speed is coasting. */
 const COASTING = 0.5;
 /** Speeding up past twice the slowest coast, and by this much, is a new push. In px per ms. */
@@ -19,7 +24,8 @@ const ARRIVED = 0.02;
 const NEARLY = 0.15;
 const STRONG = 0.4;
 
-/** The spring's rate, in radians per second: tight under a moving scroll, soft on the way in to an act. */
+/** The spring's rate, in radians per second: tightest under a finger, tight under any other moving scroll, soft on the way in to an act. */
+const GRIP = 45;
 const FOLLOW = 20;
 const LAND = 7.5;
 
@@ -36,6 +42,15 @@ export function restingAct(from: number, to: number, decisive: number): Act {
   if (Math.abs(to - from) < decisive) return clamp(nearest) as Act;
   const next = nextAct(from, to - from);
   return clamp(to > from ? Math.max(next, nearest) : Math.min(next, nearest)) as Act;
+}
+
+type Pace = { speed: number; time: number };
+
+/** Takes a scroll into a running speed, in px per ms. */
+function track(pace: Pace, px: number, time: number) {
+  const elapsed = Math.max(1, time - pace.time);
+  pace.time = time;
+  pace.speed += (px / elapsed - pace.speed) * (1 - Math.exp(-elapsed / SPEED_MEMORY_MS));
 }
 
 export class ActEngine {
@@ -55,7 +70,8 @@ export class ActEngine {
   private furthest: number;
   /** A finger let go: whatever still scrolls is momentum, until rest(). */
   private released = false;
-  private gesture: { speed: number; time: number; top: number; slowest: number } | null = null;
+  private gesture: (Pace & { top: number; slowest: number }) | null = null;
+  private finger: Pace | null = null;
 
   /** Every visit sets out from the top, so a scroll made before this existed still has a direction. */
   constructor(length: number, scroll: number) {
@@ -84,13 +100,17 @@ export class ActEngine {
   }
 
   /** A finger came down. The picture stays under it until release(). */
-  hold() {
+  hold(time: number) {
+    this.finger = { speed: 0, time };
     this.from = this.furthest = this.landing ?? this.at;
   }
 
   /** The finger let go, which settles where the picture is going. */
-  release() {
-    if (this.landing === null) this.land(restingAct(this.from, this.goal, this.decisive));
+  release(time: number) {
+    const { finger } = this;
+    this.finger = null;
+    const flicked = finger && time - finger.time < STOPPED_MS && Math.abs(finger.speed) > FLICK && finger.speed * (this.goal - this.from) > 0;
+    if (this.landing === null) this.land(restingAct(this.from, this.goal, flicked ? FLICK_PX / this.length : this.decisive));
     this.released = true;
   }
 
@@ -103,7 +123,10 @@ export class ActEngine {
     const g = this.gesture;
     if (!g) {
       // A finger, the scrollbar or the browser itself: follow it exactly.
+      if (this.finger) track(this.finger, y - before, time);
       this.offset = 0;
+      // It sets out from the act the last one landed on.
+      if (this.landing !== null) this.from = this.furthest = this.landing;
       this.landing = null;
       this.goal = clamp(y / this.length);
       const turned = (this.goal - this.furthest) * (this.furthest - this.from) < 0;
@@ -113,9 +136,7 @@ export class ActEngine {
       return;
     }
 
-    const elapsed = Math.max(1, time - g.time);
-    g.time = time;
-    g.speed += ((y - before) / elapsed - g.speed) * (1 - Math.exp(-elapsed / SPEED_MEMORY_MS));
+    track(g, y - before, time);
     const speed = Math.abs(g.speed);
 
     if (this.landing !== null) {
@@ -174,6 +195,11 @@ export class ActEngine {
     return this.scroll;
   }
 
+  /** Where the browser really put the scroll, which it rounds to device pixels. Hearing of it later must not look like a new scroll. */
+  placed(y: number) {
+    this.scroll = y;
+  }
+
   /** Moves the picture on by some seconds. Returns false once it is still. */
   step(seconds: number): boolean {
     const away = this.at - this.goal;
@@ -183,7 +209,7 @@ export class ActEngine {
       return false;
     }
     // Coming in too fast for the soft landing, it brakes harder instead of running past.
-    const rate = this.landing === null ? FOLLOW : Math.max(LAND, away ? -this.velocity / away : 0);
+    const rate = this.landing === null ? (this.finger ? GRIP : FOLLOW) : Math.max(LAND, away ? -this.velocity / away : 0);
     // The exact solution, so it lands the same at any frame rate.
     const push = this.velocity + rate * away;
     const decay = Math.exp(-rate * seconds);

@@ -521,6 +521,105 @@ async function checkLostSwipes(browser, origin) {
   console.log("lost swipes: two dropped touches and an early swipe checked");
 }
 
+/** The swipes that used to go wrong on a phone, and its toolbar sliding away. */
+async function checkPhone(browser, origin) {
+  const page = await browser.newPage(MOBILE);
+  watch(page, "phone");
+  await page.goto(origin, { waitUntil: "networkidle" });
+  const cdp = await page.context().newCDPSession(page);
+  const finger = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: 250, y }] });
+  const drag = async (...ys) => {
+    for (const y of ys) {
+      await finger("touchMove", y);
+      await page.waitForTimeout(16);
+    }
+  };
+
+  // A light flick is enough to turn the page. No waits: a busy machine would stretch them into a slow drag.
+  await finger("touchStart", 600);
+  for (const y of [588, 572, 554]) await finger("touchMove", y);
+  await finger("touchEnd");
+  await arrive(page, 0.5, "phone: a light flick");
+
+  // A second swipe right behind the first, then the finger rests on the glass. The page stays under it.
+  await finger("touchStart", 480);
+  await drag(540, 600, 660);
+  await finger("touchEnd");
+  await finger("touchStart", 480);
+  await drag(460, 420, 360, 300);
+  await page.waitForTimeout(100);
+  const held = (await places(page)).scroll;
+  await page.waitForTimeout(400);
+  const still = (await places(page)).scroll;
+  if (Math.abs(still - held) > 0.002) problems.push(`phone: the page moved from ${held} to ${still} under a finger at rest`);
+  await finger("touchEnd");
+  await arrive(page, 0.5, "phone: let go after resting");
+
+  // Whatever else scrolls a phone, it never rests between two acts, before a touch or after.
+  await page.evaluate(() => scrollTo(0, 300));
+  await arrive(page, 0, "phone: a scroll nobody touched");
+  await page.close();
+
+  // Chrome can't show a toolbar here, so its three viewport units are swapped for ones the check can move.
+  const bar = await browser.newPage({ ...MOBILE, viewport: { width: 390, height: 664 } });
+  watch(bar, "toolbar");
+  await bar.route("**/*.css", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/(\d*\.?\d+)([sld]vh)\b/g, "calc($1 * var(--$2))");
+    await route.fulfill({ response, body: `:root{--svh:6.64px;--lvh:7.45px;--dvh:6.64px}${body}` });
+  });
+  await bar.goto(origin, { waitUntil: "networkidle" });
+  for (const p of [0, 0.5, 1]) {
+    if (p) await bar.keyboard.press("PageDown");
+    await arrive(bar, p, `toolbar: act ${p * 2 + 1}`);
+    const measure = () => bar.evaluate((act) => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const canvas = document.querySelector("canvas").height;
+      return { canvas, rail: Math.round(box(".act-rail").top), act: Math.round(box(act).top), covered: Math.round(box(act).bottom) > innerHeight };
+    }, ["h1", ".act-two ul", ".act-three"][p * 2]);
+    const shown = await measure();
+    await bar.evaluate(() => document.documentElement.style.setProperty("--dvh", "7.45px"));
+    await bar.setViewportSize({ width: 390, height: 745 });
+    await arrive(bar, p, `toolbar: act ${p * 2 + 1} once it is gone`);
+    const gone = await measure();
+    if (JSON.stringify(shown) !== JSON.stringify(gone)) problems.push(`toolbar: act ${p * 2 + 1} jumped from ${JSON.stringify(shown)} to ${JSON.stringify(gone)}`);
+    if (shown.covered) problems.push(`toolbar: it covers act ${p * 2 + 1}`);
+    await bar.evaluate(() => document.documentElement.style.removeProperty("--dvh"));
+    await bar.setViewportSize({ width: 390, height: 664 });
+  }
+  await bar.close();
+  console.log("phone: a light flick, a held second swipe, an untouched scroll and the toolbar checked");
+}
+
+/** No page shows a scrollbar, and every page still scrolls. Chrome hides them all when headless unless told not to. */
+async function checkScrollbars(origin) {
+  const bars = await chromium.launch({ ...CHROME, ignoreDefaultArgs: ["--hide-scrollbars"] });
+  const thickness = (el) => [el.offsetWidth - el.clientWidth, el.offsetHeight - el.clientHeight];
+  await Promise.all(ROUTES.map(async (route) => {
+    const page = await bars.newPage(DESKTOP);
+    watch(page, `scrollbars ${route}`);
+    await page.goto(origin + route, { waitUntil: "networkidle" });
+    const width = await page.evaluate(() => innerWidth - document.documentElement.clientWidth);
+    if (width) problems.push(`${route} shows a ${width}px scrollbar`);
+    if (await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)) {
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => scrollY > 0, null, { timeout: 4000 }).catch(() => problems.push(`${route} does not scroll from the keyboard`));
+    }
+    if (route === "/") {
+      const strip = await page.locator(".previews").evaluate(thickness);
+      if (strip.some(Boolean)) problems.push(`the strip shows a scrollbar: ${strip}`);
+    }
+    if (route === VINSKAL) {
+      await page.locator('button[aria-haspopup="dialog"]').first().click();
+      await page.getByRole("dialog").getByRole("button", { name: "1:1" }).click();
+      const view = await page.locator(".inspector-view").evaluate(thickness);
+      if (view.some(Boolean)) problems.push(`the inspector shows a scrollbar: ${view}`);
+    }
+  }));
+  await bars.close();
+  console.log(`scrollbars: none on ${ROUTES.join(", ")}`);
+}
+
 // The light never stands still, except for someone who asked for less motion or isn't looking.
 async function checkGlow(browser, origin) {
   const clip = { x: 240, y: 380, width: 960, height: 300 };
@@ -622,10 +721,10 @@ async function checkRoomPages(browser, origin, size, horizon) {
     const dead = hrefs.filter((h) => RETIRED.includes(h));
     if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
     if (route === "links") {
-      for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"]) {
+      for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"]) {
         if (!hrefs.includes(`/projects/${slug}/`)) problems.push(`/links/ missing ${slug}`);
       }
-      for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "https://kaushrajesh.com/ThorDDD/", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
+      for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "https://kaushrajesh.com/ThorDDD/", "https://kaushrajesh.com/cyberworlds/", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
         if (!hrefs.includes(href)) problems.push(`/links/ missing ${href}`);
       }
     }
@@ -817,9 +916,6 @@ try {
   const mobile = await browser.newPage(MOBILE);
   watch(mobile, "mobile /");
   await mobile.goto(origin, { waitUntil: "networkidle" });
-  // Until a phone's first touch has come and gone, the page takes any scroll for a finger's and lands it.
-  await mobile.touchscreen.tap(20, 300);
-  await mobile.waitForTimeout(500);
   await mobile.evaluate(() => document.fonts.ready);
   for (const p of [0, 0.5, 1]) {
     await park(mobile, p);
@@ -849,6 +945,8 @@ try {
     checkGestures(browser, origin, false),
     checkGestures(browser, origin, true),
     checkLostSwipes(browser, origin),
+    checkPhone(browser, origin),
+    checkScrollbars(origin),
     checkReducedMotion(browser, origin),
     checkThemeIsolation(browser, origin),
   ]);

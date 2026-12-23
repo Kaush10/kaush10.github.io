@@ -31,8 +31,6 @@ html {
   /* Glows and light layers spill past the edges; never scroll sideways for them. */
   overflow-x: clip;
   scroll-behavior: smooth;
-  scrollbar-color: #1f2023 var(--background);
-  scrollbar-width: thin;
 }
 
 body {
@@ -55,20 +53,14 @@ body {
   color: #000000;
 }
 
-/* Safari ignores scrollbar-color; these rules cover it. */
-::-webkit-scrollbar {
-  width: 10px;
+/* The page still scrolls. The bar just doesn't show. */
+html,
+body {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-::-webkit-scrollbar-track {
-  background: var(--background);
-}
-::-webkit-scrollbar-thumb {
-  background: #1f2023;
-  border: 3px solid var(--background);
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #2e3034;
+:is(html, body)::-webkit-scrollbar {
+  display: none;
 }
 
 /* ---- Entry ------------------------------------------------------------

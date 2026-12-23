@@ -48,17 +48,23 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       }
     };
     const place = (top: number) => {
-      window.scrollTo({ top, behavior: "instant" });
+      // Already there, a scrollTo could still cut into a pinch or a moving toolbar.
+      if (Math.abs(window.scrollY - top) >= 1) window.scrollTo({ top, behavior: "instant" });
+      engine.placed(window.scrollY);
       wake();
     };
     goTo.current = (act) => place(engine.goTo(act));
 
-    // A phone's finger can be down before this listens, and only a finger scrolls a phone.
-    let touching = matchMedia("(pointer: coarse)").matches;
+    // Nobody drags a scrollbar on a phone, so any scroll that ends there lands on an act.
+    const phone = matchMedia("(pointer: coarse)");
+    let touching = false;
     let quiet = 0;
-    const rest = () => {
+    const cancelQuiet = () => {
       clearTimeout(quiet);
       quiet = 0;
+    };
+    const rest = () => {
+      cancelQuiet();
       touching = false;
       place(engine.rest());
     };
@@ -89,12 +95,14 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
         if (e.touches.length > 1) return;
         if (quiet) rest();
         touching = true;
-        engine.hold();
+        engine.hold(e.timeStamp);
       }, { signal, passive: true });
+      // The scroll rest() makes under a new finger ends too, and must not count as that finger lifting.
+      window.addEventListener("touchmove", cancelQuiet, { signal, passive: true });
       const letGo = (e: TouchEvent) => {
         if (e.touches.length) return;
         touching = false;
-        engine.release();
+        engine.release(e.timeStamp);
         awaitQuiet();
         wake();
       };
@@ -103,7 +111,7 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       // Chrome drops the touchend of a finger that came down while the page was
       // busy. The scroll still ends.
       window.addEventListener("scrollend", () => {
-        if (touching) awaitQuiet();
+        if (touching || phone.matches) awaitQuiet();
       }, { signal, passive: true });
       // Scrolled before any of this was listening.
       if (engine.at % 1) awaitQuiet();
@@ -122,8 +130,7 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     }, { signal });
     return () => {
       controller.abort();
-      clearTimeout(quiet);
-      quiet = 0;
+      cancelQuiet();
       cancelAnimationFrame(frame);
     };
   }, [progress, reduceMotion, trackRef]);

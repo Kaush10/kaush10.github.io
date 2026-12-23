@@ -24,6 +24,17 @@ html {
   background: var(--paper);
 }
 
+/* Everything still scrolls. The bars just don't show. */
+html,
+body,
+.inspector-view {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+:is(html, body, .inspector-view)::-webkit-scrollbar {
+  display: none;
+}
+
 body {
   background: var(--paper);
   color: var(--ink);
@@ -247,12 +258,7 @@ body {
   .project-filters button { transition: color .2s, box-shadow .25s; }
 }
 
-html:has(.inspector[open]) {
-  /* The reserved scrollbar gutter takes the sheet's color. */
-  background: #10100f;
-  overflow: hidden;
-  scrollbar-gutter: stable;
-}
+html:has(.inspector[open]) { overflow: hidden; }
 
 .inspector {
   width: 100%;
