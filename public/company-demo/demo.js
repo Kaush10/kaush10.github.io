@@ -1,5 +1,7 @@
 import { createSampleData, updateSampleData, respond } from "./sample-data.js";
 import { sampleFetch } from "./sample-api.js";
+import { servePictures } from "./previews.js";
+import { openProposal } from "./proposal.js";
 
 const demoPath = window.location.pathname;
 const demoQuery = new URLSearchParams(window.location.search);
@@ -9,8 +11,7 @@ const origin = window.location.origin;
 const initial = "/apps/company/S59";
 const push = history.pushState.bind(history);
 const replace = history.replaceState.bind(history);
-const dataEvents = new Set();
-let eventTimer;
+let eventTimer = 0;
 let noticeTimer;
 let app;
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -96,34 +97,26 @@ Object.defineProperties(window, {
   indexedDB: { value: undefined },
 });
 
-function changed(...paths) {
-  paths.forEach(path => dataEvents.add(path));
-  clearTimeout(eventTimer);
+// Each change notes which readings it touched. Rooms on screen fetch those again.
+function flush() {
+  if (eventTimer) return;
   eventTimer = setTimeout(() => {
-    for (const path of dataEvents) window.dispatchEvent(new CustomEvent("kaushos:data", { detail: { path } }));
-    dataEvents.clear();
+    eventTimer = 0;
+    const paths = [...data.touched];
+    data.touched.clear();
+    for (const path of paths) window.dispatchEvent(new CustomEvent("kaushos:data", { detail: { path } }));
   }, 35);
 }
 
 function tick() {
   if (!playing || !visible || document.hidden) return;
   updateSampleData(data, data.now + 2000);
-  changed("/api/company/ships", "/api/company/people", "/api/company/scheduler", "/api/company/long-runs");
-  if (data.elapsed % 10 === 0) changed("/api/company/controls/compaction/employees", "/api/company/health");
-  const at = new Date(data.now).toISOString();
-  for (const p of data.people) {
-    if (p.at === at) changed("/api/company/people/" + p.id + "/chat");
-  }
-  for (const ticket of data.tickets) {
-    if (ticket.at === at) changed("/api/company/work", "/api/company/work/" + ticket.id);
-  }
-  if (Date.parse(data.handoff.updatedAt) === data.now) changed("/api/company/conversations", "/api/company/mail");
-  if (data.releases[0].at === data.now || data.elapsed % 360 === 302) changed("/api/company/runs", "/api/company/review");
+  if (data.elapsed % 10 === 0) data.touched.add("/api/company/runs").add("/api/company/long-runs").add("/api/company/health");
+  flush();
 }
 
-window.fetch = sampleFetch(() => data, changed, (person, text, eventId) => {
-  respond(data, person, text, eventId, () => changed("/api/company/people", "/api/company/people/" + person.id + "/chat", "/api/company/scheduler"));
-});
+servePictures();
+window.fetch = sampleFetch(() => data, flush, (person, text, eventId) => respond(data, person, text, eventId, flush));
 
 // Intercept links in capture phase so neither the app switcher nor an external integration leaves this demo document.
 document.addEventListener("click", event => {
@@ -136,7 +129,8 @@ document.addEventListener("click", event => {
   if (url.origin === origin && app?.canOpen(url.pathname) && anchor.hasAttribute("data-link") && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !anchor.target) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  openLocal(url);
+  if (url.origin === origin && url.pathname.startsWith("/proposals/")) openProposal(url.pathname);
+  else openLocal(url);
 }, true);
 
 let selection;

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saved places: two layouts</title>
+<style>
+:root { --paper: #f3eedf; --shade: #eae3cf; --line: #d5ccb3; --ink: #284635; --soft: #55695b; --accent: #9a581f; color-scheme: light; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+ul { list-style: none; }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 24px 64px; }
+h1 { font: 34px/1.2 Georgia, serif; text-wrap: balance; }
+h2 { font: 22px/1.3 Georgia, serif; margin-top: 44px; }
+h3 { font: 600 16px/1.4 system-ui, sans-serif; }
+.lead { max-width: 62ch; margin-top: 10px; }
+.pick { max-width: 68ch; margin-top: 20px; padding: 14px 16px; background: var(--ink); color: var(--paper); border-radius: 4px; }
+.note, figcaption p { font-size: 14px; color: var(--soft); max-width: 62ch; }
+.note { margin-top: 10px; }
+table { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; font-weight: 400; }
+th:first-child { text-align: left; padding-left: 0; }
+thead th { font-weight: 600; }
+thead tr:first-child th { border-bottom: 0; padding-bottom: 0; }
+.wide-start { border-left: 1px solid var(--line); }
+td:nth-child(4) { border-left: 1px solid var(--line); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 360px)); gap: 32px 64px; margin-top: 16px; }
+figure { min-width: 0; }
+.wide { margin-top: 20px; }
+.frame { margin-top: 12px; border: 1px solid var(--soft); border-radius: 4px; overflow: hidden; }
+.wide .frame { overflow-x: auto; }
+.wide .screen { min-width: 720px; }
+@media (max-width: 639px) {
+  main { padding: 28px 16px 48px; }
+  h1 { font-size: 28px; }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  table { font-size: 13px; }
+  th, td { padding: 8px 6px; }
+  .pair .frame { margin-inline: -16px; border-inline: 0; border-radius: 0; }
+}
+
+.screen { container-type: inline-size; background: var(--paper); font: 16px/1.5 system-ui, sans-serif; }
+.screen svg { fill: none; stroke: currentColor; stroke-width: 1.6; flex: none; }
+.bar { display: flex; align-items: center; gap: 4px; height: 53px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--accent); }
+.places { max-width: 720px; margin: 0 auto; padding: 22px 16px 32px; }
+.title { font: 28px/1.2 Georgia, serif; }
+.small { font-size: 13px; color: var(--soft); }
+.name { font: 18px/1.3 Georgia, serif; overflow-wrap: anywhere; }
+.places section { margin-top: 20px; }
+.places h4 { font-size: 13px; font-weight: 600; color: var(--soft); padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.places li { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.pin { width: 44px; height: 44px; display: flex; align-items: center; justify-content: flex-end; color: var(--accent); flex: none; }
+.pin path { fill: var(--accent); }
+.a li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.a li > div { min-width: 0; }
+.b li { display: grid; grid-template-columns: minmax(0, 1fr) 66px 44px; gap: 8px; align-items: center; padding: 3px 0; }
+.b .name { padding: 5px 0; }
+.b .when { text-align: right; white-space: nowrap; }
+.b .when span { display: block; }
+@container (min-width: 640px) {
+  .b section { display: grid; grid-template-columns: 120px minmax(0, 1fr); border-top: 1px solid var(--line); margin-top: 0; }
+  .b section:first-of-type { margin-top: 20px; }
+  .b h4 { border: 0; padding: 16px 0; }
+  .b li { grid-template-columns: minmax(0, 1fr) 120px 44px; }
+  .b li:last-child { border-bottom: 0; }
+  .b .when { display: flex; justify-content: space-between; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Saved places, grouped by region</h1>
+<p class="lead">Two layouts with the same ten places from Estuary survey, including the longest name in the app at 78 characters. In both, the place with the latest entry leads its region.</p>
+<p class="pick"><strong>I picked B:</strong> it shows 8 places at first instead of 6 on a wide screen, and 8 instead of 7 on a phone.</p>
+<table>
+<thead><tr><th></th><th colspan="2" scope="colgroup">360 × 740</th><th colspan="2" scope="colgroup" class="wide-start">960 × 600</th></tr>
+<tr><th scope="col">Measured</th><th scope="col">A</th><th scope="col">B</th><th scope="col" class="wide-start">A</th><th scope="col">B</th></tr></thead>
+<tbody>
+<tr><th scope="row">Row, short name, px</th><td>61</td><td>51</td><td>61</td><td>51</td></tr>
+<tr><th scope="row">Row, longest name, px</th><td>107</td><td>111</td><td>61</td><td>63</td></tr>
+<tr><th scope="row">Lines, longest name</th><td>3</td><td>4</td><td>1</td><td>2</td></tr>
+<tr><th scope="row">Names that wrap, of 10</th><td>2</td><td>3</td><td>0</td><td>1</td></tr>
+<tr><th scope="row">Rows fully visible at first</th><td>7</td><td>8</td><td>6</td><td>8</td></tr>
+<tr><th scope="row">Whole page, px</th><td>1071</td><td>1011</td><td>1003</td><td>704</td></tr>
+</tbody></table>
+<p class="note">What B costs: the longest name takes a fourth line on a phone, and its row is 4 px taller than in A. The visible counts include the bar and the heading above the list.</p>
+<h2>On a phone, 360 px</h2>
+<div class="pair">
+<figure><figcaption><h3>A. Stacked</h3><p>Count and date sit under the name.</p></figcaption><div class="frame"><div class="screen"><p class="bar"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg>Notebook</p><div class="places a"><p class="title">Saved places</p><p class="small">In Estuary survey, by latest entry</p>
+<section><h4>South shore</h4><ul><li><div><p class="name">Saltmarsh path</p><p class="small">14 entries, latest 27 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Pilot's bench</p><p class="small">14 entries, latest 25 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Tide gauge</p><p class="small">13 entries, latest 23 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Upper estuary</h4><ul><li><div><p class="name">Hide by the lagoon, second window from the left</p><p class="small">14 entries, latest 27 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Sluice gate</p><p class="small">14 entries, latest 23 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Creek mouth</p><p class="small">13 entries, latest 22 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Outer bar</h4><ul><li><div><p class="name">North mudflat</p><p class="small">14 entries, latest 26 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Shingle spit</p><p class="small">14 entries, latest 24 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Harbour</h4><ul><li><div><p class="name">Old ferry steps, below the harbour cottage with the blue door and the flagpole</p><p class="small">14 entries, latest 25 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>No region</h4><ul><li><div><p class="name">The flat stone by the second ford</p><p class="small">1 entry, latest 22 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section></div></div></div></figure>
+<figure><figcaption><h3>B. Columns</h3><p>Count and date get a column of their own.</p></figcaption><div class="frame"><div class="screen"><p class="bar"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg>Notebook</p><div class="places b"><p class="title">Saved places</p><p class="small">In Estuary survey, by latest entry</p>
+<section><h4>South shore</h4><ul><li><p class="name">Saltmarsh path</p><p class="small when"><span>14 entries</span> <span>27 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Pilot's bench</p><p class="small when"><span>14 entries</span> <span>25 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Tide gauge</p><p class="small when"><span>13 entries</span> <span>23 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Upper estuary</h4><ul><li><p class="name">Hide by the lagoon, second window from the left</p><p class="small when"><span>14 entries</span> <span>27 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Sluice gate</p><p class="small when"><span>14 entries</span> <span>23 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Creek mouth</p><p class="small when"><span>13 entries</span> <span>22 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Outer bar</h4><ul><li><p class="name">North mudflat</p><p class="small when"><span>14 entries</span> <span>26 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Shingle spit</p><p class="small when"><span>14 entries</span> <span>24 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Harbour</h4><ul><li><p class="name">Old ferry steps, below the harbour cottage with the blue door and the flagpole</p><p class="small when"><span>14 entries</span> <span>25 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>No region</h4><ul><li><p class="name">The flat stone by the second ford</p><p class="small when"><span>1 entry</span> <span>22 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section></div></div></div></figure>
+</div>
+<h2>On a wide screen, 960 px</h2>
+<figure class="wide"><figcaption><h3>A. Stacked</h3><p>The same as on a phone, with room to spare.</p></figcaption><div class="frame" tabindex="0" role="region" aria-label="Layout A, wide"><div class="screen"><p class="bar"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg>Notebook</p><div class="places a"><p class="title">Saved places</p><p class="small">In Estuary survey, by latest entry</p>
+<section><h4>South shore</h4><ul><li><div><p class="name">Saltmarsh path</p><p class="small">14 entries, latest 27 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Pilot's bench</p><p class="small">14 entries, latest 25 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Tide gauge</p><p class="small">13 entries, latest 23 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Upper estuary</h4><ul><li><div><p class="name">Hide by the lagoon, second window from the left</p><p class="small">14 entries, latest 27 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Sluice gate</p><p class="small">14 entries, latest 23 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Creek mouth</p><p class="small">13 entries, latest 22 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Outer bar</h4><ul><li><div><p class="name">North mudflat</p><p class="small">14 entries, latest 26 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><div><p class="name">Shingle spit</p><p class="small">14 entries, latest 24 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Harbour</h4><ul><li><div><p class="name">Old ferry steps, below the harbour cottage with the blue door and the flagpole</p><p class="small">14 entries, latest 25 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>No region</h4><ul><li><div><p class="name">The flat stone by the second ford</p><p class="small">1 entry, latest 22 Nov</p></div><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section></div></div></div></figure>
+<figure class="wide"><figcaption><h3>B. Columns</h3><p>The region moves beside its places.</p></figcaption><div class="frame" tabindex="0" role="region" aria-label="Layout B, wide"><div class="screen"><p class="bar"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6"/></svg>Notebook</p><div class="places b"><p class="title">Saved places</p><p class="small">In Estuary survey, by latest entry</p>
+<section><h4>South shore</h4><ul><li><p class="name">Saltmarsh path</p><p class="small when"><span>14 entries</span> <span>27 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Pilot's bench</p><p class="small when"><span>14 entries</span> <span>25 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Tide gauge</p><p class="small when"><span>13 entries</span> <span>23 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Upper estuary</h4><ul><li><p class="name">Hide by the lagoon, second window from the left</p><p class="small when"><span>14 entries</span> <span>27 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Sluice gate</p><p class="small when"><span>14 entries</span> <span>23 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Creek mouth</p><p class="small when"><span>13 entries</span> <span>22 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Outer bar</h4><ul><li><p class="name">North mudflat</p><p class="small when"><span>14 entries</span> <span>26 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li><li><p class="name">Shingle spit</p><p class="small when"><span>14 entries</span> <span>24 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>Harbour</h4><ul><li><p class="name">Old ferry steps, below the harbour cottage with the blue door and the flagpole</p><p class="small when"><span>14 entries</span> <span>25 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section>
+<section><h4>No region</h4><ul><li><p class="name">The flat stone by the second ford</p><p class="small when"><span>1 entry</span> <span>22 Nov</span></p><span class="pin"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path fill-rule="evenodd" d="M10 17.5C6.5 13.5 5 11 5 8a5 5 0 0 1 10 0c0 3-1.5 5.5-5 9.5ZM10 9.8a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6Z"/></svg></span></li></ul></section></div></div></div></figure>
+</main>
+<script src="./frame.js"></script>
+</body>
+</html>

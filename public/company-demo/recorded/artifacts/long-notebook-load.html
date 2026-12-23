@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why a long notebook opens slowly</title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3eedf; color: #284635; font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 36px 20px 56px; }
+h1, h2 { font-family: Georgia, serif; font-weight: 400; line-height: 1.2; margin: 0; }
+h1 { font-size: 32px; }
+h2 { font-size: 22px; margin: 40px 0 8px; }
+p { margin: 0 0 12px; }
+.answer { font: 20px/1.45 Georgia, serif; margin: 14px 0 0; }
+.meta, .key, caption, small { font-size: 13px; color: #55695b; }
+.meta { margin: 6px 0 0; }
+.key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 4px; }
+.key span { display: flex; align-items: center; gap: 8px; }
+.key i { width: 12px; height: 12px; background: #284635; }
+.key i.three, rect.three { background: #9a581f; fill: #9a581f; }
+svg { display: block; width: 100%; font: 14px system-ui, sans-serif; fill: #284635; }
+.group { font: 17px Georgia, serif; }
+.value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wide { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+caption { text-align: left; padding-bottom: 8px; }
+th, td { text-align: right; vertical-align: top; padding: 9px 0 9px 10px; border-top: 1px solid #d5ccb3; font-variant-numeric: tabular-nums; }
+th { font-weight: 600; }
+th:first-child { text-align: left; padding-left: 0; }
+tbody th { font-weight: 400; }
+small { display: block; }
+ol { margin: 0; padding-left: 22px; }
+li { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Why a long notebook opens slowly</h1>
+<p class="answer">Estuary survey shows its first rows as fast as a short notebook, but its rows come in three pages fetched one after the other, so reaching the end takes three waits instead of one.</p>
+<p class="meta">Ari Nolan, Field Notes. 15 runs for each bar, desktop width, version 54a13944.</p>
+
+<h2>Time from the click until the rows are on screen</h2>
+<p class="key"><span><i></i>One trip for entries</span><span><i class="three"></i>Three trips</span></p>
+<svg height="614" role="img" aria-label="Median times. With a 400 ms wait for each page: Garden log 413 ms, first 50 rows of Estuary survey 419 ms, all 124 rows 1253 ms, all 124 rows with 200 a page 422 ms. The table below has every number.">
+<text x="0" y="22" class="group">No wait for a page</text>
+<text x="0" y="46">Garden log, all 8 rows</text><rect x="0" y="52" width="0.43%" height="12" class="one"/><text x="0.43%" dx="8" y="63" class="value">7 ms</text>
+<text x="0" y="86">Estuary survey, first 50 rows</text><rect x="0" y="92" width="0.55%" height="12" class="one"/><text x="0.55%" dx="8" y="103" class="value">9 ms</text>
+<text x="0" y="126">Estuary survey, all 124 rows</text><rect x="0" y="132" width="1.66%" height="12" class="three"/><text x="1.66%" dx="8" y="143" class="value">27 ms</text>
+<text x="0" y="166">Trial with 200 rows a page, all 124 rows</text><rect x="0" y="172" width="0.8%" height="12" class="one"/><text x="0.8%" dx="8" y="183" class="value">13 ms</text>
+<text x="0" y="230" class="group">100 ms wait for each page</text>
+<text x="0" y="254">Garden log, all 8 rows</text><rect x="0" y="260" width="7.01%" height="12" class="one"/><text x="7.01%" dx="8" y="271" class="value">114 ms</text>
+<text x="0" y="294">Estuary survey, first 50 rows</text><rect x="0" y="300" width="7.19%" height="12" class="one"/><text x="7.19%" dx="8" y="311" class="value">117 ms</text>
+<text x="0" y="334">Estuary survey, all 124 rows</text><rect x="0" y="340" width="21.45%" height="12" class="three"/><text x="21.45%" dx="8" y="351" class="value">349 ms</text>
+<text x="0" y="374">Trial with 200 rows a page, all 124 rows</text><rect x="0" y="380" width="7.5%" height="12" class="one"/><text x="7.5%" dx="8" y="391" class="value">122 ms</text>
+<text x="0" y="438" class="group">400 ms wait for each page</text>
+<text x="0" y="462">Garden log, all 8 rows</text><rect x="0" y="468" width="25.38%" height="12" class="one"/><text x="25.38%" dx="8" y="479" class="value">413 ms</text>
+<text x="0" y="502">Estuary survey, first 50 rows</text><rect x="0" y="508" width="25.75%" height="12" class="one"/><text x="25.75%" dx="8" y="519" class="value">419 ms</text>
+<text x="0" y="542">Estuary survey, all 124 rows</text><rect x="0" y="548" width="77%" height="12" class="three"/><text x="77%" dx="8" y="559" class="value">1253 ms</text>
+<text x="0" y="582">Trial with 200 rows a page, all 124 rows</text><rect x="0" y="588" width="25.93%" height="12" class="one"/><text x="25.93%" dx="8" y="599" class="value">422 ms</text>
+</svg>
+
+<h2>The numbers</h2>
+<div class="wide"><table>
+<caption>Median in ms, with the fastest and slowest run below it</caption>
+<thead><tr><th scope="col">Case</th><th scope="col">Trips</th><th scope="col">No wait</th><th scope="col">100 ms</th><th scope="col">400 ms</th></tr></thead>
+<tbody>
+<tr><th scope="row">Garden log, all 8 rows</th><td>1</td><td>7<small>4 to 13</small></td><td>114<small>104 to 124</small></td><td>413<small>405 to 432</small></td></tr>
+<tr><th scope="row">Estuary survey, first 50 rows</th><td>1</td><td>9<small>7 to 15</small></td><td>117<small>107 to 124</small></td><td>419<small>411 to 451</small></td></tr>
+<tr><th scope="row">Estuary survey, all 124 rows</th><td>3</td><td>27<small>25 to 34</small></td><td>349<small>324 to 386</small></td><td>1253<small>1230 to 1366</small></td></tr>
+<tr><th scope="row">Trial with 200 rows a page, all 124 rows</th><td>1</td><td>13<small>11 to 20</small></td><td>122<small>111 to 163</small></td><td>422<small>414 to 468</small></td></tr>
+</tbody>
+</table></div>
+
+<h2>What the time goes on</h2>
+<p>Waiting. At 400 ms a page, 1230 of the 1253 ms went on waiting for the three pages. Everything else, drawing included, took about 21 ms.</p>
+<p>The trial changes only the page size. The same 124 rows then arrive in one trip and take 422 ms, so the cause is the number of trips and not the number of rows.</p>
+<p>There is one case where even the first row is late. With November and October folded, the whole first page is hidden, and the first visible row took 813 ms instead of 416 ms. In the trial it took 413 ms. These are medians of 11 runs.</p>
+
+<h2>What happens to your place after a reload</h2>
+<p>It is lost wherever you are. I reloaded from rows 10, 50, 51 and 85 on desktop and phone, and each time the result was the same. The list goes back to the top, the open entry closes, and a phone shows the list of notebooks. If you were in Garden log, Estuary survey is open instead.</p>
+<p>Row 51 is the first one that is not even loaded after a reload. It starts page 2: Boat wreck, 12 ribs showing, 23 October.</p>
+<p>Putting the old scroll position back is not enough. It works while one of the first 43 rows is at the top of the list. Below that, the list always stops at row 43, because only 50 rows are there to scroll. The number 43 belongs to windows about 750 px tall, and a taller window stops sooner.</p>
+
+<h2>What to do first</h2>
+<ol>
+<li><strong>Load 200 rows a page instead of 50.</strong> It is a one-line change. In the trial it cut the 400 ms case from 1253 to 422 ms, and the old scroll position worked from every row I tried, on desktop and phone.</li>
+<li>Then restore the place, using the entry and not the scroll position, so that a new entry on top does not move it.</li>
+</ol>
+<p style="margin-top:12px">The cost is a larger first page: about 47 KB of entries instead of 19 KB, or 5.5 KB instead of 3.4 KB compressed. At 400 ms, all 124 rows took 3 ms longer than the first 50 do now. One unit test and three desktop browser tests expect 50 rows and need the new number.</p>
+
+<h2>What this does not show</h2>
+<p>The wait is a fixed delay that stands in for a server, so download time is not in these numbers. The script goes to the end of the list the moment each page arrives, and a person who stops to read would notice less. A notebook with more than 200 entries would still need a second trip. A phone width gave the same picture: 1252 ms for all rows at 400 ms. I also tried a processor slowed to a quarter, but those runs varied too much to use.</p>
+</main>
+<script src="./frame.js"></script>
+</body>
+</html>

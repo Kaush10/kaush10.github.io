@@ -8,13 +8,25 @@ import { sampleFetch } from "../public/company-demo/sample-api.js";
 function workspace() {
   const data = createSampleData();
   const request = sampleFetch(() => data, () => {}, undefined, "https://sample.invalid");
+  let seconds = 0;
   async function api(route, body) {
     const path = route.startsWith("/") ? route : "/api/company/" + route;
     const response = await request(path, body ? { method: "POST", body: JSON.stringify(body) } : {});
     assert.equal(response.status, 200, path);
     return response.json();
   }
-  return { api, at: seconds => updateSampleData(data, data.start + seconds * 1000) };
+  // Plays the show until something is true, and hands back what made it true.
+  async function until(what, check, limit = 700) {
+    for (const end = seconds + limit; seconds <= end; updateSampleData(data, data.start + (seconds += 2) * 1000)) {
+      const found = await check();
+      if (found) return found;
+    }
+    assert.fail(`Waited ${limit} s for ${what}`);
+  }
+  const play = length => updateSampleData(data, data.start + (seconds += length) * 1000);
+  const chat = async id => (await api(`people/${id}/chat`)).items;
+  const openAsk = async id => (await api("people/" + id + "/chat")).asks.find(ask => !ask.closed);
+  return { api, until, play, chat, openAsk };
 }
 
 test("the roster uses reviewed circular WebP portraits with generic titles and no local metadata", async () => {
@@ -43,22 +55,24 @@ test("the roster uses reviewed circular WebP portraits with generic titles and n
 });
 
 test("rooms serve linked records, tool evidence and readable documents through the demo fetch boundary", async () => {
-  const { api } = workspace();
+  const { api, until } = workspace();
+  await until("a release in the line", async () => (await api("ships")).running);
   const { items, flow } = await api("work");
   for (const stage of ["needs", "working", "line", "shipped"]) {
-    assert.ok(flow[stage].count > 0);
-    const ticket = await api("work/" + items.find(t => t.stage === stage).id);
-    assert.ok(ticket.comments.length && ticket.updates.length && ticket.history.length && ticket.shots.length);
-    assert.ok(ticket.journey.some(entry => entry.kind === "note"));
-    if (stage === "shipped") assert.ok(ticket.shipments[0].commit);
+    assert.ok(flow[stage].total > 0);
+    const ticket = await api("work/" + items.find(t => t.stage === stage && (stage !== "shipped" || t.shipments.length)).id);
+    assert.ok(ticket.ask && ticket.history.length);
+    if (stage === "needs") assert.ok(ticket.journey.some(entry => entry.kind === "note"));
+    if (stage !== "shipped") continue;
+    assert.ok(ticket.comments.length && ticket.checks.length && ticket.verified);
+    assert.ok(ticket.shipments[0].commit);
   }
   const picture = await api("picture");
-  assert.ok(picture.threads.rows.every(r => r.tasks.length && r.children.length));
+  assert.ok(picture.threads.rows.every(r => r.ticket.id && (r.tasks.length || r.children.length)));
   assert.ok(picture.line.every(r => r.carries[0].ticket.id));
-  for (const rows of [picture.threads.rows, picture.line, picture.holds, picture.jobs, picture.slots.rows, picture.flags, picture.unread]) assert.ok(rows.length);
-  const thread = (await api("conversations")).conversations[0];
-  assert.equal(thread.cc.length, 2);
-  assert.equal(new Set(thread.messages.map(m => m.sender.id)).size, 3);
+  for (const rows of [picture.threads.rows, picture.line, picture.slots.rows, picture.flags]) assert.ok(rows.length);
+  const { conversations } = await api("conversations");
+  assert.ok(conversations.some(thread => thread.cc.length > 1 && new Set(thread.messages.map(m => m.sender.id)).size > 1));
   assert.ok((await api("mail")).mail.some(m => m.fromId === "S60"));
   const files = await api("people/S59/files");
   assert.deepEqual(files.map(file => file.key), ["memory", "briefing", "startup"]);
@@ -79,106 +93,177 @@ test("rooms serve linked records, tool evidence and readable documents through t
   assert.ok((await api("recovery-health")).history[0].event);
   assert.ok((await api("events")).recent[0].result.summary);
   assert.ok((await api("upgrades")).entries[0].checks.length);
-  assert.ok((await api("ships")).incidents[0].repair.id);
-  const { runs, efficiency } = await api("runs");
-  const run = runs[0];
-  assert.equal(efficiency.shippedTickets, flow.shipped.count);
-  assert.ok(efficiency.topThreads.every(thread => thread.records));
-  assert.ok((await api("runs/" + run.id)).lanes.length);
+  assert.ok((await api("ships")).incidents.some(row => row.repair?.id));
+  assert.ok((await api("improvement")).lessons[0].lesson);
   const { folders } = await api("/api/library");
-  assert.ok(folders.length >= 2);
   const entries = folders.flatMap(f => f.items);
   assert.ok(entries.some(e => e.type === "image") && entries.some(e => e.type === "link"));
   const docs = entries.filter(e => e.type === "doc");
   assert.ok(docs.length >= 5);
-  for (const doc of docs) assert.match((await api("/api/library/file?p=" + doc.path)).text, /## /);
+  for (const doc of docs) assert.ok((await api("/api/library/file?p=" + encodeURIComponent(doc.path))).text.length > 200, doc.path);
 });
 
-test("the six-minute story connects the live chat, handoff, train, fan-out and next run", async () => {
-  const { api, at } = workspace();
-  const chat = async () => (await api("people/S59/chat")).items;
-  const release = async () => (await api("ships")).running;
-  const seats = (await api("scheduler")).seats;
-  assert.equal(seats[0].person.id, "S59");
-  assert.ok(seats.length >= 3);
-  const initial = await api("review");
-  const initialBudget = (await api("scheduler")).budgets[0].used;
-  at(22);
-  assert.ok((await chat()).at(-1).steps.at(-1).error);
-  at(34);
-  assert.match((await chat()).at(-1).steps.at(-1).detail, /\+ await loadThrough/);
-  at(68);
-  assert.match((await chat()).at(-1).text, /42 checks passed/);
-  at(84);
-  const handoff = (await api("conversations")).conversations[0];
-  assert.match(handoff.messages.at(-2).text, /360 px/);
-  assert.match(handoff.messages.at(-1).text, /focus trap/);
-  assert.equal((await api("work/" + seats[0].ticket.id)).comments.at(-1).text, handoff.messages.at(-1).text);
-  at(104);
-  const ask = (await api("people/S68/chat")).questions[0];
-  assert.match(ask.questions[0].question, /Save bar/);
-  await api("people/S68/questions/" + ask.id + "/answer", { answers: { decision: ["Approve"] } });
-  assert.equal((await api("work/" + ask.id)).stage, "line");
-  assert.ok(!(await api("scheduler")).waiting.some(row => row.ticket.id === ask.id));
-  at(140);
-  const candidate = await release();
-  assert.equal(candidate.step, "build");
-  assert.equal(candidate.from.id, "S59");
-  at(156);
-  assert.equal((await release()).testProgress.completed, 0);
-  at(172);
-  assert.equal((await release()).testProgress.completed, 21);
-  at(188);
-  assert.equal((await release()).verify.passes[0].done, 0);
-  at(204);
-  assert.equal((await release()).healthProgress.steps[0].id, "restart");
-  at(218);
-  assert.equal((await release()).healthProgress.steps.at(-1).state, "passed");
-  at(220);
-  assert.equal((await api("ships")).live.commit, candidate.commit);
-  assert.equal((await release()).from.id, "S61");
-  assert.equal((await api("heartbeat")).ships[0].title, seats[0].ticket.title);
-  assert.equal((await api("runs")).runs[0].shipped[0].label, seats[0].ticket.title);
-  at(248);
-  const lead = (await api("picture")).threads.rows.find(row => row.who.id === "S59");
-  assert.equal(lead.word, "Compacting");
-  assert.ok(lead.children.some(child => child.title.includes("keyboard")));
-  at(258);
-  assert.ok((await api("controls/compaction/employees")).employees[0].tokens < lead.who.tokens);
-  at(288);
-  assert.equal((await api("people/S61/chat")).items.at(-1).kind, "shipped");
-  at(302);
-  const week = (await api("review")).weeks[0];
-  assert.equal(week.totals.shipped, initial.weeks[0].totals.shipped + 3);
-  assert.equal(week.notes[0].lines.at(-1), (await api("improvement")).lessons[0].lesson);
-  assert.ok((await api("long-runs")).boards.mostShipped[0].compactions);
-  assert.ok((await api("scheduler")).budgets[0].used > initialBudget);
-  at(326);
-  const urgent = (await api("scheduler")).next[0].ticket;
-  assert.equal(urgent.level, "urgent");
-  at(342);
-  assert.equal((await api("work/" + urgent.id)).stage, "working");
-  for (const seconds of [360, 720]) {
-    at(seconds);
-    assert.ok((await chat()).at(-1).active);
-    assert.equal((await api("people/S68/chat")).questions.length, 0);
-    assert.equal((await api("work/" + ask.id)).comments.at(-1).text, "Approve");
-    assert.ok((await api("ships")).history.some(row => row.commit === candidate.commit));
+test("past sessions differ in length, spend, provider mix and what they shipped", async () => {
+  const { api } = workspace();
+  const { runs, efficiency } = await api("runs");
+  const past = runs.filter(run => run.end);
+  assert.ok(past.length >= 12);
+  assert.ok(efficiency.topThreads.every(thread => thread.records));
+  const spread = values => new Set(values).size;
+  const lengths = past.map(run => run.duration);
+  assert.ok(Math.max(...lengths) > 5 * Math.min(...lengths));
+  assert.ok(spread(lengths) > past.length * 0.8);
+  assert.ok(spread(past.map(run => run.counts.shipped)) >= 4);
+  assert.ok(past.some(run => !run.counts.shipped), "some sessions only review");
+  const share = past.map(run => (run.costs.find(cost => cost.provider === "claude")?.value || 0) / run.costs.reduce((sum, cost) => sum + cost.value, 0));
+  assert.ok(Math.max(...share) - Math.min(...share) > 0.3, "neither provider always does half the work");
+  for (const run of past) {
+    const detail = await api("runs/" + run.id);
+    assert.ok(detail.lanes.length);
+    assert.ok(detail.lanes.every(lane => lane.start >= run.start && lane.end <= run.end && lane.end > lane.start));
   }
-  assert.equal((await api("work/" + urgent.id)).stage, "shipped");
+  assert.ok(past.some(run => run.lanes.length > new Set(run.lanes.map(lane => lane.staff)).size), "people come and go within a session");
 });
 
-test("visitor seat, priority, wake and pin actions persist across the next pass", async () => {
-  const { api, at } = workspace();
+test("a turn grows step by step, sends out helpers, and settles into a release", async () => {
+  const { api, until, chat } = workspace();
+  const working = async id => (await chat(id)).findLast(item => item.kind === "work");
+  const first = await working("S59");
+  assert.ok(first.active && first.steps.length);
+  await until("more steps", async () => (await working("S59")).steps.length > first.steps.length);
+
+  const turn = await until("helpers", async () => { const now = await working("S59"); return now.subagents.length > 1 && now; });
+  assert.ok(turn.subagents.every(helper => helper.state === "working"));
+  assert.equal((await api("people")).people.find(p => p.id === "S59").helpers.count, turn.subagents.length);
+  const transcript = child => api(`people/S59/subagents/${encodeURIComponent(child)}`);
+  const { child } = turn.subagents[0], early = await until("a helper’s first step", async () => { const now = await transcript(child); return now.items[1].steps.length && now; });
+  assert.ok(early.items[0].text && early.items[1].active);
+  const done = await until("the helper’s answer", async () => { const now = await transcript(child); return now.subagent.state === "done" && now; });
+  assert.ok(done.items[1].steps.length > early.items[1].steps.length);
+  assert.equal(done.items.at(-1).text, done.subagent.result);
+  await until("the finished card", async () => (await chat("S59")).some(item => item.kind === "subagent-finished" && item.subagent.child === child));
+
+  const before = await api("ships"), shipped = (await api("runs")).runs[0].counts.shipped;
+  const candidate = await until("Mara’s release", async () => { const { running } = await api("ships"); return running?.from.id === "S59" && running; });
+  const seen = [];
+  await until("the release to finish", async () => {
+    const { running } = await api("ships");
+    if (running?.commit !== candidate.commit) return true;
+    if (seen.at(-1) !== running.step) seen.push(running.step);
+  });
+  assert.deepEqual(seen, ["build", "tests", "going live"]);
+  const after = await api("ships");
+  assert.equal(after.live.commit, candidate.commit);
+  assert.notEqual(after.live.commit, before.live.commit);
+  const card = await until("the shipped card", async () => (await chat("S59")).findLast(item => item.kind === "shipped" && item.request === candidate.tickets[0].id));
+  assert.equal((await api("work/" + card.request)).stage, "shipped");
+  assert.ok((await api("runs")).runs[0].counts.shipped > shipped);
+  const settled = await working("S59");
+  assert.ok(!settled.active && settled.duration > 0 && settled.files.count);
+});
+
+test("the show keeps to its seats, delivers its mail, compacts, rolls back once and starts over", async () => {
+  const { api, until, play, chat } = workspace();
+  const seen = { sending: false, compacted: false, rolledBack: null };
+  const rounds = new Set();
+  await until("a second round", async () => {
+    const { seats, crew } = await api("scheduler");
+    assert.ok(seats.length <= crew, "nobody works without a seat");
+    const mail = (await Promise.all(["S59", "S62", "S65"].map(chat))).flat().filter(item => item.kind === "mail-out");
+    seen.sending ||= mail.some(item => item.delivery === "sending");
+    seen.compacted ||= (await chat("S59")).some(item => item.kind === "compacted");
+    seen.rolledBack ||= (await api("ships")).history.find(row => row.outcome === "rolled back");
+    rounds.add((await api("runs")).runs[0].id);
+    return rounds.size > 1;
+  }, 900);
+  assert.ok(seen.sending && seen.compacted);
+  const { history, live, incidents } = await api("ships");
+  const { restored, commit, tickets: [{ project }] } = seen.rolledBack;
+  const earlier = history.slice(history.findIndex(row => row.commit === commit) + 1);
+  assert.equal(earlier.find(row => row.tickets[0].project === project).commit, restored, "that product’s previous version came back");
+  assert.ok(incidents.find(row => row.attempts.some(attempt => attempt.commit === commit)).repair);
+  assert.notEqual(live.commit, commit);
+  play(30);
+  assert.ok((await api("scheduler")).seats.length > 0, "work starts again");
+  for (const { id } of (await api("people")).people) assert.ok((await chat(id)).every((item, i, all) => !i || item.at >= all[i - 1].at), id);
+});
+
+test("an answer to an ask resumes the agent, in every form the card offers", async () => {
+  const answers = [
+    ["S65", { act: "approve" }, "Approve"],
+    ["S65", { act: "decline" }, "Not now"],
+    ["S65", { act: "own", text: "Only on the test copy, please." }, "Only on the test copy, please."],
+    ["S68", { act: "choose", choice: 0 }, null],
+  ];
+  for (const [id, body, text] of answers) {
+    const { api, until, chat, openAsk } = workspace();
+    const ask = await until("the question", () => openAsk(id));
+    assert.ok((await api("scheduler")).waiting.some(row => row.ticket.id === ask.ticket.id && row.wake === "kaush"));
+    await api(`/api/inbox/${ask.id}/act`, { action: "reply", ...body });
+    const settled = (await api("people/" + id + "/chat")).asks.find(row => row.id === ask.id);
+    assert.equal(settled.blocked.answered.text, text ?? ask.blocked.options[0].label);
+    assert.ok(!(await api("scheduler")).waiting.some(row => row.on === ask.blocked.question));
+    const length = (await chat(id)).length;
+    await until("the agent to pick it up", async () => (await chat(id)).length > length || (await chat(id)).at(-1).active, 60);
+    assert.ok((await api("work/" + ask.ticket.id)).comments.some(note => note.text === settled.blocked.answered.text));
+  }
+});
+
+test("an ask nobody answers doesn’t stop the show", async () => {
+  const { until, openAsk, api } = workspace();
+  const ask = await until("the question", () => openAsk("S65"));
+  await until("the agent to go on alone", async () => (await api("people/S65/chat")).asks.find(row => row.id === ask.id).closed, 200);
+});
+
+test("visitor seat, priority, wake, pin, stop and proposal actions persist while the show runs", async () => {
+  const { api, play, until, chat } = workspace();
   await api("speed", { crew: 6 });
   await api("pins/chat", { id: "S67", on: true });
   const [first, second] = (await api("scheduler")).next;
   await api("work/" + second.ticket.id + "/place", { before: first.ticket.id });
   assert.equal((await api("scheduler")).next[0].ticket.id, second.ticket.id);
   await api("work/" + second.ticket.id + "/wake", {});
-  at(360);
-  assert.equal((await api("scheduler")).crew, 6);
-  const detail = await api("people/S67/chat");
-  assert.ok(detail.pinnedChat && detail.items.at(-1).steps.length);
   assert.equal((await api("work/" + second.ticket.id)).stage, "working");
+  const stopped = (await api("scheduler")).seats.find(seat => seat.person.id !== second.to.id).person;
+  await api("threads/" + stopped.threadId + "/stop", {});
+  const quiet = (await chat(stopped.id)).findLast(item => item.kind === "work").steps.length;
+  play(40);
+  assert.ok(!(await api("scheduler")).seats.some(seat => seat.person.id === stopped.id));
+  assert.equal((await chat(stopped.id)).findLast(item => item.kind === "work").steps.length, quiet);
+  assert.equal((await api("scheduler")).crew, 6);
+  assert.ok((await api("people/S67/chat")).pinnedChat);
+
+  const { person, proposal } = await until("a proposal", async () => {
+    const person = (await api("people")).people.find(p => p.proposals?.length);
+    return person && { person, proposal: person.proposals[0] };
+  });
+  await api("people/" + person.id + "/proposal-viewed", { url: proposal.url });
+  assert.ok(!(await api("people")).people.find(p => p.id === person.id).proposals.length);
+  assert.ok((await chat(person.id)).flatMap(item => item.proposals || []).find(row => row.url === proposal.url).viewed);
+});
+
+test("a new request is picked up, and a question from the board goes back in the line", async () => {
+  const { api, until } = workspace();
+  const { id } = await api("work", { ask: "Let me print a notebook on paper.", owner: "S66" });
+  assert.equal((await api("work/" + id)).stage, "line");
+  await until("someone to pick it up", async () => (await api("work/" + id)).stage !== "line");
+  const { questions } = await api("people/S75/chat");
+  await api("people/S75/questions/" + questions[0].id + "/answer", { answers: { decision: ["Approve"] } });
+  const ticket = await api("work/" + questions[0].id);
+  assert.equal(ticket.stage, "line");
+  assert.equal(ticket.comments.at(-1).text, "Approve");
+});
+
+test("every picture and page the show mentions is in the export", async () => {
+  const { api, until, chat } = workspace();
+  await until("a second round", async () => (await api("runs")).runs[0].id !== (await api("runs")).runs.at(-1).id && (await api("runs")).runs.filter(run => run.title === "Live now").length > 1, 900);
+  const files = name => new Set(readdirSync(new URL(`../public/company-demo/recorded/${name}/`, import.meta.url)));
+  const shots = files("shots"), pages = files("artifacts");
+  const { people } = await api("people"), items = (await Promise.all(people.map(p => chat(p.id)))).flat();
+  const mentioned = new Set(items.flatMap(item => [...(item.text || "").matchAll(/_shots\/([\w-]+)\.png/g)].map(([, key]) => key)));
+  assert.ok(mentioned.size > 20);
+  for (const key of mentioned) assert.ok(shots.has(key + ".svg"), key);
+  const shown = new Set(items.filter(item => item.artifact).map(item => item.artifact.attachmentId));
+  assert.ok(shown.size > 1);
+  for (const id of shown) assert.ok(pages.has(id + ".html"), id);
 });
