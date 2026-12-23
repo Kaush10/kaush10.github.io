@@ -64,10 +64,10 @@ export function FrameRule({
         transition={{ duration: 1.1, ease: [0.65, 0, 0.35, 1] }}
         className="absolute inset-0 bg-[var(--frame-line)]"
       />
-      <div className="absolute top-3 left-3 font-mono text-[10px] tracking-[0.2em] text-white/25 uppercase">
+      <div className="absolute top-3 left-3 font-mono text-[10px] tracking-[0.2em] text-white/45 uppercase">
         {index}
       </div>
-      <div className="absolute top-3 right-3 font-mono text-[10px] tracking-[0.2em] text-white/25 uppercase">
+      <div className="absolute top-3 right-3 font-mono text-[10px] tracking-[0.2em] text-white/45 uppercase">
         {label}
       </div>
       {children && <div className="absolute top-0 left-1/2 -translate-1/2">{children}</div>}

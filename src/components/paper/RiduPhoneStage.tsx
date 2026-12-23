@@ -132,7 +132,7 @@ export function RiduPhoneStage() {
   }
 
   return (
-    <section id="demo" ref={stage} className="live-stage ridu-player" aria-label="Ridu Station iPhone walkthrough"
+    <section id="demo" ref={stage} className="ridu-player" aria-label="Ridu Station iPhone walkthrough"
       data-expanded={expanded} onKeyDown={event => {
         if (event.key === "Escape" && expanded) void toggleSize();
       }}>

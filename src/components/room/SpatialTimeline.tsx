@@ -214,27 +214,27 @@ function RoleBody({ role, side }: { role: Role; side: Side }) {
           />
         )}
         {role.title}{" "}
-        <span className="text-muted transition-colors duration-500 group-hover:text-foreground/80">
+        <span className="inline-block text-muted transition-colors duration-500 group-hover:text-foreground/80">
           @ {role.org}
         </span>
       </h3>
       <p
-        className={`mt-2 max-w-sm text-sm leading-relaxed text-muted ${side === "left" ? "md:ml-auto" : ""}`}
+        className={`mt-2 max-w-sm text-sm leading-relaxed text-pretty text-muted ${side === "left" ? "md:ml-auto" : ""}`}
       >
         {role.summary}
       </p>
       {role.stack && (
         <ul
-          className={`mt-3 flex flex-wrap gap-x-2 gap-y-1 font-mono text-[11px] tracking-wide text-white/40 ${side === "left" ? "md:justify-end" : ""}`}
+          className={`mt-3 flex flex-wrap gap-x-2 gap-y-1 font-mono text-[11px] tracking-wide text-white/60 ${side === "left" ? "md:justify-end" : ""}`}
         >
-          {role.stack.map((item, i) => (
+          {role.stack.map((item, i, stack) => (
             <li key={item}>
-              {i > 0 && (
-                <span aria-hidden className="mr-2 text-faint">
+              {item}
+              {i < stack.length - 1 && (
+                <span aria-hidden className="ml-2 text-faint">
                   ·
                 </span>
               )}
-              {item}
             </li>
           ))}
         </ul>

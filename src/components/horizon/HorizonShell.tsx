@@ -162,7 +162,7 @@ const ACT_TWO_INDEX = [
   { n: "01", title: "About & Timeline", note: "experience, bio, résumé", href: "/about/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
   { n: "02", title: "Vinskal", note: "shipped product · live demo", href: "/projects/vinskal/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
   { n: "03", title: "Résumé", note: "PDF", href: "/Kaushal_Rajesh_Resume.pdf", arrow: "↓", nudge: "group-hover:translate-y-0.5 group-focus-visible:translate-y-0.5" },
-  { n: "04", title: "Courtyard", note: "explore the 3D studio", href: "/world/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
+  { n: "04", title: "Studio", note: "explore the 3D studio", href: "/world/", arrow: "→", nudge: "group-hover:translate-x-1 group-focus-visible:translate-x-1" },
 ] as const;
 
 function ActTwo({ progress, reduceMotion, onFocusLink }: ProgressProps & { reduceMotion: boolean; onFocusLink: () => void }) {

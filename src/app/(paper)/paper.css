@@ -37,8 +37,8 @@ body {
 
 .paper-nav a {
   position: relative;
-  padding-block: 8px;
-  margin-block: -8px;
+  padding-block: 15px;
+  margin-block: -15px;
 }
 
 .paper-nav a::after,
@@ -54,7 +54,7 @@ body {
 
 .paper-nav a::after {
   top: auto;
-  bottom: 3px;
+  bottom: 10px;
   background: currentColor;
   transform: scaleX(0);
 }
@@ -321,6 +321,23 @@ html:has(.inspector[open]) {
   gap: 24px;
   padding-block: clamp(40px, 5vw, 76px);
 }
+/* On a case study the way back to the index takes the home link's corner of the nav. */
+.article-header a[href="/projects/"] {
+  position: absolute;
+  left: clamp(16px, 2.85vw, 48px);
+  top: clamp(16px, 2vw, 28px);
+  padding-block: 15px;
+  margin: -15px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.paper-nav:has(+ main .article-header) { justify-content: flex-end; gap: 8px; }
+.paper-nav:has(+ main .article-header) :is(li:first-child, .home-arrow) { display: none; }
+.paper-nav:has(+ main .article-header) > a { font: inherit; letter-spacing: inherit; text-transform: none; }
+/* One link per destination: the stage below, or the first button, already goes there. */
+article:has(#demo) .article-header a:is([href="/projects/corp/demo/"], [href="/wirt-dash/"]),
+.article-header a[href="https://vinskal.com/#/demo"] ~ a[href="https://vinskal.com"],
+article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) { display: none; }
 .article-header h1 {
   font-size: clamp(3.5rem, min(8.5vw, 110px), 7rem);
   line-height: .94;
@@ -453,4 +470,10 @@ html:has(.inspector[open]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .stage-bar :is(button, a) { transition: background-color .25s, color .25s; }
+}
+
+@media (pointer: coarse) {
+  .project-filters button, .stage-bar :is(a, button) { padding-block: 12.5px; }
+  /* "All" stays a circle, not a tall oval. */
+  .project-filters button { min-width: 45px; }
 }
