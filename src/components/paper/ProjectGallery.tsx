@@ -5,43 +5,12 @@ import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
-import { glide } from "./motion";
+import { glide, useViewportVideo } from "./motion";
 
 type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { children: ReactNode };
 
 const number = (n: number) => String(n).padStart(2, "0");
 const viewport = { once: true, amount: 0.08 };
-
-export function useViewportVideo(player: RefObject<HTMLVideoElement | null>) {
-  useEffect(() => {
-    const el = player.current!;
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    let resume = !motion.matches;
-    let seen = false;
-    const observer = new IntersectionObserver(([entry]) => {
-      el.autoplay = entry.isIntersecting && resume;
-      if (entry.isIntersecting) {
-        seen = true;
-        if (resume) void el.play().catch(() => {});
-      } else if (seen) {
-        resume = !el.paused;
-        el.pause();
-      }
-    });
-    function pause() {
-      if (!motion.matches) return;
-      resume = false;
-      el.autoplay = false;
-      el.pause();
-    }
-    observer.observe(el);
-    motion.addEventListener("change", pause);
-    return () => {
-      observer.disconnect();
-      motion.removeEventListener("change", pause);
-    };
-  }, [player]);
-}
 
 function Clip({ video, image, alt }: ProductScreen) {
   const player = useRef<HTMLVideoElement>(null);

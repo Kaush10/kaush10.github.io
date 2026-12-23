@@ -2,8 +2,9 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { togglePlayback, useViewportVideo } from "./motion";
 
-function Film({ slug, active, label }: { slug: string; active: boolean; label?: string }) {
+function Film({ slug, active }: { slug: string; active: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
 
@@ -15,7 +16,7 @@ function Film({ slug, active, label }: { slug: string; active: boolean; label?: 
     function sync() {
       if (visible && motion.matches && !document.hidden) {
         if (!video.src) video.src = `/previews/${slug}.mp4`;
-        void video.play().catch(() => { /* The poster stays visible if playback is blocked. */ });
+        void video.play().catch(() => { /* The print stays visible if playback is blocked. */ });
       } else {
         video.pause();
         if (!motion.matches && video.src) {
@@ -42,11 +43,9 @@ function Film({ slug, active, label }: { slug: string; active: boolean; label?: 
   return (
     <video
       ref={ref}
-      className={label ? undefined : "absolute inset-0 size-full object-cover opacity-0 motion-safe:transition-opacity motion-safe:duration-300 motion-safe:data-[playing=true]:opacity-100"}
+      className="absolute inset-0 size-full object-cover opacity-0 motion-safe:transition-opacity motion-safe:duration-300 motion-safe:data-[playing=true]:opacity-100"
       muted loop playsInline preload="metadata"
-      aria-label={label}
-      aria-hidden={!label}
-      poster={label ? `/prints/${slug}-alt.webp` : undefined}
+      aria-hidden
       data-playing={active && playing}
       onPlaying={() => setPlaying(true)}
       onPause={() => setPlaying(false)}
@@ -65,13 +64,31 @@ export function ProjectCover({ slug, active, eager }: { slug: string; active: bo
 }
 
 export function GameStage() {
+  const player = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  useViewportVideo(player);
+
+  function toggle() {
+    togglePlayback(player.current!);
+  }
+
   return (
     <section id="demo" className="film-stage" aria-label="Wirt Dash preview">
       <div className="stage-bar">
+        <button type="button" aria-label={`${playing ? "Pause" : "Play"} gameplay preview`} onClick={toggle}>{playing ? "Pause" : "Play"}</button>
         <span className="mr-auto font-mono text-xs">Gameplay preview</span>
         <a href="/wirt-dash/">Play Wirt Dash ↗</a>
       </div>
-      <Film slug="wirt-dash" active label="Wirt Dash gameplay on the After Hours rooftops" />
+      <video
+        ref={player}
+        muted loop playsInline preload="none"
+        src="/previews/wirt-dash.mp4"
+        poster="/prints/wirt-dash-alt.webp"
+        aria-label="Wirt Dash gameplay on the After Hours rooftops"
+        onClick={toggle}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
     </section>
   );
 }

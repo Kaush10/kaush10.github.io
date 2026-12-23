@@ -34,7 +34,7 @@ async function checkPlayback(video, slug) {
   await video.page().waitForFunction(v => v.currentTime > 0 && !v.paused && getComputedStyle(v).opacity === "1",
     await video.elementHandle());
   assert.ok(await video.evaluate((v, slug) =>
-    v.muted && v.loop && v.playsInline && v.preload === "metadata" &&
+    v.muted && v.loop && v.playsInline && v.preload === (v.poster ? "none" : "metadata") &&
     v.currentSrc.endsWith(`/previews/${slug}.mp4`) &&
     v.duration >= 4 && v.duration <= 8 && v.videoWidth >= 1200, slug), slug);
 }
@@ -126,14 +126,15 @@ for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specime
   });
 }
 
-test("Wirt Dash has one launch action, a static reduced-motion poster and no embedded controls", async t => {
+test("Wirt Dash has one launch action, a static reduced-motion poster and no embedded player", async t => {
   const page = await open(t, "/projects/wirt-dash/", {
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce",
   });
   const hero = page.locator("#demo");
   const video = hero.locator("video");
   await video.scrollIntoViewIfNeeded();
-  assert.equal(await hero.locator("iframe, button, video[controls], video[src]").count(), 0);
+  assert.equal(await hero.locator("iframe, video[controls]").count(), 0);
+  assert.equal(await video.evaluate(v => v.readyState), 0);
   assert.equal(await page.locator('article a[href="/wirt-dash/"]:visible').count(), 1);
   assert.equal(await hero.getByRole("link", { name: "Play Wirt Dash ↗" }).getAttribute("href"), "/wirt-dash/");
   assert.ok(await video.evaluate(async v => {
@@ -145,5 +146,5 @@ test("Wirt Dash has one launch action, a static reduced-motion poster and no emb
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await checkPlayback(video, "wirt-dash");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => !document.querySelector("#demo video").src);
+  await page.waitForFunction(() => document.querySelector("#demo video").paused);
 });

@@ -466,7 +466,12 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
   background: var(--ink);
 }
 .film-stage .stage-bar a:hover { background: #444440; }
+/* Play and Pause share a width, so the bar holds still when one replaces the other. */
+.film-stage .stage-bar button { width: 66px; margin-right: 6px; }
+.film-stage .stage-bar :is(a, button) { display: grid; place-items: center; min-height: 45px; }
+.film-stage .stage-bar button:focus-visible { outline: 2px solid; outline-offset: -2px; }
 .film-stage video {
+  cursor: pointer;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 8px;

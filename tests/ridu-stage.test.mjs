@@ -98,9 +98,9 @@ test("the exported walkthrough loops, pauses on each chapter and keeps position 
   await button("Exit fullscreen").waitFor();
   await page.keyboard.press("Escape");
   await button("Expand ↗").waitFor();
-  assert.equal(await video.evaluate(v => v.currentTime), .1);
+  assert.equal(await video.evaluate(v => v.currentTime), 1);
   await button("Play").click();
-  await page.waitForFunction(() => document.querySelector("#demo video").currentTime > .2);
+  await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 1.2);
   assert.deepEqual(copies, []);
 });
 
@@ -138,7 +138,7 @@ test("without byte ranges, jumps share one local copy and Play starts at the lat
   assert.equal(copies.length, 1);
 });
 
-test("a failed local copy stops the walkthrough and disables its controls", async t => {
+test("a failed local copy stops the walkthrough and offers a retry", async t => {
   const page = await article(t, "ridu-station", { ranges: false });
   const settle = await holdCopy(page);
   const host = page.locator("#demo");
@@ -153,7 +153,7 @@ test("a failed local copy stops the walkthrough and disables its controls", asyn
   assert.deepEqual(await host.evaluate(el => {
     const play = el.querySelector(".stage-bar button");
     return [play.textContent, play.disabled, el.querySelector("video").paused];
-  }), ["Play", true, true]);
+  }), ["Retry", false, true]);
 });
 
 test("mobile reduced motion keeps the poster still and supports chapters without byte ranges or native fullscreen", async t => {
