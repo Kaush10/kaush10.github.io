@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three text sizes for the reader</title>
+<style>
+  :root { color-scheme: light; --paper: #ede9f4; --ink: #292139; --accent: #794170; --soft: #5f5670; --line: #cfc6dc; }
+  * { box-sizing: border-box; }
+  html, body { background: var(--paper); }
+  body { margin: 0; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 792px; margin: 0 auto; padding: 40px 28px 48px; }
+  h1, h2, p { margin: 0; }
+  h1 { font: 28px/1.25 Georgia, serif; }
+  .choice { max-width: 592px; margin-top: 10px; }
+  .choice strong { color: var(--accent); }
+  section { display: grid; grid-template-columns: 112px minmax(0, 592px); gap: 32px; padding: 28px 0; border-top: 1px solid var(--line); }
+  h1 + .choice + section { margin-top: 32px; }
+  h2 { padding-top: 6px; font-size: 14px; font-weight: 600; }
+  h2 span { display: block; font-weight: 400; color: var(--soft); }
+  section p { font-family: Georgia, serif; }
+  .regular p { font-size: 19px; line-height: 1.65; }
+  .large p { font-size: 22px; line-height: 1.6; }
+  .largest p { font-size: 26px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 0 9px 16px; border-top: 1px solid var(--line); text-align: right; font-weight: 400; }
+  th:first-child { padding-left: 0; text-align: left; }
+  thead th { border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; vertical-align: bottom; }
+  .screen th { padding-top: 22px; font-weight: 600; color: var(--accent); }
+  .how { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+  @media (max-width: 640px) {
+    main { padding: 28px 20px 36px; }
+    h1 { font-size: 24px; }
+    section { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 20px 0; }
+    h2 { padding: 0; }
+    h2 span { display: inline; margin-left: 6px; }
+    .regular p { font-size: 18px; }
+    .large p { font-size: 21px; }
+    .largest p { font-size: 24px; }
+    th, td { padding-left: 10px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Three text sizes for the reader</h1>
+  <p class="choice"><strong>My choice:</strong> 18, 21 and 24 px on a phone and 19, 22 and 26 px on a wide screen, because at 26 px a phone line holds only 26 characters.</p>
+
+  <section class="regular">
+    <h2>Regular <span>as it is today</span></h2>
+    <p>I began the map because of a bakery. It stood on a corner I passed every day, and one morning in November I noticed that I had never once heard it. No radio, no shutters, no van at the kerb. Bread simply appeared in the window.</p>
+  </section>
+  <section class="large">
+    <h2>Large <span>one step up</span></h2>
+    <p>I began the map because of a bakery. It stood on a corner I passed every day, and one morning in November I noticed that I had never once heard it. No radio, no shutters, no van at the kerb. Bread simply appeared in the window.</p>
+  </section>
+  <section class="largest">
+    <h2>Largest <span>two steps up</span></h2>
+    <p>I began the map because of a bakery. It stood on a corner I passed every day, and one morning in November I noticed that I had never once heard it. No radio, no shutters, no van at the kerb. Bread simply appeared in the window.</p>
+  </section>
+
+  <table>
+    <thead><tr><th scope="col">Size</th><th scope="col">Type and line height</th><th scope="col">Characters per line</th><th scope="col">Lines per page</th></tr></thead>
+    <tbody>
+      <tr class="screen"><th colspan="4" scope="rowgroup">Wide screen, 960 × 600 px</th></tr>
+      <tr><th scope="row">Regular</th><td>19 px, 1.65</td><td>69</td><td>11</td></tr>
+      <tr><th scope="row">Large</th><td>22 px, 1.6</td><td>59</td><td>10</td></tr>
+      <tr><th scope="row">Largest</th><td>26 px, 1.5</td><td>50</td><td>9</td></tr>
+    </tbody>
+    <tbody>
+      <tr class="screen"><th colspan="4" scope="rowgroup">Phone, 360 × 740 px</th></tr>
+      <tr><th scope="row">Regular</th><td>18 px, 1.65</td><td>38</td><td>17</td></tr>
+      <tr><th scope="row">Large</th><td>21 px, 1.6</td><td>33</td><td>15</td></tr>
+      <tr><th scope="row">Largest</th><td>24 px, 1.5</td><td>28</td><td>14</td></tr>
+    </tbody>
+  </table>
+  <p class="how">Measured in the reader. Characters per line is the average of every full line in all nine books. Lines per page is what fits between a one-line title and the page controls.</p>
+</main>
+<script src="./frame.js"></script>
+</body>
+</html>

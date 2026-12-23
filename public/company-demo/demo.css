@@ -13,3 +13,10 @@
 body:not(.ph) .nw-seatgrid { grid-template-columns: repeat(auto-fit, minmax(216px, 1fr)); }
 .nw-seatgrid .k-seatcard-who b { white-space: normal; }
 .ca-msg-head .k-avatar { vertical-align: middle; margin-right: .5em; }
+
+.demo-proposal { width: min(44rem, calc(100% - 2rem)); max-height: min(46rem, calc(100% - 2rem)); padding: 0; overflow: auto; border: 1px solid var(--k-line); border-radius: 1rem; color: var(--k-text); background: var(--k-surface); }
+.demo-proposal::backdrop { background: #000a; }
+.demo-proposal > header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: .75rem 1rem .75rem 1.5rem; border-bottom: 1px solid var(--k-line); background: inherit; }
+.demo-proposal > div { padding: 1.25rem 1.5rem 1.75rem; }
+/* The phone rule for .k-compacted lets the chat column squash it to 44px, and the notes spill over the next turn. */
+.k-compacted { flex: none; }

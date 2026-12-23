@@ -85,6 +85,8 @@ export function mountDemo(root, location, onUnavailable) {
   const shell = phone ? mountPhone(root) : mountDesktopShell(root);
   start(shell.outlet || root);
   live.emit("open");
+  // The staff list and the seats wait for the app’s own signal before they read the schedule again.
+  addEventListener("kaushos:data", event => { if (event.detail.path === "/api/company/scheduler") live.emit("requests", event.detail); });
   // A collapsed iframe loses its horizontal scroll position. Keep the routed
   // phone page in view before the pager commits a change to the first tab.
   if (phone) window.addEventListener("resize", () => {

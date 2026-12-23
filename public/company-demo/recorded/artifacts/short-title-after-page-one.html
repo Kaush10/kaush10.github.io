@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page 2, before and after</title>
+<style>
+  :root { color-scheme: light dark; --paper: #ede9f4; --ink: #292139; --accent: #794170; --soft: #5f5670; --line: #cfc6dc; --room: #f7f5fa; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #1e192a; --ink: #ece7f5; --accent: #d9a3cf; --soft: #b3a9c6; --line: #463d5a; --room: #2a2439; } }
+  * { box-sizing: border-box; }
+  html, body { background: var(--paper); }
+  body { margin: 0; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 816px; margin: 0 auto; padding: 40px 28px 48px; }
+  h1, h2, p, figure { margin: 0; }
+  h1 { font: 28px/1.25 Georgia, serif; }
+  .lead { max-width: 592px; margin-top: 10px; }
+  .pair { display: grid; grid-template-columns: 360px 360px; gap: 40px; margin: 32px 0 40px; }
+  figcaption { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  figcaption b { font-weight: 600; }
+  figcaption span { color: var(--accent); font-weight: 600; }
+  .phone { display: flex; flex-direction: column; height: 740px; padding: 0 19px; border: 1px solid var(--line); border-radius: 8px; }
+  .top { display: flex; align-items: center; justify-content: space-between; flex: none; height: 63px; color: var(--accent); font-weight: 600; }
+  .top span { color: var(--ink); font: 20px/1.2 Georgia, serif; }
+  .title { font: 24px/1.3 Georgia, serif; }
+  .short { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .by { display: flex; align-items: center; justify-content: space-between; flex: none; height: 46px; margin-bottom: 24px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+  .by span { display: flex; align-items: baseline; gap: 28px; font: 15px/1 Georgia, serif; }
+  .by i { font-style: normal; }
+  .by i:first-child { color: var(--accent); border-bottom: 2px solid; }
+  .by i:nth-child(2) { font-size: 19px; }
+  .by i:nth-child(3) { font-size: 24px; }
+  .room { display: flex; flex-direction: column; flex: 1; margin: 0 -19px; padding: 0 19px; background: var(--room); font: 18px/1.65 Georgia, serif; }
+  .room p + p { margin-top: .95em; }
+  .room .fits { margin-top: auto; padding-bottom: 8px; color: var(--accent); font: 600 14px/1.5 system-ui, sans-serif; text-align: right; }
+  .turns { display: flex; align-items: center; justify-content: space-between; flex: none; height: 69px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+  .turns b { padding: 9px 18px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 16px; font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 0 9px 12px; border-top: 1px solid var(--line); text-align: right; font-weight: 400; }
+  th:first-child { padding-left: 0; text-align: left; }
+  thead th { color: var(--soft); font-size: 14px; vertical-align: bottom; }
+  td b { color: var(--accent); }
+  .how { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--soft); }
+  @media (max-width: 815px) {
+    main { max-width: 416px; }
+    .pair { grid-template-columns: minmax(0, 360px); }
+  }
+  @media (max-width: 415px) {
+    main { padding: 28px 20px 36px; }
+    h1 { font-size: 24px; }
+    .pair { margin-left: -20px; margin-right: -20px; }
+    figcaption { padding: 0 20px; }
+    .phone { border-width: 1px 0; border-radius: 0; padding: 0 20px; }
+    .room { margin: 0 -20px; padding: 0 20px; }
+  }
+@media (min-width: 620px) and (max-width: 860px) { main { max-width: 816px; padding-inline: 24px; } .pair { grid-template-columns: 288px 288px; gap: 28px; margin-inline: 0; } figure { zoom: .8; width: 360px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Page 2, before and after</h1>
+  <p class="lead">Page 1 still prints the whole title. From page 2 a long title takes one line, and the book gets the room.</p>
+
+  <div class="pair">
+    <figure>
+      <figcaption><b>Before</b><span>11 lines fit</span></figcaption>
+      <div class="phone">
+        <div class="top"><span>Shelf</span>Bookmarks</div>
+        <p class="title">An Incomplete Account of the Lamps, Ferries and Borrowed Umbrellas of the Lower Harbour, Set Down by Someone Who Was Usually Late</p>
+        <div class="by">Perrin Oake <span><i>A</i><i>A</i><i>A</i></span></div>
+        <div class="room">
+          <p>There were nineteen lamps on the lower quay and one man to light them. He started at the end furthest from his house so that every lamp brought him nearer to supper.</p>
+          <p>On foggy evenings he lit them in the other order. He never explained it, and I was never early enough to ask.</p>
+          <p class="fits">Room for 11 lines</p>
+        </div>
+        <div class="turns"><b>Previous</b>Page 2 of 4<b>Next</b></div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><b>After</b><span>17 lines fit</span></figcaption>
+      <div class="phone">
+        <div class="top"><span>Shelf</span>Bookmarks</div>
+        <p class="title short">An Incomplete Account of the Lamps, Ferries and Borrowed Umbrellas of the Lower Harbour, Set Down by Someone Who Was Usually Late</p>
+        <div class="by">Perrin Oake <span><i>A</i><i>A</i><i>A</i></span></div>
+        <div class="room">
+          <p>There were nineteen lamps on the lower quay and one man to light them. He started at the end furthest from his house so that every lamp brought him nearer to supper.</p>
+          <p>On foggy evenings he lit them in the other order. He never explained it, and I was never early enough to ask.</p>
+          <p class="fits">Room for 17 lines</p>
+        </div>
+        <div class="turns"><b>Previous</b>Page 2 of 4<b>Next</b></div>
+      </div>
+    </figure>
+  </div>
+
+  <table>
+    <thead><tr><th scope="col">Text size</th><th scope="col">Phone, 360 × 740 px</th><th scope="col">Wide screen, 960 × 600 px</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Regular</th><td>11 to <b>17</b> lines</td><td>9 to <b>11</b> lines</td></tr>
+      <tr><th scope="row">Large</th><td>10 to <b>15</b> lines</td><td>8 to <b>10</b> lines</td></tr>
+      <tr><th scope="row">Largest</th><td>9 to <b>14</b> lines</td><td>7 to <b>9</b> lines</td></tr>
+    </tbody>
+  </table>
+  <p class="how">Measured in the reader on page 2 of the book with the longest title. The shaded part is the space between the header and the page controls when they sit at the bottom of the screen. This page has eight lines, so on a phone it no longer scrolls at the regular size.</p>
+</main>
+<script src="./frame.js"></script>
+</body>
+</html>
