@@ -37,8 +37,8 @@ const PIVOT = -4.8;
 
 type Panel = { width: number; height: number; radius: number; y: number };
 /** 6 inches at 16:9, and 3.92 inches at 1240 by 1080. */
-const mainScreen: Panel = { width: 132.8, height: 74.7, radius: 3, y: LID_MIDDLE };
-const lowerScreen: Panel = { width: 75.1, height: 65.4, radius: 1.5, y: 0 };
+const mainScreen: Panel = { width: 132.8, height: 74.7, radius: 2, y: LID_MIDDLE };
+const lowerScreen: Panel = { width: 75.1, height: 65.4, radius: 1, y: 0 };
 
 const at = (outline: THREE.Vector2[], x: number, y: number) => outline.map((point) => new THREE.Vector2(point.x + x, point.y + y));
 
@@ -171,7 +171,7 @@ function finished(parts: THREE.BufferGeometry[], unit = SCALE) {
 
 const LEGENDS = { width: 512, height: 224 };
 type Cell = [x: number, y: number, width: number, height: number];
-/** White print and pad-printed grey, one sheet for the whole device. */
+/** White print for the buttons and dark marks for the shell, one sheet for the whole device. */
 const legends = () =>
   drawn(LEGENDS.width, LEGENDS.height, (ctx) => {
     ctx.textAlign = "center";
@@ -179,7 +179,7 @@ const legends = () =>
     ctx.fillStyle = "#eceef0";
     ctx.font = "600 104px Arial, sans-serif";
     [..."AXYB"].forEach((letter, i) => ctx.fillText(letter, 64 + i * 128, 70));
-    ctx.fillStyle = "#666a70";
+    ctx.fillStyle = "#3f4247";
     ctx.font = "600 60px Arial, sans-serif";
     ctx.fillText("AYN", 96, 178);
     ctx.fillText("TF CARD", 352, 178);
