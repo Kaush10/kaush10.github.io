@@ -1,0 +1,374 @@
+// Exercise the case-study stages, index and inspector in the export made by npm run build.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium } from "playwright-core";
+import { serve } from "../scripts/serve-export.mjs";
+
+const out = resolve(import.meta.dirname, "../out");
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"];
+const copy = Object.fromEntries(slugs.map(slug =>
+  [slug, JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/content/projects/${slug}/copy.json`), "utf8"))]));
+
+let browser, server;
+before(async () => {
+  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+  server = await serve(out);
+});
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+async function open(t, path, { mobile = false, reduced = false, copies } = {}) {
+  const page = await browser.newPage({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    isMobile: mobile, hasTouch: mobile, reducedMotion: reduced ? "reduce" : "no-preference",
+  });
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  t.after(async () => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  // The export helper has no byte ranges, so the first jump downloads a local copy through this route.
+  if (copies) await page.route("**/ridu-iphone-walkthrough.mp4", route =>
+    route.request().resourceType() === "fetch" ? copies(route) : route.fallback());
+  await page.goto(`http://127.0.0.1:${server.address().port}${path}`);
+  return page;
+}
+
+async function ridu(t, options) {
+  const page = await open(t, "/projects/ridu-station/", options);
+  const stage = page.locator("#demo");
+  await stage.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForFunction(() => document.querySelector("#demo video").readyState >= 1);
+  const at = seconds => page.waitForFunction(seconds => {
+    const v = document.querySelector("#demo video");
+    return v.paused && !v.seeking && v.readyState >= 2 && Math.abs(v.currentTime - seconds) < .05;
+  }, seconds);
+  return { page, stage, at, chapters: stage.locator(".ridu-chapters button"), slider: stage.getByRole("slider") };
+}
+
+const focused = locator => locator.evaluate(el => el === document.activeElement);
+const paused = page => page.waitForFunction(() => document.querySelector("#demo video").paused);
+const playing = page => page.waitForFunction(() => {
+  const v = document.querySelector("#demo video");
+  return !v.paused && v.currentTime > 0;
+});
+
+// WCAG contrast between an element's text and the first opaque background behind it.
+const contrast = locator => locator.evaluate(el => {
+  const channels = color => color.match(/[\d.]+/g).map(Number);
+  const luminance = color => channels(color).slice(0, 3)
+    .map(c => (c /= 255) <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
+    .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+  let behind = el;
+  while (behind && (channels(getComputedStyle(behind).backgroundColor)[3] ?? 1) < 1) behind = behind.parentElement;
+  const tones = [getComputedStyle(el).color, document.fullscreenElement && !document.fullscreenElement.contains(behind)
+    ? "rgb(0, 0, 0)" : getComputedStyle(behind).backgroundColor].map(luminance).sort();
+  return (tones[1] + .05) / (tones[0] + .05);
+});
+
+describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
+  test("fullscreen keeps the toolbar readable", async t => {
+    const { page, stage } = await ridu(t);
+    await stage.getByRole("button", { name: "Expand ↗" }).click();
+    const exit = stage.getByRole("button", { name: "Exit fullscreen" });
+    await exit.waitFor();
+    assert.ok(await page.evaluate(() => document.fullscreenElement?.id === "demo"));
+    await page.mouse.move(700, 400);
+    // The buttons fade to their new colors.
+    await stage.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true }).map(a => a.finished)));
+    for (const control of [exit, stage.locator(".stage-bar button").first(), stage.locator(".stage-bar span").first()])
+      assert.ok(await contrast(control) >= 7, await control.innerText());
+    assert.ok(await stage.evaluate(el => el.scrollHeight <= innerHeight + 1));
+  });
+
+  test("a phone without element fullscreen fills the screen and returns to the same scroll position", async t => {
+    const { page, stage } = await ridu(t, { mobile: true, reduced: true });
+    await stage.evaluate(el => { el.requestFullscreen = undefined; });
+    const top = await page.evaluate(() => scrollY);
+    await stage.getByRole("button", { name: "Expand ↗" }).tap();
+    const exit = stage.getByRole("button", { name: "Exit fullscreen" });
+    await exit.waitFor();
+    assert.deepEqual(await stage.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return [box.left, box.top, box.width, box.height];
+    }), [0, 0, 390, 844]);
+    assert.ok(await stage.evaluate(el => el.scrollHeight <= innerHeight + 1));
+    await exit.tap();
+    await stage.getByRole("button", { name: "Expand ↗" }).waitFor();
+    assert.equal(await page.evaluate(() => scrollY), top);
+  });
+
+  test("chapters are one tab stop and arrow keys jump between them", async t => {
+    const { page, at, chapters, slider } = await ridu(t, { reduced: true });
+    assert.equal(await chapters.evaluateAll(items => items.filter(item => item.tabIndex === 0).length), 1);
+    await chapters.first().press("ArrowDown");
+    await at(3);
+    assert.ok(await focused(chapters.nth(1)));
+    assert.equal(await chapters.nth(1).getAttribute("aria-current"), "step");
+    for (const [key, index, seconds] of [["End", 8, 23], ["ArrowDown", 0, 0], ["ArrowUp", 8, 23], ["Home", 0, 0]]) {
+      await page.keyboard.press(key);
+      await at(seconds);
+      assert.ok(await focused(chapters.nth(index)), key);
+    }
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await focused(slider));
+  });
+
+  test("the scrubber steps by a second, pages by chapter and plays from the space bar", async t => {
+    const { page, at, slider } = await ridu(t, { reduced: true });
+    for (const [key, seconds] of [["ArrowRight", 1], ["ArrowUp", 2], ["ArrowLeft", 1], ["PageUp", 3], ["PageUp", 6],
+      ["PageDown", 3], ["End", 26], ["ArrowRight", 26], ["Home", 0], ["ArrowDown", 0]]) {
+      await slider.press(key);
+      await at(seconds);
+      assert.equal(Number(await slider.inputValue()), seconds, key);
+    }
+    await page.keyboard.press("Space");
+    await playing(page);
+    await page.keyboard.press("Space");
+    await paused(page);
+  });
+
+  test("a jump shows that it is loading until its frame arrives", async t => {
+    let deliver;
+    const held = new Promise(done => { deliver = done; });
+    const { page, stage, at, chapters } = await ridu(t, { reduced: true, copies: route => held.then(() => route.fallback()) });
+    await chapters.nth(5).click();
+    await stage.locator("[aria-busy=true]").waitFor();
+    await stage.getByText("Loading").waitFor();
+    deliver();
+    await at(16);
+    await page.waitForFunction(() => !document.querySelector("#demo [aria-busy=true]"));
+    assert.equal(await stage.getByText("Loading").count(), 0);
+  });
+
+  test("a failed jump keeps the chapters and focus, and Retry plays from the chosen chapter", async t => {
+    let online = false;
+    const { page, stage, chapters } = await ridu(t, { reduced: true, copies: route => online ? route.fallback() : route.abort() });
+    const height = await stage.evaluate(el => el.offsetHeight);
+    await chapters.nth(5).press("Enter");
+    await stage.getByRole("alert").waitFor();
+    assert.ok(await focused(chapters.nth(5)));
+    assert.equal(await stage.evaluate(el => el.offsetHeight), height);
+    online = true;
+    await stage.getByRole("button", { name: "Retry", exact: true }).press("Enter");
+    await page.waitForFunction(() => {
+      const v = document.querySelector("#demo video");
+      return !v.paused && v.currentTime > 16;
+    });
+    assert.equal(await stage.getByRole("alert").count(), 0);
+    assert.equal(await chapters.nth(5).getAttribute("aria-current"), "step");
+  });
+});
+
+describe("Wirt Dash preview", { concurrency: 2 }, () => {
+  test("the preview pauses from the keyboard and stays paused after scrolling away", async t => {
+    const page = await open(t, "/projects/wirt-dash/");
+    await playing(page);
+    const width = () => page.locator("#demo button").evaluate(el => el.offsetWidth);
+    const wide = await width();
+    await page.getByRole("button", { name: "Pause gameplay preview" }).press("Enter");
+    await paused(page);
+    assert.equal(await width(), wide);
+    assert.ok(await focused(page.getByRole("button", { name: "Play gameplay preview" })));
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await page.waitForTimeout(200);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.waitForTimeout(300);
+    assert.ok(await page.locator("#demo video").evaluate(v => v.paused));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForTimeout(100);
+    assert.ok(await page.locator("#demo video").evaluate(v => v.paused));
+    await page.locator("#demo video").click();
+    await playing(page);
+  });
+
+  test("reduced motion shows the poster until the visitor presses Play", async t => {
+    const page = await open(t, "/projects/wirt-dash/", { mobile: true, reduced: true });
+    const films = [];
+    page.on("request", request => { if (request.url().endsWith("/previews/wirt-dash.mp4")) films.push(request.url()); });
+    await page.locator("#demo").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    assert.deepEqual(films, []);
+    await page.getByRole("button", { name: "Play gameplay preview" }).tap();
+    await playing(page);
+  });
+});
+
+describe("Project index", { concurrency: 2 }, () => {
+  test("filters are one tab stop and leave browser shortcuts alone", async t => {
+    const page = await open(t, "/projects/");
+    const filters = page.getByRole("group", { name: "Filter projects" }).getByRole("button");
+    await filters.first().press("ArrowRight");
+    assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("status").innerText().then(text => text.includes("2 of 7 projects")), true);
+    assert.equal(await filters.nth(1).evaluate(el => el.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }))), true);
+    assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");
+    await page.keyboard.press("Tab");
+    assert.ok(await focused(page.locator(".specimen-label").first()));
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await focused(filters.nth(1)));
+  });
+
+  test("arrow keys walk the rows and the cover follows focus after the pointer leaves", async t => {
+    const page = await open(t, "/projects/");
+    const rows = page.locator(".specimen-label");
+    const shown = page.locator('.specimens li[data-active="true"] .specimen-label');
+    await rows.first().press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    assert.ok(await focused(rows.nth(2)));
+    assert.equal(await shown.getAttribute("href"), "/projects/ridu-station/");
+    await rows.nth(4).hover();
+    assert.equal(await shown.getAttribute("href"), "/projects/rr-custom-homes/");
+    await page.mouse.move(2, 2);
+    await page.waitForFunction(() => document.querySelector('.specimens li[data-active="true"] a').getAttribute("href") === "/projects/ridu-station/");
+    await page.waitForFunction(() => document.querySelectorAll('.specimens video[data-playing="true"]').length === 1);
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowDown");
+    assert.ok(await focused(rows.first()));
+  });
+
+  test("every filter shows Kaush's titles and summaries unchanged", async t => {
+    const page = await open(t, "/projects/", { reduced: true });
+    const seen = [];
+    for (const name of ["Products", "Apps & Tools", "Web & Client", "Experiments"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      for (const row of await page.locator(".specimens li").all()) {
+        const slug = (await row.locator(".specimen-label").getAttribute("href")).split("/")[2];
+        const text = await row.innerText();
+        assert.ok(text.includes(copy[slug].title) && text.includes(copy[slug].summary), slug);
+        seen.push(slug);
+      }
+    }
+    assert.deepEqual(seen, slugs);
+  });
+});
+
+describe("Inspector", { concurrency: 2 }, () => {
+  async function inspect(t, options) {
+    const page = await open(t, "/projects/vinskal/", options);
+    const requests = [];
+    page.on("request", request => requests.push(request.url()));
+    await page.locator(".plate").first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator(".inspector-view img").waitFor();
+    return { page, dialog, requests, count: dialog.locator("[aria-live]").first() };
+  }
+
+  test("a swipe changes the screen, a pinch or a zoomed drag does not", async t => {
+    const { page, dialog, count } = await inspect(t, { mobile: true });
+    await dialog.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, ...points) => cdp.send("Input.dispatchTouchEvent",
+      { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+    async function swipe(from, to) {
+      await touch("touchStart", [from, 420]);
+      for (let i = 1; i <= 5; i++) await touch("touchMove", [from + (to - from) * i / 5, 424]);
+      await touch("touchEnd");
+    }
+    await swipe(300, 120);
+    await page.waitForFunction(el => el.textContent === "02 / 04", await count.elementHandle());
+    // Chrome must not read this one as its own back gesture, nor lose the tap that follows.
+    await swipe(100, 280);
+    await page.waitForFunction(el => el.textContent === "01 / 04", await count.elementHandle());
+    await dialog.getByRole("button", { name: "1:1" }).tap();
+    const fit = dialog.getByRole("button", { name: "Fit" });
+    await fit.waitFor();
+    await swipe(300, 120);
+    // A tap would only stop the scroll's momentum.
+    await fit.press("Enter");
+    // Two fingers apart zoom the page. After that one finger pans it.
+    await touch("touchStart", [150, 420]);
+    await touch("touchStart", [150, 420], [240, 420]);
+    await touch("touchMove", [60, 420], [330, 420]);
+    await touch("touchEnd");
+    await page.waitForFunction(() => visualViewport.scale > 1.5);
+    await swipe(300, 120);
+    await page.waitForTimeout(200);
+    assert.equal(await count.innerText(), "01 / 04");
+    assert.ok(await dialog.evaluate(el => el.open));
+  });
+
+  test("the next screen loads before it is asked for and slides from its own side", async t => {
+    const { page, dialog } = await inspect(t);
+    const next = await page.locator(".plate img").nth(1).evaluate(img => new URL(img.getAttribute("src"), location.href).href);
+    const last = await page.locator(".plate img").nth(3).evaluate(img => new URL(img.getAttribute("src"), location.href).href);
+    await page.waitForFunction(urls => urls.every(url => performance.getEntriesByName(url).length), [next, last]);
+    const entry = () => dialog.locator(".inspector-view").evaluate(el => {
+      const [slide] = el.getAnimations();
+      slide.pause();
+      slide.currentTime = 0;
+      const { x } = el.getBoundingClientRect();
+      slide.finish();
+      return Math.sign(x - el.getBoundingClientRect().x);
+    });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await entry(), 1);
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await entry(), -1);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+  });
+
+  test("reduced motion changes screens without an animation", async t => {
+    const { page, count } = await inspect(t, { reduced: true });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await count.innerText(), "02 / 04");
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+  });
+});
+
+describe("Touch targets", { concurrency: 2 }, () => {
+  for (const mobile of [false, true]) test(`index, stage and header controls take a 44px touch at ${mobile ? 390 : 1440}`, async t => {
+    for (const path of ["/projects/", ...slugs.map(slug => `/projects/${slug}/`)]) {
+      const page = await open(t, path, { mobile, reduced: true });
+      const small = await page.locator(".project-filters button, .film-stage :is(a, button), .ridu-player :is(button, input), .article-header a")
+        .evaluateAll(controls => controls.filter(el => el.checkVisibility()).flatMap(el => {
+          el.scrollIntoView({ block: "center", behavior: "instant" });
+          const { left, top, width, height } = el.getBoundingClientRect();
+          const [x, y] = [left + width / 2, top + height / 2];
+          const hits = (dx, dy) => { const hit = document.elementFromPoint(x + dx, y + dy); return el === hit || el.contains(hit); };
+          return hits(0, 21) && hits(0, -21) && hits(Math.min(21, width / 2 - 1), 0) && width >= 43 ? [] : [el.textContent || el.ariaLabel];
+        }));
+      assert.deepEqual(small, [], path);
+    }
+  });
+});
+
+test("using a stage and the inspector leaves the article's words alone", async t => {
+  for (const slug of ["ridu-station", "wirt-dash", "vinskal"]) {
+    const page = await open(t, `/projects/${slug}/`);
+    const prose = () => page.locator(".article-header, .article-lead, .chapter-copy, figcaption").allTextContents();
+    const words = await prose();
+    for (const text of [copy[slug].title, copy[slug].summary, copy[slug].lead, ...copy[slug].frames.flatMap(f => [f.heading, ...f.paragraphs, f.caption])])
+      assert.ok(words.join("\n").includes(text), text);
+    for (const button of await page.locator("#demo button").all()) await button.click();
+    await page.keyboard.press("Escape");
+    if (await page.locator(".plate").count()) {
+      await page.locator(".plate").first().press("Enter");
+      await page.getByRole("dialog").waitFor();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Escape");
+    }
+    assert.deepEqual(await prose(), words, slug);
+  }
+});
+
+test("the walkthrough's styles and films stay on the project pages", () => {
+  for (const route of ["", "about/", "links/", "world/", "projects/corp/demo/"]) {
+    const html = readFileSync(resolve(out, route, "index.html"), "utf8");
+    assert.ok(!html.includes("ridu-iphone-walkthrough") && !html.includes("ridu-player"), route);
+    if (route.startsWith("projects")) continue;
+    for (const [, href] of html.matchAll(/href="(\/_next\/[^"]+\.css)[^"]*"/g))
+      assert.ok(!readFileSync(resolve(out, "." + href), "utf8").includes("ridu-"), `${route} ${href}`);
+  }
+});
