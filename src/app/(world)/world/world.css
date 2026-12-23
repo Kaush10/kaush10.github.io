@@ -129,6 +129,7 @@ article { position: relative; padding: 28px 28px 12px; }
 .track img { flex: none; object-fit: cover; }
 .track .eyebrow, .games .eyebrow { margin-bottom: 2px; }
 .games li { position: relative; }
+.plaque .games li:nth-child(n + 4) { display: none; }
 .theme { position: absolute; inset: 0; }
 .theme:hover ~ div h3, .theme[aria-pressed="true"] ~ div h3 { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
 /* The mark lights up while its theme plays. */

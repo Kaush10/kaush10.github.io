@@ -571,3 +571,51 @@ test("returns 400 with Vary: Origin for malformed request URLs", async () => {
   assert.equal(response.headers.get("Vary"), "Origin");
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), origin);
 });
+
+test("returns only owned public playlists across pages and caches per origin and path", async (t) => {
+  const list = { public: true, owner: { id: "me" }, id: "abc", name: "Rain", items: { total: 4 } };
+  const local = "http://localhost:3000";
+  const previous = globalThis.caches;
+  const cache = new Map();
+  globalThis.caches = { default: { match: req => cache.get(req.url)?.clone(), put: (req, res) => cache.set(req.url, res) } };
+  t.after(() => { globalThis.caches = previous; });
+  const mock = t.mock.method(globalThis, "fetch", async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === "/api/token") return Response.json({ access_token: "test" });
+    if (pathname === "/v1/me") return Response.json({ id: "me" });
+    if (pathname === "/v1/me/playlists") {
+      return Response.json(searchParams.get("offset") === "0"
+        ? { items: [{ ...list, public: false }, { ...list, owner: { id: "other" } }], next: "next" }
+        : { items: [list] });
+    }
+    if (pathname === "/v1/playlists/abc") return Response.json(list);
+    if (pathname === "/v1/playlists/abc/items") return Response.json({ items: [{ item: song }, { item: null }] });
+    return Response.json({ ...list, public: false });
+  });
+  const path = "/playlists";
+  assert.equal((await query("https://other.example", { path })).status, 403);
+  const res = await query(origin, { path });
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), origin);
+  assert.deepEqual(await res.json(), { playlists: [{
+    id: "abc", name: "Rain", trackCount: 4, description: "", coverUrl: null,
+    spotifyUrl: "https://open.spotify.com/playlist/abc",
+  }] });
+  const calls = mock.mock.calls.length;
+  assert.equal((await query(origin, { path: path + "?bust" })).status, 200);
+  assert.equal(mock.mock.calls.length, calls);
+  assert.equal((await query(local, { path })).headers.get("Access-Control-Allow-Origin"), local);
+  const tracks = await query(origin, { path: "/playlists/abc/tracks" });
+  assert.deepEqual((await tracks.json()).tracks, [{
+    title: "Rain", artist: "A, B", spotifyUrl: song.external_urls.spotify, coverUrl: song.album.images[0].url, previewUrl: null,
+  }]);
+  assert.equal((await query(origin, { path: "/playlists/private/tracks" })).status, 404);
+});
+
+test("explains denied playlist access without exposing or caching upstream errors", async t => {
+  t.mock.method(globalThis, "fetch", async url => url.includes("/api/token")
+    ? Response.json({ access_token: "test" }) : new Response("private", { status: 403 }));
+  const res = await query(origin, { path: "/playlists" });
+  assert.equal(res.status, 403);
+  assert.equal(res.headers.get("Cache-Control"), "no-store");
+  assert.equal((await res.json()).code, "playlist_access_denied");
+});

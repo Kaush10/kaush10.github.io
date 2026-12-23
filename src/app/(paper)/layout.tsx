@@ -13,7 +13,7 @@ export default function PaperLayout({ children }: { children: React.ReactNode })
     <html lang="en" className={`${fontVariables} antialiased`}>
       <body className="min-h-svh">
         {children}
-        <AdminProvider />
+        {!process.env.NEXT_PUBLIC_SITE_ADMIN_API_URL && <AdminProvider />}
       </body>
     </html>
   );

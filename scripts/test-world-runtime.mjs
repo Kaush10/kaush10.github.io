@@ -251,14 +251,6 @@ describe("world record", () => {
     assert.equal(after(track("playing"), track("idle")).spinning, false);
   });
 
-  it("keeps the visitor's choice until the feed starts or stops", () => {
-    assert.equal(after("toggle").spinning, true);
-    assert.equal(after("toggle", track("recent")).spinning, true);
-    assert.equal(after(track("playing"), "toggle").spinning, false);
-    assert.equal(after(track("playing"), "toggle", track("playing", "Next song")).spinning, false);
-    assert.equal(after(track("playing"), "toggle", track("recent"), track("playing")).spinning, true);
-  });
-
   it("has a label on the plaque for every state", () => {
     for (const state of ["playing", "recent", "idle"]) assert(artifacts.turntable.states[state], state);
   });

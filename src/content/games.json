@@ -1,26 +1,68 @@
 [
   {
+    "id": "deadlock",
     "title": "Deadlock",
     "platform": "PC",
     "status": "Playing now",
     "note": "Lanes, movement tech, and chaotic late-game teamfights.",
     "ink": "#f0932b",
-    "mark": "DL"
+    "mark": "DL",
+    "featuredRank": 1,
+    "order": 0
   },
   {
+    "id": "fortnite",
     "title": "Fortnite",
     "platform": "PC",
     "status": "In rotation",
     "note": "Drop in with friends, zero-build chaos, and clean wins.",
     "ink": "#2fb2ff",
-    "mark": "FN"
+    "mark": "FN",
+    "featuredRank": 2,
+    "order": 1
   },
   {
+    "id": "zenless-zone-zero",
     "title": "Zenless Zone Zero",
     "platform": "PC",
     "status": "Playing now",
     "note": "Quick swaps, punchy combat, and bold menus.",
     "ink": "#c9ed49",
-    "mark": "ZZZ"
+    "mark": "ZZZ",
+    "featuredRank": 3,
+    "order": 2
+  },
+  {
+    "id": "hollow-knight",
+    "title": "Hollow Knight",
+    "platform": "PC",
+    "status": "Exploring",
+    "note": "Mapping Hallownest, one bench at a time.",
+    "ink": "#91bcdf",
+    "mark": "HK",
+    "featuredRank": null,
+    "order": 3
+  },
+  {
+    "id": "hollow-knight-silksong",
+    "title": "Hollow Knight: Silksong",
+    "platform": "PC",
+    "status": "In rotation",
+    "note": "Needle jumps and narrow escapes in Pharloom.",
+    "ink": "#e95b68",
+    "mark": "SS",
+    "featuredRank": null,
+    "order": 4
+  },
+  {
+    "id": "cyberpunk-2077",
+    "title": "Cyberpunk 2077",
+    "platform": "PC",
+    "status": "Revisiting",
+    "note": "Side gigs and midnight drives through Night City.",
+    "ink": "#f5d844",
+    "mark": "CP",
+    "featuredRank": null,
+    "order": 5
   }
 ]

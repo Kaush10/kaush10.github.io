@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useEffect, useReducer } from "react";
 import { artifacts } from "./plaques";
 
 const endpoint = process.env.NEXT_PUBLIC_SPOTIFY_API_URL;
@@ -34,14 +34,8 @@ const idle: MusicTrack = {
 export type Deck = { track: MusicTrack; spinning: boolean };
 export const restingDeck: Deck = { track: idle, spinning: false };
 
-/**
- * A new track from the feed, or a press of the deck. The visitor's choice holds
- * until the feed starts or stops playing.
- */
-export function nextDeck({ track, spinning }: Deck, event: MusicTrack | "toggle"): Deck {
-  if (event === "toggle") return { track, spinning: !spinning };
-  const playing = event.state === "playing";
-  return { track: event, spinning: playing === (track.state === "playing") ? spinning : playing };
+export function nextDeck(_: Deck, track: MusicTrack): Deck {
+  return { track, spinning: track.state === "playing" };
 }
 
 export class PollError extends Error {
@@ -156,7 +150,6 @@ async function readTrack(url: string, signal: AbortSignal): Promise<MusicTrack |
 
 export function useMusic() {
   const [deck, dispatch] = useReducer(nextDeck, restingDeck);
-  const toggle = useCallback(() => dispatch("toggle"), []);
   useEffect(() => {
     if (!endpoint) return;
     const url = endpoint;
@@ -250,5 +243,5 @@ export function useMusic() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
-  return { ...deck, toggle };
+  return deck;
 }

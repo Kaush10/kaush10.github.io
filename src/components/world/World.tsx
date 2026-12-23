@@ -126,21 +126,18 @@ function Action({ href, children }: { href: string; children: React.ReactNode })
   );
 }
 
-function Track({ track, spinning, art, onArtError }: Music) {
+function Track({ track, art, onArtError }: Music) {
   return (
     <div className="track">
       {/* The feed supplies remote, changing image URLs and the site is a static export. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={art} alt="" width="72" height="72" onError={onArtError} />
-      {/* The idle text says that nothing is spinning. A visitor can still start the record. */}
-      {(track.state !== "idle" || !spinning) && (
-        <div>
-          <p className="eyebrow">{artifacts.turntable.states[track.state]}</p>
-          <h3>{track.title}</h3>
-          {track.artist && <p>{track.artist}</p>}
-          {track.album && <p>{track.album}</p>}
-        </div>
-      )}
+      <div>
+        <p className="eyebrow">{artifacts.turntable.states[track.state]}</p>
+        <h3>{track.title}</h3>
+        {track.artist && <p>{track.artist}</p>}
+        {track.album && <p>{track.album}</p>}
+      </div>
     </div>
   );
 }
@@ -215,10 +212,9 @@ function OtherWork() {
   );
 }
 
-type LabelProps = { id: ArtifactId; music: Music; onToggle?: () => void; themes?: GameThemes };
+type LabelProps = { id: ArtifactId; music: Music; themes?: GameThemes };
 
-/** Everything one label says. `onToggle` and `themes` are left out where there is no room to run them. */
-function Label({ id, music, onToggle, themes }: LabelProps) {
+function Label({ id, music, themes }: LabelProps) {
   const { eyebrow, title, caption, detail, primaryAction, secondaryAction } = plaque(id);
   const primaryHref = id === "turntable" ? music.track.url : primaryAction?.href;
   return (
@@ -236,11 +232,6 @@ function Label({ id, music, onToggle, themes }: LabelProps) {
         {id === "gamesShelf" && themes && Object.keys(clips).length > 0 && <SoundButton themes={themes} />}
         {id === "deskIndex" && <OtherWork />}
         <div className="actions">
-          {id === "turntable" && onToggle && (
-            <button type="button" className="action" aria-pressed={music.spinning} onClick={onToggle}>
-              {title} <span aria-hidden className="disc" />
-            </button>
-          )}
           {primaryAction && primaryHref && <Action href={primaryHref}>{primaryAction.label}</Action>}
           {secondaryAction && <Action href={secondaryAction.href}>{secondaryAction.label}</Action>}
         </div>
@@ -295,7 +286,7 @@ function Directory({ music }: { music: Music }) {
   );
 }
 
-function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => void; onFail: () => void }) {
+function Studio({ music, onFail }: { music: Music; onFail: () => void }) {
   const view = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const header = useRef<HTMLElement>(null);
@@ -323,7 +314,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
       const context = element.getContext("webgl2", { alpha: false, antialias: true });
       if (!context) return onFail();
       const { mount } = await import("./stage");
-      setStage(await mount(element, context, { pick: go, hover: setHovered, toggleDeck: onToggle, themes }, signal));
+      setStage(await mount(element, context, { pick: go, hover: setHovered, toggleDeck() {}, themes }, signal));
     }
     element.addEventListener("webglcontextlost", onFail, { signal });
     start().catch((error) => {
@@ -332,7 +323,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
       onFail();
     });
     return () => controller.abort();
-  }, [onFail, onToggle, themes]);
+  }, [onFail, themes]);
 
   useEffect(() => {
     // `go` announces a stop inside the click or key press that asked for it, in time to unlock audio.
@@ -506,7 +497,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
       <section ref={card} className="plaque" aria-live="polite">
         {stop !== "overview" && (
           <article key={stop}>
-            <Label id={stop} music={music} onToggle={onToggle} themes={themes} />
+            <Label id={stop} music={music} themes={themes} />
             <button
               type="button"
               className="close"
@@ -533,7 +524,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
 }
 
 export function World() {
-  const { toggle, ...deck } = useMusic();
+  const deck = useMusic();
   const [failedArt, setFailedArt] = useState<string | null>(null);
   const [fallback, setFallback] = useState(false);
   const fail = useCallback(() => setFallback(true), []);
@@ -547,7 +538,7 @@ export function World() {
   if (fallback) return <Directory music={music} />;
   return (
     <>
-      <Studio music={music} onToggle={toggle} onFail={fail} />
+      <Studio music={music} onFail={fail} />
       <noscript>
         <Directory music={music} />
       </noscript>

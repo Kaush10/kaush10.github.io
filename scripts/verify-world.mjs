@@ -204,7 +204,7 @@ async function desktop(browser, { url, shots, errors }) {
       if (stop === "turntable") await deck(page);
     }
     assert(await page.locator('.plaque a[href="/projects/vinskal/"]').isVisible());
-    console.log("desktop: seven stops by rail, deck toggle");
+    console.log("desktop: seven stops by rail, live-only deck");
 
     const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-current"));
     await page.keyboard.press("Escape");
@@ -274,19 +274,9 @@ async function desktop(browser, { url, shots, errors }) {
   });
 }
 
-/** The plaque and the deck itself run the same record. */
 async function deck(page) {
-  const toggle = page.locator(".plaque button[aria-pressed]");
-  const before = await toggle.getAttribute("aria-pressed");
-  const expect = (value) => page.locator(`.plaque button[aria-pressed="${value}"]`).waitFor({ timeout: 10_000 });
-  await toggle.click();
-  await expect(before === "true" ? "false" : "true");
-  const [x, y] = await page.evaluate(() => {
-    const [header, card, rail] = ["header", ".plaque", ".rail"].map((name) => document.querySelector(name).getBoundingClientRect());
-    return [card.left / 2, (header.bottom + rail.top) / 2];
-  });
-  await page.mouse.click(x, y);
-  await expect(before);
+  await page.locator(".plaque .track").waitFor();
+  assert.equal(await page.locator(".plaque button[aria-pressed]").count(), 0);
 }
 
 /** The pager, swipes, target sizes, and a phone on its side. */
