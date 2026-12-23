@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { resolveStaticPath } from "./verify-world.mjs";
@@ -142,29 +142,15 @@ try {
   await page.getByText("A revised first paragraph.").waitFor();
   await capture("project");
 
-  // Observe the real stage call without rewriting the exported bundle.
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Debugger.enable");
-  const chunks = "_next/static/chunks";
-  for (const file of readdirSync(join("out", chunks)).filter(f => f.endsWith(".js"))) {
-    const js = readFileSync(join("out", chunks, file), "utf8");
-    const match = /spin\((\w+)\)\{[^{}]{0,80}\.spin\(/.exec(js);
-    if (!match) continue;
-    const before = js.slice(0, match.index + match[0].indexOf("{") + 1).split("\n");
-    await cdp.send("Debugger.setBreakpointByUrl", {
-      url: [origin, chunks, file].join("/"), lineNumber: before.length - 1, columnNumber: before.at(-1).length,
-      condition: `(window.lastSpin = ${match[1]}, false)`,
-    });
-  }
-  await page.goto(origin + "/world/#turntable");
-  await settled(page, "turntable");
+  await page.goto(origin + "/world/#music");
+  await settled(page, "music");
   for (playing of [false, true, false]) {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.getByText(playing ? "playing now" : "last played", { exact: true }).first().waitFor();
-    await page.waitForFunction(value => window.lastSpin === value, playing);
-    assert.equal(await page.locator(".plaque button[aria-pressed]").count(), 0);
+    await page.locator(`canvas[data-record="${playing ? "spinning" : "parked"}"]`).waitFor();
+    assert.equal(await page.locator(".plaque .track button").count(), 0);
     await capture(playing ? "playing" : "resting");
-    console.log("isPlaying", playing, "spinning", await page.evaluate(() => window.lastSpin));
+    console.log("isPlaying", playing, "record", await page.locator("canvas").getAttribute("data-record"));
   }
   assert.deepEqual(errors, []);
 } finally {

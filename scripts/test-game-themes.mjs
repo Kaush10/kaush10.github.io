@@ -55,6 +55,11 @@ const CLIPS = { DL: "/a.mp3", FN: "/b.mp3", ZZZ: "/c.mp3" };
 const real = { AudioContext: globalThis.AudioContext, fetch: globalThis.fetch };
 let themes;
 let fetched;
+/** What sounds and why. Where the pointer is has a test of its own. */
+const now = (from = themes) => {
+  const { selected, playing, muted } = from.state();
+  return { selected, playing, muted };
+};
 const live = () => FakeContext.all.filter((context) => context.state !== "closed");
 const sounding = () => live().flatMap(({ sources }) => [...sources]).filter(({ end }) => end === undefined).map(({ buffer }) => buffer.name);
 const loads = async () => {
@@ -128,7 +133,7 @@ describe("game theme player", () => {
   it("starts a selected theme at once and holds it while the pointer moves on", async () => {
     themes.select("DL");
     await loads();
-    assert.deepEqual(themes.state(), { selected: "DL", playing: "DL", muted: false });
+    assert.deepEqual(now(), { selected: "DL", playing: "DL", muted: false });
     themes.hover("FN");
     await wait(300);
     assert.deepEqual(sounding(), ["/a.mp3"]);
@@ -146,6 +151,27 @@ describe("game theme player", () => {
     assert.deepEqual([...live()[0].sources], [before]);
   });
 
+  it("says at once what the pointer is on, before any sound", () => {
+    themes.hover("FN");
+    assert.deepEqual([themes.state().pointed, themes.state().playing], ["FN", null]);
+    themes.hover(null);
+    assert.equal(themes.state().pointed, null);
+  });
+
+  it("plays on when saved clips arrive, unless its own file changed", async () => {
+    themes.select("DL");
+    await loads();
+    themes.stock({ ...CLIPS, FN: "/new.mp3" });
+    await wait(500);
+    assert.deepEqual([sounding(), fetched], [["/a.mp3"], ["/a.mp3"]]);
+    themes.stock({ ...CLIPS, DL: "/again.mp3" });
+    await wait(500);
+    assert.deepEqual(sounding(), ["/again.mp3"]);
+    themes.stock({});
+    await wait(500);
+    assert.deepEqual([sounding(), now()], [[], { selected: "DL", playing: null, muted: false }]);
+  });
+
   it("stops on a second press, even with the pointer still there", async () => {
     themes.hover("DL");
     await wait(200);
@@ -153,7 +179,7 @@ describe("game theme player", () => {
     themes.select("DL");
     themes.hover("DL");
     await wait(1000);
-    assert.deepEqual(themes.state(), { selected: null, playing: null, muted: false });
+    assert.deepEqual(now(), { selected: null, playing: null, muted: false });
     assert.equal(live()[0].sources.size, 0);
   });
 
@@ -161,7 +187,7 @@ describe("game theme player", () => {
     themes.select("ZZZ");
     await loads();
     themes.mute(true);
-    assert.deepEqual(themes.state(), { selected: "ZZZ", playing: null, muted: true });
+    assert.deepEqual(now(), { selected: "ZZZ", playing: null, muted: true });
     themes.select("FN");
     themes.unlock();
     await wait(1000);
@@ -175,7 +201,7 @@ describe("game theme player", () => {
     themes.select("DL");
     await loads();
     themes.leave();
-    assert.deepEqual(themes.state(), { selected: null, playing: null, muted: false });
+    assert.deepEqual(now(), { selected: null, playing: null, muted: false });
     await wait(600);
     assert.equal(live().length, 0);
     assert.equal(FakeContext.all[0].sources.size, 0);
@@ -243,7 +269,7 @@ describe("game themes when audio is not available", () => {
       quiet.hover("DL");
       await wait(300);
       quiet.select("ZZZ");
-      assert.deepEqual(quiet.state(), { selected: "ZZZ", playing: null, muted: false });
+      assert.deepEqual(now(quiet), { selected: "ZZZ", playing: null, muted: false });
       quiet.leave();
     }
   });
@@ -252,7 +278,7 @@ describe("game themes when audio is not available", () => {
     globalThis.fetch = async (url) => (fetched.push(url), { ok: false, status: 404 });
     themes.select("DL");
     await loads();
-    assert.deepEqual(themes.state(), { selected: "DL", playing: null, muted: false });
+    assert.deepEqual(now(), { selected: "DL", playing: null, muted: false });
     themes.select("DL");
     themes.select("DL");
     await loads();
@@ -264,7 +290,7 @@ describe("game themes when audio is not available", () => {
     silent.unlock();
     silent.select("DL");
     await loads();
-    assert.deepEqual(silent.state(), { selected: "DL", playing: null, muted: false });
+    assert.deepEqual(now(silent), { selected: "DL", playing: null, muted: false });
     assert.equal(FakeContext.all.length, 0);
   });
 });
