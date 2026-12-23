@@ -1,113 +1,28 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire, register } from "node:module";
+import { existsSync } from "node:fs";
+import { register } from "node:module";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
-import { pathToFileURL } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PerspectiveCamera, Vector3 } from "three";
 
-const repoRoot = resolve(import.meta.dirname, "..");
-const require = createRequire(import.meta.url);
-const tsEntryUrl = pathToFileURL(require.resolve("typescript")).href;
+register("./world/ts-loader.mjs", import.meta.url);
+const src = resolve(import.meta.dirname, "../src");
 
-const loaderSource = `
-import { existsSync, readFileSync } from "node:fs";
-import { extname, resolve as resolvePath } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from ${JSON.stringify(tsEntryUrl)};
-
-const repoRoot = ${JSON.stringify(repoRoot)};
-
-function resolveCandidate(basePath) {
-  const candidates = [
-    basePath,
-    basePath + ".ts",
-    basePath + ".tsx",
-    basePath + ".mjs",
-    basePath + ".js",
-    basePath + ".json",
-    resolvePath(basePath, "index.ts"),
-    resolvePath(basePath, "index.tsx"),
-    resolvePath(basePath, "index.js"),
-  ];
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-export async function resolve(specifier, context, nextResolve) {
-  if (specifier.startsWith("@/")) {
-    const target = resolveCandidate(resolvePath(repoRoot, "src", specifier.slice(2)));
-    if (target) {
-      return { url: pathToFileURL(target).href, shortCircuit: true };
-    }
-  }
-  if ((specifier.startsWith("./") || specifier.startsWith("../")) && context.parentURL?.startsWith("file:")) {
-    const parentDir = resolvePath(fileURLToPath(context.parentURL), "..");
-    const target = resolveCandidate(resolvePath(parentDir, specifier));
-    if (target && (target.endsWith(".ts") || target.endsWith(".tsx") || target.endsWith(".json"))) {
-      return { url: pathToFileURL(target).href, shortCircuit: true };
-    }
-  }
-  return nextResolve(specifier, context);
-}
-
-export async function load(url, context, nextLoad) {
-  if (url.startsWith("file:")) {
-    const filePath = fileURLToPath(url);
-    const ext = extname(filePath);
-    if (ext === ".ts" || ext === ".tsx") {
-      const source = readFileSync(filePath, "utf8");
-      const { outputText } = ts.transpileModule(source, {
-        fileName: filePath,
-        compilerOptions: {
-          module: ts.ModuleKind.ESNext,
-          target: ts.ScriptTarget.ES2022,
-          jsx: ts.JsxEmit.ReactJSX,
-        },
-      });
-      return { format: "module", source: outputText, shortCircuit: true };
-    }
-    if (ext === ".json") {
-      const source = readFileSync(filePath, "utf8");
-      return { format: "module", source: "export default " + source + ";", shortCircuit: true };
-    }
-  }
-  return nextLoad(url, context);
-}
-`;
-
-register(
-  `data:text/javascript;base64,${Buffer.from(loaderSource).toString("base64")}`,
-  pathToFileURL(resolve(repoRoot, "package.json")),
-);
-
-const {
-  PollError,
-  createTimeoutSignal,
-  parseRetryAfterMs,
-  parseTrackPayload,
-  sleeve,
-} = await import("../src/components/world/music.ts");
-
-const {
-  disposeMaterial,
-  mount,
-  pointerToNdc,
-  sanitizeDefineName,
-} = await import("../src/components/world/scene.ts");
+const { PollError, createTimeoutSignal, nextDeck, parseRetryAfterMs, parseTrackPayload, restingDeck, sleeve } =
+  await import("../src/components/world/music.ts");
+const { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel } = await import("../src/components/world/plaques.ts");
+const { frame, shotFor } = await import("../src/components/world/shots.ts");
+const { mount, nextScale, pointerToNdc } = await import("../src/components/world/stage.ts");
+const { World, coverFor, wheelSteps } = await import("../src/components/world/World.tsx");
+const { default: games } = await import("../src/content/games.json");
 
 function sleep(ms) {
   return new Promise((done) => setTimeout(done, ms));
 }
 
 describe("world music helpers", () => {
-  it("avoids AbortSignal.any and AbortSignal.timeout in music.ts", () => {
-    const source = readFileSync(resolve(repoRoot, "src/components/world/music.ts"), "utf8");
-    assert.equal(source.includes("AbortSignal.any"), false);
-    assert.equal(source.includes("AbortSignal.timeout"), false);
-  });
-
   it("times out without AbortSignal.any or AbortSignal.timeout while leaving parent unaborted", async () => {
     const anyDesc = Object.getOwnPropertyDescriptor(AbortSignal, "any");
     const timeoutDesc = Object.getOwnPropertyDescriptor(AbortSignal, "timeout");
@@ -193,7 +108,7 @@ describe("world music helpers", () => {
       albumArtUrl: "https://i.scdn.co/image/cover123",
     });
     assert.deepEqual(live, {
-      status: "Live",
+      state: "playing",
       title: "Midnight Walk",
       artist: "Lamp",
       album: "For Lovers",
@@ -204,15 +119,15 @@ describe("world music helpers", () => {
     const emptyAlbum = parseTrackPayload({
       isPlaying: false,
       title: "Single Release",
-      artist: "Courtyard Artist",
+      artist: "Lamp",
       album: "",
       trackUrl: "https://open.spotify.com/track/single1",
       albumArtUrl: "https://evil.example/art.jpg",
     });
     assert.deepEqual(emptyAlbum, {
-      status: "Last played",
+      state: "recent",
       title: "Single Release",
-      artist: "Courtyard Artist",
+      artist: "Lamp",
       album: "",
       url: "https://open.spotify.com/track/single1",
       art: sleeve,
@@ -306,66 +221,232 @@ describe("world music helpers", () => {
   });
 });
 
-describe("world scene pure helpers", () => {
+describe("world record", () => {
+  const track = (state, title = "Track") => ({ ...restingDeck.track, state, title });
+  const after = (...events) => events.reduce(nextDeck, restingDeck);
+
+  it("rests with the words from the plaque, and names spotify only when the build has a feed", async () => {
+    const { fallbackTitle, fallbackArtist } = artifacts.turntable.states;
+    const rest = (artist) => ({
+      track: { state: "idle", title: fallbackTitle, artist, album: "", art: sleeve, url: "" },
+      spinning: false,
+    });
+    assert.deepEqual(restingDeck, rest(""));
+    process.env.NEXT_PUBLIC_SPOTIFY_API_URL = "https://feed.test/";
+    try {
+      const fed = await import("../src/components/world/music.ts?feed");
+      assert.deepEqual(fed.restingDeck, rest(fallbackArtist));
+    } finally {
+      delete process.env.NEXT_PUBLIC_SPOTIFY_API_URL;
+    }
+  });
+
+  it("spins while the feed plays and rests when it stops", () => {
+    assert.equal(after(track("playing")).spinning, true);
+    assert.equal(after(track("recent")).spinning, false);
+    assert.equal(after(track("playing"), track("recent")).spinning, false);
+    assert.equal(after(track("playing"), track("idle")).spinning, false);
+  });
+
+  it("keeps the visitor's choice until the feed starts or stops", () => {
+    assert.equal(after("toggle").spinning, true);
+    assert.equal(after("toggle", track("recent")).spinning, true);
+    assert.equal(after(track("playing"), "toggle").spinning, false);
+    assert.equal(after(track("playing"), "toggle", track("playing", "Next song")).spinning, false);
+    assert.equal(after(track("playing"), "toggle", track("recent"), track("playing")).spinning, true);
+  });
+
+  it("has a label on the plaque for every state", () => {
+    for (const state of ["playing", "recent", "idle"]) assert(artifacts.turntable.states[state], state);
+  });
+});
+
+/** The header, plaque and rail as laid out in world.css, in CSS pixels. */
+const layouts = [
+  { size: { width: 1440, height: 900 }, cover: { top: 64, right: 380, bottom: 74 } },
+  { size: { width: 390, height: 844 }, cover: { top: 56, right: 0, bottom: 390 } },
+  { size: { width: 844, height: 390 }, cover: { top: 52, right: 312, bottom: 52 } },
+];
+
+/** The stage's camera for a shot, as a function from a point to CSS pixels. */
+function lens(shot, size, cover) {
+  const { fov, distance, shiftX, shiftY } = frame(shot, size, cover);
+  const target = new Vector3(...shot.target);
+  const camera = new PerspectiveCamera(fov, size.width / size.height, 0.05, 14);
+  camera.position.setFromSphericalCoords(distance, Math.PI / 2 - shot.pitch, shot.yaw).add(target);
+  camera.lookAt(target);
+  camera.setViewOffset(size.width, size.height, shiftX, shiftY, size.width, size.height);
+  camera.updateMatrixWorld();
+  const project = (point) => {
+    const { x, y } = point.project(camera);
+    return { x: ((x + 1) / 2) * size.width, y: ((1 - y) / 2) * size.height };
+  };
+  return { camera, target, project };
+}
+
+describe("world framing", () => {
+  for (const { size, cover } of layouts) {
+    it(`keeps every shot clear of the interface at ${size.width}x${size.height}`, () => {
+      for (const stop of STOPS) {
+        const shot = shotFor(stop, size);
+        const used = stop === "overview" ? { ...cover, right: 0, bottom: 74 } : cover;
+        const { camera, target, project } = lens(shot, size, used);
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const corner = new Vector3((sx * shot.width) / 2, (sy * shot.height) / 2, 0);
+          const { x, y } = project(corner.applyQuaternion(camera.quaternion).add(target));
+          assert(x >= -0.5 && x <= size.width - used.right + 0.5, `${stop} x ${x}`);
+          assert(y >= used.top - 0.5 && y <= size.height - used.bottom + 0.5, `${stop} y ${y}`);
+        }
+      }
+    });
+  }
+
+  it("moves the centre by half of what is covered", () => {
+    const size = { width: 1440, height: 900 };
+    const centre = (cover) => {
+      const { target, project } = lens(shotFor("turntable", size), size, cover);
+      return project(target);
+    };
+    const near = (actual, expected) => assert(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
+    near(centre({ top: 0, right: 0, bottom: 0 }).x, 720);
+    near(centre({ top: 0, right: 380, bottom: 0 }).x, 720 - 190);
+    near(centre({ top: 60, right: 0, bottom: 90 }).y, 450 - 15);
+  });
+
+  it("measures a side plaque as width and a sheet as height", () => {
+    const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+    const desktop = [box(0, 0, 1440, 900), box(0, 0, 1440, 64), box(258, 826, 924, 50)];
+    assert.deepEqual(coverFor(...desktop, box(1060, 445, 340, 0)), { top: 64, right: 0, bottom: 74 });
+    assert.deepEqual(coverFor(...desktop, box(1060, 200, 340, 500)), { top: 64, right: 380, bottom: 74 });
+    const phone = [box(0, 0, 390, 844), box(0, 0, 390, 56), box(12, 782, 366, 50)];
+    assert.deepEqual(coverFor(...phone, box(12, 774, 366, 0)), { top: 56, right: 0, bottom: 62 });
+    assert.deepEqual(coverFor(...phone, box(12, 474, 366, 300)), { top: 56, right: 0, bottom: 370 });
+  });
+});
+
+describe("world stage helpers", () => {
   it("converts client pointer coordinates with rect offsets and rejects non-positive bounds", () => {
     const rect = { left: 120, top: 80, width: 400, height: 200 };
     assert.deepEqual(pointerToNdc(120, 80, rect), { x: -1, y: 1 });
     assert.deepEqual(pointerToNdc(320, 180, rect), { x: 0, y: 0 });
     assert.deepEqual(pointerToNdc(520, 280, rect), { x: 1, y: -1 });
     assert.deepEqual(pointerToNdc(220, 130, rect), { x: -0.5, y: 0.5 });
-
-    assert.equal(pointerToNdc(100, 100, { left: 0, top: 0, width: 0, height: 200 }), null);
-    assert.equal(pointerToNdc(100, 100, { left: 0, top: 0, width: 400, height: 0 }), null);
-    assert.equal(pointerToNdc(100, 100, { left: 0, top: 0, width: -10, height: 200 }), null);
-    assert.equal(pointerToNdc(100, 100, { left: 0, top: 0, width: 400, height: -5 }), null);
+    for (const [width, height] of [[0, 200], [400, 0], [-10, 200], [400, -5]]) {
+      assert.equal(pointerToNdc(100, 100, { left: 0, top: 0, width, height }), null);
+    }
   });
 
-  it("sanitizes GLSL define names", () => {
-    assert.equal(sanitizeDefineName("Studio"), "STUDIO");
-    assert.equal(sanitizeDefineName("Turntable"), "TURNTABLE");
-    assert.equal(sanitizeDefineName("Work Desk"), "WORK_DESK");
-    assert.equal(sanitizeDefineName("lamp-01.mesh/left"), "LAMP_01_MESH_LEFT");
-    assert.equal(sanitizeDefineName("01-prop"), "_01_PROP");
-    assert.equal(sanitizeDefineName(""), "");
+  it("trades resolution for speed only while most frames are slow", () => {
+    const settle = (from, slowShare) => {
+      let scale = from;
+      for (let i = 0; i < 40; i++) scale = nextScale(scale, slowShare);
+      return scale;
+    };
+    assert(nextScale(2, 0.9) < 2);
+    assert.equal(settle(2, 0.9), 1, "never softer than one pixel per CSS pixel");
+    assert.equal(settle(0.75, 0.9), 0.75, "never raised on a zoomed-out page");
+    assert.equal(settle(2, 0.1), 2, "a hitch costs nothing");
   });
 
-  it("disposes single materials, material arrays, and nullish values safely", () => {
-    let singleDisposed = 0;
-    let mapDisposed = 0;
-    disposeMaterial({
-      map: { dispose: () => { mapDisposed += 1; } },
-      dispose: () => { singleDisposed += 1; },
-    });
-    assert.equal(singleDisposed, 1);
-    assert.equal(mapDisposed, 1);
+  it("rejects mount immediately when the signal is already aborted", async () => {
+    await assert.rejects(() => mount(null, null, {}, AbortSignal.abort(new Error("pre-aborted"))), /pre-aborted/);
+  });
+});
 
-    const collected = new Set();
-    const sharedMap = { dispose: () => { mapDisposed += 1; } };
-    let arrayDisposed = 0;
-    disposeMaterial(
-      [
-        { map: sharedMap, dispose: () => { arrayDisposed += 1; } },
-        { map: sharedMap, dispose: () => { arrayDisposed += 1; } },
-        { dispose: () => { arrayDisposed += 1; } },
-      ],
-      (texture) => collected.add(texture),
-    );
-    assert.equal(arrayDisposed, 3);
-    assert.equal(collected.size, 1);
-    assert.equal(collected.has(sharedMap), true);
-    assert.equal(mapDisposed, 1);
+describe("world wheel", () => {
+  const run = (events) => {
+    const turn = wheelSteps();
+    return events.map(([delta, time]) => turn(delta, time)).filter(Boolean);
+  };
 
-    assert.doesNotThrow(() => disposeMaterial(null));
-    assert.doesNotThrow(() => disposeMaterial(undefined));
-    assert.doesNotThrow(() => disposeMaterial([]));
+  it("takes one step for a flick and its momentum", () => {
+    const flick = Array.from({ length: 90 }, (_, i) => [80 * 0.95 ** i, i * 16]);
+    assert.deepEqual(run(flick), [1]);
+    assert.deepEqual(run(flick.map(([delta, time]) => [-delta, time])), [-1]);
   });
 
-  it("rejects mount immediately when AbortSignal is already aborted", async () => {
-    const controller = new AbortController();
-    controller.abort(new Error("pre-aborted"));
-    await assert.rejects(
-      () => mount(null, null, () => {}, controller.signal),
-      /pre-aborted/,
-    );
+  it("adds up small movements and forgets them after a pause or a change of direction", () => {
+    assert.deepEqual(run([[15, 0], [15, 16], [15, 32]]), [1]);
+    assert.deepEqual(run([[30, 0], [30, 400]]), []);
+    assert.deepEqual(run([[30, 0], [-30, 16], [-15, 32]]), [-1]);
+  });
+
+  it("steps again only after the cooldown", () => {
+    assert.deepEqual(run([[100, 0], [100, 300], [100, 650]]), [1]);
+    assert.deepEqual(run([[100, 0], [100, 900], [-100, 1800]]), [1, 1, -1]);
+  });
+});
+
+describe("world plaques", () => {
+  const ids = Object.keys(artifacts);
+  const links = ids.flatMap((id) => {
+    const { primaryAction, secondaryAction, links = [] } = artifacts[id];
+    return [primaryAction, secondaryAction, ...links].flatMap((action) => action?.href ?? []);
+  });
+
+  it("gives every artifact an eyebrow, a title and a caption", () => {
+    for (const id of ids) {
+      for (const field of ["eyebrow", "title", "caption"]) assert(plaque(id)[field].trim(), `${id} ${field}`);
+    }
+  });
+
+  it("visits the overview and then every artifact once", () => {
+    assert.equal(STOPS[0], "overview");
+    assert.deepEqual(STOPS.slice(1).toSorted(), ids.toSorted());
+    assert.equal(new Set(STOPS.map(stopLabel)).size, STOPS.length);
+  });
+
+  it("reads a stop from the hash and sends anything else to the overview", () => {
+    for (const stop of STOPS) assert.equal(stopFromHash(`#${stop}`), stop);
+    for (const hash of ["", "#", "#nowhere", "#Turntable", "turntable", "#toString"]) assert.equal(stopFromHash(hash), "overview");
+  });
+
+  it("links inside the site only to pages that exist", () => {
+    for (const href of links.filter((href) => !href.startsWith("https://"))) {
+      const [, slug] = /^\/projects\/([\w-]+)\/$/.exec(href) ?? [];
+      const files = slug
+        ? [`content/projects/${slug}/index.ts`]
+        : ["(classic)", "(paper)", "(horizon)"].map((group) => `app/${group}${href}page.tsx`);
+      assert(files.some((file) => existsSync(resolve(src, file))), href);
+    }
+  });
+
+  it("uses no em dashes", () => {
+    assert.equal(JSON.stringify({ page, hud, artifacts }).includes("\u2014"), false);
+  });
+});
+
+describe("world page without a browser", () => {
+  const html = renderToStaticMarkup(createElement(World));
+  const text = (value) => renderToStaticMarkup(createElement("i", null, value)).slice(3, -4);
+  const directory = /<noscript>(.*)<\/noscript>/s.exec(html)[1];
+
+  it("serves the whole directory to a browser that runs no scripts", () => {
+    assert(directory.includes(text(page.fallbackHeading)) && directory.includes(text(page.fallbackNote)));
+    for (const id of Object.keys(artifacts)) {
+      const { title, caption, detail, secondaryAction, links = [] } = artifacts[id];
+      // This build has no feed, so the turntable may not claim one.
+      const about = id === "turntable" ? [title] : [title, caption, detail];
+      const words = [...about, secondaryAction?.label, ...links.flatMap((link) => [link.title, link.caption])];
+      for (const word of words.filter(Boolean)) assert(directory.includes(text(word)), `${id}: ${word}`);
+    }
+    for (const game of games) assert(directory.includes(text(game.title || artifacts.gamesShelf.openSlotLabel)));
+  });
+
+  it("does not mention spotify without a feed", () => {
+    assert.equal(/spotify/i.test(html), false);
+  });
+
+  it("opens other sites in a new tab and its own pages in this one", () => {
+    for (const [, attributes] of directory.matchAll(/<a ([^>]*)>/g)) {
+      const external = attributes.includes('href="https://');
+      assert.equal(attributes.includes('target="_blank" rel="noreferrer"'), external, attributes);
+    }
+  });
+
+  it("lists every stop on the rail and marks the overview", () => {
+    const names = [...html.matchAll(/<li><button type="button"( aria-current="true")?.*?<\/span>(.*?)<\/button>/g)];
+    assert.deepEqual(names.map((match) => match[2]), STOPS.map((stop) => text(stopLabel(stop))));
+    assert.deepEqual(names.map((match) => Boolean(match[1])), STOPS.map((stop) => stop === "overview"));
   });
 });

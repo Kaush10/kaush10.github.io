@@ -1,0 +1,124 @@
+{
+  "page": {
+    "title": "world",
+    "metaDescription": "Interactive 3D studio on kaushrajesh.com with custom keyboards, Ridu Station, ThorDDD, live Spotify turntable, and games shelf.",
+    "loading": "opening the studio...",
+    "backToHorizon": "horizon",
+    "fallbackHeading": "studio directory",
+    "fallbackNote": "webgl is unavailable in this browser. browse the stations below."
+  },
+  "hud": {
+    "overview": {
+      "label": "overview",
+      "hint": "full studio view"
+    },
+    "controls": {
+      "desktop": "click an object to inspect. use left and right arrow keys to move between stations. press escape to step back.",
+      "touch": "tap a station below or tap any object in the room to inspect it.",
+      "closeButtonAria": "return to overview"
+    },
+    "inspect": "click to inspect"
+  },
+  "artifacts": {
+    "keyboard": {
+      "eyebrow": "hardware",
+      "title": "thock&co.",
+      "caption": "custom mechanical keyboards i build, tune, and photograph.",
+      "detail": "bauer lite, azoth, neo ergo, and nuphy 65, with sound notes and parts lists.",
+      "primaryAction": {
+        "label": "visit thockco.com",
+        "href": "https://thockco.com"
+      },
+      "secondaryAction": {
+        "label": "project notes",
+        "href": "/projects/thock-co/"
+      }
+    },
+    "riduMonitor": {
+      "eyebrow": "ios + watchos",
+      "title": "ridu station",
+      "caption": "local-first zenless zone zero companion for iphone and apple watch.",
+      "detail": "battery charge, daily rituals, endgame timers, and pull odds with no server and no tracking.",
+      "primaryAction": {
+        "label": "read case study",
+        "href": "/projects/ridu-station/"
+      },
+      "secondaryAction": {
+        "label": "product page",
+        "href": "https://kaushrajesh.com/ridu-station/"
+      }
+    },
+    "thorHandheld": {
+      "eyebrow": "windows + usb",
+      "title": "thorddd",
+      "caption": "one-click dual-screen usb dock for the ayn thor on windows.",
+      "detail": "puts the top screen and horizontal bottom screen on your monitors over a single usb cable at up to 120 hz.",
+      "primaryAction": {
+        "label": "read case study",
+        "href": "/projects/thorddd/"
+      },
+      "secondaryAction": {
+        "label": "view on github",
+        "href": "https://github.com/Kaush10/ThorDDD"
+      }
+    },
+    "turntable": {
+      "eyebrow": "music",
+      "title": "turntable",
+      "caption": "live record deck synced to whatever is playing on spotify.",
+      "states": {
+        "playing": "playing now",
+        "recent": "last played",
+        "idle": "turntable at rest",
+        "fallbackTitle": "nothing spinning right now",
+        "fallbackArtist": "check back when spotify is on"
+      },
+      "primaryAction": {
+        "label": "open in spotify"
+      }
+    },
+    "gamesShelf": {
+      "eyebrow": "shelf",
+      "title": "games",
+      "caption": "what is currently installed and taking up my evenings.",
+      "openSlotLabel": "open slot"
+    },
+    "deskIndex": {
+      "eyebrow": "index",
+      "title": "other work",
+      "caption": "software, client sites, and browser experiments.",
+      "links": [
+        {
+          "slug": "vinskal",
+          "title": "Vinskal",
+          "caption": "finds roles, tailors resumes, and tracks who writes back.",
+          "href": "/projects/vinskal/"
+        },
+        {
+          "slug": "corp",
+          "title": "Corp",
+          "caption": "seeded agent workspace demo running locally in the browser.",
+          "href": "/projects/corp/"
+        },
+        {
+          "slug": "rr-custom-homes",
+          "title": "R&R Custom Homes",
+          "caption": "gallery and inquiry form for a custom home builder near oklahoma city.",
+          "href": "/projects/rr-custom-homes/"
+        },
+        {
+          "slug": "wirt-dash",
+          "title": "Wirt Dash",
+          "caption": "browser platformer with ten tracks, a double jump, and a dash.",
+          "href": "/projects/wirt-dash/"
+        },
+        {
+          "slug": "about",
+          "title": "About",
+          "caption": "bio, timeline, and resume.",
+          "href": "/about/"
+        }
+      ]
+    }
+  }
+}

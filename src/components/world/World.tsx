@@ -1,199 +1,435 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ROOMS } from "@/components/rooms";
 import games from "@/content/games.json";
-import { sleeve, useMusic } from "./music";
-import type { Courtyard } from "./scene";
+import { hasFeed, sleeve, useMusic, type Deck } from "./music";
+import { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel, type ArtifactId, type StopId } from "./plaques";
+import type { Cover } from "./shots";
+import type { Stage } from "./stage";
 
-const stops = ["Overview", "Turntable", "Games", "Work Desk"] as const;
-export type Station = (typeof stops)[number];
-type Project = { slug: string; title: string; year: string };
-const icons = [
-  "M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6",
-  "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M6 12a6 6 0 0 1 6-6",
-  "M8 6h8q4 0 5 10c.4 4-2 5-6 0H9c-4 5-6.4 4-6 0Q4 6 8 6M6 11h4M8 9v4M15 12h.1M17 10h.1",
-  "M12 7Q7 4 3 5v14q4-1 9 1 5-2 9-1V5q-4-1-9 2v13",
-];
+const ARTIFACTS = STOPS.filter((id) => id !== "overview");
 
-export function World({ projects }: { projects: Project[] }) {
+// The address bar owns the current stop. `replaceState` is silent, so `go` announces it.
+function subscribeToHash(changed: () => void) {
+  window.addEventListener("hashchange", changed);
+  return () => window.removeEventListener("hashchange", changed);
+}
+
+function go(stop: StopId) {
+  history.replaceState(null, "", stop === "overview" ? location.pathname + location.search : `#${stop}`);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+const neighbour = (stop: StopId, by: number) => STOPS[(STOPS.indexOf(stop) + by + STOPS.length) % STOPS.length];
+
+function focusRail(rail: HTMLElement, stop: StopId) {
+  const button = rail.querySelectorAll<HTMLElement>("li button")[STOPS.indexOf(stop)];
+  // Small screens hide the row of names. The rail itself then takes focus, so typing still works.
+  (button.offsetParent ? button : rail).focus();
+}
+
+type Rect = Pick<DOMRect, "left" | "top" | "right" | "bottom" | "width" | "height">;
+
+/** How much of the canvas the interface hides. A plaque in the right half takes width, a sheet takes height. */
+export function coverFor(view: Rect, header: Rect, rail: Rect, card: Rect): Cover {
+  const open = card.height > 0;
+  const beside = card.left >= view.left + view.width / 2;
+  return {
+    top: header.bottom - view.top,
+    right: open && beside ? view.right - card.left : 0,
+    bottom: view.bottom - (open && !beside ? Math.min(card.top, rail.top) : rail.top),
+  };
+}
+
+const WHEEL_THRESHOLD = 40;
+const WHEEL_COOLDOWN_MS = 700;
+const WHEEL_REST_MS = 160;
+
+/** One step per gesture. A flick keeps sending momentum, so the next step also needs a pause. */
+export function wheelSteps() {
+  let total = 0;
+  let spent = false;
+  let last = -Infinity;
+  let ready = -Infinity;
+  return (delta: number, time: number) => {
+    if (time - last > WHEEL_REST_MS || delta * total < 0) total = 0;
+    if (time - last > WHEEL_REST_MS) spent = false;
+    last = time;
+    if (spent || time < ready) return 0;
+    total += delta;
+    if (Math.abs(total) < WHEEL_THRESHOLD) return 0;
+    spent = true;
+    ready = time + WHEEL_COOLDOWN_MS;
+    return Math.sign(total);
+  };
+}
+
+const isEditable = (element: HTMLElement) =>
+  element.isContentEditable || element.matches("input, textarea, select");
+
+/**
+ * Tab and the function keys stay with the browser, and Enter and Space with a focused control.
+ * The button of the current stop has nothing left to do, so there they are typed.
+ */
+const browserKeeps = (element: HTMLElement, code: string) =>
+  /^(Tab|F\d+)$/.test(code) ||
+  (/^(Enter|NumpadEnter|Space)$/.test(code) && element.matches("a[href], button:not([aria-current])"));
+
+type Music = Deck & { art: string; onArtError(): void };
+
+function Action({ href, children }: { href: string; children: React.ReactNode }) {
+  const external = !href.startsWith("/");
+  return (
+    <a className="action" href={href} {...(external && { target: "_blank", rel: "noreferrer" })}>
+      {children} <span aria-hidden>{external ? "↗" : "→"}</span>
+    </a>
+  );
+}
+
+function Track({ track, spinning, art, onArtError }: Music) {
+  return (
+    <div className="track">
+      {/* The feed supplies remote, changing image URLs and the site is a static export. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={art} alt="" width="72" height="72" onError={onArtError} />
+      {/* The idle text says that nothing is spinning. A visitor can still start the record. */}
+      {(track.state !== "idle" || !spinning) && (
+        <div>
+          <p className="eyebrow">{artifacts.turntable.states[track.state]}</p>
+          <h3>{track.title}</h3>
+          {track.artist && <p>{track.artist}</p>}
+          {track.album && <p>{track.album}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Games() {
+  return (
+    <ul className="games">
+      {games.map((game) => (
+        <li key={game.mark}>
+          <b aria-hidden style={{ color: game.ink }}>
+            {game.mark}
+          </b>
+          {game.title ? (
+            <div>
+              <p className="eyebrow">
+                {game.status} · {game.platform}
+              </p>
+              <h3>{game.title}</h3>
+              <p>{game.note}</p>
+            </div>
+          ) : (
+            <p>{artifacts.gamesShelf.openSlotLabel}</p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OtherWork() {
+  return (
+    <ul className="index">
+      {artifacts.deskIndex.links.map(({ slug, title, caption, href }) => (
+        <li key={slug}>
+          <Action href={href}>{title}</Action>
+          <p>{caption}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Everything one label says. `onToggle` is left out where there is no deck to run. */
+function Label({ id, music, onToggle }: { id: ArtifactId; music: Music; onToggle?: () => void }) {
+  const { eyebrow, title, caption, detail, primaryAction, secondaryAction } = plaque(id);
+  const primaryHref = id === "turntable" ? music.track.url : primaryAction?.href;
+  return (
+    <>
+      <div className="about">
+        <p className="eyebrow">{eyebrow}</p>
+        <h2>{title}</h2>
+        {(id !== "turntable" || hasFeed) && <p className="caption">{caption}</p>}
+        {detail && <p>{detail}</p>}
+      </div>
+      {/* Not announced: the track changes on its own, and the links follow in reading order. */}
+      <div className="body" aria-live="off">
+        {id === "turntable" && <Track {...music} />}
+        {id === "gamesShelf" && <Games />}
+        {id === "deskIndex" && <OtherWork />}
+        <div className="actions">
+          {id === "turntable" && onToggle && (
+            <button type="button" className="action" aria-pressed={music.spinning} onClick={onToggle}>
+              {title} <span aria-hidden className="disc" />
+            </button>
+          )}
+          {primaryAction && primaryHref && <Action href={primaryHref}>{primaryAction.label}</Action>}
+          {secondaryAction && <Action href={secondaryAction.href}>{secondaryAction.label}</Action>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Header({ ref }: { ref?: React.Ref<HTMLElement> }) {
+  return (
+    <header ref={ref}>
+      <a className="back" href="/">
+        <span aria-hidden>←</span> {page.backToHorizon}
+      </a>
+      <nav aria-label="Rooms">
+        {ROOMS.map(({ href, label }) => (
+          <a key={href} href={href} aria-current={href === "/world/" ? "page" : undefined}>
+            {label}
+          </a>
+        ))}
+      </nav>
+    </header>
+  );
+}
+
+/** Every label on one page, for a browser that cannot draw the room. */
+function Directory({ music }: { music: Music }) {
+  return (
+    <main className="directory">
+      <Header />
+      <h1>{page.fallbackHeading}</h1>
+      <p className="note">{page.fallbackNote}</p>
+      {ARTIFACTS.map((id) => (
+        <article key={id} id={id}>
+          <Label id={id} music={music} />
+        </article>
+      ))}
+    </main>
+  );
+}
+
+function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => void; onFail: () => void }) {
+  const view = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const railRef = useRef<HTMLElement>(null);
-  const [scene, setScene] = useState<Courtyard>();
-  const [fallback, setFallback] = useState(false);
-  const [station, setStation] = useState<Station>("Overview");
-  const [failedArtUrl, setFailedArtUrl] = useState<string | null>(null);
-  const music = useMusic();
-  const artSrc = failedArtUrl === music.art ? sleeve : music.art;
+  const header = useRef<HTMLElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const chip = useRef<HTMLParagraphElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const [turnWheel] = useState(wheelSteps);
+  const [stage, setStage] = useState<Stage>();
+  const [hovered, setHovered] = useState<ArtifactId | null>(null);
+  const [toured, setToured] = useState(false);
+  const stop = useSyncExternalStore(subscribeToHash, () => stopFromHash(location.hash), () => "overview" as const);
+  const at = STOPS.indexOf(stop);
+  if (stop !== "overview" && !toured) setToured(true);
 
   useEffect(() => {
-    if (fallback) return;
     const element = canvas.current!;
     const controller = new AbortController();
     const { signal } = controller;
-    function fail() {
-      controller.abort();
-      setScene(undefined);
-      setFallback(true);
-    }
-    element.addEventListener("webglcontextlost", fail, { signal });
     async function start() {
       const context = element.getContext("webgl2", { alpha: false, antialias: true });
-      if (!context) return fail();
-      const { mount } = await import("./scene");
-      if (signal.aborted) return;
-      const view = await mount(element, context, setStation, signal);
-      if (!signal.aborted) setScene(view);
+      if (!context) return onFail();
+      const { mount } = await import("./stage");
+      setStage(await mount(element, context, { pick: go, hover: setHovered, toggleDeck: onToggle }, signal));
     }
-    start().catch(() => {
-      if (!signal.aborted) fail();
+    element.addEventListener("webglcontextlost", onFail, { signal });
+    start().catch((error) => {
+      if (signal.aborted) return;
+      console.error(error);
+      onFail();
     });
     return () => controller.abort();
-  }, [fallback]);
+  }, [onFail, onToggle]);
 
   useEffect(() => {
-    scene?.focus(station);
-  }, [scene, station]);
-  useEffect(() => {
-    scene?.artwork(artSrc);
-  }, [scene, artSrc]);
+    if (!stage) return;
+    const parts = [view, header, rail, card].map((ref) => ref.current!);
+    // Observing also reports once at the start, so this is the only call to `focus`.
+    const observer = new ResizeObserver(() => {
+      const [viewBox, headerBox, railBox, cardBox] = parts.map((part) => part.getBoundingClientRect());
+      stage.focus(stop, coverFor(viewBox, headerBox, railBox, cardBox));
+    });
+    parts.forEach((part) => observer.observe(part));
+    return () => observer.disconnect();
+  }, [stage, stop]);
+  useEffect(() => stage?.artwork(music.art), [stage, music.art]);
+  useEffect(() => stage?.spin(music.spinning), [stage, music.spinning]);
 
-  function selectStation(index: number) {
-    setStation(stops[index]);
-    railRef.current?.querySelectorAll("button")[index].focus();
-  }
-
   useEffect(() => {
-    function navigate(event: KeyboardEvent) {
+    const held = new Set<string>();
+    function release() {
+      held.forEach((code) => stage?.key(code, false));
+      held.clear();
+    }
+    function press(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key === "Escape" && station !== "Overview") {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = (document.activeElement ?? document.body) as HTMLElement;
+      if (isEditable(target)) return;
+      const turn = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (turn || event.key === "Escape") {
+        const next = turn ? neighbour(stop, turn) : "overview";
+        if (event.shiftKey || event.repeat || next === stop) return;
         event.preventDefault();
-        selectStation(0);
+        go(next);
+        focusRail(rail.current!, next);
         return;
       }
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-      const target = document.activeElement;
-      if (target !== document.body && !railRef.current?.contains(target)) return;
-      event.preventDefault();
-      const delta = event.key === "ArrowRight" ? 1 : -1;
-      selectStation((stops.indexOf(station) + delta + stops.length) % stops.length);
+      if (browserKeeps(target, event.code)) return;
+      if (!event.repeat && stage?.key(event.code, true)) held.add(event.code);
+      if (held.has(event.code)) event.preventDefault();
     }
-    window.addEventListener("keydown", navigate);
-    return () => window.removeEventListener("keydown", navigate);
-  }, [station]);
+    function lift(event: KeyboardEvent) {
+      if (!held.delete(event.code)) return;
+      event.preventDefault();
+      stage?.key(event.code, false);
+    }
+    window.addEventListener("keydown", press);
+    window.addEventListener("keyup", lift);
+    window.addEventListener("blur", release);
+    return () => {
+      release();
+      window.removeEventListener("keydown", press);
+      window.removeEventListener("keyup", lift);
+      window.removeEventListener("blur", release);
+    };
+  }, [stage, stop]);
 
-  const overview = station === "Overview";
-  const directory = fallback && overview;
-  const cards = {
-    Turntable: (
-      <>
-        <div className="track">
-          {/* Spotify supplies remote, rotating image URLs on a static export. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={artSrc}
-            alt=""
-            width="80"
-            height="80"
-            onError={() => {
-              if (artSrc !== sleeve) setFailedArtUrl(music.art);
-            }}
-          />
-          <div>
-            <small>{music.status}</small>
-            <h3>{music.title}</h3>
-            <p>{music.artist}</p>
-            {music.album && <p>{music.album}</p>}
-          </div>
-        </div>
-        {music.url && (
-          <a className="row" href={music.url} target="_blank" rel="noreferrer">
-            Open in Spotify <span>↗</span>
-          </a>
-        )}
-      </>
-    ),
-    Games: games.filter((game) => !directory || game.title).map((game) => (
-      <div className="game" key={game.mark}>
-        <b style={{ color: game.ink }}>{game.mark}</b>
-        <div>
-          {game.title ? (
-            <>
-              <small>
-                {game.status} · {game.platform}
-              </small>
-              <h3>{game.title}</h3>
-              <p>{game.note}</p>
-            </>
-          ) : (
-            <p>Open slot</p>
-          )}
-        </div>
-      </div>
-    )),
-    "Work Desk": (
-      <div className="desk-links">
-        {projects.map((project) => (
-          <a key={project.slug} className="row" href={`/projects/${project.slug}/`}>
-            {project.title} <span>{project.year} →</span>
-          </a>
-        ))}
-        <a className="row" href="/about/">
-          About &amp; timeline <span>→</span>
-        </a>
-      </div>
-    ),
-  };
+  function onWheel(event: React.WheelEvent) {
+    const plaque = card.current!;
+    if (event.ctrlKey) return;
+    if (plaque.contains(event.target as Node) && plaque.scrollHeight > plaque.clientHeight) return;
+    const { deltaX, deltaY, deltaMode, timeStamp } = event;
+    const delta = Math.abs(deltaY) >= Math.abs(deltaX) ? deltaY : deltaX;
+    const by = turnWheel(delta * [1, 16, 400][deltaMode], timeStamp);
+    if (by) go(neighbour(stop, by));
+  }
+
+  function onPointerDown(event: React.PointerEvent) {
+    if (event.pointerType !== "touch" || !event.isPrimary) return;
+    const ours = [rail, card].some((part) => part.current!.contains(event.target as Node));
+    swipe.current = ours ? { x: event.clientX, y: event.clientY } : null;
+  }
+
+  function onPointerUp(event: React.PointerEvent) {
+    if (!swipe.current || !event.isPrimary) return;
+    const dx = event.clientX - swipe.current.x;
+    const dy = event.clientY - swipe.current.y;
+    swipe.current = null;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(neighbour(stop, dx < 0 ? 1 : -1));
+  }
+
+  function onPointerMove({ clientX, clientY, pointerType }: React.PointerEvent) {
+    if (pointerType === "touch") return;
+    const flip = clientX > window.innerWidth * 0.75;
+    chip.current!.style.transform =
+      `translate(${clientX + (flip ? -14 : 14)}px, ${clientY - 56}px)` + (flip ? " translateX(-100%)" : "");
+  }
 
   return (
-    <main aria-label="Courtyard" className={fallback ? "flat" : undefined}>
-      {!fallback && <canvas ref={canvas} aria-hidden />}
-      <header>
-        <a href="/">← horizon</a>
-        <nav aria-label="Rooms">
-          {ROOMS.map(({ href, label }) => (
-            <a key={href} href={href} aria-current={label === "world" ? "page" : undefined}>
-              {label}
-            </a>
+    <main
+      ref={view}
+      className="studio"
+      aria-label={page.title}
+      style={{ "--stops": STOPS.length, "--at": at } as React.CSSProperties}
+      onWheel={onWheel}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (swipe.current = null)}
+      onPointerMove={onPointerMove}
+    >
+      <canvas ref={canvas} aria-hidden className={stage && "ready"} />
+      <h1 className="unseen">{page.title}</h1>
+      <Header ref={header} />
+      {!stage && (
+        <p className="loading" role="status">
+          {page.loading}
+        </p>
+      )}
+      {stage && (
+        <p className={toured ? "hint gone" : "hint"}>
+          <span className="fine">{hud.controls.desktop}</span>
+          <span className="coarse">{hud.controls.touch}</span>
+        </p>
+      )}
+      <nav ref={rail} className="rail" aria-label="Stations" tabIndex={-1}>
+        <ol>
+          {STOPS.map((id, i) => (
+            <li key={id}>
+              <button type="button" aria-current={id === stop ? "true" : undefined} onClick={() => go(id)}>
+                <span aria-hidden className="number">
+                  {i}
+                </span>
+                {stopLabel(id)}
+              </button>
+            </li>
           ))}
-        </nav>
-      </header>
-      <nav ref={railRef} className="rail" aria-label="Stations">
-        {stops.map((name, i) => (
-          <button
-            type="button"
-            key={name}
-            aria-pressed={station === name}
-            onClick={() => setStation(name)}
-          >
-            <svg aria-hidden viewBox="0 0 24 24">
-              <path d={icons[i]} />
-            </svg>
-            {name}
+        </ol>
+        <div className="pager">
+          <button type="button" aria-label={stopLabel(neighbour(stop, -1))} onClick={() => go(neighbour(stop, -1))}>
+            <span aria-hidden>←</span>
           </button>
-        ))}
+          <p>
+            <span aria-hidden className="number">
+              {at}
+            </span>
+            {stopLabel(stop)}
+          </p>
+          <button type="button" aria-label={stopLabel(neighbour(stop, 1))} onClick={() => go(neighbour(stop, 1))}>
+            <span aria-hidden>→</span>
+          </button>
+        </div>
       </nav>
-      <section className={directory ? "directory" : undefined} aria-live="polite">
-        {overview && !scene && <h1>Courtyard</h1>}
-        {!scene && !fallback && overview && <p>Opening the studio…</p>}
-        {Object.entries(cards).map(
-          ([name, card]) =>
-            (station === name || directory) && (
-              <article key={name}>
-                <h2>
-                  {name}
-                  {!overview && (
-                    <button type="button" aria-label={`Close ${name}`} onClick={() => selectStation(0)}>
-                      ×
-                    </button>
-                  )}
-                </h2>
-                {card}
-              </article>
-            ),
+      <section ref={card} className="plaque" aria-live="polite">
+        {stop !== "overview" && (
+          <article key={stop}>
+            <Label id={stop} music={music} onToggle={onToggle} />
+            <button
+              type="button"
+              className="close"
+              aria-label={hud.controls.closeButtonAria}
+              onClick={() => {
+                go("overview");
+                focusRail(rail.current!, "overview");
+              }}
+            >
+              <span aria-hidden>×</span>
+            </button>
+          </article>
         )}
       </section>
+      <p ref={chip} aria-hidden className={hovered && hovered !== stop ? "chip shown" : "chip"}>
+        {hovered && (
+          <>
+            {stopLabel(hovered)} <span className="eyebrow">{hud.inspect}</span>
+          </>
+        )}
+      </p>
     </main>
+  );
+}
+
+export function World() {
+  const { toggle, ...deck } = useMusic();
+  const [failedArt, setFailedArt] = useState<string | null>(null);
+  const [fallback, setFallback] = useState(false);
+  const fail = useCallback(() => setFallback(true), []);
+  const music: Music = {
+    ...deck,
+    art: deck.track.art === failedArt ? sleeve : deck.track.art,
+    onArtError() {
+      if (deck.track.art !== sleeve) setFailedArt(deck.track.art);
+    },
+  };
+  if (fallback) return <Directory music={music} />;
+  return (
+    <>
+      <Studio music={music} onToggle={toggle} onFail={fail} />
+      <noscript>
+        <Directory music={music} />
+      </noscript>
+    </>
   );
 }
