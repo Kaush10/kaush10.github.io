@@ -51,6 +51,7 @@ header a:hover, header a[aria-current] { text-decoration: underline; text-decora
 /* A ruler with one mark that slides between stops. */
 .rail {
   grid-row: 3;
+  grid-column: 1;
   justify-self: center;
   position: relative;
   margin: 16px 16px max(24px, env(safe-area-inset-bottom));

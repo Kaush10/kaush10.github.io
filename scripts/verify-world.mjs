@@ -72,6 +72,8 @@ export async function withPage(browser, options, errors, run) {
       const text = message.text();
       // The fallback check loses the context on purpose. Anywhere else a loss fails the wait for a view.
       if (/context.?lost/i.test(text)) return;
+      // The software rasteriser compiles shaders one at a time, and three says so.
+      if (text.includes("KHR_parallel_shader_compile")) return;
       if (message.type() === "error" || /THREE\.WebGL|GL_INVALID|WebGL: |hydrat/i.test(text)) {
         errors.push(text);
         console.error(text);
@@ -134,16 +136,26 @@ async function assertFits(page, label) {
     return found;
   });
   assert.deepEqual(problems, [], label);
+  if (await page.locator(".directory").count()) return;
+  const { coverFor } = await import("../src/components/world/World.tsx");
+  const boxes = await interfaceBoxes(page);
+  const { top, right, bottom } = coverFor(...boxes);
+  const free = ((boxes[0].width - right) * (boxes[0].height - top - bottom)) / (boxes[0].width * boxes[0].height);
+  assert(free > 0.3, `${label}: the interface leaves ${Math.round(free * 100)}% of the view to the object`);
 }
+
+/** The view, header, rail and plaque, in the order `coverFor` takes them. */
+const interfaceBoxes = (page) =>
+  page.evaluate(() =>
+    [".studio", "header", ".rail", ".plaque"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()),
+  );
 
 /** Where an artifact stands on screen in the overview. The hover chip confirms the aim. */
 async function aim(page, id) {
   const { Vector3, PerspectiveCamera } = await import("three");
   const { frame, shotFor } = await import("../src/components/world/shots.ts");
   const { coverFor } = await import("../src/components/world/World.tsx");
-  const boxes = await page.evaluate(() =>
-    [".studio", "header", ".rail", ".plaque"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()),
-  );
+  const boxes = await interfaceBoxes(page);
   const { width, height } = boxes[0];
   const shot = shotFor("overview", { width, height });
   const { fov, distance, shiftX, shiftY } = frame(shot, { width, height }, coverFor(...boxes));
