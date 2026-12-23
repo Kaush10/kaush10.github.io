@@ -41,6 +41,8 @@ type OnAir = { mark: string; stop?: () => void };
 export type ThemeState = {
   /** The case that is pulled out, by mark. It holds its theme until it goes back. */
   selected: string | null;
+  /** The case under the pointer or focus. */
+  pointed: string | null;
   /** The theme that can be heard now. */
   playing: string | null;
   muted: boolean;
@@ -52,13 +54,12 @@ const allowed = () => globalThis.navigator?.userActivation?.hasBeenActive !== fa
 
 /**
  * Which game is selected, which is under the pointer, and which theme that puts on air. The shelf and
- * its label share one of these, so they always agree. `clips` maps a mark to an audio file on this site.
+ * its label share one of these, so they always agree. `clips` maps a mark to an audio file.
  * A file is fetched the first time its game is pointed at. A game without one stays silent.
  */
 export function createGameThemes(clips: Record<string, string>) {
-  let state: ThemeState = { selected: null, playing: null, muted: false };
-  /** The game last reported under the pointer or focus, and the one that has stayed there long enough. */
-  let pointed: string | null = null;
+  let state: ThemeState = { selected: null, pointed: null, playing: null, muted: false };
+  /** The game that the pointer or focus has stayed on long enough. */
   let hovered: string | null = null;
   let settling: ReturnType<typeof setTimeout> | undefined;
   let audio: Rig | null = null;
@@ -136,6 +137,16 @@ export function createGameThemes(clips: Record<string, string>) {
       return () => void listeners.delete(listener);
     },
     state: () => state,
+    /** Saved clips replace the bundled ones. A clip that is on air plays on if it is still the same file. */
+    stock(next: Record<string, string>) {
+      for (const mark of loaded.keys()) if (clips[mark] !== next[mark]) loaded.delete(mark);
+      if (current && clips[current.mark] !== next[current.mark]) {
+        current.stop?.();
+        current = null;
+      }
+      clips = next;
+      sync();
+    },
     /** Call from a click or key event: some browsers start audio only inside one. */
     unlock() {
       if (state.muted || !Object.keys(clips).length) return;
@@ -144,8 +155,8 @@ export function createGameThemes(clips: Record<string, string>) {
     },
     /** The pointer or focus is on this game. A quick sweep across the shelf plays nothing. */
     hover(mark: string | null) {
-      if (mark === pointed) return;
-      pointed = mark;
+      if (mark === state.pointed) return;
+      publish({ pointed: mark });
       clearTimeout(settling);
       settling = setTimeout(() => {
         hovered = mark;
@@ -165,8 +176,7 @@ export function createGameThemes(clips: Record<string, string>) {
     /** Put everything back, fade out and give the audio device up. The next visit starts afresh. */
     leave() {
       forget();
-      pointed = null;
-      publish({ selected: null });
+      publish({ selected: null, pointed: null });
       sync();
       if (!audio) return;
       const { context } = audio;

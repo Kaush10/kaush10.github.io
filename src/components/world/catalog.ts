@@ -1,0 +1,128 @@
+import { useEffect, useState } from "react";
+import { fetchPublicPlaylists, fetchWorldContent, mergeGamesWithOverrides, siteApi, type Game, type Playlist, type Rack } from "@/lib/world-data";
+import { hasFeed } from "./music";
+import { artifacts } from "./plaques";
+
+export type { Game };
+
+/** What the monitor shows for one project. Built on the server, so the room does not ship every case study. */
+export type Entry = {
+  slug: string;
+  title: string;
+  summary: string;
+  kind: string;
+  meta: string;
+  href: string;
+  cta: string;
+  link?: { label: string; href: string };
+  /** A picture of the project, or none for a page about a person. */
+  hero?: string;
+};
+
+export type Track = { title: string; artist: string };
+export type Disc = {
+  id: string;
+  name: string;
+  description: string;
+  /** Null on a preview disc: nothing real to count, link to or list. */
+  count: number | null;
+  cover: string | null;
+  url: string | null;
+};
+
+export const RACK_SLOTS = 8;
+
+/** Blank discs for a build without a playlist feed. They say so, and claim nothing. */
+export const previewDiscs: Disc[] = artifacts.music.previews.map(({ id, name, description }) => ({
+  id, name, description, count: null, cover: null, url: null,
+}));
+
+/** Colours for a disc without artwork, picked by its name so that they never change. */
+export function tones(id: string) {
+  let hash = 7;
+  for (const letter of id) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
+  const hue = hash % 360;
+  return [`hsl(${hue} 62% 58%)`, `hsl(${(hue + 46) % 360} 58% 34%)`, `hsl(${(hue + 210) % 360} 44% 16%)`, hash] as const;
+}
+
+function onHost(value: unknown, allowed: RegExp) {
+  if (typeof value !== "string" || !URL.canParse(value)) return null;
+  const { protocol, hostname } = new URL(value);
+  return protocol === "https:" && allowed.test(hostname) ? value : null;
+}
+const SPOTIFY = /^open\.spotify\.com$/;
+const ARTWORK = /(^|\.)(scdn\.co|spotifycdn\.com)$/;
+
+/** Descriptions arrive as HTML text. Turn the entities back into characters and drop any tag. */
+export function plainText(html: string) {
+  const names: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return html
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w+));/gi, (whole, decimal, hex, name) => {
+      const code = decimal ? Number(decimal) : hex ? parseInt(hex, 16) : 0;
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : (names[name] ?? whole);
+    })
+    .trim();
+}
+
+/** Playlists as discs, in the order the rack was arranged: pinned ones first, hidden ones left out. */
+export function arrange(lists: Playlist[], rack: Rack): Disc[] {
+  const discs = lists.flatMap((list): Disc[] => {
+    const url = onHost(list?.spotifyUrl, SPOTIFY);
+    if (!url || typeof list.id !== "string" || typeof list.name !== "string" || !list.name.trim()) return [];
+    return [{
+      id: list.id,
+      name: plainText(list.name),
+      description: plainText(typeof list.description === "string" ? list.description : ""),
+      count: Number.isFinite(list.trackCount) ? list.trackCount : null,
+      cover: onHost(list.coverUrl, ARTWORK),
+      url,
+    }];
+  });
+  const place = new Map(rack.order.map((id, i) => [id, i]));
+  const rank = ({ id }: Disc) => (rack.pinned.includes(id) ? 0 : 1e6) + (place.get(id) ?? 1e5);
+  return discs.filter(({ id }) => !rack.hidden.includes(id)).sort((a, b) => rank(a) - rank(b));
+}
+
+/** The first few songs on a playlist. */
+export async function fetchTracks(id: string, signal: AbortSignal): Promise<Track[]> {
+  const root = process.env.NEXT_PUBLIC_SPOTIFY_API_URL?.replace(/\/+$/, "");
+  const response = await fetch(`${root}/playlists/${encodeURIComponent(id)}/tracks`, { signal });
+  if (!response.ok) throw new Error("Tracks unavailable");
+  const { tracks } = await response.json();
+  if (!Array.isArray(tracks)) throw new Error("Invalid tracks");
+  return tracks.flatMap(({ title, artist } = {}) => (typeof title === "string" && typeof artist === "string" ? [{ title, artist }] : []));
+}
+
+const bundledGames = mergeGamesWithOverrides();
+
+/** Games and playlists. The bundled ones are there at once, saved ones replace them when they arrive. */
+export function useCatalog() {
+  const [games, setGames] = useState<Game[]>(bundledGames);
+  const [discs, setDiscs] = useState<Disc[]>(previewDiscs);
+  useEffect(() => {
+    let gone = false;
+    const content = siteApi ? fetchWorldContent().catch(() => null) : Promise.resolve(null);
+    void content.then((saved) => {
+      if (!gone && saved?.games?.length) setGames(mergeGamesWithOverrides(saved.games));
+    });
+    if (hasFeed) {
+      void Promise.all([fetchPublicPlaylists().catch(() => []), content]).then(([lists, saved]) => {
+        const real = arrange(lists, saved?.playlistsConfig ?? { pinned: [], hidden: [], order: [] });
+        if (!gone && real.length) setDiscs(real);
+      });
+    }
+    return () => {
+      gone = true;
+    };
+  }, []);
+  return { games, discs };
+}
+
+/** The clips a visitor can hear, by the mark on the case. */
+export const clipsOf = (games: Game[]) =>
+  Object.fromEntries(games.flatMap(({ mark, audioSrc }) => (audioSrc ? [[mark, audioSrc]] : []))) as Record<string, string>;
+
+/** First, second and third place. */
+export const topThree = (games: Game[]) =>
+  ([1, 2, 3] as const).map((rank) => games.find(({ featuredRank }) => featuredRank === rank)).filter((game) => game !== undefined);

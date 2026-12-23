@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "world",
-    "metaDescription": "Interactive 3D studio on kaushrajesh.com with custom keyboards, Ridu Station, ThorDDD, live Spotify turntable, and games shelf.",
+    "metaDescription": "Walk through Kaush Rajesh's studio at night: his projects on the monitor, the PC and keyboard he uses, a live listening table and a wall of games.",
     "loading": "opening the studio...",
     "backToHorizon": "horizon",
     "fallbackHeading": "studio directory",
@@ -13,18 +13,42 @@
       "hint": "full studio view"
     },
     "controls": {
-      "desktop": "click an object to inspect. use left and right arrow keys to move between stations. press escape to step back.",
-      "touch": "tap a station below or tap any object in the room to inspect it.",
+      "desktop": "click anything in the room to step closer. left and right arrow keys move between stations. escape steps back.",
+      "touch": "tap a station below or tap anything in the room to step closer.",
       "closeButtonAria": "return to overview"
     },
-    "inspect": "click to inspect"
+    "inspect": "step closer"
   },
   "artifacts": {
+    "projects": {
+      "eyebrow": "on the monitor",
+      "title": "projects",
+      "caption": "everything i have shipped lately. pick one here or on the screen itself.",
+      "screenTitle": "kaushrajesh.com",
+      "screenHint": "click a project",
+      "cta": "read the case study",
+      "about": {
+        "slug": "about",
+        "title": "About",
+        "summary": "Who I am, where I have worked and what I am looking for next.",
+        "kind": "Bio",
+        "meta": "bio, timeline and resume",
+        "href": "/about/",
+        "cta": "read about me"
+      },
+      "strip": {
+        "hardware": [
+          "RYZEN 5 7600X",
+          "RX 9070 XT",
+          "32 GB DDR5"
+        ]
+      }
+    },
     "keyboard": {
-      "eyebrow": "hardware",
-      "title": "thock&co.",
-      "caption": "custom mechanical keyboards i build, tune, and photograph.",
-      "detail": "bauer lite, azoth, neo ergo, and nuphy 65, with sound notes and parts lists.",
+      "eyebrow": "keyboard",
+      "title": "halo65 he",
+      "caption": "a silver nuphy with hall effect switches and brush-stroke modifiers. type on yours and this one follows.",
+      "detail": "i also build, photograph and record mechanical keyboards at thock&co.",
       "primaryAction": {
         "label": "visit thockco.com",
         "href": "https://thockco.com"
@@ -34,38 +58,50 @@
         "href": "/projects/thock-co/"
       }
     },
-    "riduMonitor": {
-      "eyebrow": "ios + watchos",
-      "title": "ridu station",
-      "caption": "local-first zenless zone zero companion for iphone and apple watch.",
-      "detail": "battery charge, daily rituals, endgame timers, and pull odds with no server and no tracking.",
-      "primaryAction": {
-        "label": "read case study",
-        "href": "/projects/ridu-station/"
-      },
-      "secondaryAction": {
-        "label": "product page",
-        "href": "https://kaushrajesh.com/ridu-station/"
-      }
+    "rig": {
+      "eyebrow": "the pc",
+      "title": "jonsbo z20",
+      "caption": "a small black case with square vents and one glass side. click it to spin the fans up.",
+      "specs": [
+        [
+          "graphics",
+          "gigabyte rx 9070 xt"
+        ],
+        [
+          "processor",
+          "ryzen 5 7600x"
+        ],
+        [
+          "memory",
+          "dominator platinum rgb"
+        ],
+        [
+          "board",
+          "msi pro b650m-a wifi"
+        ],
+        [
+          "display",
+          "lg 27gl850 and a 1920x720 strip"
+        ],
+        [
+          "mice",
+          "superlight and viper"
+        ],
+        [
+          "controller",
+          "gamesir g7 pro zzz edition"
+        ],
+        [
+          "in-ears",
+          "truthear hexa"
+        ]
+      ]
     },
-    "thorHandheld": {
-      "eyebrow": "windows + usb",
-      "title": "thorddd",
-      "caption": "one-click dual-screen usb dock for the ayn thor on windows.",
-      "detail": "puts the top screen and horizontal bottom screen on your monitors over a single usb cable at up to 120 hz.",
-      "primaryAction": {
-        "label": "read case study",
-        "href": "/projects/thorddd/"
-      },
-      "secondaryAction": {
-        "label": "view on github",
-        "href": "https://github.com/Kaush10/ThorDDD"
-      }
-    },
-    "turntable": {
-      "eyebrow": "music",
-      "title": "turntable",
-      "caption": "live record deck synced to whatever is playing on spotify.",
+    "music": {
+      "eyebrow": "listening table",
+      "title": "music",
+      "caption": "the record turns only while spotify is playing. pull a cd to see what is on it.",
+      "silentCaption": "a turntable, a cd player and a rack of discs. pull one out to load it.",
       "states": {
         "playing": "playing now",
         "recent": "last played",
@@ -73,52 +109,75 @@
         "fallbackTitle": "nothing spinning right now",
         "fallbackArtist": "check back when spotify is on"
       },
+      "player": {
+        "disc": "DISC",
+        "empty": "NO DISC",
+        "preview": "PREVIEW",
+        "tracks": "TRACKS",
+        "invite": "load a cd"
+      },
+      "rack": {
+        "label": "cd rack",
+        "load": "load into player",
+        "eject": "eject",
+        "open": "open in spotify",
+        "tracks": "tracks",
+        "preview": "preview disc",
+        "note": "playlists take these slots once the feed is connected."
+      },
+      "previews": [
+        {
+          "id": "preview-late",
+          "name": "late shift",
+          "description": "a blank for long nights at the desk."
+        },
+        {
+          "id": "preview-rain",
+          "name": "rain on glass",
+          "description": "a blank for slow mornings."
+        },
+        {
+          "id": "preview-drive",
+          "name": "night drive",
+          "description": "a blank for the way home."
+        },
+        {
+          "id": "preview-focus",
+          "name": "deep focus",
+          "description": "a blank for work without words."
+        },
+        {
+          "id": "preview-lobby",
+          "name": "lobby music",
+          "description": "a blank for the queue between matches."
+        },
+        {
+          "id": "preview-side-b",
+          "name": "side b",
+          "description": "a blank for the songs that never lead."
+        },
+        {
+          "id": "preview-coffee",
+          "name": "first coffee",
+          "description": "a blank for the hour before anything opens."
+        },
+        {
+          "id": "preview-train",
+          "name": "last train",
+          "description": "a blank for the quiet end of the line."
+        }
+      ],
       "primaryAction": {
         "label": "open in spotify"
       }
     },
-    "gamesShelf": {
-      "eyebrow": "shelf",
+    "games": {
+      "eyebrow": "games wall",
       "title": "games",
-      "caption": "what is currently installed and taking up my evenings.",
-      "openSlotLabel": "open slot"
-    },
-    "deskIndex": {
-      "eyebrow": "index",
-      "title": "other work",
-      "caption": "software, client sites, and browser experiments.",
-      "links": [
-        {
-          "slug": "vinskal",
-          "title": "Vinskal",
-          "caption": "finds roles, tailors resumes, and tracks who writes back.",
-          "href": "/projects/vinskal/"
-        },
-        {
-          "slug": "corp",
-          "title": "Corp",
-          "caption": "seeded agent workspace demo running locally in the browser.",
-          "href": "/projects/corp/"
-        },
-        {
-          "slug": "rr-custom-homes",
-          "title": "R&R Custom Homes",
-          "caption": "gallery and inquiry form for a custom home builder near oklahoma city.",
-          "href": "/projects/rr-custom-homes/"
-        },
-        {
-          "slug": "wirt-dash",
-          "title": "Wirt Dash",
-          "caption": "browser platformer with ten tracks, a double jump, and a dash.",
-          "href": "/projects/wirt-dash/"
-        },
-        {
-          "slug": "about",
-          "title": "About",
-          "caption": "bio, timeline, and resume.",
-          "href": "/about/"
-        }
-      ]
+      "caption": "my top three, and a drawer with the rest of the library.",
+      "topLabel": "top three",
+      "libraryLabel": "library",
+      "soundLabel": "sound"
     }
   }
 }

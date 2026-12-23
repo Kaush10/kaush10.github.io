@@ -17,17 +17,16 @@ type Size = { width: number; height: number };
 const LENS = Math.tan((26 * Math.PI) / 360);
 
 const shots: Record<StopId, Shot> = {
-  overview: { target: [0.02, 0.17, -0.12], yaw: 0.2, pitch: 0.19, width: 2.12, height: 1 },
-  keyboard: { target: [-0.02, 0.02, 0.2], yaw: -0.12, pitch: 0.8, width: 0.46, height: 0.24 },
-  riduMonitor: { target: [-0.04, 0.178, -0.12], yaw: 0.3, pitch: 0.1, width: 0.5, height: 0.44 },
-  thorHandheld: { target: [0.365, 0.054, 0.1], yaw: -0.24, pitch: 0.62, width: 0.3, height: 0.31 },
-  turntable: { target: [-0.7, 0.125, -0.1], yaw: 0.34, pitch: 0.46, width: 0.64, height: 0.55 },
-  gamesShelf: { target: [0.53, 0.5, -0.36], yaw: -0.26, pitch: 0.06, width: 0.74, height: 0.42 },
-  deskIndex: { target: [0.73, 0.07, 0.07], yaw: -0.2, pitch: 0.6, width: 0.46, height: 0.32 },
+  overview: { target: [0, 0.4, -0.2], yaw: 0, pitch: 0.075, width: 4.62, height: 2 },
+  projects: { target: [-0.125, 0.262, -0.13], yaw: 0.05, pitch: 0.045, width: 0.66, height: 0.6 },
+  keyboard: { target: [-0.135, 0.02, 0.2], yaw: -0.12, pitch: 0.72, width: 0.38, height: 0.22 },
+  rig: { target: [0.665, 0.152, -0.1], yaw: 0.3, pitch: 0.12, width: 0.5, height: 0.4 },
+  music: { target: [-1.6, 0.1, -0.2], yaw: 0.14, pitch: 0.36, width: 1.3, height: 0.62 },
+  games: { target: [1.64, 0.56, -0.3], yaw: -0.14, pitch: 0.03, width: 1.24, height: 1.08 },
 };
 
-/** A phone looks down the length of the desk, so the row of objects stacks up the screen. */
-const portraitOverview: Shot = { target: [0.06, 0.25, -0.1], yaw: 0.8, pitch: 0.26, width: 1.26, height: 1.1 };
+/** A phone sees the desk, with a slice of the music and the games on either side. */
+const portraitOverview: Shot = { target: [0.04, 0.42, -0.2], yaw: 0, pitch: 0.09, width: 1.95, height: 1.9 };
 
 export const isPortrait = ({ width, height }: Size) => width <= 700 || height > width;
 

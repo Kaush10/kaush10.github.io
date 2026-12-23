@@ -18,17 +18,9 @@ export const { page, hud, artifacts } = copy;
 export const plaque = (id: ArtifactId): Plaque => artifacts[id];
 
 /** The rail, in the order the camera travels it. */
-export const STOPS = [
-  "overview",
-  "keyboard",
-  "riduMonitor",
-  "thorHandheld",
-  "turntable",
-  "gamesShelf",
-  "deskIndex",
-] as const satisfies readonly StopId[];
+export const STOPS = ["overview", "projects", "keyboard", "rig", "music", "games"] as const satisfies readonly StopId[];
 
 export const stopLabel = (id: StopId) => (id === "overview" ? hud.overview.label : artifacts[id].title);
 
-/** `#turntable` to its stop. Anything unknown is the overview. */
+/** `#music` to its stop. Anything unknown is the overview. */
 export const stopFromHash = (hash: string): StopId => STOPS.find((id) => hash === `#${id}`) ?? "overview";
