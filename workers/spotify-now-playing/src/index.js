@@ -2,7 +2,7 @@ const origins = new Set(["https://kaushrajesh.com", "http://localhost:3000"]);
 const TOKEN_REFRESH_BUFFER_MS = 60_000;
 const DEFAULT_TOKEN_TTL_SECONDS = 3600;
 const EDGE_CACHE_SECONDS = 15;
-const PLAYER_BASE = "https://api.spotify.com/v1/me/player/";
+const API = "https://api.spotify.com/v1/";
 
 let cachedToken = null;
 let pendingToken = null;
@@ -179,14 +179,14 @@ function idleResponse() {
   };
 }
 
-async function playback(env) {
+async function lookup(env, path, playlistId) {
   const { key } = credentialKey(env);
   let token = await getAccessToken(env);
   let refreshed = false;
 
-  async function playerGet(path) {
+  async function get(path) {
     try {
-      return await spotify(PLAYER_BASE + path, { headers: { Authorization: "Bearer " + token } });
+      return await spotify(API + path, { headers: { Authorization: "Bearer " + token } });
     } catch (error) {
       if (error instanceof SpotifyError && error.status === 401) {
         if (!cachedToken || (cachedToken.key === key && cachedToken.token === token)) {
@@ -196,7 +196,7 @@ async function playback(env) {
           refreshed = true;
           token = await getAccessToken(env, { forceRefresh: true });
           try {
-            return await spotify(PLAYER_BASE + path, { headers: { Authorization: "Bearer " + token } });
+            return await spotify(API + path, { headers: { Authorization: "Bearer " + token } });
           } catch (retryError) {
             if (
               retryError instanceof SpotifyError &&
@@ -213,18 +213,56 @@ async function playback(env) {
     }
   }
 
-  const current = await playerGet("currently-playing");
-  if (current?.is_playing && current.item?.type === "track") {
+  if (path !== "/") return playlists(get, env.SPOTIFY_USER_ID, playlistId);
+  const current = await get("me/player/currently-playing");
+  if (current?.is_playing === true && current.item?.type === "track") {
     const liveTrack = formatTrack(current.item, current.progress_ms, "current");
     if (liveTrack) return liveTrack;
   }
-  const recent = await playerGet("recently-played?limit=1");
+  const recent = await get("me/player/recently-played?limit=1");
   const recentItems = Array.isArray(recent?.items) ? recent.items : [];
   for (const entry of recentItems) {
     const track = formatTrack(entry?.track, 0, "recent");
     if (track) return track;
   }
   return idleResponse();
+}
+
+async function playlists(get, userId, id) {
+  const owner = userId || (await get("me")).id;
+  if (!owner) throw new SpotifyError("Missing profile");
+  const visible = (p) => p?.public === true && p.owner?.id === owner;
+
+  if (id) {
+    const info = await get("playlists/" + id + "?fields=public,owner(id)");
+    if (!visible(info)) throw new SpotifyError("Playlist not found", { status: 404 });
+    const page = await get("playlists/" + id + "/items?limit=20");
+    const tracks = [];
+    for (const entry of page.items) {
+      const item = entry?.item ?? entry?.track;
+      const track = formatTrack(item, 0, "playlist");
+      if (track) tracks.push({
+        title: track.title, artist: track.artist, coverUrl: track.albumArtUrl,
+        spotifyUrl: track.trackUrl, previewUrl: parseHttpsUrl(item.preview_url),
+      });
+    }
+    return { tracks };
+  }
+
+  const result = [];
+  for (let offset = 0; ; offset += 50) {
+    const page = await get("me/playlists?limit=50&offset=" + offset);
+    for (const p of page.items) {
+      if (!visible(p)) continue;
+      result.push({
+        id: p.id, name: p.name, description: p.description ?? "",
+        trackCount: p.items?.total ?? p.tracks?.total ?? 0,
+        coverUrl: parseHttpsUrl(p.images?.[0]?.url),
+        spotifyUrl: "https://open.spotify.com/playlist/" + p.id,
+      });
+    }
+    if (!page.next) return { playlists: result };
+  }
 }
 
 function getEdgeCache() {
@@ -250,7 +288,9 @@ const worker = {
     } catch {
       return new Response(null, { status: 400, headers });
     }
-    if (requestUrl.pathname !== "/") return new Response(null, { status: 404, headers });
+    const path = requestUrl.pathname;
+    const tracks = /^\/playlists\/([a-zA-Z0-9]+)\/tracks$/.exec(path);
+    if (path !== "/" && path !== "/playlists" && !tracks) return new Response(null, { status: 404, headers });
     if (request.method === "OPTIONS") {
       headers.set("Access-Control-Allow-Methods", "GET");
       return new Response(null, { status: 204, headers });
@@ -279,10 +319,10 @@ const worker = {
     }
 
     try {
-      const data = await playback(env);
+      const data = await lookup(env, path, tracks?.[1]);
       const body = JSON.stringify(data);
       headers.set("Content-Type", "application/json");
-      headers.set("Cache-Control", `public, max-age=${EDGE_CACHE_SECONDS}`);
+      headers.set("Cache-Control", `public, max-age=${path === "/" ? EDGE_CACHE_SECONDS : 120}`);
       const response = new Response(body, { status: 200, headers });
       if (cache && cacheKey) {
         const cacheHeaders = new Headers(headers);
@@ -302,6 +342,14 @@ const worker = {
         }
         headers.set("Cache-Control", "no-store");
         return Response.json({ error: "Rate limited" }, { status: 429, headers });
+      }
+      if (path !== "/") {
+        headers.set("Cache-Control", "no-store");
+        if (error.status === 403) {
+          return Response.json({ error: "Spotify denied playlist access. Check the token scopes and app permissions.", code: "playlist_access_denied" }, { status: 403, headers });
+        }
+        if (error.status === 404) return Response.json({ error: "Playlist not found" }, { status: 404, headers });
+        return Response.json({ error: "Playlists unavailable" }, { status: 502, headers });
       }
       return Response.json({ error: "Playback unavailable" }, { status: 502, headers });
     }
