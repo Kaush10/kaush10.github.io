@@ -36,9 +36,10 @@ async function openStage(t, reducedMotion = "no-preference") {
   return { page, stage, video, films };
 }
 
-test("Wirt Dash previews silently in view and keyboard navigation passes through one launch link", async t => {
+test("Wirt Dash previews silently in view and the keyboard reaches its playback and launch controls", async t => {
   const { page, stage, video } = await openStage(t);
-  assert.equal(await stage.locator("iframe, canvas, button, select, video[controls]").count(), 0);
+  assert.equal(await stage.locator("iframe, canvas, select, video[controls]").count(), 0);
+  assert.deepEqual(await stage.getByRole("button").allTextContents(), ["Pause"]);
   assert.equal(await stage.getByRole("link").count(), 1);
   const launch = stage.getByRole("link", { name: "Play Wirt Dash ↗", exact: true });
   assert.equal(await launch.getAttribute("href"), "/wirt-dash/");
@@ -50,6 +51,8 @@ test("Wirt Dash previews silently in view and keyboard navigation passes through
   assert.ok(await stage.evaluate(el => !el.contains(document.activeElement)));
   await page.keyboard.press("Shift+Tab");
   assert.ok(await launch.evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Shift+Tab");
+  assert.ok(await stage.getByRole("button").evaluate(el => el === document.activeElement));
   await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
   await page.waitForFunction(() => document.querySelector("#demo video").paused);
   await video.scrollIntoViewIfNeeded();
@@ -68,7 +71,7 @@ test("Wirt Dash reduced motion loads the full poster without requesting the prev
     return [poster.naturalWidth, poster.naturalHeight];
   });
   assert.deepEqual(dimensions, [1280, 720]);
-  assert.ok(await video.evaluate(v => v.paused && !v.currentSrc && v.currentTime === 0));
+  assert.ok(await video.evaluate(v => v.paused && v.readyState === v.HAVE_NOTHING && v.currentTime === 0));
   assert.deepEqual(films, []);
 });
 

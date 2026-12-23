@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import visor from "@/content/projects/ridu-station/visor.webp";
-import { useViewportVideo } from "./ProjectGallery";
+import { moveFocus } from "./keyboard";
+import { togglePlayback, useViewportVideo } from "./motion";
 import "./ridu-stage.css";
 
 const walkthrough = "/previews/ridu-iphone-walkthrough.mp4";
@@ -17,6 +18,7 @@ const chapters = [
   [20, "Yixuan"],
   [23, "Boss dossier"],
 ] as const;
+const duration = 26;
 
 function timestamp(seconds: number) {
   return `0:${String(Math.floor(seconds)).padStart(2, "0")}`;
@@ -30,14 +32,15 @@ export function RiduPhoneStage() {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [cacheVideo, setCacheVideo] = useState(false);
+  const [source, setSource] = useState<"stream" | "copy" | "failed">("stream");
+  const [loading, setLoading] = useState(false);
   const pendingSeek = useRef<number | null>(null);
+  const failed = source === "failed";
   const chapter = chapters.findLastIndex(([start]) => time >= start);
 
   // On hosts without byte ranges, use a seekable local copy after the first jump.
   useEffect(() => {
-    if (!cacheVideo) return;
+    if (source !== "copy") return;
     const controller = new AbortController();
     const video = player.current!;
     let url: string | undefined;
@@ -55,13 +58,23 @@ export function RiduPhoneStage() {
       if (controller.signal.aborted) return;
       // Clear a Play pressed while the copy was downloading.
       video.pause();
-      setFailed(true);
+      setSource("failed");
     });
     return () => {
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [cacheVideo]);
+  }, [source]);
+
+  // timeupdate fires about four times a second, too coarse for the playhead.
+  useEffect(() => {
+    if (!playing) return;
+    let frame = requestAnimationFrame(function follow() {
+      if (pendingSeek.current === null) setTime(player.current!.currentTime);
+      frame = requestAnimationFrame(follow);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
 
   useEffect(() => {
     function sync() {
@@ -108,8 +121,9 @@ export function RiduPhoneStage() {
     video.autoplay = false;
     video.pause();
     setTime(seconds);
+    setLoading(true);
     const canSeek = video.seekable.length && video.seekable.end(0) > 0;
-    if (pendingSeek.current !== null || (!cacheVideo && video.readyState > 0 && !canSeek)) {
+    if (pendingSeek.current !== null || failed || (source === "stream" && video.readyState > 0 && !canSeek)) {
       if (pendingSeek.current === null) {
         // Unload the stream so the old position cannot play while the copy downloads.
         // The empty player keeps the latest Play or Pause, and the copy starts in that state.
@@ -119,17 +133,38 @@ export function RiduPhoneStage() {
         setPlaying(false);
       }
       pendingSeek.current = seconds;
-      setCacheVideo(true);
+      setSource("copy");
     } else {
       video.currentTime = seconds;
     }
   }
 
-  function togglePlayback() {
-    const video = player.current!;
-    if (video.paused) void video.play().catch(() => {});
-    else video.pause();
+  function toggle() {
+    if (failed) seek(time);
+    togglePlayback(player.current!);
   }
+
+  function scrub(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const back = Math.max(0, time - 1);
+    const forward = Math.min(duration, time + 1);
+    const target = {
+      ArrowLeft: back,
+      ArrowDown: back,
+      ArrowRight: forward,
+      ArrowUp: forward,
+      PageDown: chapters[chapter - 1]?.[0] ?? 0,
+      PageUp: chapters[chapter + 1]?.[0] ?? duration,
+    }[event.key];
+    if (target === undefined && event.key !== " ") return;
+    event.preventDefault();
+    if (target === undefined) toggle();
+    // Seeking to the end twice would loop the film back to the start.
+    else if (target !== time) seek(target);
+  }
+
+  const end = (i: number) => chapters[i + 1]?.[0] ?? duration;
+  const played = (i: number) => Math.min(1, Math.max(0, (time - chapters[i][0]) / (end(i) - chapters[i][0])));
 
   return (
     <section id="demo" ref={stage} className="ridu-player" aria-label="Ridu Station iPhone walkthrough"
@@ -137,29 +172,37 @@ export function RiduPhoneStage() {
         if (event.key === "Escape" && expanded) void toggleSize();
       }}>
       <div className="stage-bar">
-        <button disabled={failed} onClick={togglePlayback}>{playing ? "Pause" : "Play"}</button>
+        <button onClick={toggle}>{failed ? "Retry" : playing ? "Pause" : "Play"}</button>
         <span className="font-mono text-xs tabular-nums">{timestamp(time)}</span>
-        <input type="range" min="0" max="26" step="0.1" value={time} aria-label="Walkthrough position"
-          aria-valuetext={`${timestamp(time)}, ${chapters[chapter][1]}`} disabled={failed}
-          onChange={event => seek(event.target.valueAsNumber)} />
-        <span className="font-mono text-xs">0:26</span>
+        <div className="ridu-scrubber">
+          <div aria-hidden>
+            {chapters.map(([start], i) => <i key={start} style={{ flexGrow: end(i) - start, backgroundSize: `${played(i) * 100}%` }} />)}
+          </div>
+          <input type="range" min="0" max={duration} step="0.1" value={time} aria-label="Walkthrough position"
+            aria-valuetext={`${timestamp(time)}, ${chapters[chapter][1]}`} onKeyDown={scrub}
+            onChange={event => seek(event.target.valueAsNumber)} />
+        </div>
+        <span className="font-mono text-xs">{timestamp(duration)}</span>
         <button ref={expand} aria-expanded={expanded} onClick={toggleSize}>{expanded ? "Exit fullscreen" : "Expand ↗"}</button>
       </div>
       <div className="ridu-theater">
-        <button className="ridu-phone" onClick={togglePlayback} disabled={failed}
-          aria-label={playing ? "Pause walkthrough" : "Play walkthrough"}>
-          <video ref={player} muted loop playsInline preload="metadata" poster={visor.src}
-            src={walkthrough}
-            onTimeUpdate={event => { if (pendingSeek.current === null) setTime(event.currentTarget.currentTime); }}
-            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setFailed(true)} />
-        </button>
-        <div className="ridu-chapters" role="group" aria-label="Walkthrough chapters">
-          {failed ? <p role="alert">Video unavailable. The iPhone screens are below.</p> :
-            chapters.map(([start, name], i) =>
-              <button key={start} aria-current={chapter === i ? "step" : undefined} onClick={() => seek(start)}>
-                {name}<span aria-hidden>{timestamp(start)}</span>
-              </button>
-            )}
+        <div className="ridu-phone" aria-busy={loading && !failed}>
+          <button onClick={toggle} aria-label={playing ? "Pause walkthrough" : "Play walkthrough"}>
+            <video ref={player} muted loop playsInline preload="metadata" poster={visor.src}
+              src={walkthrough}
+              onLoadedData={() => setLoading(false)} onSeeked={() => setLoading(false)}
+              onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setSource("failed")} />
+          </button>
+          {failed ? <p role="alert">Video unavailable. The iPhone screens are below.</p> : loading && <p>Loading</p>}
+        </div>
+        <div className="ridu-chapters" role="group" aria-label="Walkthrough chapters"
+          onKeyDown={event => moveFocus(event, "button", "xy")?.click()}>
+          {chapters.map(([start, name], i) =>
+            <button key={start} tabIndex={chapter === i ? 0 : -1} aria-current={chapter === i ? "step" : undefined} onClick={() => seek(start)}>
+              {name}<span aria-hidden>{timestamp(start)}</span>
+              {chapter === i && <i aria-hidden style={{ transform: `scaleX(${played(i)})` }} />}
+            </button>
+          )}
         </div>
       </div>
       <p className="stage-note">Rendered iPhone walkthrough. Select a chapter to pause.</p>

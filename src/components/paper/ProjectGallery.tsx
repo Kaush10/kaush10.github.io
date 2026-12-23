@@ -2,46 +2,15 @@
 
 import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import Image from "next/image";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
-import { glide } from "./motion";
+import { glide, useViewportVideo } from "./motion";
 
 type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { children: ReactNode };
 
 const number = (n: number) => String(n).padStart(2, "0");
 const viewport = { once: true, amount: 0.08 };
-
-export function useViewportVideo(player: RefObject<HTMLVideoElement | null>) {
-  useEffect(() => {
-    const el = player.current!;
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    let resume = !motion.matches;
-    let seen = false;
-    const observer = new IntersectionObserver(([entry]) => {
-      el.autoplay = entry.isIntersecting && resume;
-      if (entry.isIntersecting) {
-        seen = true;
-        if (resume) void el.play().catch(() => {});
-      } else if (seen) {
-        resume = !el.paused;
-        el.pause();
-      }
-    });
-    function pause() {
-      if (!motion.matches) return;
-      resume = false;
-      el.autoplay = false;
-      el.pause();
-    }
-    observer.observe(el);
-    motion.addEventListener("change", pause);
-    return () => {
-      observer.disconnect();
-      motion.removeEventListener("change", pause);
-    };
-  }, [player]);
-}
 
 function Clip({ video, image, alt }: ProductScreen) {
   const player = useRef<HTMLVideoElement>(null);
@@ -65,6 +34,8 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
   const trigger = useRef<HTMLButtonElement>(null);
   const indexRef = useRef<number | null>(null);
   const [index, setIndex] = useState<number | null>(null);
+  const [step, setStep] = useState(0);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const view = useRef<HTMLDivElement>(null);
   const zoomButton = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
@@ -83,20 +54,27 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
     return () => cancelAnimationFrame(frame);
   }, [zoom]);
 
-  function select(next: number) {
-    setZoom(null);
-    if (screens.length === 0) {
-      indexRef.current = null;
-      setIndex(null);
-      return;
+  // Claim a swipe, or Chrome also goes back a page. React's own touchmove listener is passive.
+  useEffect(() => {
+    const el = dialog.current!;
+    function claim(event: TouchEvent) {
+      if (touch.current && Math.abs(event.touches[0].clientX - touch.current.x) > 8) event.preventDefault();
     }
-    const resolved = ((next % screens.length) + screens.length) % screens.length;
-    indexRef.current = resolved;
-    setIndex(resolved);
+    el.addEventListener("touchmove", claim, { passive: false });
+    return () => el.removeEventListener("touchmove", claim);
+  }, []);
+
+  function select(next: number) {
+    const wrap = (n: number) => (n + screens.length) % screens.length;
+    setZoom(null);
+    setStep(index === null ? 0 : Math.sign(next - index));
+    indexRef.current = wrap(next);
+    setIndex(wrap(next));
+    // The page loads its screens lazily, so have the neighbors ready to slide in.
+    for (const near of [next - 1, next + 1]) new window.Image().src = screens[wrap(near)].image.src;
   }
 
   function open(position: number, button: HTMLButtonElement) {
-    if (screens.length === 0) return;
     trigger.current = button;
     select(position);
     if (dialog.current && !dialog.current.open) {
@@ -110,10 +88,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
       zoomButton.current?.focus({ preventScroll: true });
       return;
     }
-    setZoom({
-      x: Number.isFinite(x) ? x : .5,
-      y: Number.isFinite(y) ? y : .5,
-    });
+    setZoom({ x, y });
   }
 
   function close() {
@@ -122,8 +97,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
     setIndex(null);
   }
 
-  const activeIndex = index !== null && index >= 0 && index < screens.length ? index : null;
-  const activeScreen = activeIndex !== null ? screens[activeIndex] : null;
+  const screen = index === null ? null : screens[index];
 
   function plate({ image, alt, video }: ProductScreen, position: number) {
     if (video) return <Clip {...{ video, image, alt }} />;
@@ -186,7 +160,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
         onClose={() => { if (indexRef.current !== null) close(); }}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}
         onKeyDown={(event) => {
-          if (activeIndex === null || event.defaultPrevented) return;
+          if (index === null || event.defaultPrevented) return;
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           const dx = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
           const dy = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
@@ -202,7 +176,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
             });
           } else if (dx) {
             event.preventDefault();
-            select(activeIndex + dx);
+            select(index + dx);
           }
         }}
       >
@@ -211,7 +185,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
           if (dialog.current?.open) dialog.current.close();
           trigger.current?.focus({ preventScroll: true });
         }}>
-          {activeScreen !== null && activeIndex !== null && (
+          {screen && index !== null && (
             <motion.div
               className="inspector-sheet"
               initial={{ opacity: 0, scale: .975 }}
@@ -221,34 +195,45 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
               onClick={(event) => { if (event.target === event.currentTarget) close(); }}
             >
               <div className="flex items-center justify-between">
-                <span aria-live="polite" className="font-mono text-xs">{number(activeIndex + 1)} / {number(screens.length)}</span>
+                <span aria-live="polite" className="font-mono text-xs">{number(index + 1)} / {number(screens.length)}</span>
                 <button type="button" autoFocus onClick={close}>Close <span aria-hidden>×</span></button>
               </div>
               <div
-                key={activeIndex}
+                key={index}
                 ref={view}
                 className="inspector-view focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
                 data-zoom={!!zoom}
+                data-step={step}
                 tabIndex={zoom ? 0 : undefined}
                 role={zoom ? "region" : undefined}
                 aria-label={zoom ? "Zoomed screenshot. Use arrow keys to pan." : undefined}
                 onClick={(event) => {
                   if (!(event.target instanceof HTMLImageElement)) return close();
                   const rect = event.target.getBoundingClientRect();
-                  const x = rect.width > 0 ? (event.clientX - rect.left) / rect.width : .5;
-                  const y = rect.height > 0 ? (event.clientY - rect.top) / rect.height : .5;
-                  toggleZoom(x, y);
+                  toggleZoom((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+                }}
+                onTouchStart={({ touches }) => {
+                  // A second finger, 1:1 or a pinched page makes the gesture a pan.
+                  const swipe = touches.length === 1 && !zoom && window.visualViewport!.scale === 1;
+                  touch.current = swipe ? { x: touches[0].clientX, y: touches[0].clientY } : null;
+                }}
+                onTouchEnd={({ changedTouches }) => {
+                  if (!touch.current) return;
+                  const dx = changedTouches[0].clientX - touch.current.x;
+                  const dy = changedTouches[0].clientY - touch.current.y;
+                  touch.current = null;
+                  if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) select(index - Math.sign(dx));
                 }}
               >
-                <Image src={activeScreen.image} alt={activeScreen.alt} loading="eager" unoptimized draggable={false} />
+                <Image src={screen.image} alt={screen.alt} loading="eager" unoptimized draggable={false} />
               </div>
               <div className="inspector-bar">
-                <p aria-live="polite">{activeScreen.caption}</p>
+                <p aria-live="polite">{screen.caption}</p>
                 <button ref={zoomButton} type="button" onClick={() => toggleZoom()}>{zoom ? "Fit" : "1:1"}</button>
                 {screens.length > 1 && (
                   <>
-                    <button type="button" aria-label="Previous screen" onClick={() => select(activeIndex - 1)}>←</button>
-                    <button type="button" aria-label="Next screen" onClick={() => select(activeIndex + 1)}>→</button>
+                    <button type="button" aria-label="Previous screen" onClick={() => select(index - 1)}>←</button>
+                    <button type="button" aria-label="Next screen" onClick={() => select(index + 1)}>→</button>
                   </>
                 )}
               </div>

@@ -149,12 +149,13 @@ body {
     color: #686862;
   }
 
-  .specimens li:is(:hover, :focus-within) .paper-arrow {
+  .specimens li:hover :not(:focus-visible) > .paper-arrow {
     transform: translateX(6px);
   }
 }
 
 @media (hover: hover) {
+  .plate:hover { border-color: var(--ink); }
   .paper-nav a:hover::after { transform: scaleX(1); }
   .paper-links:has(a:hover) a:not(:hover, :focus-visible) { opacity: .38; }
   .paper-links a:hover .paper-arrow { transform: translateX(5px); }
@@ -204,6 +205,10 @@ body {
   from { transform: translateY(.42em); opacity: 0; }
 }
 
+@keyframes arrive {
+  from { translate: var(--from); opacity: 0; }
+}
+
 @keyframes rule {
   from { transform: scaleX(0); }
 }
@@ -224,6 +229,8 @@ body {
   isolation: isolate;
   position: relative;
   cursor: pointer;
+  min-width: 45px;
+  min-height: 45px;
   padding: 10px clamp(10px, 1.3vw, 18px);
   font-size: 13px;
   border-radius: 99px;
@@ -231,12 +238,18 @@ body {
 }
 .project-filters button:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .project-filters button[aria-pressed=true] { color: var(--paper); }
+.project-filters button:focus-visible, .film-stage a:focus-visible, .article-header a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 .filter-ink { position: absolute; inset: 0; z-index: -1; background: var(--ink); border-radius: 99px; }
 @media (prefers-reduced-motion: no-preference) {
   .project-filters button { transition: color .2s, box-shadow .25s; }
 }
 
 html:has(.inspector[open]) {
+  /* The reserved scrollbar gutter takes the sheet's color. */
+  background: #10100f;
   overflow: hidden;
   scrollbar-gutter: stable;
 }
@@ -260,14 +273,19 @@ html:has(.inspector[open]) {
   padding: max(8px, env(safe-area-inset-top)) clamp(12px, 2.85vw, 48px) max(8px, env(safe-area-inset-bottom));
   background: #10100f;
   font-size: 14px;
+  overflow: clip;
 }
 
 .inspector-view {
+  --from: 0 .42em;
   min-width: 0;
   display: flex;
   overflow: auto;
   overscroll-behavior: contain;
 }
+
+.inspector-view[data-step="1"] { --from: 36px; }
+.inspector-view[data-step="-1"] { --from: -36px; }
 
 .inspector-view img {
   width: auto;
@@ -298,6 +316,8 @@ html:has(.inspector[open]) {
   min-width: 44px;
   min-height: 48px;
 }
+/* The focus ring clears the label while the label keeps the sheet's edge. */
+.inspector button:not([aria-label]) { padding-inline: 10px; margin-inline: -10px; }
 
 .inspector button[aria-label] { font-size: 22px; }
 .inspector button:not([aria-label]) { font-family: var(--font-geist-mono); font-size: 12px; }
@@ -311,7 +331,8 @@ html:has(.inspector[open]) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .inspector-view { animation: lift .3s var(--paper-ease); }
+  .inspector-view { animation: arrive .36s var(--paper-ease); }
+  .plate { transition: border-color .25s; }
 }
 
 
@@ -338,6 +359,9 @@ html:has(.inspector[open]) {
 article:has(#demo) .article-header a:is([href="/projects/corp/demo/"], [href="/wirt-dash/"]),
 .article-header a[href="https://vinskal.com/#/demo"] ~ a[href="https://vinskal.com"],
 article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) { display: none; }
+/* The underline stays tight to the words. The touch target does not. */
+.article-header a[target] { position: relative; }
+.article-header a[target]::after { content: ""; position: absolute; inset: -9px 0; }
 .article-header h1 {
   font-size: clamp(3.5rem, min(8.5vw, 110px), 7rem);
   line-height: .94;
@@ -457,7 +481,12 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
   background: var(--ink);
 }
 .film-stage .stage-bar a:hover { background: #444440; }
+/* Play and Pause share a width, so the bar holds still when one replaces the other. */
+.film-stage .stage-bar button { width: 66px; margin-right: 6px; }
+.film-stage .stage-bar :is(a, button) { display: grid; place-items: center; min-height: 45px; }
+.film-stage .stage-bar button:focus-visible { outline: 2px solid; outline-offset: -2px; }
 .film-stage video {
+  cursor: pointer;
   width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 8px;
@@ -473,7 +502,5 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
 }
 
 @media (pointer: coarse) {
-  .project-filters button, .stage-bar :is(a, button) { padding-block: 12.5px; }
-  /* "All" stays a circle, not a tall oval. */
-  .project-filters button { min-width: 45px; }
+  .stage-bar :is(a, button) { padding-block: 12.5px; }
 }

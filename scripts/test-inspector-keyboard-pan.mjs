@@ -72,8 +72,8 @@ async function openInspector(t, reducedMotion = "reduce") {
     })(gallery, callback => { pending.set(++id, callback); return id; }, key => pending.delete(key));
     const root = ${dom}.createRoot(document.body);
     root.render(React.createElement(gallery.ProjectGallery, {
-      title: "Example", hero: { alt: "First" },
-      frames: [{ alt: "Second", heading: "Details", caption: "Details", paragraphs: [] }]
+      title: "Example", hero: { image: { src: "" }, alt: "First" },
+      frames: [{ image: { src: "" }, alt: "Second", heading: "Details", caption: "Details", paragraphs: [] }]
     }));
   ` });
   const trigger = page.getByRole("button", { name: /Inspect .* screen 1/ });

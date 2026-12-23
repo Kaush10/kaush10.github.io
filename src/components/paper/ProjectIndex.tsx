@@ -4,6 +4,7 @@ import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import type { Category, Project } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
+import { moveFocus } from "./keyboard";
 import { ProjectCover } from "./LiveStages";
 
 type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "draft"> & { slug: string };
@@ -12,49 +13,46 @@ const filters: ("All" | Category)[] = ["All", "Products", "Apps & Tools", "Web &
 
 export function ProjectIndex({ entries }: { entries: Entry[] }) {
   const [filter, setFilter] = useState(filters[0]);
-  const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
+  const [last, setLast] = useState<string>();
   const reduced = useReducedMotion();
   const visible = entries
     .map((entry, index) => ({ ...entry, number: index + 1 }))
     .filter(entry => filter === "All" || entry.category === filter);
+  const playing = hovered ?? focused;
+  const shown = playing ?? last ?? visible[0]?.slug;
 
   return (
     <>
       <LayoutGroup>
-        <div role="group" aria-label="Filter projects" className="project-filters">
-          {filters.map((label, i) => (
+        <div role="group" aria-label="Filter projects" className="project-filters" onKeyDown={event => moveFocus(event, "button", "x")?.click()}>
+          {filters.map(label => (
             <button
               type="button"
               key={label}
               aria-pressed={label === filter}
-              onClick={() => { setHovered(undefined); setActive(0); setFilter(label); }}
-              onKeyDown={event => {
-                const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: filters.length - 1 }[event.key];
-                if (next === undefined) return;
-                event.preventDefault();
-                const buttons = event.currentTarget.parentElement!.querySelectorAll("button");
-                const button = buttons[(next + buttons.length) % buttons.length];
-                button.focus();
-                button.click();
-              }}
+              tabIndex={label === filter ? 0 : -1}
+              onClick={() => { setHovered(undefined); setLast(undefined); setFilter(label); }}
             >
               {filter === label && <motion.span className="filter-ink" layoutId={reduced ? undefined : "filter"} transition={{ type: "spring", stiffness: 420, damping: 36 }} />}
               {label}
             </button>
           ))}
-          <span role="status" className="ml-auto font-mono text-xs">{String(visible.length).padStart(2, "0")} <span className="sr-only">projects</span> / {String(entries.length).padStart(2, "0")}</span>
+          <span role="status" className="ml-auto font-mono text-xs">
+            <span aria-hidden>{String(visible.length).padStart(2, "0")} / {String(entries.length).padStart(2, "0")}</span>
+            <span className="sr-only">{visible.length} of {entries.length} projects</span>
+          </span>
         </div>
       </LayoutGroup>
-      <ol key={filter} className="specimens" style={{ gridTemplateRows: `repeat(${visible.length}, max-content) 1fr` }}>
+      <ol key={filter} className="specimens" style={{ gridTemplateRows: `repeat(${visible.length}, max-content) 1fr` }} onKeyDown={event => moveFocus(event, ".specimen-label", "y")}>
         {visible.map(({ slug, title, category, year, summary, draft, number }, index) => (
           <li
             key={slug}
-            data-active={active === index}
+            data-active={shown === slug}
             onPointerEnter={event => {
               if (event.pointerType !== "mouse") return;
-              setActive(index);
+              setLast(slug);
               setHovered(slug);
             }}
             onPointerLeave={() => setHovered(undefined)}
@@ -64,8 +62,10 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
               style={{ animationDelay: `${index * 45}ms` }}
               href={`/projects/${slug}/`}
               onFocus={event => {
-                setActive(index);
-                if (event.currentTarget.matches(":focus-visible")) setFocused(slug);
+                setLast(slug);
+                if (!event.currentTarget.matches(":focus-visible")) return;
+                setHovered(undefined);
+                setFocused(slug);
               }}
               onBlur={() => setFocused(undefined)}
             >
@@ -79,7 +79,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
             </a>
             <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview">
               {draft ? <DraftCover /> : (
-                <ProjectCover slug={slug} active={active === index && (hovered === slug || focused === slug)} eager={index === 0} />
+                <ProjectCover slug={slug} active={playing === slug} eager={index === 0} />
               )}
               <span className="mt-4 block max-w-[45ch] text-base leading-snug tracking-tight text-pretty">{summary}</span>
             </a>
