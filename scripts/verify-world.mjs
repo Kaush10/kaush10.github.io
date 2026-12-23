@@ -509,6 +509,11 @@ async function motion(browser, { url, errors, gpu }) {
     await arrived(page, "thorHandheld");
     console.log("motion: drag, hidden tab, interrupted move");
 
+    // The software rasteriser is slow enough to step down on its own.
+    await page.mouse.move(x, y / 2);
+    if (!gpu) await page.waitForFunction(() => Number(document.querySelector("canvas").dataset.quality) > 0, null, { timeout: 60_000 });
+    console.log("motion: quality tier", await page.locator("canvas").getAttribute("data-quality"));
+
     const resting = (wanted) =>
       page.waitForFunction((rest) => performance.now() - window.lastRequest > 1500 === rest, wanted, { polling: 250, timeout: 60_000 });
     await resting(true);

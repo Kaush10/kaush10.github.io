@@ -14,7 +14,8 @@ const { PollError, createTimeoutSignal, nextDeck, parseRetryAfterMs, parseTrackP
   await import("../src/components/world/music.ts");
 const { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel } = await import("../src/components/world/plaques.ts");
 const { frame, shotFor } = await import("../src/components/world/shots.ts");
-const { mount, nextScale, pointerToNdc } = await import("../src/components/world/stage.ts");
+const { mount, pointerToNdc } = await import("../src/components/world/stage.ts");
+const { BEST, TIERS, nextQuality, pixelRatio } = await import("../src/components/world/quality.ts");
 const { World, coverFor, routeKey, wheelSteps } = await import("../src/components/world/World.tsx");
 const { default: games } = await import("../src/content/games.json");
 
@@ -336,20 +337,73 @@ describe("world stage helpers", () => {
     }
   });
 
-  it("trades resolution for speed only while most frames are slow", () => {
-    const settle = (from, slowShare) => {
-      let scale = from;
-      for (let i = 0; i < 40; i++) scale = nextScale(scale, slowShare);
-      return scale;
-    };
-    assert(nextScale(2, 0.9) < 2);
-    assert.equal(settle(2, 0.9), 1, "never softer than one pixel per CSS pixel");
-    assert.equal(settle(0.75, 0.9), 0.75, "never raised on a zoomed-out page");
-    assert.equal(settle(2, 0.1), 2, "a hitch costs nothing");
-  });
-
   it("rejects mount immediately when the signal is already aborted", async () => {
     await assert.rejects(() => mount(null, null, {}, AbortSignal.abort(new Error("pre-aborted"))), /pre-aborted/);
+  });
+});
+
+describe("world adaptive quality", () => {
+  const FAST = 1 / 60;
+  const SLOW = 1 / 30;
+  /** Draw `count` frames, each as slow as `time` says for the tier it is drawn at. Returns every tier it stepped to. */
+  function draw(quality, count, time) {
+    const steps = [];
+    for (let i = 0; i < count; i++) {
+      const next = nextQuality(quality, typeof time === "function" ? time(quality.tier, i) : time);
+      if (next.tier !== quality.tier) steps.push(next.tier);
+      quality = next;
+    }
+    return { quality, steps };
+  }
+  const last = TIERS.length - 1;
+
+  it("holds the best tier at speed and ignores a hitch", () => {
+    assert.deepEqual(draw(BEST, 2000, FAST).steps, []);
+    assert.deepEqual(draw(BEST, 2000, (_, i) => (i % 100 < 3 ? 0.4 : FAST)).steps, []);
+  });
+
+  it("steps down one tier at a time while frames stay slow, and stops at the last", () => {
+    assert.deepEqual(draw(BEST, 2000, SLOW).steps, TIERS.slice(1).map((_, i) => i + 1));
+  });
+
+  it("helps the slowest machines first: a few very slow frames are enough, one long hitch is not", () => {
+    assert.deepEqual(draw(BEST, 10, 0.4).steps, [1]);
+    assert.deepEqual(draw(BEST, 40, (_, i) => (i ? FAST : 5)).steps, []);
+  });
+
+  it("measures each tier afresh after a step", () => {
+    const down = draw(BEST, 45, SLOW);
+    assert.deepEqual(down.steps, [1]);
+    assert.deepEqual(draw({ ...down.quality, times: [] }, 20, SLOW).steps, [], "a step needs its own slow stretch");
+  });
+
+  it("steps back up only after a long calm stretch", () => {
+    const { quality } = draw(BEST, 45, SLOW);
+    assert.deepEqual(draw(quality, 300, FAST).steps, []);
+    assert.deepEqual(draw(quality, 500, FAST).steps, [0]);
+    // One frame in six is slow: too good to step down, too rough to step up.
+    assert.deepEqual(draw(quality, 5000, (_, i) => (i % 6 ? FAST : SLOW)).steps, []);
+  });
+
+  it("tries a tier that does not fit once more and then leaves it alone", () => {
+    for (let fits = 1; fits <= last; fits++) {
+      const { quality, steps } = draw(BEST, 50_000, (tier) => (tier < fits ? SLOW : FAST));
+      assert.equal(quality.tier, fits);
+      assert.equal(steps.filter((tier) => tier < fits).length, fits, `${steps}`);
+    }
+  });
+
+  it("remembers a bounded number of frames", () => {
+    assert(draw(BEST, 5000, FAST).quality.times.length <= 45);
+  });
+
+  it("draws fewer pixels on every tier but never fewer than the page has", () => {
+    const ratios = (ceiling) => TIERS.map((_, tier) => pixelRatio(tier, ceiling));
+    assert.equal(ratios(2)[0], 2);
+    assert.deepEqual(ratios(2), ratios(2).toSorted((a, b) => b - a));
+    assert(ratios(2)[1] < 2 && ratios(2)[last] === 1);
+    assert(ratios(1.25).every((ratio) => ratio >= 1));
+    assert(ratios(0.75).every((ratio) => ratio === 0.75), "never raised on a zoomed-out page");
   });
 });
 

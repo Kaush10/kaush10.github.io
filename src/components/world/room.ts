@@ -278,10 +278,9 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   sun.position.copy(toSun).multiplyScalar(4);
   sun.castShadow = true;
   // Redrawn only while something moves, so it can be large.
-  sun.shadow.mapSize.setScalar(compact ? 3072 : 4096);
+  const shadowSize = compact ? 3072 : 4096;
   Object.assign(sun.shadow.camera, { left: -1.75, right: 1.75, top: 1.4, bottom: -1.05, near: 0.5, far: 7 });
   sun.shadow.bias = -0.0002;
-  sun.shadow.normalBias = 0.0016;
   // Blue sky fills what the sun misses, and the oak bounces warm light back up.
   scene.add(sun, new THREE.HemisphereLight("#cddcf0", "#c99a6c", 0.6), dust.points);
 
@@ -304,6 +303,16 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   let freeOcclusion = () => {};
   return {
     tick: dust.tick,
+    /** Draw the next shadows at this share of their full size. */
+    shadowDetail(share: number) {
+      const size = shadowSize * share;
+      if (sun.shadow.mapSize.x === size) return;
+      // A coarser texel shades itself further out, so the offset that hides it grows as well.
+      sun.shadow.normalBias = 0.0016 / share;
+      sun.shadow.mapSize.setScalar(size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    },
     /** The air thickens behind whatever the camera is on, however far back it stands. */
     haze(distance: number) {
       fog.near = distance + 0.7;
@@ -317,6 +326,7 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
     dispose() {
       freeOcclusion();
       environment.dispose();
+      sun.dispose();
     },
   };
 }

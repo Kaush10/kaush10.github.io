@@ -8,6 +8,7 @@ import { riduMonitor } from "./artifacts/ridu-monitor";
 import { thorHandheld } from "./artifacts/thor-handheld";
 import { turntable } from "./artifacts/turntable";
 import type { ArtifactId, StopId } from "./plaques";
+import { BEST, TIERS, nextQuality, pixelRatio, type Quality } from "./quality";
 import { buildRoom } from "./room";
 import { frame, isPortrait, shotFor, type Cover } from "./shots";
 import { createSurfaces } from "./surfaces";
@@ -45,13 +46,7 @@ export function pointerToNdc(
   };
 }
 
-/** Render scale for the next stretch. Only a mostly slow stretch lowers it, so one hitch costs nothing. */
-export const nextScale = (scale: number, slowShare: number) =>
-  slowShare > 0.6 ? Math.max(Math.min(1, scale), scale * 0.82) : scale;
-
 const clamp = THREE.MathUtils.clamp;
-const SAMPLE = 45;
-const SLOW_SECONDS = 0.021;
 /** Without input the studio comes to rest and stops drawing, unless the record is playing. */
 const REST_AFTER_MS = 15_000;
 const CENTRE = { x: 0, y: 0 };
@@ -119,9 +114,7 @@ export async function mount(
   let playing = false;
   let settled = false;
   let disposed = false;
-  const ceiling = () => Math.min(devicePixelRatio, compact ? 1.75 : 2);
-  let scale = ceiling();
-  const measured = { frames: 0, slow: 0 };
+  let quality: Quality = BEST;
 
   function dispose() {
     if (disposed) return;
@@ -213,7 +206,9 @@ export async function mount(
     // The last frame before a rest is posed like a reduced-motion one, so nothing freezes halfway.
     const still = reduced.matches || (!playing && time - woken > REST_AFTER_MS);
     const elapsed = last ? Math.max(0, time - last) / 1000 : 0;
-    last = time;
+    // A rest is not a slow frame.
+    last = still ? 0 : time;
+    if (!still) measure(elapsed);
     const to = goal();
     let moving = false;
     if (still || !settled) {
@@ -248,25 +243,32 @@ export async function mount(
     renderer.render(scene, camera);
     if (!moving && canvas.dataset.view !== stop) canvas.dataset.view = stop;
 
-    if (still) return;
-    measure(elapsed);
-    frameId = requestAnimationFrame(draw);
+    if (!still) frameId = requestAnimationFrame(draw);
   }
 
-  /** Trade resolution for smoothness on slow hardware. */
+  /** Trade detail for smoothness on slow hardware. Runs before the frame is drawn, since a new size clears it. */
   function measure(elapsed: number) {
     if (!elapsed) return;
-    measured.frames++;
-    if (elapsed > SLOW_SECONDS) measured.slow++;
-    if (measured.frames < SAMPLE) return;
-    scale = nextScale(scale, measured.slow / SAMPLE);
-    measured.frames = measured.slow = 0;
+    const next = nextQuality(quality, elapsed);
+    if (next.tier === quality.tier) {
+      quality = next;
+      return;
+    }
+    adopt(next);
     fit();
+  }
+
+  function adopt(next: Quality) {
+    quality = next;
+    canvas.dataset.quality = String(quality.tier);
+    room.shadowDetail(TIERS[quality.tier].shadow);
+    renderer.shadowMap.needsUpdate = true;
   }
 
   function fit() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
+    const scale = pixelRatio(quality.tier, Math.min(devicePixelRatio, compact ? 1.75 : 2));
     if (canvas.width !== Math.floor(width * scale) || canvas.height !== Math.floor(height * scale)) {
       renderer.setDrawingBufferSize(width, height, scale);
     }
@@ -339,7 +341,7 @@ export async function mount(
   }, options);
   window.addEventListener("resize", resize, options);
   document.addEventListener("visibilitychange", () => {
-    scale = ceiling();
+    adopt(BEST);
     resize();
   }, options);
   reduced.addEventListener("change", refresh, options);
@@ -348,7 +350,7 @@ export async function mount(
   signal?.addEventListener("abort", dispose, { once: true });
 
   try {
-    renderer.shadowMap.needsUpdate = true;
+    adopt(BEST);
     fit();
     await renderer.compileAsync(scene, camera);
     signal?.throwIfAborted();
