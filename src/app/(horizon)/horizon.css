@@ -7,14 +7,26 @@
    the other rooms. */
 
 :root {
-  /* One margin for every edge, matching the reference's ~2.85% inset. */
-  --m: clamp(16px, 2.85vw, 48px);
-  --act1-top: 56px;
+  --bone: #eeeeea;
+  --midnight: #090810;
+  --ink: #141413;
+  --ink-soft: #7f7e79;
+  --paper-ink: #f4f3ef;
+  --paper-soft: #8e8d89;
+  /* One margin for every edge. The act rail lives inside the right one, so
+     content can run right up to it. */
+  --m: clamp(20px, 2.85vw, 56px);
+  /* The header sits in the band of night that hangs at the top of act 3. */
+  --header: 6dvh;
+  /* How far the scroll travels from one act to the next. A finger moves the
+     scene one to one. A wheel gets more room, so an ordinary flick lands on
+     the next act instead of flying past it. */
+  --act: 100lvh;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-@media (min-width: 768px) {
+@media (pointer: fine) {
   :root {
-    --act1-top: clamp(22px, 2.6vw, 44px);
+    --act: 150lvh;
   }
 }
 
@@ -26,103 +38,273 @@
 
 html {
   color-scheme: light;
-  background: #eeeeea;
+  background: var(--bone);
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-soft) transparent;
 }
 
 /* No rubber-band at either end: on a Mac the overscroll bounce would drag the
-   whole stage and rail out of frame. Wheel events still arrive, and push the
-   rail's pill into its end. */
+   whole stage and rail out of frame. */
 html,
 body {
   overscroll-behavior-y: none;
 }
 
 body {
-  background: #eeeeea;
-  color: #141413;
+  background: var(--bone);
+  color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
 ::selection {
-  background: #141413;
-  color: #eeeeea;
+  background: var(--ink);
+  color: var(--bone);
 }
 
-/* The serif headings in every act. */
-.horizon-display,
-.preview-caption {
+:focus-visible {
+  outline: 1px solid;
+  outline-offset: 4px;
+}
+
+.acts {
+  position: relative;
+  height: calc(2 * var(--act) + 100dvh);
+}
+/* Clipped, not hidden: focus must never scroll the stage itself. */
+.stage {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: clip;
+}
+
+/* The serif headings in every act: two lines, the second quieter. */
+.horizon-display {
   font-family: var(--font-serif), Georgia, serif;
   font-weight: 400;
-  letter-spacing: -0.028em;
+  letter-spacing: -0.03em;
+  line-height: 0.92;
 }
-.horizon-display {
-  font-size: clamp(2.6rem, 4.65vw, 5.25rem);
-  line-height: 0.9;
+.horizon-display > span {
+  display: block;
+}
+.horizon-display > span + span {
+  color: var(--ink-soft);
 }
 
-/* The scroll cue's hairline: a faint line with light slowly drawing down it
-   and draining out the bottom. */
-.horizon-cue-line {
-  position: relative;
-  overflow: hidden;
-  background: color-mix(in srgb, currentColor 22%, transparent);
-}
-.horizon-cue-line::after {
-  content: "";
+.horizon-header {
   position: absolute;
-  inset: 0;
-  background: currentColor;
-  transform: scaleY(0);
-  transform-origin: top;
-  animation: horizon-cue 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--header);
+  padding-inline: var(--m);
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
-@keyframes horizon-cue {
-  0% { transform: scaleY(0); transform-origin: top; }
-  50% { transform: scaleY(1); transform-origin: top; }
-  50.01% { transform: scaleY(1); transform-origin: bottom; }
-  100% { transform: scaleY(0); transform-origin: bottom; }
+.horizon-header nav {
+  --gap: min(10px, 2.6vw);
+  display: flex;
+  margin-right: calc(-1 * var(--gap));
 }
-@media (prefers-reduced-motion: reduce) {
-  .horizon-cue-line::after {
-    animation: none;
+.horizon-header a {
+  position: relative;
+  padding: 14px var(--gap);
+  opacity: 0.72;
+  transition: opacity 0.25s;
+}
+.horizon-header a + a::before {
+  content: "·";
+  position: absolute;
+  left: 0;
+  translate: -50%;
+  opacity: 0.55;
+}
+.horizon-header a:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.horizon-header a:focus-visible {
+  outline-offset: -8px;
+}
+
+.act-one {
+  position: absolute;
+  z-index: 1;
+  top: 56px;
+  left: var(--m);
+  font-size: clamp(2.6rem, 4.65vw, 5.25rem);
+}
+@media (min-width: 768px) {
+  .act-one {
+    top: clamp(22px, 2.6vw, 44px);
   }
 }
 
-.elsewhere {
+/* Below the rail, with light drawing down its hairline and draining out. */
+.scroll-cue {
   position: absolute;
-  z-index: 10;
-  inset: 41% 0 0;
+  top: calc(100% + 26px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  translate: -50%;
+  font: 9px/1 var(--font-mono), monospace;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  pointer-events: none;
+}
+.scroll-cue::after {
+  content: "";
+  width: 1px;
+  height: 32px;
+  background: linear-gradient(currentColor, currentColor) top / 100% 0 no-repeat color-mix(in srgb, currentColor 36%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-cue::after {
+    animation: horizon-cue 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+}
+@keyframes horizon-cue {
+  50% { background-position: top; background-size: 100% 100%; }
+  50.01% { background-position: bottom; background-size: 100% 100%; }
+  100% { background-position: bottom; background-size: 100% 0; }
+}
+
+/* One narrow column in the middle of the dark. */
+.act-two {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: min(100%, 36rem);
+  place-content: center;
+  gap: clamp(28px, 4.2dvh, 44px);
+  padding-inline: var(--m);
+  pointer-events: none;
+  color: var(--paper-ink);
+}
+.act-two .horizon-display {
+  font-size: clamp(1.65rem, 2.75vw, 2.4rem);
+  line-height: 1.16;
+  letter-spacing: -0.02em;
+}
+.act-two .horizon-display > span + span {
+  color: var(--paper-soft);
+}
+.act-two :is(ul, li) {
+  border: 0 solid rgb(244 243 239 / 0.11);
+}
+.act-two ul {
+  border-top-width: 1px;
+}
+.act-two li {
+  border-bottom-width: 1px;
+}
+.act-two a {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px 1fr auto auto;
+  align-items: baseline;
+  align-content: center;
+  min-height: 44px;
+  padding-block: clamp(14px, 2dvh, 19px);
+  color: var(--paper-soft);
+  font-size: 12.5px;
+  transition: opacity 0.3s;
+}
+.act-two a > :first-child {
+  font: 10.5px/1 var(--font-mono), monospace;
+  letter-spacing: 0.12em;
+  opacity: 0.75;
+}
+.act-two a > :nth-child(2) {
+  color: var(--paper-ink);
+  font-size: clamp(14px, 1.08vw, 15.5px);
+  letter-spacing: -0.01em;
+}
+.act-two a > :last-child {
+  margin-left: 12px;
+  color: var(--paper-ink);
+}
+.act-two a > :nth-child(even) {
+  transition: translate 0.5s var(--ease);
+}
+/* The row's own hairline catches the light. */
+.act-two a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+  background: linear-gradient(to right, #9ec4e4, rgb(244 243 239 / 0.35), transparent);
+  scale: 0 1;
+  transform-origin: left;
+  transition: scale 0.5s var(--ease);
+}
+.act-two ul:has(a:is(:hover, :focus-visible)) a:not(:hover, :focus-visible) {
+  opacity: 0.32;
+}
+.act-two a:is(:hover, :focus-visible)::after {
+  scale: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .act-two a:is(:hover, :focus-visible) > :nth-child(even) {
+    translate: 4px;
+  }
+  .act-two a[target]:is(:hover, :focus-visible) > :last-child {
+    translate: 0 2px;
+  }
+}
+@media (max-width: 639px) {
+  /* The arrows stop short of the rail. */
+  .act-two {
+    padding-right: calc(var(--m) + 16px);
+  }
+  .act-two a > :nth-child(3) {
+    display: none;
+  }
+}
+
+.act-three {
+  position: absolute;
+  z-index: 2;
+  inset: 42.5% 0 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   padding-bottom: max(var(--m), env(safe-area-inset-bottom));
 }
-.elsewhere-footer {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: end;
-  padding-inline: var(--m);
-}
 
 /* Size the prints from the space between the plume and the footer. */
 .preview-space {
+  position: relative;
   container-type: size;
   display: grid;
   align-items: center;
   min-width: 0;
 }
+/* The row bleeds off the left edge of the screen, and stops at the rail's
+   margin on the right. Its padding is room for the prints' shadows. */
 .previews {
-  --print-width: min(27vw, (100cqh - 68px) * 1.55);
+  --print-width: min(36vw, (100cqh - 74px) * 1.55);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: var(--print-width);
-  gap: clamp(14px, 2vw, 36px);
-  padding: 5px calc(var(--m) + 36px) 5px var(--m);
+  gap: clamp(14px, 1.7vw, 30px);
+  margin-block: -40px;
+  margin-right: var(--m);
+  padding: 40px 0 40px var(--m);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  scroll-padding-inline: var(--m) calc(var(--m) + 36px);
+  scroll-padding-left: var(--m);
   scroll-snap-type: x mandatory;
-  mask-image: linear-gradient(to right, black calc(100% - var(--m) - 32px), transparent calc(100% - var(--m) - 10px));
+}
+.previews[data-end="false"] {
+  mask-image: linear-gradient(to left, transparent, rgb(0 0 0 / 0.5) 5%, black 13%);
 }
 .previews li {
   min-width: 0;
@@ -130,93 +312,224 @@ body {
 }
 .preview-link {
   display: block;
-}
-.preview-link:focus-visible,
-.preview-controls button:focus-visible {
-  outline: 1px solid;
-  outline-offset: 3px;
+  border-radius: 6px;
 }
 .preview-link .project-cover {
-  border-radius: 4px;
+  border-radius: 6px;
+  /* The light hangs above, so each print catches it on top and drops a warm shadow. */
+  box-shadow:
+    0 1px 2px rgb(60 26 10 / 0.16),
+    0 14px 26px -14px rgb(60 26 10 / 0.42);
+  transition: box-shadow 0.5s var(--ease), translate 0.5s var(--ease);
 }
+.preview-link:is(:hover, :focus-visible) .project-cover {
+  box-shadow:
+    0 1px 2px rgb(60 26 10 / 0.16),
+    0 26px 36px -18px rgb(60 26 10 / 0.5);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview-link:is(:hover, :focus-visible) .project-cover {
+    translate: 0 -5px;
+  }
+  .preview-link:is(:hover, :focus-visible) .preview-caption :last-child {
+    translate: 5px;
+  }
+}
+/* The wordmark on the print names it at rest. The caption takes over when a
+   film covers the print. */
 .preview-caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
   opacity: 0;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: clamp(1.5rem, 1.75vw, 1.9rem);
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+  transition: opacity 0.35s;
+}
+.preview-link:is(:hover, :focus-visible) .preview-caption {
+  opacity: 1;
+}
+.preview-caption :last-child {
+  font: 0.62em/1 var(--font-sans), system-ui, sans-serif;
+  color: var(--ink-soft);
+  transition: translate 0.5s var(--ease);
+}
+
+/* Riding the ends of the row, centred on the prints rather than the captions. */
+.preview-controls {
+  position: absolute;
+  inset: 0 calc(var(--m) + 4px) 44px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-  font-size: clamp(1.5rem, 2.15vw, 2.125rem);
-  line-height: 1.08;
-}
-.preview-link:has(video[data-playing="true"]) .preview-caption {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .preview-caption { transition: opacity .3s; }
-}
-.preview-caption [aria-hidden] {
-  font: 0.68em/1 var(--font-sans), system-ui, sans-serif;
-}
-.preview-controls {
-  position: absolute;
-  display: flex;
-  right: calc(var(--m) + 28px);
-  bottom: calc(100% - 14px);
+  pointer-events: none;
 }
 .preview-controls button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--midnight);
+  box-shadow: 0 10px 22px -8px rgb(9 8 16 / 0.55);
+  color: #fdf0d8;
+  font-size: 18px;
   cursor: pointer;
-  width: 40px;
-  height: 40px;
+  pointer-events: auto;
+  transition: opacity 0.3s, background-color 0.3s, scale 0.3s var(--ease);
+}
+.preview-controls button:hover {
+  background: #1f4f78;
 }
 .preview-controls button:disabled {
-  opacity: 0.3;
-  cursor: default;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview-controls button:active {
+    scale: 0.94;
+  }
 }
 @media (pointer: coarse) {
-  .preview-controls {
+  .preview-controls,
+  .preview-caption {
     display: none;
   }
 }
 
-@media (max-width: 767px) and (orientation: portrait) {
-  .elsewhere-footer {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
+.act-three-footer {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: clamp(20px, 2.4vw, 40px);
+  padding-inline: var(--m);
+}
+.act-three-footer .horizon-display {
+  font-size: clamp(2.2rem, min(4.2vw, 7.4dvh), 4.8rem);
+}
+.act-three-footer .horizon-display > span {
+  display: inline;
+}
+.act-three-footer p {
+  color: #65645f;
+  font-size: clamp(13px, 1.05vw, 16px);
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+.act-three-footer a {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  padding-inline: clamp(24px, 2.2vw, 36px);
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper-ink);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  transition: background-color 0.3s;
+}
+.act-three-footer a:hover {
+  background: #33302c;
+}
+
+/* The rail fills the right margin, so it can never cover content. */
+.act-rail {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 3;
+  width: var(--m);
+  height: clamp(88px, 13dvh, 128px);
+  translate: 0 -50%;
+}
+.act-rail::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 1px;
+  translate: -50%;
+  background: currentColor;
+  opacity: 0.28;
+}
+.act-rail button {
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 44px;
+  translate: 0 -50%;
+  cursor: pointer;
+}
+.act-rail button::before {
+  content: "";
+  width: 7px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.5;
+  transition: width 0.3s var(--ease), opacity 0.3s;
+}
+.act-rail button:is(:hover, :focus-visible)::before {
+  width: 15px;
+  opacity: 1;
+}
+.act-rail button:focus-visible {
+  outline-offset: -8px;
+}
+.act-pill {
+  position: absolute;
+  left: 50%;
+  pointer-events: none;
+}
+.act-pill > span {
+  position: absolute;
+  display: block;
+  border-radius: 999px;
+  background: currentColor;
+  translate: -50% -50%;
+}
+
+@media (orientation: portrait) {
   .previews {
-    --print-width: min(74vw, (100cqh - 62px) * 1.55);
+    --print-width: min(74vw, 480px, (100cqh - 48px) * 1.55);
   }
 }
-@media (max-width: 360px) {
-  .elsewhere-footer p {
-    display: none;
-  }
-  .elsewhere-footer {
+@media (max-width: 767px) and (orientation: portrait) {
+  .act-three-footer {
     grid-template-columns: 1fr auto;
+    row-gap: 18px;
   }
-  .elsewhere-footer .horizon-display {
-    font-size: 32px;
+  .act-three-footer .horizon-display {
+    grid-column: 1 / -1;
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {
-  .elsewhere {
-    top: 39%;
+  .act-two {
+    gap: 12px;
+  }
+  .act-two a {
+    padding-block: 6px;
+  }
+  .act-three {
+    top: 38%;
     padding-bottom: 12px;
   }
-  .elsewhere-footer {
-    grid-template-columns: 1fr auto;
+  .act-three-footer .horizon-display {
+    font-size: 28px;
   }
-  .elsewhere-footer .horizon-display {
-    font-size: 32px;
+  .act-three-footer a {
+    height: 40px;
   }
   .previews {
-    --print-width: min(27vw, (100cqh - 56px) * 1.55);
+    --print-width: min(27vw, (100cqh - 46px) * 1.55);
   }
-  [data-act="2"] nav {
-    margin-top: 12px;
-  }
-  [data-act="2"] a {
-    padding-block: 6px;
+  .preview-caption {
+    margin-top: 6px;
+    font-size: 1.15rem;
   }
 }

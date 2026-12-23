@@ -11,7 +11,7 @@
 /** Which side of its rim the dark body is on. */
 type Limb = "below" | "above";
 
-interface HorizonPose {
+export interface HorizonPose {
   limb: Limb;
   /** Rim height at the screen's centre. */
   rimY: number;
@@ -32,15 +32,14 @@ type Anchor = Shape & { p: number };
 const FIELDS = ["rimY", "curvature", "plumeCenter", "plumeEdge", "coreLoss", "palette"] as const;
 
 // Two continuous sweeps, each one spline through measured anchors: ref_01 at
-// p=0, ref_02 at 0.28, ref_04 at 0.72, ref_05 at 1. The repeated anchors at
-// either end are holds, so the landing and final frames settle exactly.
-// Between the sweeps the screen is all body.
+// p=0, ref_02 at 0.28, ref_04 at 0.72, ref_05 at 1. Neither end holds, so the
+// light answers the first and last pixel of scroll. Between the sweeps the
+// screen is all body.
 const SWEEPS: readonly { limb: Limb; anchors: readonly Anchor[] }[] = [
   {
     limb: "below",
     anchors: [
       { p: 0.0, rimY: 0.761, curvature: 0.678, plumeCenter: 0.338, plumeEdge: 0.19, coreLoss: 0.21, palette: 0 },
-      { p: 0.04, rimY: 0.761, curvature: 0.678, plumeCenter: 0.338, plumeEdge: 0.19, coreLoss: 0.21, palette: 0 },
       { p: 0.28, rimY: 0.373, curvature: 0.498, plumeCenter: 0.43, plumeEdge: 0.25, coreLoss: 0.2, palette: 0.5 },
       { p: 0.45, rimY: -0.55, curvature: 0.4, plumeCenter: 0.45, plumeEdge: 0.26, coreLoss: 0.19, palette: 0.6 },
     ],
@@ -50,7 +49,6 @@ const SWEEPS: readonly { limb: Limb; anchors: readonly Anchor[] }[] = [
     anchors: [
       { p: 0.55, rimY: 1.62, curvature: 0.42, plumeCenter: 0.24, plumeEdge: 0.14, coreLoss: 0.1, palette: 0.7 },
       { p: 0.72, rimY: 0.6, curvature: 0.394, plumeCenter: 0.26, plumeEdge: 0.15, coreLoss: 0.12, palette: 0.8 },
-      { p: 0.95, rimY: 0.063, curvature: 0.04, plumeCenter: 0.343, plumeEdge: 0.194, coreLoss: 0.16, palette: 1 },
       { p: 1.0, rimY: 0.063, curvature: 0.04, plumeCenter: 0.343, plumeEdge: 0.194, coreLoss: 0.16, palette: 1 },
     ],
   },
@@ -105,25 +103,25 @@ export function poseAt(p: number): HorizonPose {
   return pose;
 }
 
+/** The narrowest scene, in screen heights. */
+export const NARROWEST = 0.95;
+
 /**
  * How wide the scene is, in screen heights. Landscape screens see the whole
  * measured 16:10 composition at true scale; narrow screens see it squeezed
  * horizontally rather than cropped to a nearly flat sliver of rim.
  */
 export function frameWidth(aspect: number): number {
-  return Math.max(aspect, 0.95);
+  return Math.max(aspect, NARROWEST);
 }
 
 /**
- * The plume's bell across x: exp(-(|x| / scale)^crown). crown 2 is a Gaussian;
- * higher flattens the top into a fuller dome. The scale keeps the measured
- * shoulder fixed (bell = 0.397 at x = 0.48H, a fifth of the way in on 16:10),
- * so changing the crown reshapes the top without moving the fit elsewhere.
+ * The plume's bell across x: exp(-(|x| / scale)^crown). A crown of 2 is a
+ * Gaussian; higher flattens the top into a fuller dome. The scale puts the
+ * measured shoulder (bell = 0.397) at x = 0.48H, a fifth of the way in on 16:10.
  */
-export const DEFAULT_CROWN = 2.7;
-export function bellScale(crown: number): number {
-  return 0.48 / Math.pow(-Math.log(0.397), 1 / crown);
-}
+const CROWN = 2.7;
+export const BELL = { crown: CROWN, scale: 0.48 / Math.pow(-Math.log(0.397), 1 / CROWN) };
 
 export const limbSign = (limb: Limb) => (limb === "below" ? 1 : -1);
 
@@ -133,6 +131,21 @@ export function litDistance(pose: HorizonPose, x: number, y: number): number {
   const sag = (pose.curvature * x * x) / (1 + Math.sqrt(Math.max(0, 1 - kx * kx)));
   const sign = limbSign(pose.limb);
   return sign * (pose.rimY + sign * sag - y);
+}
+
+export const INK = "#141413";
+export const PAPER_INK = "#f0efe9";
+
+/**
+ * How dark the screen is under some points, 0..1. Each point is [x, y] as
+ * fractions of the viewport (x from the centre, -0.5..0.5; y from the top).
+ */
+export function darknessAt(p: number, points: readonly (readonly [number, number])[]): number {
+  if (typeof window === "undefined") return 0;
+  const pose = poseAt(p);
+  const width = frameWidth(window.innerWidth / window.innerHeight);
+  const inside = points.map(([x, y]) => Math.min(1, Math.max(0, (0.012 - litDistance(pose, x * width, y)) / 0.024)));
+  return inside.reduce((a, b) => a + b, 0) / inside.length;
 }
 
 /**

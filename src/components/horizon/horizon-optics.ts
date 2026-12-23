@@ -7,8 +7,10 @@
 // fully feathered into bone (1). Inside, `t` is depth below the rim as a
 // fraction of INSIDE_DEPTH.
 
+import type { HorizonPose } from "./horizon-pose";
+
 type Hex = `#${string}`;
-type Stop = readonly [t: number, hex: Hex];
+export type Stop = readonly [t: number, hex: Hex];
 
 const BONE: Hex = "#eeeeea";
 const MIDNIGHT: Hex = "#090810";
@@ -41,7 +43,7 @@ const DOME_PLUME: readonly Stop[] = [
 
 // Act 3 (ref_05, bottom light): centre column, rim y=0.063, bone at u=0.343H.
 // Hotter and more saturated than act 1: the sun is closer to the limb.
-const HANGING_PLUME: readonly Stop[] = [
+export const HANGING_PLUME: readonly Stop[] = [
   [0.0, "#fdf8ee"],
   [0.031, "#fbf4e4"],
   [0.085, "#fce8c7"],
@@ -78,7 +80,7 @@ const DOME_BODY: readonly Stop[] = [
   [1.0, MIDNIGHT],
 ];
 
-const HANGING_BODY: readonly Stop[] = [
+export const HANGING_BODY: readonly Stop[] = [
   [0.0, "#2f6a98"],
   [0.051, "#1f4f78"],
   [0.173, "#0d284a"],
@@ -124,4 +126,27 @@ export function bakeLut(): Uint8Array<ArrayBuffer> {
     }
   });
   return data;
+}
+
+/** The thin line of light sitting on the limb. */
+export const GLINT: Hex = "#d9f9ff";
+
+/**
+ * The same light as a CSS gradient, without the bell or any motion. Given in
+ * viewport units, so the server can render it into the first paint. `across`
+ * is how wide one screen height of the scene is drawn.
+ */
+export function cssHorizon({ limb, rimY, curvature, plumeCenter, plumeEdge }: HorizonPose, across: string): string {
+  const [plume, body] = limb === "below" ? [DOME_PLUME, DOME_BODY] : [HANGING_PLUME, HANGING_BODY];
+  const radius = 1 / curvature;
+  const centre = limb === "below" ? rimY + radius : rimY - radius;
+  const depth = (plumeCenter + plumeEdge) / 2;
+  const stop = (hex: Hex, outward: number) => `${hex} ${(100 * (1 + outward / radius)).toFixed(3)}%`;
+  const stops = [
+    ...body.map(([t, hex]) => stop(hex, -t * INSIDE_DEPTH)).reverse(),
+    stop(GLINT, 0.001),
+    ...plume.slice(1).map(([t, hex]) => stop(hex, t * depth)),
+  ];
+  const size = `calc(${across} * ${radius.toFixed(4)}) ${(100 * radius).toFixed(3)}dvh`;
+  return `radial-gradient(${size} at 50% ${(100 * centre).toFixed(3)}dvh, ${stops.join(", ")})`;
 }
