@@ -1,5 +1,6 @@
 import type * as THREE from "three";
 import type { Surfaces } from "../surfaces";
+import type { GameThemes } from "./game-themes";
 
 export type Kit = {
   surfaces: Surfaces;
@@ -7,6 +8,8 @@ export type Kit = {
   refresh(): void;
   /** Start or stop the record. The page owns this state so the card and the deck agree. */
   toggleDeck(): void;
+  /** Which game is selected and which theme plays. The shelf and its label share it. */
+  themes: GameThemes;
 };
 
 export type Tick = {
@@ -31,6 +34,8 @@ export type Artifact = {
   tick?(tick: Tick): boolean;
   /** A click on the artifact while the camera is on it. */
   press?(hit: THREE.Intersection): void;
+  /** The pointer moved over the artifact, or off it, while the camera is on it. */
+  hover?(hit: THREE.Intersection | null): void;
   /** A physical key while the camera is on it. Return true when it is used. */
   key?(code: string, down: boolean): boolean;
   /** Stop what the scene graph does not own, such as audio. */

@@ -328,7 +328,7 @@ function gamepad() {
   return { body, parts: mergeGeometries(parts) };
 }
 
-export function gamesShelf({ surfaces: s }: Kit): Artifact {
+export function gamesShelf({ surfaces: s, refresh, themes }: Kit): Artifact {
   const object = new THREE.Group();
   const { width, height, depth } = BOARD;
   object.add(
@@ -388,7 +388,7 @@ export function gamesShelf({ surfaces: s }: Kit): Artifact {
     }
     object.add(group);
     const back = Math.sin(LEAN) * CASE.height + Math.sin(Math.abs(turn)) * (CASE.width / 2) + 0.0015;
-    return { group, x, turn, back, out: 0 };
+    return { mark: game.mark, group, x, turn, back, out: 0 };
   });
   const place = ({ group, x, turn, back, out }: (typeof cases)[number]) => {
     const t = smooth(out);
@@ -397,19 +397,20 @@ export function gamesShelf({ surfaces: s }: Kit): Artifact {
   };
   cases.forEach(place);
 
-  let picked: THREE.Group | null = null;
+  const markAt = (hit: THREE.Intersection | null) =>
+    cases.find(({ group }) => group === hit?.object.parent)?.mark ?? null;
   return {
     object,
-    press(hit) {
-      const found = cases.find(({ group }) => group === hit.object.parent);
-      picked = found && found.group !== picked ? found.group : null;
-    },
+    press: (hit) => themes.select(markAt(hit)),
+    hover: (hit) => themes.hover(markAt(hit)),
+    // The label can pull a case out too, and the loop may be asleep.
+    dispose: themes.subscribe(refresh),
     tick({ dt, focused }) {
-      if (!focused) picked = null;
+      const { selected } = themes.state();
       let moving = false;
       for (const item of cases) {
         const step = dt / 0.6;
-        const next = item.group === picked ? Math.min(1, item.out + step) : Math.max(0, item.out - step);
+        const next = focused && item.mark === selected ? Math.min(1, item.out + step) : Math.max(0, item.out - step);
         if (next === item.out) continue;
         item.out = next;
         place(item);
