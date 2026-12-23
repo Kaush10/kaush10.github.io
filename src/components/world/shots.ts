@@ -20,10 +20,10 @@ const shots: Record<StopId, Shot> = {
   overview: { target: [0.02, 0.17, -0.12], yaw: 0.2, pitch: 0.19, width: 2.12, height: 1 },
   keyboard: { target: [-0.02, 0.02, 0.2], yaw: -0.12, pitch: 0.8, width: 0.46, height: 0.24 },
   riduMonitor: { target: [-0.04, 0.178, -0.12], yaw: 0.3, pitch: 0.1, width: 0.5, height: 0.44 },
-  thorHandheld: { target: [0.36, 0.085, 0.09], yaw: -0.24, pitch: 0.42, width: 0.33, height: 0.29 },
+  thorHandheld: { target: [0.365, 0.054, 0.1], yaw: -0.24, pitch: 0.62, width: 0.3, height: 0.31 },
   turntable: { target: [-0.7, 0.125, -0.1], yaw: 0.34, pitch: 0.46, width: 0.64, height: 0.55 },
   gamesShelf: { target: [0.53, 0.5, -0.36], yaw: -0.26, pitch: 0.06, width: 0.74, height: 0.42 },
-  deskIndex: { target: [0.71, 0.07, 0.07], yaw: -0.2, pitch: 0.6, width: 0.46, height: 0.32 },
+  deskIndex: { target: [0.73, 0.07, 0.07], yaw: -0.2, pitch: 0.6, width: 0.46, height: 0.32 },
 };
 
 /** A phone looks down the length of the desk, so the row of objects stacks up the screen. */

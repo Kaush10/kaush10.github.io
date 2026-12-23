@@ -26,7 +26,7 @@ const places: Record<ArtifactId, { at: [number, number, number]; turn: number }>
   riduMonitor: { at: [-0.04, 0, -0.17], turn: 0.04 },
   keyboard: { at: [-0.02, 0, 0.2], turn: -0.03 },
   thorHandheld: { at: [0.36, 0, 0.09], turn: -0.2 },
-  deskIndex: { at: [0.7, 0, 0.07], turn: -0.14 },
+  deskIndex: { at: [0.72, 0, 0.07], turn: -0.14 },
   gamesShelf: { at: [0.52, 0.4, -0.46], turn: 0 },
 };
 

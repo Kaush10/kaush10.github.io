@@ -1,118 +1,203 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { block, mesh, metricUV } from "../surfaces";
+import { block, drawn, mesh, metricUV } from "../surfaces";
 import { ease, type Artifact, type Kit } from "./kit";
 import { circle, lens, roundedRect, slab, turned } from "./ridu-monitor";
 
-// Each half is built flat, as it is drawn: x right, y up, face at z = 0, hinge axis along x through the origin.
-// UNIT is one pixel of that drawing.
-const WIDTH = 0.26;
-const UNIT = WIDTH / 596;
-const LID = 355 * UNIT;
-const BODY = 239 * UNIT;
-const GAP = 0.0044;
-const HINGE = new THREE.Vector3(0, 0.0313, -0.019);
-const REST = THREE.MathUtils.degToRad(6);
-const OPEN = THREE.MathUtils.degToRad(118);
-const bodyPose = new THREE.Matrix4().makeRotationX(REST - Math.PI / 2).setPosition(HINGE);
-const lidPose = new THREE.Matrix4().makeRotationX(REST + Math.PI / 2 - OPEN).setPosition(HINGE);
+// Built in millimetres from three photographs of the device, then scaled. The lit lower panel gave them their scale.
+// The deck is drawn flat round the centre of its screen: x right, y toward the hinge, face at z = 0.
+// The lid is drawn the same way round the hinge axis. The device is 150 mm wide and stands here at 1.6 times that.
+const SCALE = 0.0016;
+const WIDTH = 150;
+const FRONT = -45.5;
+const AXIS = { y: 42.5, z: 1.5 };
+const BARREL = 6.3;
+const REACH = AXIS.y - FRONT;
+const LID_FACE = 0.7;
+const LID_MIDDLE = (BARREL + 0.3 + REACH) / 2;
+const REST = THREE.MathUtils.degToRad(5);
+const OPEN = THREE.MathUtils.degToRad(126);
 
-const STICKS = [
-  [-233 * UNIT, 49.5 * UNIT],
-  [232 * UNIT, -44.5 * UNIT],
-] as const;
-const PIVOT = -0.005;
+const HINGE = new THREE.Vector3(0, REACH * Math.sin(REST) + 15 * Math.cos(REST), -40);
+const pose = (tilt: number) => new THREE.Matrix4().makeRotationX(tilt).setPosition(HINGE).premultiply(new THREE.Matrix4().makeScale(SCALE, SCALE, SCALE));
+const lidPose = pose(REST + Math.PI / 2 - OPEN);
+const deckPose = pose(REST - Math.PI / 2).multiply(new THREE.Matrix4().makeTranslation(0, -AXIS.y, -AXIS.z));
+
+type Point = readonly [x: number, y: number];
+const STICKS: Point[] = [[-57, 14.2], [56.7, -14.3]];
+const PAD: Point = [-56, -14.5];
+const BUTTONS: Point = [58, 15.3];
+const BUTTON_REACH = 8.75;
+/** Two function keys under the hinge, then two menu keys above the front lip. */
+const KEYS: Point[] = [[-46.5, 31.2], [46.5, 31.2], [-47, -35], [46.5, -35]];
+const SPEAKERS: Point[] = [[-59.5, -35.3], [59.5, -35.3]];
+const WELL = 12.35;
+const FLOOR = -1.1;
+const PIVOT = -4.8;
 
 type Panel = { width: number; height: number; radius: number; y: number };
-const mainScreen: Panel = { width: 548 * UNIT, height: 308 * UNIT, radius: 14 * UNIT, y: 0 };
-const lowerScreen: Panel = { width: 334 * UNIT, height: 187 * UNIT, radius: 12 * UNIT, y: 3 * UNIT };
+/** 6 inches at 16:9, and 3.92 inches at 1240 by 1080. */
+const mainScreen: Panel = { width: 132.8, height: 74.7, radius: 3, y: LID_MIDDLE };
+const lowerScreen: Panel = { width: 75.1, height: 65.4, radius: 1.5, y: 0 };
 
-/** The bezel is an even border round the picture. `grow` is negative to sit inside its cut-out. */
-const border = ({ width, height, radius, y }: Panel, grow = 0) => {
-  const margin = 7 * UNIT + grow;
-  return roundedRect(width + margin * 2, height + margin * 2, radius + margin).map((point) => point.setY(point.y + y));
-};
+const at = (outline: THREE.Vector2[], x: number, y: number) => outline.map((point) => new THREE.Vector2(point.x + x, point.y + y));
 
-function halves() {
-  const lid = [
-    slab(roundedRect(WIDTH, LID, 38 * UNIT), 0.0042, 0.0014, [border(mainScreen)]).translate(0, 0, -0.0046),
-    slab(roundedRect(WIDTH, LID, 38 * UNIT), 0.0069, 0.0025).translate(0, 0, -0.0115),
-  ];
-  const wells = STICKS.map(([x, y]) => circle(0.0166, x, y, 64));
-  const body = [
-    slab(roundedRect(WIDTH, BODY, 58 * UNIT, 32 * UNIT), 0.0058, 0.0016, [border(lowerScreen), ...wells]).translate(0, 0, -0.0062),
-    slab(roundedRect(WIDTH, BODY, 58 * UNIT, 32 * UNIT), 0.0118, 0.004).translate(0, 0, -0.018),
-  ];
-  return [
-    ...lid.map((part) => part.translate(0, GAP + LID / 2, 0).applyMatrix4(lidPose)),
-    ...body.map((part) => part.translate(0, -GAP - BODY / 2, 0).applyMatrix4(bodyPose)),
-  ];
-}
-
-function hinge() {
-  const barrel = (from: number, to: number) => {
-    const length = to - from;
-    return turned([[0, 0], [0.0039, 0], [0.0045, 0.0006], [0.0045, length - 0.0006], [0.0039, length], [0, length]], 40)
-      .rotateY(Math.PI / 2)
-      .translate(from, 0, 0);
-  };
-  const lid = [barrel(-0.0785, 0.0785), block(0.15, 0.009, 0.0075, 0.0015).translate(0, 0.0045, -0.0054)];
-  const body = [barrel(-0.1012, -0.0791), barrel(0.0791, 0.1012)];
-  for (const side of [-1, 1]) {
-    body.push(
-      block(0.018, 0.009, 0.009, 0.0015).translate(side * 0.0902, -0.0045, -0.0062),
-      block(0.019, 0.011, 0.0054, 0.002).translate(side * 0.1125, -GAP - 0.0008, -0.0068),
-      block(0.019, 0.015, 0.0062, 0.0026).translate(side * 0.1125, -GAP + 0.0004, -0.0132),
+/** An outline through corners that each have their own radius, counter-clockwise. */
+const rounded = (corners: [x: number, y: number, radius: number][]) =>
+  corners.flatMap(([x, y, radius], i) => {
+    const corner = new THREE.Vector2(x, y);
+    const [before, after] = [corners[(i || corners.length) - 1], corners[(i + 1) % corners.length]].map(([nx, ny]) =>
+      new THREE.Vector2(nx, ny).sub(corner).normalize(),
     );
-  }
-  return [...lid.map((part) => part.applyMatrix4(lidPose)), ...body.map((part) => part.applyMatrix4(bodyPose))];
-}
+    const reach = radius / Math.tan(Math.acos(before.dot(after)) / 2);
+    return new THREE.QuadraticBezierCurve(before.multiplyScalar(reach).add(corner), corner, after.multiplyScalar(reach).add(corner)).getPoints(8);
+  });
 
-/** Everything moulded in black: bezels, wells, buttons, feet and the cable. */
-function trim() {
-  const lid = slab(border(mainScreen, -0.0002), 0.003, 0.0003).translate(0, GAP + LID / 2, -0.0044);
-  const face = [slab(border(lowerScreen, -0.0002), 0.0046, 0.0003).translate(0, 0, -0.006)];
-  for (const [x, y] of STICKS) {
-    face.push(turned([[0.0164, -0.006], [0.0164, -0.0014], [0.016, -0.001], [0.0155, -0.0012], [0.0102, PIVOT], [0, PIVOT]], 64).translate(x, y, 0));
-  }
-  const [arm, half] = [32.5 * UNIT, 11.5 * UNIT];
-  const cross = [[half, -arm], [half, -half], [arm, -half], [arm, half], [half, half], [half, arm], [-half, arm], [-half, half], [-arm, half], [-arm, -half], [-half, -half], [-half, -arm]];
-  face.push(slab(cross.map(([x, y]) => new THREE.Vector2(x, y)), 0.0036, 0.0008).translate(STICKS[0][0], STICKS[1][1], -0.0014));
-  for (let i = 0; i < 4; i++) {
-    const angle = (i * Math.PI) / 2;
-    face.push(
-      turned([[0.0051, -0.001], [0.0051, 0.0008], [0.0048, 0.0013], [0.0041, 0.0016], [0, 0.0018]], 40).translate(
-        STICKS[1][0] + 21 * UNIT * Math.cos(angle),
-        STICKS[0][1] + 21 * UNIT * Math.sin(angle),
-        0,
-      ),
-    );
-  }
-  const boot = block(0.0115, 0.017, 0.0064, 0.0024).translate(0.045, 0.0115, -0.0112);
-
-  const route = [
-    [0.045, 0.0221, -0.036], [0.045, 0.0226, -0.042], [0.0465, 0.0185, -0.052], [0.053, 0.0075, -0.065], [0.066, 0.0027, -0.074],
-    [0.09, 0.0023, -0.077], [0.118, 0.0022, -0.07], [0.142, 0.0022, -0.066], [0.156, 0.0022, -0.076], [0.153, 0.0022, -0.094],
-    [0.132, 0.0022, -0.106], [0.09, 0.0022, -0.11], [0.03, 0.0022, -0.109], [-0.012, 0.0026, -0.107],
-  ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
-  const cable = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(route, false, "centripetal"), 140, 0.0021, 10).toNonIndexed();
-  const feet = [-1, 1].flatMap((side) => [
-    metricUV(new THREE.CylinderGeometry(0.006, 0.0055, 0.004, 28).toNonIndexed().translate(side * 0.095, 0.002, 0.07)),
-    block(0.03, 0.0135, 0.007, 0.002).translate(side * 0.082, 0.00675, 0.002),
+/** The glass over the whole deck, cut back round the lip in the middle of the front edge. */
+const deckGlass = (gap: number) => {
+  const [side, front, back, lip, step] = [73.7 - gap, FRONT + 1.3 + gap, 35.6 - gap, 27 + gap, -37 + gap];
+  return rounded([
+    [-side, front, 7.7], [-lip, front, 0.8], [-lip, step, 1.2], [lip, step, 1.2], [lip, front, 0.8], [side, front, 7.7], [side, back, 1], [-side, back, 1],
   ]);
+};
+const lidGlass = (gap: number) => at(roundedRect(147.4 - gap * 2, 79 - gap * 2, 1, 7.8), 0, LID_MIDDLE);
+const lidOutline = at(roundedRect(WIDTH, REACH - BARREL - 0.3, 1.4, 9), 0, LID_MIDDLE);
+
+/** A barrel along x. Its ends are eased by their own amount. */
+function barrel(from: number, to: number, start: number, end: number) {
+  const length = to - from;
+  const ease = (radius: number, side: 0 | 1) =>
+    Array.from({ length: 7 }, (_, i): [number, number] => {
+      const angle = ((side ? 6 - i : i) / 6) * (Math.PI / 2);
+      const along = radius * (1 - Math.sin(angle));
+      return [BARREL - radius * (1 - Math.cos(Math.PI / 2 - angle)), side ? length - along : along];
+    });
+  return turned([[0, 0], ...ease(start, 0), ...ease(end, 1), [0, length]], 56).rotateY(Math.PI / 2).translate(from, 0, 0);
+}
+
+/** Stand a part that faces +z on the front edge. */
+const onFront = (part: THREE.BufferGeometry, x: number) => part.rotateX(Math.PI / 2).translate(x, FRONT + 0.3, -6.6);
+
+function lidShell() {
   return [
-    lid.applyMatrix4(lidPose),
-    ...face.map((part) => part.translate(0, -GAP - BODY / 2, 0).applyMatrix4(bodyPose)),
-    boot.applyMatrix4(bodyPose),
-    metricUV(cable),
-    block(0.018, 0.0064, 0.0115, 0.0024).translate(-0.02, 0.0032, -0.1068),
-    ...feet,
+    slab(lidOutline, 4, 0.4, [lidGlass(0)]).translate(0, 0, LID_FACE - 4),
+    slab(lidOutline, 6.3, 2.6).translate(0, 0, LID_FACE - 7.5),
+    barrel(-53, 53, 0.4, 0.4),
+    // The back of the lid runs down into the barrel.
+    block(105.6, 10, 5, 0.6).translate(0, 4.6, -3.8),
   ];
 }
 
-const plugs = () => [
-  block(0.0084, 0.009, 0.0028, 0.0013).translate(0.045, 0.0005, -0.0112).applyMatrix4(bodyPose),
-  block(0.009, 0.0028, 0.0084, 0.0013).translate(-0.032, 0.0032, -0.1068),
+function deckShell() {
+  const outline = (inset: number, back: number, corner: number) =>
+    at(roundedRect(WIDTH - inset * 2, back - FRONT - inset, 9 - inset, corner), 0, (back + FRONT + inset) / 2);
+  const wells = STICKS.map(([x, y]) => circle(WELL, x, y, 64));
+  const parts = [
+    slab(outline(0, 37, 2), 7, 0.4, [deckGlass(0)]).translate(0, 0, -7),
+    slab(outline(0.6, 36.6, 2), 6, 0.1, wells).translate(0, 0, FLOOR - 6),
+    slab(outline(0, AXIS.y + BARREL, 5), 8.3, 1.6).translate(0, 0, -13.5),
+    // Volume, power, the collar of the port, and the card slot
+    onFront(slab(roundedRect(20, 3.4, 1.6), 0.9, 0.3), -41),
+    onFront(slab(roundedRect(9.5, 3.4, 1.6), 0.9, 0.3), -20),
+    onFront(slab(roundedRect(11.4, 4.8, 2.3), 0.6, 0.2), 0),
+    onFront(turned([[2.9, 0], [2.9, 0.4], [2.5, 0.6], [2, 0.4], [1.8, 0], [1.8, -1.4], [0, -1.4]], 40), 17),
+    onFront(slab(roundedRect(18, 4.4, 2.1), 0.6, 0.2), 34),
+    slab(roundedRect(11, 4.4, 0.9), 0.6, 0.15).translate(0, -41.2, -0.3),
+  ];
+  for (const side of [-1, 1]) {
+    parts.push(
+      (side < 0 ? barrel(-74.6, -53.4, 2.8, 0.4) : barrel(53.4, 74.6, 0.4, 2.8)).translate(0, AXIS.y, AXIS.z),
+      block(21.2, 12.4, 10, 2.4).translate(side * 64, AXIS.y, -3.1),
+      // A shoulder button wraps the corner. The trigger hangs below it and lifts the back of the deck.
+      block(24.5, 12, 4.4, 1.7).translate(side * 64, 47, -9),
+      slab(roundedRect(21, 11, 1.2, 9), 10, 1.6).rotateX(-Math.PI / 2).translate(side * 63.8, 41, -16),
+    );
+  }
+  return parts;
+}
+
+/** Everything a finger touches, the wells, and the bumpers. */
+function controls() {
+  const cap = (radius: number, height: number) =>
+    turned([[radius, FLOOR], [radius, height - 0.6], [radius - 0.3, height - 0.2], [radius - 0.9, height], [0, height]], 40);
+  const petal = slab(rounded([[0, 0.45, 0.2], [4.1, 4.55, 0.4], [4.1, 10.2, 1], [-4.1, 10.2, 1], [-4.1, 4.55, 0.4]]), 3.1, 0.5);
+  return [
+    ...STICKS.map(([x, y]) => turned([[WELL - 0.05, FLOOR], [11.7, -1.5], [10.1, -4.5], [9.8, PIVOT], [0, PIVOT]], 64).translate(x, y, 0)),
+    ...[0, 1, 2, 3].flatMap((turn) => [
+      petal.clone().rotateZ((turn * Math.PI) / 2).translate(...PAD, FLOOR),
+      cap(4.2, 1.8).translate(...around(turn), 0),
+    ]),
+    ...KEYS.map(([x, y]) => cap(2.4, 0.8).translate(x, y, 0)),
+    ...[-20, 20].map((x) => turned([[2.1, -0.2], [2.1, 0.4], [1.7, 0.7], [0, 0.8]], 32).translate(x, -41.2, 0)),
+  ];
+}
+
+/** The four buttons, from the right and counter-clockwise: A, X, Y, B. */
+const around = (turn: number): [number, number] => [
+  BUTTONS[0] + BUTTON_REACH * Math.round(Math.cos((turn * Math.PI) / 2)),
+  BUTTONS[1] + BUTTON_REACH * Math.round(Math.sin((turn * Math.PI) / 2)),
+];
+
+function stick() {
+  const grip = new THREE.Shape(circle(1, 0, 0, 80).map((point, i) => point.multiplyScalar(i % 2 ? 6.7 : 7.05)));
+  return finished([
+    turned([[3, 0], [3, 3.6], [6.1, 4.2], [6.7, 4.8], [6.7, 7.2], [6.2, 8], [5.5, 8.2], [4.9, 7.9], [2.8, 7.5], [0, 7.4]], 56),
+    new THREE.ExtrudeGeometry(grip, { depth: 2.2, bevelEnabled: false }).translate(0, 0, 4.9),
+  ]);
+}
+
+/** One USB cable, from the middle of the front edge, round the right side and over the back of the desk. */
+function cable() {
+  const boot = [
+    block(10.6, 21, 6.4, 2.4).translate(0, FRONT - 12.4, -6.6),
+    block(6.4, 7, 4.8, 1.8).translate(0, FRONT - 25, -6.6),
+  ];
+  const leave = [-26, -34].map((y) => new THREE.Vector3(0, FRONT + y, -6.6).applyMatrix4(deckPose).divideScalar(SCALE));
+  const desk = [[4, 1.9, 90], [22, 1.9, 99], [50, 1.9, 96], [74, 1.9, 77], [84, 1.9, 40], [84, 1.9, -20], [92, 1.9, -90], [110, 1.9, -180], [118, 1.9, -270], [119, 1.9, -340], [119, -3, -354], [119, -60, -357]];
+  const route = new THREE.CatmullRomCurve3([...leave, ...desk.map(([x, y, z]) => new THREE.Vector3(x, y, z))], false, "centripetal");
+  return [
+    finished(boot).applyMatrix4(deckPose),
+    finished([new THREE.TubeGeometry(route, 200, 1.9, 10).toNonIndexed()], 1).scale(SCALE, SCALE, SCALE),
+  ];
+}
+
+/** Merge parts and lay their material out in metres, whatever unit they were built in. */
+function finished(parts: THREE.BufferGeometry[], unit = SCALE) {
+  const whole = metricUV(mergeGeometries(parts));
+  const uv = whole.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * unit, uv.getY(i) * unit);
+  return whole;
+}
+
+const LEGENDS = { width: 512, height: 224 };
+type Cell = [x: number, y: number, width: number, height: number];
+/** White print and pad-printed grey, one sheet for the whole device. */
+const legends = () =>
+  drawn(LEGENDS.width, LEGENDS.height, (ctx) => {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#eceef0";
+    ctx.font = "600 104px Arial, sans-serif";
+    [..."AXYB"].forEach((letter, i) => ctx.fillText(letter, 64 + i * 128, 70));
+    ctx.fillStyle = "#666a70";
+    ctx.font = "600 60px Arial, sans-serif";
+    ctx.fillText("AYN", 96, 178);
+    ctx.fillText("TF CARD", 352, 178);
+  });
+
+function label([x, y, width, height]: Cell, size: number) {
+  const plane = new THREE.PlaneGeometry(size, (size * height) / width).toNonIndexed();
+  const uv = plane.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, (x + uv.getX(i) * width) / LEGENDS.width, 1 - (y + (1 - uv.getY(i)) * height) / LEGENDS.height);
+  }
+  return plane;
+}
+
+const print = () => [
+  ...[0, 1, 2, 3].map((turn) => label([turn * 128, 0, 128, 128], 6.2).translate(...around(turn), 1.95)),
+  label([0, 132, 192, 92], 8.6).translate(0, -41.2, 0.45),
+  onFront(label([200, 132, 304, 92], 13).translate(0, 0, 0.75), 34),
 ];
 
 /** A rounded pane with UVs from 0 to 1. */
@@ -127,9 +212,6 @@ function pane(outline: THREE.Vector2[]) {
   }
   return geometry;
 }
-
-const onLid = (geometry: THREE.BufferGeometry, z: number) => geometry.translate(0, GAP + LID / 2, z).applyMatrix4(lidPose);
-const onBody = (geometry: THREE.BufferGeometry, z: number) => geometry.translate(0, -GAP - BODY / 2, z).applyMatrix4(bodyPose);
 
 /** GLSL for a line through points, in order of the first coordinate. It stays level past both ends. */
 function path(name: string, points: [at: number, value: number][], bend = "clamp((t - A) / B, 0., 1.)") {
@@ -159,7 +241,7 @@ const landscapes = [
   path("bankRight", [[-0.12, 0.9], [0.215, 0.476], [0.358, 0.625], [0.41, 0.47], [0.47, 0.56]], curve),
 ].join("");
 
-const picture = /* glsl */ `
+const pictures = /* glsl */ `
   varying vec2 vUv;
   uniform float time, swap, panel;
   uniform vec2 look;
@@ -222,14 +304,16 @@ const picture = /* glsl */ `
   }
 
   void main() {
-    vec2 px = fwidth(vUv);
+    // The lower panel is nearly square, so it shows the middle of a picture instead of squeezing it.
+    vec2 uv = vec2(mix(vUv.x, .42 + (vUv.x - .5) * .646, panel), vUv.y);
+    vec2 px = fwidth(uv);
     float w = .6 * px.y + .8 * px.x;
     float dusk = .5 - .5 * cos(time * .14);
     vec3 cream = mix(vec3(1., .955, .86), vec3(1., .87, .67), dusk);
     // The incoming picture wipes down from the top edge, and both slide a little with it.
     float seam = 1. - swap;
     float fresh = step(seam, vUv.y) * step(.0001, swap);
-    vec2 p = vec2(vUv.x, vUv.y + .25 * (swap - fresh));
+    vec2 p = uv + vec2(0., .25 * (swap - fresh));
     vec3 c = abs(panel - fresh) < .5 ? peaks(p, w, dusk, cream) : valley(p, w, dusk, cream);
     c += vec3(.5, .7, .9) * exp(-abs(vUv.y - seam) * 70.) * 3. * swap * (1. - swap);
     gl_FragColor = vec4(c * .94, 1.);
@@ -240,12 +324,35 @@ const SWAP_SECONDS = 0.45;
 
 export function thorHandheld({ surfaces: s }: Kit): Artifact {
   const object = new THREE.Group();
+  // The room is warm and black shows nothing but what it reflects, so a cooler reflection keeps it black.
+  const black = { specularColor: new THREE.Color("#a3bfff"), specularIntensity: 0.9 };
+  const shell = s.finish(s.sheets.blast, 0.14, { color: "#17191c", roughness: 0.5, ...black });
+  const grips = s.finish(s.sheets.blast, 0.2, { color: "#131416", roughness: 0.62, ...black });
+  const face = new THREE.MeshPhysicalMaterial({ color: "#040506", roughness: 0.2, ...black });
+  // Flat glass turns the whole window toward the camera at once, so the lid keeps only a trace of it.
+  const lidFace = face.clone();
+  lidFace.specularIntensity = 0.05;
+  const holes = [
+    ...STICKS.map(([x, y]) => circle(WELL, x, y, 64)),
+    circle(11.5, ...PAD),
+    circle(13.2, ...BUTTONS),
+    ...KEYS.map(([x, y]) => circle(2.8, x, y, 32)),
+    ...SPEAKERS.map(([x, y]) => at(roundedRect(11.5, 1.5, 0.74), x, y)),
+    circle(0.5, -47, 1, 16),
+  ];
+  const [boot, wire] = cable();
   object.add(
-    mesh(mergeGeometries(halves()), s.charcoal),
-    mesh(mergeGeometries(hinge()), s.graphite),
-    mesh(mergeGeometries(trim()), s.rubber),
-    mesh(mergeGeometries(plugs()), s.steel),
+    mesh(finished(lidShell()).applyMatrix4(lidPose), shell),
+    mesh(finished(deckShell()).applyMatrix4(deckPose), shell),
+    mesh(finished([slab(lidGlass(0.12), 1.1, 0.2).translate(0, 0, LID_FACE - 1.12)]).applyMatrix4(lidPose), lidFace),
+    mesh(finished([slab(deckGlass(0.12), 1.1, 0.2, holes).translate(0, 0, -1.12)]).applyMatrix4(deckPose), face),
+    mesh(finished(controls()).applyMatrix4(deckPose), grips),
+    mesh(boot, grips),
+    mesh(wire, s.rubber),
+    mesh(finished([block(8.4, 4, 2.6, 1.2).translate(0, FRONT - 1, -6.6)]).applyMatrix4(deckPose), s.steel),
   );
+  const ink = new THREE.MeshStandardMaterial({ map: legends(), transparent: true, depthWrite: false, roughness: 0.6 });
+  object.add(new THREE.Mesh(mergeGeometries(print()).applyMatrix4(deckPose), ink));
 
   const uniforms = { time: { value: 0 }, swap: { value: 0 }, look: { value: new THREE.Vector2() } };
   const screen = (geometry: THREE.BufferGeometry, panel: number) =>
@@ -254,32 +361,40 @@ export function thorHandheld({ surfaces: s }: Kit): Artifact {
       new THREE.ShaderMaterial({
         uniforms: { ...uniforms, panel: { value: panel } },
         vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-        fragmentShader: picture,
+        fragmentShader: pictures,
         toneMapped: false,
       }),
     );
-  const outline = ({ width, height, radius, y }: Panel) => roundedRect(width, height, radius).map((point) => point.setY(point.y + y));
-  const covers = mergeGeometries([onLid(pane(border(mainScreen, -0.0003)), -0.0006), onBody(pane(border(lowerScreen, -0.0003)), -0.0006)]);
-  const halos = mergeGeometries(
-    STICKS.map(([x, y]) => onBody(new THREE.TorusGeometry(0.015, 0.0007, 8, 72).translate(x, y, 0), -0.0012)),
-  );
-  // Flat glass turns the whole window toward the camera at once, where the visor's dome only catches a corner.
+  const picture = ({ width, height, radius, y }: Panel, z: number) => pane(at(roundedRect(width, height, radius), 0, y)).translate(0, 0, z);
+  const covers = mergeGeometries([
+    picture(mainScreen, LID_FACE + 0.4).applyMatrix4(lidPose),
+    picture(lowerScreen, 0.4).applyMatrix4(deckPose),
+  ]);
+  const halos = mergeGeometries(STICKS.map(([x, y]) => new THREE.RingGeometry(5.6, 9.8, 64).translate(x, y, PIVOT + 0.3)));
   const glass = lens(s);
-  glass.specularIntensity = 0.12;
+  glass.specularIntensity = 0.04;
   object.add(
-    screen(onLid(pane(outline(mainScreen)), -0.001), 0),
-    screen(onBody(pane(outline(lowerScreen)), -0.001), 1),
+    screen(picture(mainScreen, LID_FACE + 0.2).applyMatrix4(lidPose), 0),
+    screen(picture(lowerScreen, 0.2).applyMatrix4(deckPose), 1),
     new THREE.Mesh(covers, glass),
-    new THREE.Mesh(halos, new THREE.MeshBasicMaterial({ color: "#62d9ae", toneMapped: false })),
+    new THREE.Mesh(
+      halos.applyMatrix4(deckPose),
+      // Brightest at the foot of the stick, and gone where the wall of the well begins.
+      new THREE.ShaderMaterial({
+        vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+        fragmentShader: `varying vec2 vUv; void main() {
+          float r = length(vUv - .5) * 2.;
+          gl_FragColor = vec4(mix(vec3(.66, .97, 1.), vec3(.02, .16, .19), smoothstep(.74, 1., r)), 1.);
+        }`,
+        toneMapped: false,
+      }),
+    ),
   );
 
   const deck = new THREE.Group();
-  deck.applyMatrix4(bodyPose);
-  const stick = turned(
-    [[0.0036, 0], [0.0036, 0.0055], [0.0092, 0.0062], [0.0101, 0.0069], [0.0104, 0.008], [0.0102, 0.0094], [0.0095, 0.0102], [0.0084, 0.0104], [0.0074, 0.0099], [0.0045, 0.0091], [0, 0.0088]],
-    56,
-  );
-  const sticks = STICKS.map(([x, y]) => mesh(stick, s.rubber, x, y - GAP - BODY / 2, PIVOT));
+  deck.applyMatrix4(deckPose);
+  const thumb = stick();
+  const sticks = STICKS.map(([x, y]) => mesh(thumb, grips, x, y, PIVOT));
   deck.add(...sticks);
   object.add(deck);
 
