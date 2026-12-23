@@ -208,6 +208,7 @@ article { position: relative; padding: 28px 28px 12px; }
   .plaque .track { padding: 8px 0; }
   .plaque .games li { padding: 6px 0; }
   .plaque .games b { min-height: 24px; }
+  .plaque .games h3 + p { display: none; }
   .plaque .actions { display: flex; flex-wrap: wrap; column-gap: 20px; border-top: 1px solid var(--line); }
   .plaque .actions:empty { display: none; }
   .plaque .actions > * { flex: 1 1 auto; width: auto; border: 0; }
