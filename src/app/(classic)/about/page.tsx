@@ -1,3 +1,4 @@
+import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import { BioSpotlight } from "@/components/room/BioSpotlight";
 import { HeroOverlay } from "@/components/room/HeroOverlay";
 import {
@@ -29,6 +30,10 @@ const links = [
 ];
 
 export default function Room() {
+  return <PasskeyLockGate route="about"><RoomContent /></PasskeyLockGate>;
+}
+
+function RoomContent() {
   return (
     <main className="relative flex flex-1 flex-col bg-background">
       <FrameRails />

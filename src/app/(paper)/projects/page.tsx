@@ -1,3 +1,4 @@
+import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { PaperFrame } from "@/components/paper/PaperPage";
 import { ProjectIndex } from "@/components/paper/ProjectIndex";
@@ -9,6 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function Projects() {
+  return <PasskeyLockGate route="projects"><ProjectsContent /></PasskeyLockGate>;
+}
+
+function ProjectsContent() {
   const entries = listProjects().map(({ slug, title, summary, category, year, hero, draft }) => ({
     slug, title, summary, category, year, hero, draft,
   }));

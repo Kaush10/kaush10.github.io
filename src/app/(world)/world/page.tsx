@@ -1,3 +1,4 @@
+import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { World } from "@/components/world/World";
 import type { Entry } from "@/components/world/catalog";
@@ -31,5 +32,5 @@ const entries: Entry[] = [
 ];
 
 export default function WorldPage() {
-  return <World entries={entries} />;
+  return <PasskeyLockGate route="world" defaultLocked><World entries={entries} /></PasskeyLockGate>;
 }

@@ -6,3 +6,11 @@ compatibility_flags = ["nodejs_compat"]
 [[kv_namespaces]]
 binding = "SITE_CONTENT"
 id = "REPLACE_WITH_NAMESPACE_ID"
+
+[[durable_objects.bindings]]
+name = "SITE_ACCESS"
+class_name = "SiteAccess"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SiteAccess"]

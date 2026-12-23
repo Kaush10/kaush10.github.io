@@ -1,0 +1,145 @@
+// Build with NEXT_PUBLIC_SITE_ADMIN_API_URL=http://localhost:8793 first.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname, join } from "node:path";
+import { chromium } from "playwright-core";
+import { resolveStaticPath } from "./verify-world.mjs";
+import { SOFTWARE_GL, settled } from "./world/capture.mjs";
+import worker from "../workers/site-admin/src/index.mjs";
+import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
+
+const shots = process.argv[2] || ".verify-shots/passkeys";
+const origin = "http://localhost:3000";
+const env = memoryEnv();
+const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2",
+  ".wasm": "application/wasm", ".webp": "image/webp", ".glb": "model/gltf-binary", ".svg": "image/svg+xml" };
+const site = createServer(async (req, res) => {
+  const path = resolveStaticPath("out", req.url);
+  const file = path && await readFile(path).catch(() => null);
+  if (!file) return res.writeHead(404).end();
+  res.writeHead(200, { "Content-Type": mime[extname(path)] || "application/octet-stream" }).end(file);
+});
+const api = createServer(async (req, res) => {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const request = new Request("http://localhost:8793" + req.url, {
+    method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined,
+  });
+  const result = await worker.fetch(request, env);
+  res.writeHead(result.status, Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()));
+});
+
+const desktop = { width: 1440, height: 900 };
+const mobile = { width: 390, height: 844 };
+const browser = await chromium.launch({ channel: "chrome", headless: true, windowsHide: true, args: SOFTWARE_GL });
+const errors = [];
+async function fresh() {
+  const page = await browser.newPage({ viewport: desktop, deviceScaleFactor: 2, reducedMotion: "reduce" });
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("http://localhost:8792/**", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": origin }, json: { playlists: [] },
+  }));
+  return page;
+}
+
+async function authenticator(page, credential) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
+    protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
+    isUserVerified: true, automaticPresenceSimulation: true,
+  } });
+  if (credential) await cdp.send("WebAuthn.addCredential", { authenticatorId, credential });
+  return async () => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials[0];
+}
+
+async function capture(page, screen) {
+  for (const [device, size] of Object.entries({ desktop, mobile })) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), size.width);
+    await page.screenshot({ path: join(shots, screen + "-" + device + "@2x.png") });
+  }
+  await page.setViewportSize(desktop);
+}
+
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const gate = page => button(page, "Unlock with passkey").waitFor();
+async function coldVisit() {
+  const page = await fresh();
+  let models = 0;
+  page.on("request", req => { if (req.url().includes("/world/models/")) models++; });
+  await page.goto(origin + "/world/");
+  await gate(page);
+  assert.equal(await page.locator("canvas").count(), 0);
+  assert.equal(models, 0);
+  return page;
+}
+
+try {
+  await Promise.all([once(site.listen(3000, "127.0.0.1"), "listening"), once(api.listen(8793, "127.0.0.1"), "listening")]);
+  const admin = await coldVisit();
+  await capture(admin, "world");
+  console.log("Cold World locked with zero model requests.");
+  await admin.goto(origin + "/admin/");
+  await button(admin, "Sign in with passkey").waitFor();
+  await capture(admin, "login");
+  const readDevice = await authenticator(admin);
+  await admin.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await button(admin, "Sign in →").click();
+  await button(admin, "Access & Locks").click();
+  await admin.getByLabel("Device name").fill("Test Device");
+  await button(admin, "Connect passkey").click();
+  await admin.getByText("Test Device", { exact: true }).waitFor();
+  await button(admin, "Sign out").click();
+  assert.equal(await admin.evaluate(() => sessionStorage.length + localStorage.length), 0);
+  await button(admin, "Sign in with passkey").click();
+  await button(admin, "Access & Locks").click();
+  await admin.getByText("Test Device", { exact: true }).waitFor();
+  await capture(admin, "access");
+  console.log("Passphrase enrollment, sign-out and passkey-only Studio sign-in passed.");
+
+  const visitor = await coldVisit();
+  await authenticator(visitor, await readDevice());
+  await button(visitor, "Unlock with passkey").click();
+  await settled(visitor, "overview");
+  await visitor.goto(origin + "/admin/");
+  await button(visitor, "Sign out").waitFor();
+  await visitor.close();
+  console.log("Fresh-context passkey unlocked World in place and resumed Studio.");
+
+  const toggle = checked => admin.getByRole("switch", { name: "Lock World", checked });
+  await toggle(true).click();
+  await toggle(false).waitFor();
+  const guest = await fresh();
+  await guest.goto(origin + "/world/");
+  await settled(guest, "overview");
+  await guest.close();
+  await toggle(false).click();
+  await toggle(true).waitFor();
+  const locked = await coldVisit();
+  await locked.route("**/locks", route => route.abort(), { times: 1 });
+  await locked.reload();
+  await button(locked, "Retry").click();
+  await gate(locked);
+  console.log("Public World mounted, re-lock and offline retry passed.");
+  await admin.getByRole("switch", { name: "Lock Corp", exact: true }).click();
+  await admin.getByLabel("Corp lock note").fill("Revising the case study.");
+  await admin.locator(".route").filter({ hasText: "/projects/corp/" }).getByText("Save", { exact: true }).click();
+  await admin.getByText("Route saved.", { exact: true }).waitFor();
+  await locked.goto(origin + "/projects/corp/");
+  await locked.getByText("Revising the case study.").waitFor();
+  await locked.getByText("Use admin passphrase").click();
+  await locked.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await button(locked, "Unlock").click();
+  await locked.locator(".article-header").waitFor();
+  console.log("Individual project note and passphrase recovery passed.");
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  api.close();
+  site.close();
+}

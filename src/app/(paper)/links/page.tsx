@@ -1,3 +1,4 @@
+import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { listProjects } from "@/content/projects";
 import { PaperFrame } from "@/components/paper/PaperPage";
@@ -21,6 +22,10 @@ const detail = "text-right text-[13px] font-normal tracking-normal text-[#555550
 const primary = "flex-1 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 lg:py-4";
 
 export default function Links() {
+  return <PasskeyLockGate route="links"><LinksContent /></PasskeyLockGate>;
+}
+
+function LinksContent() {
   return (
     <PaperFrame current="/links/">
       <main className="pt-9 pb-4 lg:pt-[9vh] lg:pb-16">

@@ -1,7 +1,8 @@
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "./src/index.mjs";
-import { memoryKV } from "./memory-kv.mjs";
+import { memoryEnv } from "./memory-kv.mjs";
 import { articles } from "../../src/content/article-copy.mjs";
 import games from "../../src/content/games.json" with { type: "json" };
 
@@ -10,7 +11,7 @@ const local = "http://localhost:3000";
 const token = crypto.randomUUID();
 
 function fixture(options) {
-  const env = { SITE_CONTENT: memoryKV(), ADMIN_SECRET: token, ...options };
+  const env = memoryEnv({ ADMIN_SECRET: token, ...options });
   const query = async (path, { method = "GET", origin = site, auth = "Bearer " + token, headers, body } = {}) => {
     const pending = [];
     const request = new Request("https://worker.example" + path, {
@@ -60,6 +61,9 @@ test("one shared edge entry serves public content with request-specific CORS and
   assert.equal(first.headers.get("Access-Control-Allow-Origin"), null);
   assert.deepEqual((await first.json()).games, games.map(game => ({ ...game, coverUrl: null, audioSrc: null })));
   assert.equal(store.size, 1);
+  assert.equal((await put("locks", { routes: { world: { locked: false } } })).status, 200);
+  assert.equal(store.size, 0);
+  assert.equal((await (await query("/content")).json()).locks.routes.world.locked, false);
   const second = await query("/content?extra", { origin: local });
   assert.equal(second.headers.get("Access-Control-Allow-Origin"), local);
   assert.equal(second.headers.get("Vary"), "Origin");
@@ -147,4 +151,123 @@ test("publish is optional and dispatches only the main deployment", async t => {
   assert.match(url, /deploy\.yml\/dispatches$/);
   assert.equal(init.method, "POST");
   assert.deepEqual(JSON.parse(init.body), { ref: "main" });
+});
+const digest = bytes => createHash("sha256").update(bytes).digest();
+const encode = bytes => bytes.toString("base64url");
+
+function cbor(value) {
+  const head = (type, n) => Buffer.from(n < 24 ? [type + n] : n < 256 ? [type + 24, n] : [type + 25, n >> 8, n & 255]);
+  if (typeof value === "number") return value < 0 ? head(32, -1 - value) : head(0, value);
+  if (value instanceof Map) return Buffer.concat([head(160, value.size), ...Array.from(value).flat().map(cbor)]);
+  const bytes = Buffer.from(value);
+  return Buffer.concat([head(typeof value === "string" ? 96 : 64, bytes.length), bytes]);
+}
+
+function device(query, rsa = false) {
+  const id = randomBytes(32);
+  const { privateKey, publicKey } = rsa ? generateKeyPairSync("rsa", { modulusLength: 2048 })
+    : generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const part = name => Buffer.from(publicKey.export({ format: "jwk" })[name], "base64url");
+  const cose = new Map(rsa ? [[1, 3], [3, -257], [-1, part("n")], [-2, part("e")]]
+    : [[1, 2], [3, -7], [-1, 1], [-2, part("x")], [-3, part("y")]]);
+  async function ceremony(register, { origin = site, rp = "kaushrajesh.com", flags = 5, count = 0, tamper } = {}) {
+    const base = register ? "/admin/passkeys/register/" : "/auth/passkey/";
+    const post = (path, body) => query(base + path, {
+      method: "POST", auth: register ? "Bearer " + token : null, body: JSON.stringify(body),
+    });
+    const options = await (await post("options")).json();
+    const { challenge } = options;
+    assert.equal(Buffer.from(challenge, "base64url").length, 32);
+    const client = Buffer.from(JSON.stringify({ challenge, type: register ? "webauthn.create" : "webauthn.get", origin }));
+    const header = Buffer.concat([digest(rp), Buffer.from([flags | (register ? 64 : 0)]), Buffer.alloc(4)]);
+    header.writeUInt32BE(count, 33);
+    const response = { clientDataJSON: encode(client) };
+    if (register) {
+      const data = Buffer.concat([header, Buffer.alloc(17), Buffer.from([id.length]), id, cbor(cose)]);
+      response.attestationObject = encode(cbor(new Map([["fmt", "none"], ["attStmt", new Map()], ["authData", data]])));
+      response.transports = ["internal"];
+    } else {
+      const signature = sign("sha256", Buffer.concat([header, digest(client)]), privateKey);
+      if (tamper) signature[signature.length - 1] ^= 1;
+      response.authenticatorData = encode(header);
+      response.signature = encode(signature);
+    }
+    const verify = () => post("verify", { id: encode(id), type: "public-key", response, label: "  Phone  " });
+    return { verify, options };
+  }
+  return { id: encode(id), register: args => ceremony(true, args), login: args => ceremony(false, args) };
+}
+
+for (const algorithm of ["ES256", "RS256"]) {
+  test(algorithm + " enrollment, single-use assertion, shared admin session and revocation", async () => {
+    const { query } = fixture();
+    const key = device(query, algorithm === "RS256");
+    const registration = await key.register();
+    assert.equal(registration.options.rp.id, "kaushrajesh.com");
+    assert.equal((await registration.verify()).status, 200);
+    assert.equal((await registration.verify()).status, 400);
+    const login = await key.login({ count: 1 });
+    assert.deepEqual(login.options.allowCredentials, [{ type: "public-key", id: key.id, transports: ["internal"] }]);
+    const [ok, replay] = await Promise.all([login.verify(), login.verify()]);
+    assert.equal(ok.status, 200);
+    assert.equal(replay.status, 400);
+    const { token: signed } = await ok.json();
+    const auth = "Bearer " + signed;
+    for (const path of ["/admin/session", "/admin/content", "/admin/locks", "/auth/session"]) {
+      const result = await query(path, { auth });
+      assert.equal(result.status, 200, path);
+      if (path === "/auth/session") assert.equal((await result.json()).credentialId, key.id);
+    }
+    assert.equal((await query("/admin/locks", { method: "PUT", auth, body: JSON.stringify({ routes: { about: { locked: true } } }) })).status, 200);
+    assert.equal((await query("/auth/session", { auth: auth + "x" })).status, 401);
+    const path = "/admin/passkeys/" + key.id;
+    const renamed = await query(path, { auth, method: "PATCH", body: JSON.stringify({ label: "  Tablet " }) });
+    assert.equal((await renamed.json()).passkeys[0].label, "Tablet");
+    for (const count of [0, 1]) assert.equal((await (await key.login({ count })).verify()).status, 400);
+    assert.equal((await query("/admin/sessions/revoke-all", { method: "POST", auth })).status, 200);
+    assert.equal((await query("/admin/content", { auth })).status, 401);
+    const fresh = await (await (await key.login({ count: 2 })).verify()).json();
+    const pending = await key.login({ count: 3 });
+    assert.equal((await query(path, { method: "DELETE" })).status, 200);
+    assert.equal((await pending.verify()).status, 400);
+    assert.equal((await query("/auth/session", { auth: "Bearer " + fresh.token })).status, 401);
+  });
+}
+
+test("enrollment and assertion bind the browser, relying party, user verification and challenge lifetime", async t => {
+  const { query } = fixture();
+  assert.equal((await query("/admin/passkeys/register/options", { method: "POST", auth: null })).status, 401);
+  assert.equal((await query("/auth/passkey/options", { method: "POST", origin: "https://example.com" })).status, 403);
+  assert.deepEqual(await (await query("/auth/passkey/options", { method: "POST", auth: null })).json(), { hasPasskeys: false });
+  const key = device(query);
+  const invalid = [{ origin: local }, { rp: "example.com" }, { flags: 1 }, { flags: 4 }];
+  for (const args of invalid) assert.equal((await (await key.register(args)).verify()).status, 400);
+  assert.equal((await (await key.register()).verify()).status, 200);
+  for (const args of [...invalid, { tamper: true }]) assert.equal((await (await key.login(args)).verify()).status, 400);
+  const login = await key.login();
+  const session = await (await login.verify()).json();
+  const stale = await key.login();
+  const clock = Date.now();
+  t.mock.method(Date, "now", () => clock + 301000);
+  assert.equal((await stale.verify()).status, 400);
+  Date.now.mock.mockImplementation(() => clock + 7 * 86400000);
+  assert.equal((await query("/auth/session", { auth: "Bearer " + session.token })).status, 401);
+});
+
+test("locks default to World only, validate known pages and merge individual updates", async () => {
+  const { query, put } = fixture();
+  const read = () => query("/locks", { auth: null, origin: null });
+  const initial = await read();
+  assert.equal(initial.headers.get("Cache-Control"), "no-store");
+  const { routes } = await initial.json();
+  assert.deepEqual(Object.keys(routes).filter(key => routes[key].locked), ["world"]);
+  const save = routes => put("locks", { routes });
+  for (const bad of [{ "project:missing": { locked: true } }, { world: { locked: 1 } }, { links: { locked: true, note: "x".repeat(161) } }]) {
+    assert.equal((await save(bad)).status, 400);
+  }
+  assert.equal((await save({ "project:corp": { locked: true, note: "  Draft  " } })).status, 200);
+  await save({ world: { locked: false } });
+  const saved = await (await read()).json();
+  assert.equal(saved.routes.world.locked, false);
+  assert.deepEqual(saved.routes["project:corp"], { locked: true, note: "Draft" });
 });
