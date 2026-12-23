@@ -15,7 +15,7 @@ const { PollError, createTimeoutSignal, nextDeck, parseRetryAfterMs, parseTrackP
 const { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel } = await import("../src/components/world/plaques.ts");
 const { frame, shotFor } = await import("../src/components/world/shots.ts");
 const { mount, nextScale, pointerToNdc } = await import("../src/components/world/stage.ts");
-const { World, coverFor, wheelSteps } = await import("../src/components/world/World.tsx");
+const { World, coverFor, routeKey, wheelSteps } = await import("../src/components/world/World.tsx");
 const { default: games } = await import("../src/content/games.json");
 
 function sleep(ms) {
@@ -350,6 +350,87 @@ describe("world stage helpers", () => {
 
   it("rejects mount immediately when the signal is already aborted", async () => {
     await assert.rejects(() => mount(null, null, {}, AbortSignal.abort(new Error("pre-aborted"))), /pre-aborted/);
+  });
+});
+
+describe("world keys", () => {
+  const plain = { isContentEditable: false, matches: () => false };
+  const element = (tag, attributes = "") => ({
+    isContentEditable: attributes.includes("contenteditable"),
+    // Enough of a selector engine for the tag names and attributes that the router asks about.
+    matches: (selector) =>
+      selector.split(", ").some((part) => {
+        const [, name, rest] = /^(\w+)(.*)$/.exec(part);
+        if (name !== tag) return false;
+        return rest === "" || (rest === "[href]" && attributes.includes("href")) || (rest === ":not([aria-current])" && !attributes.includes("aria-current"));
+      }),
+  });
+  const codes = { "[": "BracketLeft", "]": "BracketRight", " ": "Space" };
+  const codeOf = (key) => codes[key] ?? (/^\d$/.test(key) ? `Digit${key}` : /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key);
+  const press = (key, stop, { target = plain, ...event } = {}) => routeKey({ key, code: codeOf(key), ...event }, target, stop);
+  const stations = STOPS.slice(1);
+  const elsewhere = STOPS.filter((stop) => stop !== "keyboard");
+
+  it("focuses the station with the number on the rail", () => {
+    for (const from of elsewhere) {
+      stations.forEach((stop, i) => assert.equal(press(String(i + 1), from), stop === from ? null : stop, `${i + 1} from ${from}`));
+      for (const key of ["0", "7", "8", "9"]) assert.equal(press(key, from), "type");
+    }
+    assert.equal(press("2", "overview", { code: "Numpad2" }), "riduMonitor");
+  });
+
+  it("steps with the brackets as with the arrows", () => {
+    for (const from of elsewhere) {
+      assert.equal(press("]", from), press("ArrowRight", from));
+      assert.equal(press("[", from), press("ArrowLeft", from));
+    }
+    assert.equal(press("]", "riduMonitor"), "thorHandheld");
+    assert.equal(press("[", "thorHandheld"), "riduMonitor");
+    assert.equal(press("]", "deskIndex"), "overview");
+  });
+
+  it("types digits and brackets on the Neo Ergo, which has those keys, and still leaves by arrow and Escape", () => {
+    for (const key of ["1", "2", "3", "4", "5", "6", "[", "]"]) assert.equal(press(key, "keyboard"), "type", key);
+    assert.equal(press("4", "keyboard", { code: "Numpad4" }), "type");
+    assert.equal(press("ArrowRight", "keyboard"), "riduMonitor");
+    assert.equal(press("ArrowLeft", "keyboard"), "overview");
+    assert.equal(press("Escape", "keyboard"), "overview");
+  });
+
+  it("returns to the overview with Escape and does nothing there", () => {
+    for (const from of stations) assert.equal(press("Escape", from), "overview");
+    assert.equal(press("Escape", "overview"), null);
+  });
+
+  const keys = ["1", "6", "[", "]", "ArrowRight", "ArrowLeft", "Escape", "a"];
+  it("leaves every key to a field that takes text", () => {
+    const fields = [element("input"), element("textarea"), element("select"), element("div", "contenteditable")];
+    for (const target of fields) for (const stop of STOPS) for (const key of keys) assert.equal(press(key, stop, { target }), null);
+  });
+
+  it("leaves every key with a modifier, a composition or another owner alone", () => {
+    for (const flag of ["ctrlKey", "metaKey", "altKey", "isComposing", "defaultPrevented"]) {
+      for (const stop of STOPS) for (const key of keys) assert.equal(press(key, stop, { [flag]: true }), null, `${flag} ${key}`);
+    }
+  });
+
+  it("takes one step per press, and none for a selection with Shift", () => {
+    for (const key of ["2", "]", "ArrowRight"]) assert.equal(press(key, "overview", { repeat: true }), null, key);
+    for (const key of ["ArrowRight", "ArrowLeft", "Escape"]) {
+      for (const stop of STOPS) assert.equal(press(key, stop, { shiftKey: true }), null, key);
+    }
+    assert.equal(press("2", "overview", { shiftKey: true, code: "Digit2" }), "riduMonitor", "a French layout shifts for its digits");
+  });
+
+  it("leaves Tab and function keys to the browser, and Enter and Space to a focused control", () => {
+    for (const key of ["Tab", "F5"]) assert.equal(press(key, "keyboard"), null);
+    for (const target of [element("a", "href"), element("button")]) {
+      assert.equal(press("Enter", "keyboard", { target }), null);
+      assert.equal(press(" ", "keyboard", { target }), null);
+      assert.equal(press("a", "keyboard", { target }), "type");
+      assert.equal(press("2", "overview", { target }), "riduMonitor");
+    }
+    assert.equal(press(" ", "keyboard", { target: element("button", "aria-current") }), "type");
   });
 });
 

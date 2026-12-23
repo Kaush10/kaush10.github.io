@@ -1,5 +1,5 @@
 // Drive the exported /world/ in headless Chrome. Needs `npm run build` first.
-//   node scripts/verify-world.mjs [desktop] [mobile] [fallback] [motion] [--gpu]
+//   node scripts/verify-world.mjs [desktop] [mobile] [fallback] [motion] [keys] [--gpu]
 // No part named means all of them. The software rasteriser is the default, --gpu uses the hardware
 // and prints a frame rate. Screenshots go to .verify-shots/.
 import assert from "node:assert/strict";
@@ -332,6 +332,63 @@ async function mobile(browser, { url, shots, errors }) {
   });
 }
 
+/** Press a key and say whether the stage used it. The page then keeps that key from the browser. */
+async function typed(page, code) {
+  await page.evaluate(() => {
+    window.lastKeys ??= (window.addEventListener("keydown", (event) => (window.lastKeys[event.code] = event)), {});
+  });
+  await page.keyboard.press(code);
+  return page.evaluate((name) => window.lastKeys[name].defaultPrevented, code);
+}
+
+/** Every way to reach a station from the keyboard, and everything that must not. */
+async function keys(browser, { url, errors }) {
+  const options = { viewport: { width: 720, height: 450 }, reducedMotion: "reduce" };
+  await withPage(browser, options, errors, async (page) => {
+    await page.goto(url);
+    await arrived(page, "overview");
+    // The keyboard comes last, because it keeps the digits once the camera is on it.
+    for (const digit of [6, 5, 4, 3, 2, 1]) {
+      await page.keyboard.press(String(digit));
+      await arrived(page, STOPS[digit]);
+    }
+    for (const code of ["Digit1", "Digit2", "Digit6", "BracketLeft", "BracketRight"]) {
+      assert.equal(await typed(page, code), true, `${code} presses its key`);
+      assert.equal(await hashOf(page), "#keyboard", `${code} does not leave the keyboard`);
+    }
+    console.log("keys: 1 to 6, and the Neo Ergo types its own digits and brackets");
+
+    for (const [key, stop] of [
+      ["Escape", "overview"], ["]", "keyboard"], ["ArrowRight", "riduMonitor"], ["]", "thorHandheld"],
+      ["[", "riduMonitor"], ["[", "keyboard"], ["Escape", "overview"], ["[", "deskIndex"], ["]", "overview"],
+    ]) {
+      await page.keyboard.press(key);
+      await arrived(page, stop);
+    }
+    console.log("keys: brackets, arrows and Escape");
+
+    for (const modifier of ["Control", "Alt", "Meta"]) {
+      for (const key of ["3", "]"]) await page.keyboard.press(`${modifier}+${key}`);
+    }
+    await page.evaluate(() => {
+      for (const tag of ["input", "textarea", "div"]) {
+        const field = document.createElement(tag);
+        if (tag === "div") field.contentEditable = "true";
+        field.className = "verify-field";
+        document.body.append(field);
+      }
+    });
+    for (const field of await page.locator(".verify-field").all()) {
+      await field.focus();
+      await page.keyboard.type("3[]");
+      assert.equal(await field.evaluate((el) => el.value ?? el.textContent), "3[]", "a field keeps what is typed in it");
+    }
+    await page.evaluate(() => document.querySelectorAll(".verify-field").forEach((field) => field.remove()));
+    await arrived(page, "overview");
+    console.log("keys: modifiers and fields are left alone");
+  });
+}
+
 async function swipe(page, selector, dx) {
   const box = await page.locator(selector).boundingBox();
   const [x, y] = [box.x + box.width / 2 - dx / 2, box.y + box.height / 2];
@@ -421,22 +478,13 @@ async function motion(browser, { url, errors, gpu }) {
     await arrived(page, "overview");
     console.log("motion: one stop per wheel gesture");
 
-    // The stage says whether it used a key, and the page then keeps that key from the browser.
-    await page.evaluate(() => {
-      window.lastKeys = {};
-      window.addEventListener("keydown", (event) => (window.lastKeys[event.code] = event));
-    });
-    const used = async (code) => {
-      await page.keyboard.press(code);
-      return page.evaluate((name) => window.lastKeys[name].defaultPrevented, code);
-    };
-    assert.equal(await used("KeyA"), false, "the overview does not type");
+    assert.equal(await typed(page, "KeyA"), false, "the overview does not type");
     await page.keyboard.press("ArrowRight");
     await arrived(page, "keyboard");
-    assert.equal(await used("KeyA"), true, "a letter presses its key");
-    assert.equal(await used("Space"), true, "Space types while the rail has focus");
+    assert.equal(await typed(page, "KeyA"), true, "a letter presses its key");
+    assert.equal(await typed(page, "Space"), true, "Space types while the rail has focus");
     assert.equal(await hashOf(page), "#keyboard");
-    assert.equal(await used("Tab"), false, "Tab still moves focus");
+    assert.equal(await typed(page, "Tab"), false, "Tab still moves focus");
     console.log("motion: typing");
 
     await page.mouse.move(x / 2, y);
@@ -470,7 +518,7 @@ async function motion(browser, { url, errors, gpu }) {
   });
 }
 
-const parts = { desktop, mobile, fallback, motion };
+const parts = { desktop, mobile, fallback, motion, keys };
 
 /** The studio's code may load on /world/ only. */
 function checkIsolation(out) {
