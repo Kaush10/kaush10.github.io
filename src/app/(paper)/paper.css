@@ -155,6 +155,7 @@ body {
 }
 
 @media (hover: hover) {
+  .plate:hover { border-color: var(--ink); }
   .paper-nav a:hover::after { transform: scaleX(1); }
   .paper-links:has(a:hover) a:not(:hover, :focus-visible) { opacity: .38; }
   .paper-links a:hover .paper-arrow { transform: translateX(5px); }
@@ -204,6 +205,10 @@ body {
   from { transform: translateY(.42em); opacity: 0; }
 }
 
+@keyframes arrive {
+  from { translate: var(--from); opacity: 0; }
+}
+
 @keyframes rule {
   from { transform: scaleX(0); }
 }
@@ -243,6 +248,8 @@ body {
 }
 
 html:has(.inspector[open]) {
+  /* The reserved scrollbar gutter takes the sheet's color. */
+  background: #10100f;
   overflow: hidden;
   scrollbar-gutter: stable;
 }
@@ -266,14 +273,19 @@ html:has(.inspector[open]) {
   padding: max(8px, env(safe-area-inset-top)) clamp(12px, 2.85vw, 48px) max(8px, env(safe-area-inset-bottom));
   background: #10100f;
   font-size: 14px;
+  overflow: clip;
 }
 
 .inspector-view {
+  --from: 0 .42em;
   min-width: 0;
   display: flex;
   overflow: auto;
   overscroll-behavior: contain;
 }
+
+.inspector-view[data-step="1"] { --from: 36px; }
+.inspector-view[data-step="-1"] { --from: -36px; }
 
 .inspector-view img {
   width: auto;
@@ -304,6 +316,8 @@ html:has(.inspector[open]) {
   min-width: 44px;
   min-height: 48px;
 }
+/* The focus ring clears the label while the label keeps the sheet's edge. */
+.inspector button:not([aria-label]) { padding-inline: 10px; margin-inline: -10px; }
 
 .inspector button[aria-label] { font-size: 22px; }
 .inspector button:not([aria-label]) { font-family: var(--font-geist-mono); font-size: 12px; }
@@ -317,7 +331,8 @@ html:has(.inspector[open]) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .inspector-view { animation: lift .3s var(--paper-ease); }
+  .inspector-view { animation: arrive .36s var(--paper-ease); }
+  .plate { transition: border-color .25s; }
 }
 
 
