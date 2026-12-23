@@ -298,6 +298,7 @@ export function gamesShelf({ surfaces: s }: Kit): Artifact {
     const { x, turn } = SPOTS[i];
     const group = new THREE.Group();
     group.rotation.order = "YXZ";
+    group.userData.moves = true;
     // Turn and lean about the bottom back edge, where the case stands.
     for (const part of game.title ? keepCase(game, s) : clothCase(game, s)) {
       part.position.y += CASE.height / 2;

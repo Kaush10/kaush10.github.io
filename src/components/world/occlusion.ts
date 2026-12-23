@@ -93,10 +93,10 @@ export function bakeOcclusion(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   });
   const totals = normals.map((n) => directions.reduce((sum, d) => sum + Math.max(0, d.dot(n)), 0));
 
-  // Glass, light and dust do not block the sky.
+  // Glass, light and dust do not block the sky. Anything that moves would leave its shade behind.
   const hidden: THREE.Object3D[] = [];
   scene.traverse((object) => {
-    if (object instanceof THREE.Mesh && !object.castShadow && object.visible) {
+    if (object.visible && (object.userData.moves || (object instanceof THREE.Mesh && !object.castShadow))) {
       object.visible = false;
       hidden.push(object);
     }
