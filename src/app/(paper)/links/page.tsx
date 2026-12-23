@@ -65,7 +65,7 @@ export default function Links() {
                       href={href}
                       target={external ? "_blank" : undefined}
                       rel={external ? "noreferrer" : undefined}
-                      className={`${primary} flex items-baseline justify-between`}
+                      className={`${primary} flex items-center justify-between`}
                     >
                       <span className="paper-arrow">{label}</span>
                       <span className={detail}>{note} <span aria-hidden>{external ? "↗" : "→"}</span></span>

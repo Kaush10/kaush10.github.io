@@ -15,6 +15,7 @@
   justify-content: center;
   gap: clamp(60px, 11vw, 164px);
   padding: 40px 5%;
+  overflow: clip;
   border-radius: 10px;
   background: radial-gradient(ellipse at 28% 42%, #474946, #232421 48%, #161714 95%);
   color: var(--paper);
