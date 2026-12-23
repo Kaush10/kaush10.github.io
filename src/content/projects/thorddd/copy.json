@@ -1,22 +1,38 @@
 {
   "title": "ThorDDD",
-  "summary": "Play both screens of an Ayn Thor on Windows over one USB cable.",
-  "lead": "I wanted to close my Thor, plug it in and play with the bottom screen on the monitor below my main one. Then I moved that monitor to the left.",
+  "summary": "A Windows desktop app that runs both screens of an Ayn Thor across your monitors over one USB cable.",
+  "lead": "I wanted to close my Ayn Thor, plug in a single USB cable, and play with the top screen on my main monitor and the bottom screen on the display below it. Then I moved my second monitor to the left and broke my first script.",
   "frames": [
     {
-      "heading": "Where the windows go",
-      "caption": "The top screen gets 99 Mbps and the bottom gets 48.",
+      "heading": "Physical-pixel monitor canvas",
+      "caption": "Drag-and-drop monitor arrangement mapping physical display bounds and Android panel settings.",
       "paragraphs": [
-        "My first script added a fixed number of pixels to the second window's position. Moving a monitor broke it. So did changing the display scale in Windows.",
-        "Now I read each monitor's bounds and convert them to physical pixels. ADB identifies the Android panels. I start a separate scrcpy stream for each one."
+        "Hard-coding pixel offsets fails the moment you rearrange a monitor or change Windows DPI scaling. ThorDDD reads each monitor's real bounds, converts them into physical pixels, identifies both Android displays over ADB, and launches an isolated scrcpy stream for each panel at up to 120 Hz.",
+        "Instead of editing config flags, you drag screens on a live Monitor Arrangement canvas or swap them from the keyboard, while tuning the bottom panel's size override and display density right underneath."
+      ]
+    },
+    {
+      "heading": "Named profiles and quick switching",
+      "caption": "Saving per-game bitrate, refresh, and monitor layouts as reusable profiles.",
+      "paragraphs": [
+        "Different games want different bitrates and monitor layouts. Named profiles store your top and bottom stream budgets, codec, refresh rate, and screen pairing together, and you can switch setups from the tray without rebuilding settings.",
+        "During an active run, the Companion view tracks live session time, stream bitrates, reconnect counts, warnings, and controller passthrough health at a glance."
+      ]
+    },
+    {
+      "heading": "Pre-flight checks and diagnostics",
+      "caption": "Pre-flight readiness checks, redacted session logs, and one-click display recovery.",
+      "paragraphs": [
+        "Diagnostics checks ADB, scrcpy, the virtual desktop helper, monitor layout, and device authorization before a session ever launches, so missing pieces fail clearly instead of silently.",
+        "Every log view can copy a redacted diagnostics bundle in one click, and an emergency Restore Thor Display Defaults button sits right beside it if anything ever gets wedged."
       ]
     }
   ],
   "closing": {
     "heading": "After I unplug",
     "paragraphs": [
-      "The lower panel needs its original resolution and density back. Windows needs to close the extra desktop.",
-      "I log each change during the session. If the app crashes or the cable comes out, ThorDDD checks that log on the next launch and restores any settings it left behind."
+      "USB display tools are miserable when a cable pops out mid-session and leaves your handheld stuck at desktop resolution or an orphaned Windows virtual desktop behind.",
+      "ThorDDD journals every display mutation during a run. If the app crashes or the cable gets pulled, it reads that journal on the next launch and restores your display resolution, density, and desktop state cleanly."
     ]
   }
 }

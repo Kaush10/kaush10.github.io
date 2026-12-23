@@ -343,14 +343,14 @@ async function checkVinskal(page, size) {
   const label = `${size} ${VINSKAL}`;
   const header = page.locator("main header");
   if (await header.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
-  if (!/Founding Designer\s*\/\s*2026 to present/.test(await header.innerText()))
+  if (!/Founding Product Designer & Frontend Architect\s*\/\s*2026 to present/.test(await header.innerText()))
     problems.push(`${label} incorrect role or year`);
   const demo = header.getByRole("link", { name: "Try the demo", exact: true });
   if (!await demo.isVisible() || await demo.getAttribute("href") !== "https://vinskal.com/#/demo")
     problems.push(`${label} missing or incorrect demo link`);
 
   const specs = await page.locator("dl dd").allTextContents();
-  if (specs.join("|") !== "Founding Designer|Product design, front-end architecture, and application tracking|2026 to present")
+  if (specs.join("|") !== "Founding Product Designer & Frontend Architect|Product design, front-end architecture, Package system, and Studio|2026 to present")
     problems.push(`${label} incorrect specs: ${specs}`);
   const captions = await page.locator("figcaption").all();
   const images = await page.locator("main img").all();
@@ -625,7 +625,7 @@ async function checkRoomPages(browser, origin, size, horizon) {
       for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "wirt-dash"]) {
         if (!hrefs.includes(`/projects/${slug}/`)) problems.push(`/links/ missing ${slug}`);
       }
-      for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "https://github.com/Kaush10/ThorDDD", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
+      for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "https://kaushrajesh.com/ThorDDD/", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
         if (!hrefs.includes(href)) problems.push(`/links/ missing ${href}`);
       }
     }
@@ -771,7 +771,7 @@ try {
   if (act2.links.map(([h]) => h).join() !== ACT2_LINKS.join() || act2.links.some(([, target], i) => target !== (i === 2 ? "_blank" : null)))
     problems.push(`act 2 index: ${JSON.stringify(act2.links)}`);
   const vinskal = desktop.locator(`[data-act="2"] a[href="${VINSKAL}"]`);
-  if (!(await vinskal.innerText()).includes("shipped product · live demo")) problems.push("act 2 Vinskal note changed");
+  if (!(await vinskal.innerText()).includes("job search · live demo")) problems.push("act 2 Vinskal note changed");
   await vinskal.hover();
   await desktop.waitForTimeout(700);
   await desktop.screenshot({ path: join(AUDIT, "act2-hover.png") });

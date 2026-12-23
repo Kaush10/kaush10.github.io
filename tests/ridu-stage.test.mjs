@@ -84,8 +84,8 @@ test("the exported walkthrough loops, pauses on each chapter and keeps position 
   await button("Pause").waitFor();
   const video = host.locator("video");
   assert.deepEqual(await video.evaluate(v => [v.loop, v.muted, v.playsInline]), [true, true, true]);
-  for (const [name, start] of [["Today", 3], ["Medium drawer", 6], ["Expanded drawer", 9], ["Pull planner", 12],
-    ["Refunds", 16], ["Agent preview", 18.5], ["Yixuan", 20], ["Boss dossier", 23], ["Launch visor", 0]]) {
+  for (const [name, start] of [["Today", 3], ["Pull forecast", 6], ["Patch income", 9], ["Pull planner", 12],
+    ["Refunds", 16], ["Agent preview", 18.5], ["Yixuan", 20], ["Boss notes", 23], ["Launch visor", 0]]) {
     await button(name).click();
     await page.waitForFunction(time => {
       const v = document.querySelector("#demo video");
@@ -162,7 +162,7 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   await host.evaluate(el => { el.requestFullscreen = undefined; el.scrollIntoView({ block: "center", behavior: "instant" }); });
   await page.waitForFunction(() => document.querySelector("#demo video").readyState >= 1);
   assert.equal(await host.locator("video").evaluate(v => v.paused), true);
-  await host.getByText("Expanded drawer").tap();
+  await host.getByText("Patch income").tap();
   await page.waitForFunction(() => {
     const video = document.querySelector("#demo video");
     return video.paused && video.currentTime === 9 && video.readyState >= 2 && !video.seeking;

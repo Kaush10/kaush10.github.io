@@ -12,7 +12,11 @@ const encode = value => Buffer.from(JSON.stringify(value)).toString("base64");
 const decode = body => JSON.parse(Buffer.from(body.content, "base64").toString("utf8"));
 const sample = {
   title: "ThorDDD", summary: "The latest summary.", lead: "From main.",
-  frames: [{ heading: "Setup", paragraphs: ["First.", "Second."], caption: "Two screens." }],
+  frames: [
+    { heading: "Setup", paragraphs: ["First.", "Second."], caption: "Two screens." },
+    { heading: "Profiles", paragraphs: ["Saved."], caption: "Saved setup." },
+    { heading: "Checks", paragraphs: ["Ready."], caption: "Pre-flight." },
+  ],
   closing: { heading: "Finish", paragraphs: ["Stop."] },
 };
 
@@ -164,7 +168,11 @@ test("draft survives reload, preserves UTF-8, and publishes only copy.json using
   assert.equal(draft.sha, "abc1234");
   assert.deepEqual(draft.copy, {
     title: edits.Title, summary: edits.Summary, lead: edits.Lead,
-    frames: [{ heading: "Connect", caption: "Docked.", paragraphs: ["Plug in.", "Play."] }],
+    frames: [
+      { heading: "Connect", caption: "Docked.", paragraphs: ["Plug in.", "Play."] },
+      sample.frames[1],
+      sample.frames[2],
+    ],
     closing: { heading: "Unplug", paragraphs: ["Done."] },
   });
   await page.reload();

@@ -1,21 +1,22 @@
 {
   "title": "Wirt Dash",
-  "summary": "A browser platformer with ten tracks, a double jump and a dash.",
-  "lead": "I put the first few records in an arc over the gap. If you follow them, you'll land on the next roof.",
+  "summary": "A high-speed rooftop platformer I built for the browser around momentum, chaining bursts, and Gold Line time trials.",
+  "lead": "Wirt Dash is built around keeping speed once you earn it. Every track rewards clean lines across rooftops, rails, and drops where one well-timed jump turns a normal run into a full sprint.",
   "frames": [
     {
-      "heading": "Picking a track",
-      "caption": "After Hours, Overdrive and Inertia in the track list.",
+      "heading": "Tracks and Gold Line races",
+      "caption": "After Hours, Overdrive, Inertia, Carbon, and Headliner in the track list.",
       "paragraphs": [
-        "Each track has its own sleeve and tempo. I put the record count next to my best time because I'm usually deciding which of the two to go after."
+        "Ten tracks sit in the selector, from opener After Hours through Overdrive, Inertia, Carbon, and Headliner, each with its own cover art, tempo, and record count. Best time and pickups sit side by side because half the fun is choosing between a clean speed line and a full-record sweep.",
+        "Once you finish a course, Gold Line races open up against your last try, your personal best, and the Gold and Expert target ghosts. Live split deltas show to the millisecond whether a risky shortcut actually saved time."
       ]
     },
     {
-      "heading": "The first gap",
-      "caption": "Six records trace the first jump in After Hours.",
+      "heading": "Edge Rush, rails, and flow",
+      "caption": "Six records trace the opening jump line in After Hours.",
       "paragraphs": [
-        "I can use the second jump to correct my height. On this run I jump again just above the lip of the roof and dash across. To go faster, I sprint to the gold arrows and jump as I leave the roof.",
-        "The keyboard, touch controls and gamepad all drive the same moves. I can hold Dash to chain bursts and steer through the next recharge bolt. A fall sends me back to the start of the track."
+        "Speed comes from chaining moves rather than mashing jump. Holding Dash and leaping right off gold roof edges triggers Edge Rush, stepping momentum up from Rush 1 to Rush 2 and Rush 3. Rail Rush grinds carry that speed across spans, Vinyl Dives slam into spinning discs for a hard launch, and air-dash recharge bolts plus Remix bursts let you stay airborne across huge gaps.",
+        "Keyboard, touch, and gamepad all drive the exact same 120 Hz physics loop. Miss a landing and you snap straight back to the start with zero loading screen, so grinding a cleaner Gold Line stays instant."
       ]
     }
   ]

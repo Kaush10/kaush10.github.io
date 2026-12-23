@@ -1,30 +1,30 @@
 {
   "title": "Ridu Station",
-  "summary": "An iPhone and Apple Watch companion for Zenless Zone Zero.",
-  "lead": "I used to check my Battery Charge and do the math in my head. Now I look at the top of the screen and see what time it'll be full.",
+  "summary": "A native iPhone and Apple Watch tracker for Zenless Zone Zero built in SwiftUI.",
+  "lead": "I used to open Zenless Zone Zero just to check my Battery Charge and do cap math in my head. Now Ridu Station puts the exact time to full, HoYoLAB daily check-in, and endgame reset timers on Today right after the opening visor film clears.",
   "frames": [
     {
-      "heading": "Can I get both?",
-      "caption": "The drawer, the expanded forecast and the odds curve.",
+      "heading": "Top Drawer and Pulls math",
+      "caption": "The Top Drawer LCD drum, patch income forecast, and pull odds curve.",
       "paragraphs": [
-        "I want an agent and their W-Engine. How far will 105 pulls get me? The curve shows my odds at each budget. I can switch to the table to see how often I'd get just one of the two.",
-        "I put the plan in a drawer above the curve. One pull shows how close I am to a guaranteed drop. A second shows how much I can earn before the banner ends."
+        "Most of the daily signal lives in a three-detent Top Drawer with a segmented LCD drum at the top of the phone. Pull down once for Battery status and rituals, again for full Inter-Knot Pass tracking across 29 daily cycling tickets, or jump straight into Pulls.",
+        "In Pulls, I wanted to answer one real question. If I want both a featured agent and their W-Engine, how far will 105 pulls actually go? The odds curve factors in pity, cashback refunds as pulls mature, and remaining patch income before the banner ends."
       ]
     },
     {
-      "heading": "What to change",
-      "caption": "Yixuan's build and the Dead End Butcher fight.",
+      "heading": "Actionable build grading",
+      "caption": "Yixuan's build grade beside the Dead End Butcher fight notes.",
       "paragraphs": [
-        "An SSS grade didn't tell me which piece to replace. Under the grade I show the weakest disc and where its rolls went. Here, three went into flat HP.",
-        "The boss page answers a different question. For this fight, triggering Disorder makes the Butcher take 25% more Anomaly damage for ten seconds."
+        "A bare SSS letter grade never tells you what to farm next. Under the score, Ridu Station isolates the weakest Drive Disc and flags where its substat rolls actually landed, like three wasted rolls into flat HP.",
+        "Right next to character builds, the boss screen keeps active trial mechanics within reach while assembling a squad, such as triggering Disorder on Dead End Butcher for 25% more Anomaly damage over ten seconds."
       ]
     }
   ],
   "closing": {
-    "heading": "What reaches my wrist",
+    "heading": "Native on iPhone and Watch",
     "paragraphs": [
-      "I can check in on my Watch. The HoYoLAB session stays in the iPhone Keychain. Widgets get the reading and the time I took it.",
-      "I only show a Battery Live Activity for the last four hours before it fills. An unfinished endgame cycle gets its last day. If they overlap, Battery takes priority."
+      "I built the app natively in SwiftUI, WidgetKit, and watchOS so everything stays local on device. Your HoYoLAB session never leaves the iPhone Keychain, and both widgets and the Apple Watch companion read the latest synced snapshot and timestamp.",
+      "Live Activities stay quiet until they matter. A Battery Charge Live Activity only appears during the final four hours before cap, and an unfinished endgame cycle shows up on its last day. If both overlap, Battery takes priority."
     ]
   }
 }

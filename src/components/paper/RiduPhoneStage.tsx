@@ -10,13 +10,13 @@ const walkthrough = "/previews/ridu-iphone-walkthrough.mp4";
 const chapters = [
   [0, "Launch visor"],
   [3, "Today"],
-  [6, "Medium drawer"],
-  [9, "Expanded drawer"],
+  [6, "Pull forecast"],
+  [9, "Patch income"],
   [12, "Pull planner"],
   [16, "Refunds"],
   [18.5, "Agent preview"],
   [20, "Yixuan"],
-  [23, "Boss dossier"],
+  [23, "Boss notes"],
 ] as const;
 const duration = 26;
 
@@ -205,7 +205,7 @@ export function RiduPhoneStage() {
           )}
         </div>
       </div>
-      <p className="stage-note">Rendered iPhone walkthrough. Select a chapter to pause.</p>
+      <p className="stage-note">iPhone walkthrough. Pick a chapter to jump and pause.</p>
     </section>
   );
 }

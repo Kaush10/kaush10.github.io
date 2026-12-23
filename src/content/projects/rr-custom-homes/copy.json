@@ -1,22 +1,30 @@
 {
   "title": "R&R Custom Homes",
-  "summary": "A gallery and inquiry form for a custom home builder near Oklahoma City.",
-  "lead": "When I look at a kitchen photo, I end up peering past the island to see how it opens into the living room. Sometimes I just want to see another kitchen.",
+  "summary": "Custom website, Sanity gallery, Shortlist drawer, and printable Project Brief Builder for an Oklahoma home builder.",
+  "lead": "People browsing custom homes usually bounce between two modes: walking through one house room by room, or comparing kitchens and living spaces across different builds. I designed and engineered the site around that workflow without asking the builder to maintain duplicate photo sets.",
   "frames": [
     {
-      "heading": "One photo, two paths",
-      "caption": "The gallery filters by room or neighborhood.",
+      "heading": "One photo tag, two views, and Shortlist",
+      "caption": "Filter completed homes by room or neighborhood from one Sanity schema.",
       "paragraphs": [
-        "In Sanity, the builder picks a room and a home for each photo. The home supplies the neighborhood. That lets me follow one house room by room or compare kitchens across town.",
-        "The team sets the crop and caption once. A checkbox puts the same photo on the homepage."
+        "In Sanity Studio, the builder tags each photograph once with a room and a house, and the house record supplies the neighborhood. That single relationship powers both room filters and neighborhood tours, while a single checkbox promotes a photo to the homepage.",
+        "As visitors browse completed homes and available lots, they can save favorites into a persistent Shortlist drawer to compare options side by side instead of losing links across tabs."
       ]
     },
     {
-      "heading": "The first inquiry",
-      "caption": "Home, gallery and process on a phone.",
+      "heading": "One-page Project Brief Builder",
+      "caption": "The /brief builder turns rough preferences and shortlisted lots into a printable one-page sheet.",
       "paragraphs": [
-        "Some people have blueprints and a lot. Others know roughly where they want to live. I left room for either answer on the contact form.",
-        "A server action checks the contact details and sends the inquiry through Resend. The builder can reply to the email to reach the client."
+        "Some prospective clients arrive with full blueprints and land. Others only know their rough square footage and favorite rooms. I built the Project Brief Builder at /brief so people can mark what they know, leave the rest open, and watch a clean one-page brief update live beside the form.",
+        "They can print or copy the sheet for themselves, or carry it straight into /contact, which prefills the inquiry form along with their Shortlist without auto-submitting anything until they review and send it through Resend."
+      ]
+    },
+    {
+      "heading": "Redesigned process and zero-CLS polish",
+      "caption": "Architectural elevation line drawings anchor each phase on the redesigned /process page.",
+      "paragraphs": [
+        "On /process, I paired custom architectural elevation drawings with each stage from discovery and budget planning through handover, giving visitors a concrete picture of how a build unfolds.",
+        "On the engineering side, I tightened image sizing, typography loading, and layout reservations across desktop and mobile to eliminate cumulative layout shift, verifying every route with automated Playwright checks."
       ]
     }
   ]

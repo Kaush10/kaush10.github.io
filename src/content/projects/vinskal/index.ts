@@ -8,17 +8,17 @@ import copy from "./copy.json";
 export const vinskal = {
   ...copy,
   category: "Products",
-  role: "Founding Designer",
+  role: "Founding Product Designer & Frontend Architect",
   year: "2026 to present",
   links: [
     { label: "Try the demo", href: "https://vinskal.com/#/demo" },
     { label: "vinskal.com", href: "https://vinskal.com" },
   ],
-  specs: { scope: "Product design, front-end architecture, and application tracking" },
-  hero: { image: search, alt: "Vinskal lists five frontend jobs and shows how the selected role matches the applicant's skills, location and work preferences." },
+  specs: { scope: "Product design, front-end architecture, Package system, and Studio" },
+  hero: { image: search, alt: "Vinskal Jobs lists five frontend roles with match scores, a Package status bar, and the Tailor Dock at the bottom." },
   frames: [
-    { ...copy.frames[0], image: letter, alt: "The Studio editor shows work experience alongside a cover letter for the selected job." },
-    { ...copy.frames[1], image: applications, alt: "Six applications show which documents are ready and which forms still need answers." },
-    { ...copy.frames[2], image: timeline, alt: "The application timeline groups sent applications by which ones need attention and which are in progress." },
+    { ...copy.frames[0], image: letter, alt: "Studio pairs Career Vault history with a tailored cover letter and inline provenance tracking." },
+    { ...copy.frames[1], image: applications, alt: "Six Package cards show readiness across resume, cover letter, pre-read form fields, and contact details." },
+    { ...copy.frames[2], image: timeline, alt: "The shared application timeline plots sent packages and inbox replies, putting roles that need attention at the top." },
   ],
 } satisfies Project;
