@@ -47,7 +47,7 @@ const sheets = {
       float sand = grid(uv, vec2(700.));
       vec3 c = vec3(.735, .665, .565) * (.86 + .2*cloud + .1*trowel);
       c *= .985 + .03*sand;
-      return vec4(c, .55*trowel + .3*cloud + .12*sand);
+      return vec4(c, .7*trowel + .3*cloud + .05*sand);
     }`,
   blast: /* glsl */ `
     vec4 surface(vec2 uv) {
@@ -131,20 +131,20 @@ export function createSurfaces(renderer: THREE.WebGLRenderer) {
   return {
     // Architecture and furniture
     oak: finish(timber, 0.9, { color: "#fff1dc", roughness: 0.72 }),
-    walnut: finish(timber, 0.8, { color: "#7d5238", roughness: 0.62 }),
-    floor: finish(timber, 0.7, { color: "#a98563", roughness: 0.66 }),
-    plaster: finish(plaster, 2.2, { roughness: 1 }),
+    walnut: finish(timber, 0.8, { color: "#76594a", roughness: 0.62 }),
+    floor: finish(timber, 0.7, { color: "#94806f", roughness: 0.66 }),
+    plaster: finish(plaster, 1.1, { roughness: 1 }),
     // Metals: bead-blasted, then anodised
-    aluminium: finish(blast, 0.12, { color: "#d9d4cb", metalness: 0.92, roughness: 0.46 }),
-    graphite: finish(blast, 0.12, { color: "#3b3a3a", metalness: 0.82, roughness: 0.5 }),
+    aluminium: finish(blast, 0.12, { color: "#ebe7df", metalness: 0.92, roughness: 0.46 }),
+    graphite: finish(blast, 0.12, { color: "#3a3f45", metalness: 0.82, roughness: 0.5 }),
     brass: finish(blast, 0.08, { color: "#c69a55", metalness: 1, roughness: 0.34 }),
     steel: new THREE.MeshPhysicalMaterial({ color: "#d8d8d6", metalness: 1, roughness: 0.18 }),
     // Moulded parts. PBT caps are matte with a fine tooth.
     ivory: finish(blast, 0.16, { color: "#ece5d6", roughness: 0.74 }),
-    charcoal: finish(blast, 0.16, { color: "#2b2a2b", roughness: 0.7 }),
+    charcoal: finish(blast, 0.16, { color: "#23262b", roughness: 0.7 }),
     orange: finish(blast, 0.1, { color: "#e8702a", roughness: 0.52, clearcoat: 0.25, clearcoatRoughness: 0.4 }),
     rubber: finish(blast, 0.2, { color: "#171716", roughness: 0.92 }),
-    paper: finish(paper, 0.35, { color: "#f6efe0", roughness: 0.95 }),
+    paper: finish(paper, 0.35, { color: "#fbf5e8", roughness: 0.95 }),
     linen: finish(linen, 0.6, { color: "#f1e4cb", roughness: 1 }),
     ceramic: finish(blast, 0.05, { color: "#55665e", roughness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.25 }),
     /** Front glass. Reflections only, so whatever is behind it stays crisp. */

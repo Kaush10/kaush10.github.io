@@ -4,7 +4,7 @@ import { bakeOcclusion, occlusionUV, type Receiver } from "./occlusion";
 import { block, mesh, metricUV, type Surfaces } from "./surfaces";
 
 // The desk top is y = 0. The wall is behind it, the window is on the left.
-export const DESK = { width: 2.72, depth: 0.82, back: -0.42 } as const;
+export const DESK = { width: 2.5, depth: 0.82, back: -0.42 } as const;
 const WALL = -0.46;
 const FLOOR = -0.74;
 const SIDE = -1.72;
@@ -50,12 +50,12 @@ function desk(s: Surfaces) {
 
 function windowWall(s: Surfaces) {
   const group = new THREE.Group();
-  const [z0, z1, y0, y1] = [-0.2, 1.62, -0.12, 1.5];
+  const [z0, z1, y0, y1] = [-0.2, 1.62, -0.12, 1.86];
   const wall = [
     block(0.16, 4, 0.8).translate(0, 1.26, z0 - 0.4),
     block(0.16, 4, 2).translate(0, 1.26, z1 + 1),
     block(0.16, 0.62, z1 - z0).translate(0, FLOOR + 0.31, (z0 + z1) / 2),
-    block(0.16, 1.8, z1 - z0).translate(0, y1 + 0.9, (z0 + z1) / 2),
+    block(0.16, 1.5, z1 - z0).translate(0, y1 + 0.75, (z0 + z1) / 2),
   ];
   group.add(mesh(mergeGeometries(wall), s.plaster));
   const bars = [
@@ -77,7 +77,7 @@ function windowWall(s: Surfaces) {
   const pose = new THREE.Object3D();
   for (let i = 0; i < leaves.count; i++) {
     const along = random();
-    pose.position.set(-0.5 - random() * 0.5, 1.45 - along * 0.9 + (random() - 0.5) * 0.5, 0.1 + along * 1.3 + (random() - 0.5) * 0.5);
+    pose.position.set(-0.5 - random() * 0.5, 1.8 - along * 0.9 + (random() - 0.5) * 0.5, 0.1 + along * 1.3 + (random() - 0.5) * 0.5);
     pose.rotation.set(random() * 6, random() * 6, random() * 6);
     pose.scale.setScalar(0.6 + random() * 0.8);
     pose.updateMatrix();
@@ -154,7 +154,7 @@ function branch(s: Surfaces) {
   }
   grow(new THREE.Vector3(0, 0.1, 0), new THREE.Vector3(0.12, 1, 0.05), 0.42, 0.0042, 0);
   group.add(mesh(mergeGeometries(twigs), new THREE.MeshStandardMaterial({ color: "#3a2920", roughness: 0.9 })));
-  const petal = new THREE.SphereGeometry(0.0062, 8, 5).scale(1, 0.42, 1).translate(0.0056, 0, 0);
+  const petal = new THREE.SphereGeometry(0.007, 8, 5).scale(1, 0.3, 0.86).translate(0.0074, 0, 0);
   const flower = mergeGeometries(Array.from({ length: 5 }, (_, i) => petal.clone().rotateZ(0.5).rotateY((i * Math.PI * 2) / 5)));
   const flowers = new THREE.InstancedMesh(flower, new THREE.MeshStandardMaterial({ roughness: 0.8 }), buds.length);
   const pose = new THREE.Object3D();
@@ -170,6 +170,52 @@ function branch(s: Surfaces) {
   flowers.castShadow = flowers.receiveShadow = true;
   group.add(flowers);
   return group;
+}
+
+/** Dust in the beam between the window and the desk. */
+function motes() {
+  const random = sequence(5);
+  const count = 150;
+  const position = new Float32Array(count * 3);
+  const phase = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const along = random() * 2.3;
+    position.set([SIDE + 0.15 + along, 1.3 - along * 0.44 + (random() - 0.5) * 1.1, 0.05 + random() * 0.8], i * 3);
+    phase[i] = random();
+  }
+  const time = { value: 0 };
+  const points = new THREE.Points(
+    new THREE.BufferGeometry()
+      .setAttribute("position", new THREE.BufferAttribute(position, 3))
+      .setAttribute("phase", new THREE.BufferAttribute(phase, 1)),
+    new THREE.ShaderMaterial({
+      uniforms: { time, height: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute float phase;
+        uniform float time, height;
+        varying float glow;
+        void main() {
+          float t = time*.05 + phase*6.2832;
+          vec4 eye = modelViewMatrix * vec4(position + .09*vec3(sin(t*1.3), sin(t + phase*9.), cos(t*.8)), 1.);
+          gl_Position = projectionMatrix * eye;
+          gl_PointSize = clamp((.0014 + .0016*phase) * height / -eye.z, 1., 9.);
+          glow = (.15 + .22*sin(t*3. + phase*20.)*phase) * smoothstep(.35, .9, -eye.z);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float glow;
+        void main() {
+          float r = length(gl_PointCoord - .5);
+          gl_FragColor = vec4(vec3(1., .86, .62) * glow * smoothstep(.5, .1, r), 1.);
+        }`,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+    }),
+  );
+  points.onBeforeRender = (renderer) => {
+    points.material.uniforms.height.value = renderer.domElement.height * 2.2;
+  };
+  return { points, tick: (seconds: number) => (time.value = seconds) };
 }
 
 /** What metal and glass reflect: a warm room with one tall window and a soft ceiling bounce. */
@@ -207,9 +253,10 @@ function reflections(renderer: THREE.WebGLRenderer) {
 export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: Surfaces, compact: boolean) {
   const environment = reflections(renderer);
   scene.environment = environment.texture;
-  scene.environmentIntensity = 0.62;
+  scene.environmentIntensity = 0.7;
   scene.background = new THREE.Color("#cdb797");
-  scene.fog = new THREE.Fog("#e0c7a0", 4.2, 11);
+  const fog = new THREE.Fog("#e0c7a0");
+  scene.fog = fog;
 
   const table = desk(s);
   const wall = mesh(metricUV(new THREE.PlaneGeometry(8, 4.4)), s.plaster.clone(), 0.9, FLOOR + 2.2, WALL);
@@ -217,19 +264,21 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   const skirting = mesh(block(8, 0.11, 0.018), s.oak, 0.9, FLOOR + 0.055, WALL + 0.009);
   scene.add(table.group, wall, ground, skirting, windowWall(s));
   const light = lamp(s);
-  light.position.set(-0.47, 0, -0.27);
+  light.position.set(-0.45, 0, -0.27);
   const bough = branch(s);
-  bough.position.set(1.2, 0, -0.26);
+  bough.position.set(1.13, 0, -0.27);
   scene.add(light, bough);
 
-  const sun = new THREE.DirectionalLight("#ffd09a", 5.2);
+  const dust = motes();
+  const sun = new THREE.DirectionalLight("#ffcf98", 6);
   sun.position.copy(toSun).multiplyScalar(4);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(compact ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -1.9, right: 1.9, top: 1.5, bottom: -1.25, near: 0.5, far: 7 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.004;
-  scene.add(sun);
+  // Blue sky fills what the sun misses, and the oak bounces warm light back up.
+  scene.add(sun, new THREE.HemisphereLight("#cddcf0", "#c99a6c", 0.6), dust.points);
 
   const plane = (part: THREE.Mesh, size: number, origin: number[], u: number[], v: number[]): Receiver => {
     const receiver = {
@@ -249,6 +298,12 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   ];
   let freeOcclusion = () => {};
   return {
+    tick: dust.tick,
+    /** The air thickens behind whatever the camera is on, however far back it stands. */
+    haze(distance: number) {
+      fog.near = distance + 0.7;
+      fog.far = distance + 8;
+    },
     /** Call once every artifact is in place. */
     settle() {
       freeOcclusion();

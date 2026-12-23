@@ -309,14 +309,10 @@ function hollowArrow(ctx: CanvasRenderingContext2D, tip: number, way: 1 | -1) {
   ctx.stroke();
 }
 
-function text(ctx: CanvasRenderingContext2D, value: string, size: number, x: number, baseline: number, mirrored: boolean) {
+function text(ctx: CanvasRenderingContext2D, value: string, size: number, x: number, baseline: number) {
   ctx.save();
   ctx.font = `600 ${size}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
   ctx.translate(x, baseline);
-  if (mirrored) {
-    ctx.translate(ctx.measureText(value).width, 0);
-    ctx.scale(-1, 1);
-  }
   ctx.fillText(value, 0, 0);
   // A hairline with round joins softens the corners, the way moulded legends do.
   ctx.lineWidth = size * 0.04;
@@ -341,13 +337,12 @@ function legendSheet({ ivory, charcoal }: Surfaces, { cells, darkFrom }: ReturnT
       ctx.fillStyle = ctx.strokeStyle = key.dark ? light : dark;
       ctx.lineWidth = 0.46;
       const { legend } = key;
-      // The light caps of this set carry mirror-image legends. The dark ones read normally.
-      if (legend.kind === "letter") text(ctx, legend.text, 5.2, 1.9, 5.5, true);
+      if (legend.kind === "letter") text(ctx, legend.text, 5.2, 1.9, 5.5);
       if (legend.kind === "pair") {
-        text(ctx, legend.upper, 3.9, 2.1, 5.1, true);
-        text(ctx, legend.lower, 3.9, 2.1, 10.6, true);
+        text(ctx, legend.upper, 3.9, 2.1, 5.1);
+        text(ctx, legend.lower, 3.9, 2.1, 10.6);
       }
-      if (legend.kind === "word") text(ctx, legend.text, 3, 1.7, 7.2, false);
+      if (legend.kind === "word") text(ctx, legend.text, 3, 1.7, 7.2);
       if (legend.kind === "glyph") glyphs[legend.glyph](ctx);
       ctx.restore();
     }

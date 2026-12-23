@@ -263,10 +263,13 @@ export function thorHandheld({ surfaces: s }: Kit): Artifact {
   const halos = mergeGeometries(
     STICKS.map(([x, y]) => onBody(new THREE.TorusGeometry(0.015, 0.0007, 8, 72).translate(x, y, 0), -0.0012)),
   );
+  // Flat glass turns the whole window toward the camera at once, where the visor's dome only catches a corner.
+  const glass = lens(s);
+  glass.envMapIntensity = 0.35;
   object.add(
     screen(onLid(pane(outline(mainScreen)), -0.001), 0),
     screen(onBody(pane(outline(lowerScreen)), -0.001), 1),
-    new THREE.Mesh(covers, lens(s)),
+    new THREE.Mesh(covers, glass),
     new THREE.Mesh(halos, new THREE.MeshBasicMaterial({ color: "#62d9ae", toneMapped: false })),
   );
 

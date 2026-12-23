@@ -13,7 +13,7 @@ const src = resolve(import.meta.dirname, "../src");
 const { PollError, createTimeoutSignal, nextDeck, parseRetryAfterMs, parseTrackPayload, restingDeck, sleeve } =
   await import("../src/components/world/music.ts");
 const { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel } = await import("../src/components/world/plaques.ts");
-const { FOV, frame, shotFor } = await import("../src/components/world/shots.ts");
+const { frame, shotFor } = await import("../src/components/world/shots.ts");
 const { mount, nextScale, pointerToNdc } = await import("../src/components/world/stage.ts");
 const { World, coverFor, wheelSteps } = await import("../src/components/world/World.tsx");
 const { default: games } = await import("../src/content/games.json");
@@ -262,9 +262,9 @@ const layouts = [
 
 /** The stage's camera for a shot, as a function from a point to CSS pixels. */
 function lens(shot, size, cover) {
-  const { distance, shiftX, shiftY } = frame(shot, size, cover);
+  const { fov, distance, shiftX, shiftY } = frame(shot, size, cover);
   const target = new Vector3(...shot.target);
-  const camera = new PerspectiveCamera(FOV, size.width / size.height, 0.05, 14);
+  const camera = new PerspectiveCamera(fov, size.width / size.height, 0.05, 14);
   camera.position.setFromSphericalCoords(distance, Math.PI / 2 - shot.pitch, shot.yaw).add(target);
   camera.lookAt(target);
   camera.setViewOffset(size.width, size.height, shiftX, shiftY, size.width, size.height);

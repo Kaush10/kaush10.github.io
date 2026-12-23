@@ -8,7 +8,7 @@ import { thorHandheld } from "./artifacts/thor-handheld";
 import { turntable } from "./artifacts/turntable";
 import type { ArtifactId, StopId } from "./plaques";
 import { buildRoom } from "./room";
-import { FOV, frame, isPortrait, shotFor, type Cover } from "./shots";
+import { frame, isPortrait, shotFor, type Cover } from "./shots";
 import { createSurfaces } from "./surfaces";
 
 export type Stage = Awaited<ReturnType<typeof mount>>;
@@ -22,12 +22,12 @@ export type StageEvents = {
 };
 
 const places: Record<ArtifactId, { at: [number, number, number]; turn: number }> = {
-  turntable: { at: [-0.92, 0, -0.03], turn: 0.1 },
+  turntable: { at: [-0.88, 0, -0.03], turn: 0.1 },
   riduMonitor: { at: [-0.02, 0, -0.17], turn: 0.04 },
   keyboard: { at: [0, 0, 0.2], turn: -0.03 },
   thorHandheld: { at: [0.47, 0, 0.09], turn: -0.2 },
-  deskIndex: { at: [0.95, 0, 0.06], turn: -0.14 },
-  gamesShelf: { at: [0.72, 0.4, -0.46], turn: 0 },
+  deskIndex: { at: [0.87, 0, 0.07], turn: -0.14 },
+  gamesShelf: { at: [0.66, 0.4, -0.46], turn: 0 },
 };
 
 export function pointerToNdc(
@@ -61,7 +61,7 @@ export async function mount(
   const compact = isPortrait({ width: canvas.clientWidth, height: canvas.clientHeight });
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.25;
+  renderer.toneMappingExposure = 1.3;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -69,7 +69,7 @@ export async function mount(
     throw new Error(`Could not compile a studio shader: ${gl.getShaderInfoLog(vertex) ?? ""}${gl.getShaderInfoLog(fragment) ?? ""}`);
   };
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 14);
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 14);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const surfaces = createSurfaces(renderer);
   const room = buildRoom(renderer, scene, surfaces, compact);
@@ -98,10 +98,10 @@ export async function mount(
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const parallax = new THREE.Vector2();
-  // Smoothed camera state: where it looks, from which angle, how far, and how it is shifted.
-  const now = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, distance: 1, shiftX: 0, shiftY: 0 };
+  // Smoothed camera state: where it looks, from which angle, through which lens, how far, and how it is shifted.
+  const now = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 26, distance: 1, shiftX: 0, shiftY: 0 };
   type Rail = typeof now;
-  const speed: Rail = { ...now, distance: 0 };
+  const speed: Rail = { ...now, fov: 0, distance: 0 };
   const orbit = { yaw: 0, pitch: 0 };
   let stop: StopId = "overview";
   let cover: Cover = { top: 0, right: 0, bottom: 0 };
@@ -168,7 +168,7 @@ export async function mount(
       const lean = speed[key] + rate * gap;
       now[key] = to[key] + (gap + lean * dt) * decay;
       speed[key] = (speed[key] - rate * lean * dt) * decay;
-      const tolerance = key === "shiftX" || key === "shiftY" ? 0.5 : 0.002;
+      const tolerance = key === "shiftX" || key === "shiftY" ? 0.5 : key === "fov" ? 0.05 : 0.002;
       if (Math.abs(now[key] - to[key]) > tolerance) moving = true;
     }
     return moving;
@@ -219,6 +219,7 @@ export async function mount(
 
     const dt = still ? Infinity : Math.min(elapsed, 0.05);
     if (!still) clock += dt;
+    room.tick(clock);
     let shadows = false;
     for (const id of ids) {
       const focused = id === stop;
@@ -234,6 +235,8 @@ export async function mount(
     );
     camera.lookAt(now.x, now.y, now.z);
     camera.aspect = width / height;
+    camera.fov = now.fov;
+    room.haze(now.distance);
     camera.setViewOffset(width, height, now.shiftX, now.shiftY, width, height);
     renderer.render(scene, camera);
     if (!moving && canvas.dataset.view !== stop) canvas.dataset.view = stop;
