@@ -139,15 +139,15 @@ async function assertFits(page, label) {
 /** Where an artifact stands on screen in the overview. The hover chip confirms the aim. */
 async function aim(page, id) {
   const { Vector3, PerspectiveCamera } = await import("three");
-  const { FOV, frame, shotFor } = await import("../src/components/world/shots.ts");
+  const { frame, shotFor } = await import("../src/components/world/shots.ts");
   const { coverFor } = await import("../src/components/world/World.tsx");
   const boxes = await page.evaluate(() =>
     [".studio", "header", ".rail", ".plaque"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()),
   );
   const { width, height } = boxes[0];
   const shot = shotFor("overview", { width, height });
-  const { distance, shiftX, shiftY } = frame(shot, { width, height }, coverFor(...boxes));
-  const camera = new PerspectiveCamera(FOV, width / height, 0.05, 14);
+  const { fov, distance, shiftX, shiftY } = frame(shot, { width, height }, coverFor(...boxes));
+  const camera = new PerspectiveCamera(fov, width / height, 0.05, 14);
   const target = new Vector3(...shot.target);
   camera.position.setFromSphericalCoords(distance, Math.PI / 2 - shot.pitch, shot.yaw).add(target);
   camera.lookAt(target);
@@ -365,10 +365,17 @@ async function fallback(browser, { url, shots, errors }) {
   }
 }
 
-/** The checks that need a running loop: wheel, typing, drag, a hidden tab, and a move cut short. */
+/** The checks that need a running loop: wheel, typing, drag, a hidden tab, a move cut short, and rest. */
 async function motion(browser, { url, errors, gpu }) {
   const viewport = gpu ? { width: 1440, height: 900 } : { width: 720, height: 450 };
   await withPage(browser, { viewport, reducedMotion: "no-preference" }, errors, async (page) => {
+    await page.addInitScript(() => {
+      const request = window.requestAnimationFrame;
+      window.requestAnimationFrame = (callback) => {
+        window.lastRequest = performance.now();
+        return request(callback);
+      };
+    });
     await page.goto(url);
     await arrived(page, "overview");
     if (gpu) {
@@ -441,6 +448,13 @@ async function motion(browser, { url, errors, gpu }) {
     await page.keyboard.press("ArrowRight");
     await arrived(page, "thorHandheld");
     console.log("motion: drag, hidden tab, interrupted move");
+
+    const resting = (wanted) =>
+      page.waitForFunction((rest) => performance.now() - window.lastRequest > 1500 === rest, wanted, { polling: 250, timeout: 60_000 });
+    await resting(true);
+    await page.mouse.move(x, y / 2);
+    await resting(false);
+    console.log("motion: the loop rests without input and wakes for the pointer");
   });
 }
 

@@ -22,12 +22,12 @@ export type StageEvents = {
 };
 
 const places: Record<ArtifactId, { at: [number, number, number]; turn: number }> = {
-  turntable: { at: [-0.88, 0, -0.03], turn: 0.1 },
-  riduMonitor: { at: [-0.02, 0, -0.17], turn: 0.04 },
-  keyboard: { at: [0, 0, 0.2], turn: -0.03 },
-  thorHandheld: { at: [0.47, 0, 0.09], turn: -0.2 },
-  deskIndex: { at: [0.87, 0, 0.07], turn: -0.14 },
-  gamesShelf: { at: [0.66, 0.4, -0.46], turn: 0 },
+  turntable: { at: [-0.71, 0, -0.03], turn: 0.1 },
+  riduMonitor: { at: [-0.04, 0, -0.17], turn: 0.04 },
+  keyboard: { at: [-0.02, 0, 0.2], turn: -0.03 },
+  thorHandheld: { at: [0.36, 0, 0.09], turn: -0.2 },
+  deskIndex: { at: [0.7, 0, 0.07], turn: -0.14 },
+  gamesShelf: { at: [0.52, 0.4, -0.46], turn: 0 },
 };
 
 export function pointerToNdc(
@@ -42,14 +42,16 @@ export function pointerToNdc(
   };
 }
 
-/** Render scale for the next stretch, from the average frame time of the last one. */
-export function nextScale(scale: number, frameMs: number, ceiling: number) {
-  if (frameMs > 21) return Math.max(0.8, scale * 0.82);
-  if (frameMs < 12) return Math.min(ceiling, scale * 1.1);
-  return scale;
-}
+/** Render scale for the next stretch. Only a mostly slow stretch lowers it, so one hitch costs nothing. */
+export const nextScale = (scale: number, slowShare: number) =>
+  slowShare > 0.6 ? Math.max(Math.min(1, scale), scale * 0.82) : scale;
 
 const clamp = THREE.MathUtils.clamp;
+const SAMPLE = 45;
+const SLOW_SECONDS = 0.021;
+/** Without input the studio comes to rest and stops drawing, unless the record is playing. */
+const REST_AFTER_MS = 15_000;
+const CENTRE = { x: 0, y: 0 };
 
 export async function mount(
   canvas: HTMLCanvasElement,
@@ -107,15 +109,16 @@ export async function mount(
   let cover: Cover = { top: 0, right: 0, bottom: 0 };
   let drag: { x: number; y: number; moved: boolean } | null = null;
   let hovered: ArtifactId | null = null;
-  let looking = false;
   let frameId = 0;
   let last = 0;
   let clock = 0;
+  let woken = 0;
+  let playing = false;
   let settled = false;
   let disposed = false;
   const ceiling = () => Math.min(devicePixelRatio, compact ? 1.75 : 2);
   let scale = ceiling();
-  let measured = { frames: 0, ms: 0 };
+  const measured = { frames: 0, slow: 0 };
 
   function dispose() {
     if (disposed) return;
@@ -204,8 +207,9 @@ export async function mount(
       last = 0;
       return;
     }
-    const still = reduced.matches;
-    const elapsed = last ? (time - last) / 1000 : 0;
+    // The last frame before a rest is posed like a reduced-motion one, so nothing freezes halfway.
+    const still = reduced.matches || (!playing && time - woken > REST_AFTER_MS);
+    const elapsed = last ? Math.max(0, time - last) / 1000 : 0;
     last = time;
     const to = goal();
     let moving = false;
@@ -223,7 +227,7 @@ export async function mount(
     let shadows = false;
     for (const id of ids) {
       const focused = id === stop;
-      if (artifacts[id].tick?.({ time: clock, dt, focused, pointer: looking ? parallax : { x: 0, y: 0 } })) shadows = true;
+      if (artifacts[id].tick?.({ time: clock, dt, focused, pointer: reduced.matches ? CENTRE : parallax })) shadows = true;
     }
     if (shadows) renderer.shadowMap.needsUpdate = true;
 
@@ -248,14 +252,12 @@ export async function mount(
 
   /** Trade resolution for smoothness on slow hardware. */
   function measure(elapsed: number) {
-    if (elapsed <= 0 || elapsed > 0.25) return;
+    if (!elapsed) return;
     measured.frames++;
-    measured.ms += elapsed * 1000;
-    if (measured.frames < 45) return;
-    const next = nextScale(scale, measured.ms / measured.frames, ceiling());
-    measured = { frames: 0, ms: 0 };
-    if (Math.abs(next - scale) < 0.02) return;
-    scale = next;
+    if (elapsed > SLOW_SECONDS) measured.slow++;
+    if (measured.frames < SAMPLE) return;
+    scale = nextScale(scale, measured.slow / SAMPLE);
+    measured.frames = measured.slow = 0;
     fit();
   }
 
@@ -268,13 +270,20 @@ export async function mount(
   }
 
   function refresh() {
+    woken = performance.now();
     if (!frameId && !disposed && !document.hidden) frameId = requestAnimationFrame(draw);
+  }
+
+  /** The pointer moves the camera and the eyes, except under reduced motion. */
+  function stir() {
+    if (!reduced.matches) refresh();
   }
 
   function resize() {
     cancelAnimationFrame(frameId);
     frameId = 0;
     last = 0;
+    woken = performance.now();
     if (!canvas.clientWidth || !canvas.clientHeight || document.hidden) return;
     fit();
     draw(performance.now());
@@ -301,10 +310,9 @@ export async function mount(
     if (event.pointerType === "touch") return;
     const ndc = pointerToNdc(event.clientX, event.clientY, canvas.getBoundingClientRect());
     if (ndc) parallax.set(ndc.x, ndc.y);
-    looking = true;
     const found = hitAt(event.clientX, event.clientY);
     setHover(found && found.id !== stop ? found.id : null, found ? "pointer" : "grab");
-    refresh();
+    stir();
   }, options);
   canvas.addEventListener("pointerup", (event) => {
     const click = drag && !drag.moved;
@@ -319,13 +327,15 @@ export async function mount(
   }, options);
   canvas.addEventListener("pointercancel", () => (drag = null), options);
   canvas.addEventListener("pointerleave", () => {
-    looking = false;
     parallax.set(0, 0);
     setHover(null, "");
-    refresh();
+    stir();
   }, options);
   window.addEventListener("resize", resize, options);
-  document.addEventListener("visibilitychange", resize, options);
+  document.addEventListener("visibilitychange", () => {
+    scale = ceiling();
+    resize();
+  }, options);
   reduced.addEventListener("change", refresh, options);
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -354,6 +364,7 @@ export async function mount(
       refresh();
     },
     spin(on: boolean) {
+      playing = on;
       deck.spin(on);
       refresh();
     },
