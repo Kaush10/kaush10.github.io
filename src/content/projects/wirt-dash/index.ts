@@ -14,9 +14,9 @@ export const wirtDash = {
   links: [
     { label: "Play Wirt Dash", href: "/wirt-dash/" },
   ],
-  hero: { image: title, video: new URL("./title.mp4", import.meta.url).pathname, alt: "Wirt Dash title screen above the railway at night." },
+  hero: { image: title, video: new URL("./title.mp4", import.meta.url).pathname, alt: "The runner streaks past a Ferris wheel above the Freefall skyline." },
   frames: [
-    { ...copy.frames[0], image: tracks, video: new URL("./tracks.mp4", import.meta.url).pathname, alt: "Track selection with a sleeve, tempo, best time and record count for each track." },
-    { ...copy.frames[1], image: rooftops, video: new URL("./rooftops.mp4", import.meta.url).pathname, alt: "A run across the opening rooftops in After Hours, collecting six records." },
+    { ...copy.frames[0], image: tracks, video: new URL("./tracks.mp4", import.meta.url).pathname, alt: "The runner dashes above the Gold ghost in Freefall with a live split beside the timer." },
+    { ...copy.frames[1], image: rooftops, video: new URL("./rooftops.mp4", import.meta.url).pathname, alt: "The runner leaps between rails and red-edged platforms above Carbon’s monochrome rooftops." },
   ],
 } satisfies PublishedProject;
