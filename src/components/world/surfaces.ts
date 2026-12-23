@@ -136,7 +136,7 @@ export function createSurfaces(renderer: THREE.WebGLRenderer) {
     plaster: finish(plaster, 1.1, { roughness: 1 }),
     // Metals: bead-blasted, then anodised
     aluminium: finish(blast, 0.12, { color: "#ebe7df", metalness: 0.92, roughness: 0.46 }),
-    graphite: finish(blast, 0.12, { color: "#3a3f45", metalness: 0.82, roughness: 0.5 }),
+    graphite: finish(blast, 0.12, { color: "#353d48", metalness: 0.82, roughness: 0.5 }),
     brass: finish(blast, 0.08, { color: "#c69a55", metalness: 1, roughness: 0.34 }),
     steel: new THREE.MeshPhysicalMaterial({ color: "#d8d8d6", metalness: 1, roughness: 0.18 }),
     // Moulded parts. PBT caps are matte with a fine tooth.

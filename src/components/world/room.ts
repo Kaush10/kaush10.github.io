@@ -270,13 +270,14 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   scene.add(light, bough);
 
   const dust = motes();
-  const sun = new THREE.DirectionalLight("#ffcf98", 6);
+  const sun = new THREE.DirectionalLight("#ffd8ab", 5.8);
   sun.position.copy(toSun).multiplyScalar(4);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(compact ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -1.9, right: 1.9, top: 1.5, bottom: -1.25, near: 0.5, far: 7 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.004;
+  // Redrawn only while something moves, so it can be large.
+  sun.shadow.mapSize.setScalar(compact ? 2048 : 4096);
+  Object.assign(sun.shadow.camera, { left: -1.75, right: 1.75, top: 1.4, bottom: -1.05, near: 0.5, far: 7 });
+  sun.shadow.bias = -0.0002;
+  sun.shadow.normalBias = 0.0016;
   // Blue sky fills what the sun misses, and the oak bounces warm light back up.
   scene.add(sun, new THREE.HemisphereLight("#cddcf0", "#c99a6c", 0.6), dust.points);
 
