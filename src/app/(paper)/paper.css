@@ -149,7 +149,7 @@ body {
     color: #686862;
   }
 
-  .specimens li:is(:hover, :focus-within) .paper-arrow {
+  .specimens li:hover :not(:focus-visible) > .paper-arrow {
     transform: translateX(6px);
   }
 }
@@ -224,6 +224,8 @@ body {
   isolation: isolate;
   position: relative;
   cursor: pointer;
+  min-width: 45px;
+  min-height: 45px;
   padding: 10px clamp(10px, 1.3vw, 18px);
   font-size: 13px;
   border-radius: 99px;
@@ -231,6 +233,10 @@ body {
 }
 .project-filters button:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .project-filters button[aria-pressed=true] { color: var(--paper); }
+.project-filters button:focus-visible, .film-stage a:focus-visible, .article-header a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 .filter-ink { position: absolute; inset: 0; z-index: -1; background: var(--ink); border-radius: 99px; }
 @media (prefers-reduced-motion: no-preference) {
   .project-filters button { transition: color .2s, box-shadow .25s; }
@@ -338,6 +344,9 @@ html:has(.inspector[open]) {
 article:has(#demo) .article-header a:is([href="/projects/corp/demo/"], [href="/wirt-dash/"]),
 .article-header a[href="https://vinskal.com/#/demo"] ~ a[href="https://vinskal.com"],
 article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) { display: none; }
+/* The underline stays tight to the words. The touch target does not. */
+.article-header a[target] { position: relative; }
+.article-header a[target]::after { content: ""; position: absolute; inset: -9px 0; }
 .article-header h1 {
   font-size: clamp(3.5rem, min(8.5vw, 110px), 7rem);
   line-height: .94;
@@ -473,7 +482,5 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
 }
 
 @media (pointer: coarse) {
-  .project-filters button, .stage-bar :is(a, button) { padding-block: 12.5px; }
-  /* "All" stays a circle, not a tall oval. */
-  .project-filters button { min-width: 45px; }
+  .stage-bar :is(a, button) { padding-block: 12.5px; }
 }
