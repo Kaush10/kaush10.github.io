@@ -2,6 +2,8 @@ import { useCallback, useEffect, useReducer } from "react";
 import { artifacts } from "./plaques";
 
 const endpoint = process.env.NEXT_PUBLIC_SPOTIFY_API_URL;
+/** Whether this build has a feed. Without one, nothing may claim to follow Spotify. */
+export const hasFeed = Boolean(endpoint);
 const POLL_INTERVAL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 12_000;
 const RETRY_DELAY_MS = 5_000;
@@ -23,7 +25,7 @@ export type MusicTrack = {
 const idle: MusicTrack = {
   state: "idle",
   title: artifacts.turntable.states.fallbackTitle,
-  artist: artifacts.turntable.states.fallbackArtist,
+  artist: hasFeed ? artifacts.turntable.states.fallbackArtist : "",
   album: "",
   art: sleeve,
   url: "",

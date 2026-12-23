@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ROOMS } from "@/components/rooms";
 import games from "@/content/games.json";
-import { sleeve, useMusic, type Deck } from "./music";
+import { hasFeed, sleeve, useMusic, type Deck } from "./music";
 import { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel, type ArtifactId, type StopId } from "./plaques";
 import type { Cover } from "./shots";
 import type { Stage } from "./stage";
@@ -87,18 +87,21 @@ function Action({ href, children }: { href: string; children: React.ReactNode })
   );
 }
 
-function Track({ track, art, onArtError }: Music) {
+function Track({ track, spinning, art, onArtError }: Music) {
   return (
     <div className="track">
       {/* The feed supplies remote, changing image URLs and the site is a static export. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={art} alt="" width="72" height="72" onError={onArtError} />
-      <div>
-        <p className="eyebrow">{artifacts.turntable.states[track.state]}</p>
-        <h3>{track.title}</h3>
-        <p>{track.artist}</p>
-        {track.album && <p>{track.album}</p>}
-      </div>
+      {/* The idle text says that nothing is spinning. A visitor can still start the record. */}
+      {(track.state !== "idle" || !spinning) && (
+        <div>
+          <p className="eyebrow">{artifacts.turntable.states[track.state]}</p>
+          <h3>{track.title}</h3>
+          {track.artist && <p>{track.artist}</p>}
+          {track.album && <p>{track.album}</p>}
+        </div>
+      )}
     </div>
   );
 }
@@ -150,7 +153,7 @@ function Label({ id, music, onToggle }: { id: ArtifactId; music: Music; onToggle
       <div className="about">
         <p className="eyebrow">{eyebrow}</p>
         <h2>{title}</h2>
-        <p className="caption">{caption}</p>
+        {(id !== "turntable" || hasFeed) && <p className="caption">{caption}</p>}
         {detail && <p>{detail}</p>}
       </div>
       {/* Not announced: the track changes on its own, and the links follow in reading order. */}

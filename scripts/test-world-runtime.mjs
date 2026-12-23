@@ -225,12 +225,20 @@ describe("world record", () => {
   const track = (state, title = "Track") => ({ ...restingDeck.track, state, title });
   const after = (...events) => events.reduce(nextDeck, restingDeck);
 
-  it("rests with the words from the plaque until the feed answers", () => {
+  it("rests with the words from the plaque, and names spotify only when the build has a feed", async () => {
     const { fallbackTitle, fallbackArtist } = artifacts.turntable.states;
-    assert.deepEqual(restingDeck, {
-      track: { state: "idle", title: fallbackTitle, artist: fallbackArtist, album: "", art: sleeve, url: "" },
+    const rest = (artist) => ({
+      track: { state: "idle", title: fallbackTitle, artist, album: "", art: sleeve, url: "" },
       spinning: false,
     });
+    assert.deepEqual(restingDeck, rest(""));
+    process.env.NEXT_PUBLIC_SPOTIFY_API_URL = "https://feed.test/";
+    try {
+      const fed = await import("../src/components/world/music.ts?feed");
+      assert.deepEqual(fed.restingDeck, rest(fallbackArtist));
+    } finally {
+      delete process.env.NEXT_PUBLIC_SPOTIFY_API_URL;
+    }
   });
 
   it("spins while the feed plays and rests when it stops", () => {
@@ -328,17 +336,16 @@ describe("world stage helpers", () => {
     }
   });
 
-  it("trades resolution for speed inside its bounds", () => {
-    const settle = (frameMs) => {
-      let scale = 1.5;
-      for (let i = 0; i < 40; i++) scale = nextScale(scale, frameMs, 2);
+  it("trades resolution for speed only while most frames are slow", () => {
+    const settle = (from, slowShare) => {
+      let scale = from;
+      for (let i = 0; i < 40; i++) scale = nextScale(scale, slowShare);
       return scale;
     };
-    assert.equal(settle(60), 0.8);
-    assert.equal(settle(6), 2);
-    assert.equal(settle(16.7), 1.5);
-    assert(nextScale(1.5, 30, 2) < 1.5);
-    assert(nextScale(1.5, 8, 2) > 1.5);
+    assert(nextScale(2, 0.9) < 2);
+    assert.equal(settle(2, 0.9), 1, "never softer than one pixel per CSS pixel");
+    assert.equal(settle(0.75, 0.9), 0.75, "never raised on a zoomed-out page");
+    assert.equal(settle(2, 0.1), 2, "a hitch costs nothing");
   });
 
   it("rejects mount immediately when the signal is already aborted", async () => {
@@ -418,14 +425,16 @@ describe("world page without a browser", () => {
     assert(directory.includes(text(page.fallbackHeading)) && directory.includes(text(page.fallbackNote)));
     for (const id of Object.keys(artifacts)) {
       const { title, caption, detail, secondaryAction, links = [] } = artifacts[id];
-      const words = [title, caption, detail, secondaryAction?.label, ...links.flatMap((link) => [link.title, link.caption])];
+      // This build has no feed, so the turntable may not claim one.
+      const about = id === "turntable" ? [title] : [title, caption, detail];
+      const words = [...about, secondaryAction?.label, ...links.flatMap((link) => [link.title, link.caption])];
       for (const word of words.filter(Boolean)) assert(directory.includes(text(word)), `${id}: ${word}`);
     }
     for (const game of games) assert(directory.includes(text(game.title || artifacts.gamesShelf.openSlotLabel)));
   });
 
-  it("offers no spotify link without a track", () => {
-    assert.equal(html.includes(text(artifacts.turntable.primaryAction.label)), false);
+  it("does not mention spotify without a feed", () => {
+    assert.equal(/spotify/i.test(html), false);
   });
 
   it("opens other sites in a new tab and its own pages in this one", () => {
