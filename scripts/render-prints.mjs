@@ -1,54 +1,68 @@
-// Render the seven Mineral jackets at 2× the homepage's 850 × 548 slot.
-// node scripts/render-prints.mjs [slug ...]  (Chrome or CHROME_PATH)
+// Render the seven project covers at 2× the homepage's 850 × 548 slot:
+//
+//   node --experimental-strip-types --no-warnings scripts/render-prints.mjs [slug ...]
+//
+// Side by side they are one walk through the light at `/`, in the colours
+// measured there: each cover picks up where the one before left off, from the
+// white heat at the limb out to rose, and the last is the night on its other
+// side. Needs Chrome or CHROME_PATH.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { HANGING_BODY, HANGING_PLUME } from "../src/components/horizon/horizon-optics.ts";
 
-const jackets = [
-  ["vinskal", "Products", "2026", "#E4E0D5", 229],
-  ["corp", "Products", "2026", "#D6DAD4", 0, "Corp"],
-  ["ridu-station", "Apps & Tools", "2026", "#E2DBCE", 270],
-  ["thorddd", "Apps & Tools", "2026", "#D3D7D6", 0, "ThorDDD"],
-  ["rr-custom-homes", "Web & Client", "2026", "#E6DED2", 90, "Custom<br>Homes"],
-  ["thock-co", "Web & Client", "2025", "#DCDAD0", 268],
-  ["wirt-dash", "Experiments", "2026", "#D4DAD5", 185],
+const WIDTH = 425;
+const HEIGHT = 274;
+/** Every third stop: the finer ones show as faint bands at this size. */
+const RAMP = HANGING_PLUME.filter((_, i) => i % 3 === 2);
+/** The part of it the row covers. Past this it fades to the page's own bone. */
+const PLUME = [0.075, 0.77];
+
+// The drawing's width, right and top, then the wordmark: an image that wide, some text, or both.
+const covers = [
+  { slug: "vinskal", drawing: [338, -52, -22], mark: 206 },
+  { slug: "corp", drawing: [350, -76, -14], text: "Corp" },
+  { slug: "ridu-station", drawing: [366, -84, -46], mark: 244 },
+  { slug: "thorddd", drawing: [318, -34, -34], text: "ThorDDD" },
+  { slug: "rr-custom-homes", drawing: [330, -44, -18], mark: 86, text: "Custom<br>Homes" },
+  { slug: "thock-co", drawing: [322, -62, -22], mark: 240 },
+  { slug: "wirt-dash", drawing: [300, -56, -14], mark: 152, night: true },
 ];
 
-function title(slug, width, text = "") {
-  if (!width) return text;
-  const png = readFileSync(join(import.meta.dirname, "prints", slug + ".png"));
-  return `<img width="${width}" src="data:image/png;base64,${png.toString("base64")}">${text}`;
+/** The stretch of a ramp from one point to another, left to right across the cover. */
+const across = (ramp, from, to) =>
+  `linear-gradient(97deg, ${ramp.map(([t, hex]) => `${hex} ${((100 * (t - from)) / (to - from)).toFixed(1)}%`).join(",")})`;
+
+function light(index, night) {
+  if (night) return across(HANGING_BODY, 0.02, 0.62);
+  const step = (PLUME[1] - PLUME[0]) / (covers.length - 1);
+  return across(RAMP, PLUME[0] + index * step, PLUME[0] + (index + 1) * step);
 }
 
-function jacket([slug, category, year, paper, width, text], index) {
-  const drawing = readFileSync(join(import.meta.dirname, "prints", slug + ".svg"), "utf8");
+function cover({ slug, drawing: [width, right, top], mark, text = "", night = false }, index) {
+  const source = (type) => readFileSync(join(import.meta.dirname, "prints", `${slug}.${type}`));
+  const image = mark ? `<img width="${mark}" src="data:image/png;base64,${source("png").toString("base64")}">` : "";
+  const [ink, paper] = night ? ["#fccf90", "#0a1a30"] : ["#141413", "#fdf3df"];
   return `<!doctype html><meta charset="utf-8"><style>
-    body { margin:0; background:${paper}; color:#1D211F; font:13px/15px Consolas,monospace }
-    header { margin:20px 24px 0; display:grid; grid-template-columns:63px 1fr auto; height:25px;
-      text-transform:uppercase; border-bottom:1px solid #777B73 }
-    b { font-size:14px }
-    span { letter-spacing:.045em }
-    svg { position:absolute; top:60px; right:24px; width:178px; color:#385F56;
-      fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round }
+    body { margin:0; height:${HEIGHT}px; overflow:hidden; background:${light(index, night)} }
+    svg { position:absolute; overflow:visible; width:${width}px; right:${right}px; top:${top}px;
+      color:${ink}; fill:none; stroke:currentColor; stroke-width:1.35; stroke-linejoin:round }
     .ink { fill:currentColor }
     .paper { fill:${paper} }
     .cut { stroke:${paper} }
-    .fine { stroke-width:1.2 }
-    h1 { position:absolute; left:20px; top:191px; margin:0;
-      font:700 57px/62px Arial,sans-serif; letter-spacing:-.065em }
-    h1:has(img) { display:flex; align-items:center; top:auto; left:24px; bottom:31px }
-    .rr-custom-homes { gap:10px; font-size:37px; line-height:33px }
-    h1.ridu-station { bottom:25px }
-    h1.wirt-dash { bottom:27px }
+    .fine { stroke-width:.9 }
+    h1 { position:absolute; left:22px; bottom:23px; margin:0; display:flex; align-items:center; gap:10px;
+      color:${night ? "#f4f3ef" : ink}; font:700 48px/.9 Arial,sans-serif; letter-spacing:-.06em }
+    .rr-custom-homes { font-size:31px }
+    .wirt-dash img { filter:grayscale(1) brightness(1.25) }
   </style>
-  <header><b>0${index + 1}</b><span>${category}</span>${year}</header>
-  ${drawing}
-  <h1 class="${slug}">${title(slug, width, text)}</h1>`;
+  ${source("svg")}
+  <h1 class="${slug}">${image}${text}</h1>`;
 }
 
 const selected = process.argv.slice(2);
 for (const slug of selected) {
-  if (!jackets.some(([name]) => name === slug)) throw new Error(`Unknown jacket: ${slug}`);
+  if (!covers.some((entry) => entry.slug === slug)) throw new Error(`Unknown cover: ${slug}`);
 }
 
 const browser = await chromium.launch({
@@ -56,12 +70,10 @@ const browser = await chromium.launch({
   args: ["--disable-gpu"],
 });
 try {
-  const page = await browser.newPage({ viewport: { width: 425, height: 274 }, deviceScaleFactor: 4 });
-  for (const [index, entry] of jackets.entries()) {
-    const [slug] = entry;
-    if (selected.length && !selected.includes(slug)) continue;
-    await page.setContent(jacket(entry, index));
-    await page.evaluate(() => document.fonts.ready);
+  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 4 });
+  for (const [index, entry] of covers.entries()) {
+    if (selected.length && !selected.includes(entry.slug)) continue;
+    await page.setContent(cover(entry, index));
     const png = await page.screenshot();
     const webp = await page.evaluate(async data => {
       const image = new Image();
@@ -71,10 +83,10 @@ try {
       canvas.width = image.width;
       canvas.height = image.height;
       canvas.getContext("2d").drawImage(image, 0, 0);
-      return canvas.toDataURL("image/webp", .97).split(",")[1];
+      return canvas.toDataURL("image/webp", .94).split(",")[1];
     }, png.toString("base64"));
-    writeFileSync(join(import.meta.dirname, "../public/prints", slug + ".webp"), Buffer.from(webp, "base64"));
-    console.log(slug);
+    writeFileSync(join(import.meta.dirname, "../public/prints", entry.slug + ".webp"), Buffer.from(webp, "base64"));
+    console.log(entry.slug);
   }
 } finally {
   await browser.close();
