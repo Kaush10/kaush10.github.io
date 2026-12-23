@@ -120,7 +120,7 @@ function comeBack(data) {
   for (const act of data.show.acts) {
     if (!act.until?.() || seated(data) >= data.crew) continue;
     act.p.wait = null;
-    Object.assign(act, { state: "playing", on: null, until: null, due: data.now + 6 * second });
+    Object.assign(act, { state: "playing", on: null, until: null, due: data.now + 4 * second });
   }
 }
 
