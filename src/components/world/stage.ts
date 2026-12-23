@@ -7,7 +7,10 @@ import type { Artifact, Kit } from "./artifacts/kit";
 import { riduMonitor } from "./artifacts/ridu-monitor";
 import { thorHandheld } from "./artifacts/thor-handheld";
 import { turntable } from "./artifacts/turntable";
+import { glide } from "./lighting";
+import { MOODS, type Mood } from "./mood";
 import type { ArtifactId, StopId } from "./plaques";
+import { BEST, TIERS, nextQuality, pixelRatio, type Quality } from "./quality";
 import { buildRoom } from "./room";
 import { frame, isPortrait, shotFor, type Cover } from "./shots";
 import { createSurfaces } from "./surfaces";
@@ -45,13 +48,10 @@ export function pointerToNdc(
   };
 }
 
-/** Render scale for the next stretch. Only a mostly slow stretch lowers it, so one hitch costs nothing. */
-export const nextScale = (scale: number, slowShare: number) =>
-  slowShare > 0.6 ? Math.max(Math.min(1, scale), scale * 0.82) : scale;
-
-const clamp = THREE.MathUtils.clamp;
-const SAMPLE = 45;
-const SLOW_SECONDS = 0.021;
+const { clamp, smoothstep } = THREE.MathUtils;
+const CAMERA_RATE = 5.2;
+/** Day turns to golden hour in about two seconds. */
+const EVENING_RATE = 2.4;
 /** Without input the studio comes to rest and stops drawing, unless the record is playing. */
 const REST_AFTER_MS = 15_000;
 const CENTRE = { x: 0, y: 0 };
@@ -119,9 +119,11 @@ export async function mount(
   let playing = false;
   let settled = false;
   let disposed = false;
-  const ceiling = () => Math.min(devicePixelRatio, compact ? 1.75 : 2);
-  let scale = ceiling();
-  const measured = { frames: 0, slow: 0 };
+  let quality: Quality = BEST;
+  let mood: Mood | undefined;
+  // Smoothed like the camera. The sun, the lamp, the sky and the haze all follow from this one number.
+  let hour = 0;
+  let hourSpeed = 0;
 
   function dispose() {
     if (disposed) return;
@@ -164,20 +166,26 @@ export async function mount(
     };
   }
 
-  /** Critically damped, so a new stop picked mid-move bends the path instead of restarting it. */
+  /** Move the camera. Returns true until it gets there. */
   function travel(to: Rail, dt: number) {
-    const rate = 5.2;
-    const decay = Math.exp(-rate * dt);
     let moving = false;
     for (const key of Object.keys(now) as (keyof Rail)[]) {
-      const gap = now[key] - to[key];
-      const lean = speed[key] + rate * gap;
-      now[key] = to[key] + (gap + lean * dt) * decay;
-      speed[key] = (speed[key] - rate * lean * dt) * decay;
+      [now[key], speed[key]] = glide(now[key], speed[key], to[key], CAMERA_RATE, dt);
       const tolerance = key === "shiftX" || key === "shiftY" ? 0.5 : key === "fov" ? 0.05 : 0.002;
       if (Math.abs(now[key] - to[key]) > tolerance) moving = true;
     }
     return moving;
+  }
+
+  /** Move the evening towards the mood. Returns true once it is there. */
+  function pass(to: Mood, dt: number) {
+    const goal = MOODS.indexOf(to);
+    if (hour === goal) return true;
+    [hour, hourSpeed] = glide(hour, hourSpeed, goal, EVENING_RATE, dt);
+    if (Math.abs(hour - goal) < 0.002) [hour, hourSpeed] = [goal, 0];
+    room.light(hour);
+    renderer.shadowMap.needsUpdate = true;
+    return hour === goal;
   }
 
   function hitAt(clientX: number, clientY: number) {
@@ -213,24 +221,22 @@ export async function mount(
     // The last frame before a rest is posed like a reduced-motion one, so nothing freezes halfway.
     const still = reduced.matches || (!playing && time - woken > REST_AFTER_MS);
     const elapsed = last ? Math.max(0, time - last) / 1000 : 0;
-    last = time;
-    const to = goal();
-    let moving = false;
-    if (still || !settled) {
-      Object.assign(now, to);
-      for (const key of Object.keys(speed) as (keyof Rail)[]) speed[key] = 0;
-    } else {
-      moving = travel(to, Math.min(elapsed, 0.05));
-    }
-    settled = true;
-
+    // A rest is not a slow frame.
+    last = still ? 0 : time;
     const dt = still ? Infinity : Math.min(elapsed, 0.05);
-    if (!still) clock += dt;
+    if (!still) {
+      clock += dt;
+      measure(elapsed);
+    }
+    const moving = travel(goal(), settled ? dt : Infinity);
+    settled = true;
+    const lit = mood && pass(mood, dt);
+    const dark = smoothstep(hour, 1, 2);
     room.tick(clock);
     let shadows = false;
     for (const id of ids) {
       const focused = id === stop;
-      if (artifacts[id].tick?.({ time: clock, dt, focused, pointer: reduced.matches ? CENTRE : parallax })) shadows = true;
+      if (artifacts[id].tick?.({ time: clock, dt, dark, focused, pointer: reduced.matches ? CENTRE : parallax })) shadows = true;
     }
     if (shadows) renderer.shadowMap.needsUpdate = true;
 
@@ -247,26 +253,34 @@ export async function mount(
     camera.setViewOffset(width, height, now.shiftX, now.shiftY, width, height);
     renderer.render(scene, camera);
     if (!moving && canvas.dataset.view !== stop) canvas.dataset.view = stop;
+    if (lit && canvas.dataset.mood !== mood) canvas.dataset.mood = mood;
 
-    if (still) return;
-    measure(elapsed);
-    frameId = requestAnimationFrame(draw);
+    if (!still) frameId = requestAnimationFrame(draw);
   }
 
-  /** Trade resolution for smoothness on slow hardware. */
+  /** Trade detail for smoothness on slow hardware. Runs before the frame is drawn, since a new size clears it. */
   function measure(elapsed: number) {
     if (!elapsed) return;
-    measured.frames++;
-    if (elapsed > SLOW_SECONDS) measured.slow++;
-    if (measured.frames < SAMPLE) return;
-    scale = nextScale(scale, measured.slow / SAMPLE);
-    measured.frames = measured.slow = 0;
+    const next = nextQuality(quality, elapsed);
+    if (next.tier === quality.tier) {
+      quality = next;
+      return;
+    }
+    adopt(next);
     fit();
+  }
+
+  function adopt(next: Quality) {
+    quality = next;
+    canvas.dataset.quality = String(quality.tier);
+    room.shadowDetail(TIERS[quality.tier].shadow);
+    renderer.shadowMap.needsUpdate = true;
   }
 
   function fit() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
+    const scale = pixelRatio(quality.tier, Math.min(devicePixelRatio, compact ? 1.75 : 2));
     if (canvas.width !== Math.floor(width * scale) || canvas.height !== Math.floor(height * scale)) {
       renderer.setDrawingBufferSize(width, height, scale);
     }
@@ -339,7 +353,7 @@ export async function mount(
   }, options);
   window.addEventListener("resize", resize, options);
   document.addEventListener("visibilitychange", () => {
-    scale = ceiling();
+    adopt(BEST);
     resize();
   }, options);
   reduced.addEventListener("change", refresh, options);
@@ -348,7 +362,8 @@ export async function mount(
   signal?.addEventListener("abort", dispose, { once: true });
 
   try {
-    renderer.shadowMap.needsUpdate = true;
+    room.light(hour);
+    adopt(BEST);
     fit();
     await renderer.compileAsync(scene, camera);
     signal?.throwIfAborted();
@@ -363,6 +378,13 @@ export async function mount(
       if (next !== stop) Object.assign(orbit, { yaw: 0, pitch: 0 });
       stop = next;
       cover = nextCover;
+      refresh();
+    },
+    /** The first mood is there at once, because the page has not shown the canvas yet. */
+    light(next: Mood) {
+      const first = !mood;
+      mood = next;
+      if (first) pass(next, Infinity);
       refresh();
     },
     artwork(url: string) {

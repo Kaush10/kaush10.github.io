@@ -14,8 +14,11 @@ const { PollError, createTimeoutSignal, nextDeck, parseRetryAfterMs, parseTrackP
   await import("../src/components/world/music.ts");
 const { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel } = await import("../src/components/world/plaques.ts");
 const { frame, shotFor } = await import("../src/components/world/shots.ts");
-const { mount, nextScale, pointerToNdc } = await import("../src/components/world/stage.ts");
-const { World, coverFor, wheelSteps } = await import("../src/components/world/World.tsx");
+const { mount, pointerToNdc } = await import("../src/components/world/stage.ts");
+const { World, coverFor, routeKey, wheelSteps } = await import("../src/components/world/World.tsx");
+const { MOODS, moodLabel, parseMood, recallMood, rememberMood } = await import("../src/components/world/mood.ts");
+const { between, evening, glide } = await import("../src/components/world/lighting.ts");
+const { BEST, TIERS, nextQuality, pixelRatio } = await import("../src/components/world/quality.ts");
 const { default: games } = await import("../src/content/games.json");
 
 function sleep(ms) {
@@ -336,20 +339,247 @@ describe("world stage helpers", () => {
     }
   });
 
-  it("trades resolution for speed only while most frames are slow", () => {
-    const settle = (from, slowShare) => {
-      let scale = from;
-      for (let i = 0; i < 40; i++) scale = nextScale(scale, slowShare);
-      return scale;
-    };
-    assert(nextScale(2, 0.9) < 2);
-    assert.equal(settle(2, 0.9), 1, "never softer than one pixel per CSS pixel");
-    assert.equal(settle(0.75, 0.9), 0.75, "never raised on a zoomed-out page");
-    assert.equal(settle(2, 0.1), 2, "a hitch costs nothing");
-  });
-
   it("rejects mount immediately when the signal is already aborted", async () => {
     await assert.rejects(() => mount(null, null, {}, AbortSignal.abort(new Error("pre-aborted"))), /pre-aborted/);
+  });
+});
+
+describe("world adaptive quality", () => {
+  const FAST = 1 / 60;
+  const SLOW = 1 / 30;
+  /** Draw `count` frames, each as slow as `time` says for the tier it is drawn at. Returns every tier it stepped to. */
+  function draw(quality, count, time) {
+    const steps = [];
+    for (let i = 0; i < count; i++) {
+      const next = nextQuality(quality, typeof time === "function" ? time(quality.tier, i) : time);
+      if (next.tier !== quality.tier) steps.push(next.tier);
+      quality = next;
+    }
+    return { quality, steps };
+  }
+  const last = TIERS.length - 1;
+
+  it("holds the best tier at speed and ignores a hitch", () => {
+    assert.deepEqual(draw(BEST, 2000, FAST).steps, []);
+    assert.deepEqual(draw(BEST, 2000, (_, i) => (i % 100 < 3 ? 0.4 : FAST)).steps, []);
+  });
+
+  it("steps down one tier at a time while frames stay slow, and stops at the last", () => {
+    assert.deepEqual(draw(BEST, 2000, SLOW).steps, TIERS.slice(1).map((_, i) => i + 1));
+  });
+
+  it("helps the slowest machines first: a few very slow frames are enough, one long hitch is not", () => {
+    assert.deepEqual(draw(BEST, 10, 0.4).steps, [1]);
+    assert.deepEqual(draw(BEST, 40, (_, i) => (i ? FAST : 5)).steps, []);
+  });
+
+  it("measures each tier afresh after a step", () => {
+    const down = draw(BEST, 45, SLOW);
+    assert.deepEqual(down.steps, [1]);
+    assert.deepEqual(draw({ ...down.quality, times: [] }, 20, SLOW).steps, [], "a step needs its own slow stretch");
+  });
+
+  it("steps back up only after a long calm stretch", () => {
+    const { quality } = draw(BEST, 45, SLOW);
+    assert.deepEqual(draw(quality, 300, FAST).steps, []);
+    assert.deepEqual(draw(quality, 500, FAST).steps, [0]);
+    // One frame in six is slow: too good to step down, too rough to step up.
+    assert.deepEqual(draw(quality, 5000, (_, i) => (i % 6 ? FAST : SLOW)).steps, []);
+  });
+
+  it("tries a tier that does not fit once more and then leaves it alone", () => {
+    for (let fits = 1; fits <= last; fits++) {
+      const { quality, steps } = draw(BEST, 50_000, (tier) => (tier < fits ? SLOW : FAST));
+      assert.equal(quality.tier, fits);
+      assert.equal(steps.filter((tier) => tier < fits).length, fits, `${steps}`);
+    }
+  });
+
+  it("remembers a bounded number of frames", () => {
+    assert(draw(BEST, 5000, FAST).quality.times.length <= 45);
+  });
+
+  it("draws fewer pixels on every tier but never fewer than the page has", () => {
+    const ratios = (ceiling) => TIERS.map((_, tier) => pixelRatio(tier, ceiling));
+    assert.equal(ratios(2)[0], 2);
+    assert.deepEqual(ratios(2), ratios(2).toSorted((a, b) => b - a));
+    assert(ratios(2)[1] < 2 && ratios(2)[last] === 1);
+    assert(ratios(1.25).every((ratio) => ratio >= 1));
+    assert(ratios(0.75).every((ratio) => ratio === 0.75), "never raised on a zoomed-out page");
+  });
+});
+
+describe("world moods", () => {
+  /** Run with `localStorage` replaced by a value or a getter. */
+  function withStorage(descriptor, run) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, ...descriptor });
+    try {
+      return run();
+    } finally {
+      if (before) Object.defineProperty(globalThis, "localStorage", before);
+      else delete globalThis.localStorage;
+    }
+  }
+  const memory = () => {
+    const items = new Map();
+    return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => void items.set(key, value) };
+  };
+
+  it("reads only its own three names and falls back to daylight", () => {
+    for (const mood of MOODS) assert.equal(parseMood(mood), mood);
+    for (const saved of [null, "", "Night", " night", "dusk", "0", "toString", "null", '"night"']) {
+      assert.equal(parseMood(saved), "daylight", String(saved));
+    }
+  });
+
+  it("remembers the mood between visits", () => {
+    withStorage({ value: memory() }, () => {
+      assert.equal(recallMood(), "daylight");
+      for (const mood of MOODS) {
+        rememberMood(mood);
+        assert.equal(recallMood(), mood);
+      }
+    });
+  });
+
+  it("works without storage", () => {
+    const blocked = () => {
+      throw new Error("The operation is insecure.");
+    };
+    for (const descriptor of [{ get: blocked }, { value: { getItem: blocked, setItem: blocked } }, { value: undefined }]) {
+      withStorage(descriptor, () => {
+        rememberMood("night");
+        assert.equal(recallMood(), "daylight");
+      });
+    }
+  });
+
+  it("puts every mood on the evening in order, and holds the ends", () => {
+    MOODS.forEach((mood, hour) => {
+      const { a, b, t } = between(hour);
+      assert.equal(t === 1 ? b : a, evening.find((key) => key.hour === hour), mood);
+      assert(t === 0 || t === 1);
+    });
+    assert.equal(between(-1).a, evening[0]);
+    assert.equal(between(-1).t, 0);
+    assert.equal(between(9).b, evening.at(-1));
+    assert.equal(between(9).t, 1);
+  });
+
+  it("blends neighbours, so day reaches night through sunset", () => {
+    const { a, b, t } = between(0.25);
+    assert.deepEqual([a.hour, b.hour, t], [0, 1, 0.25]);
+    const sunset = between(1.25);
+    assert(sunset.a.hour === 1 && sunset.b.hour > 1 && sunset.b.hour < 2);
+  });
+
+  it("lowers and warms the sun, then hands the room to the lamp", () => {
+    const [day, golden, night] = MOODS.map((_, hour) => evening.find((key) => key.hour === hour));
+    const height = ({ toSun }) => toSun.clone().normalize().y;
+    const warmth = ({ sun }) => sun.r / sun.b;
+    assert(height(golden) < height(day));
+    assert(warmth(golden) > warmth(day) && warmth(night) < 1);
+    assert(night.sunPower < golden.sunPower / 4);
+    assert(day.lamp < golden.lamp && golden.lamp < night.lamp);
+    assert.equal(Math.min(...evening.map((key) => key.sunPower)), evening.find((key) => key.hour > 1 && key.hour < 2).sunPower);
+  });
+
+  it("glides to its goal without passing it, at any frame rate, and turns round midway", () => {
+    for (const dt of [1 / 144, 1 / 60, 0.05]) {
+      let state = [0, 0];
+      for (let time = 0; time < 6; time += dt) {
+        state = glide(...state, 2, 2.4, dt);
+        assert(state[0] >= 0 && state[0] <= 2 + 1e-9);
+      }
+      assert(Math.abs(state[0] - 2) < 0.001, `${state[0]} at ${dt}`);
+    }
+    let state = [0, 0];
+    for (let i = 0; i < 30; i++) state = glide(...state, 2, 2.4, 1 / 60);
+    const turned = state[0];
+    for (let i = 0; i < 600; i++) state = glide(...state, 0, 2.4, 1 / 60);
+    assert(turned > 0.2 && Math.abs(state[0]) < 0.001);
+  });
+});
+
+describe("world keys", () => {
+  const plain = { isContentEditable: false, matches: () => false };
+  const element = (tag, attributes = "") => ({
+    isContentEditable: attributes.includes("contenteditable"),
+    // Enough of a selector engine for the tag names and attributes that the router asks about.
+    matches: (selector) =>
+      selector.split(", ").some((part) => {
+        const [, name, rest] = /^(\w+)(.*)$/.exec(part);
+        if (name !== tag) return false;
+        return rest === "" || (rest === "[href]" && attributes.includes("href")) || (rest === ":not([aria-current])" && !attributes.includes("aria-current"));
+      }),
+  });
+  const codes = { "[": "BracketLeft", "]": "BracketRight", " ": "Space" };
+  const codeOf = (key) => codes[key] ?? (/^\d$/.test(key) ? `Digit${key}` : /^[a-z]$/.test(key) ? `Key${key.toUpperCase()}` : key);
+  const press = (key, stop, { target = plain, ...event } = {}) => routeKey({ key, code: codeOf(key), ...event }, target, stop);
+  const stations = STOPS.slice(1);
+  const elsewhere = STOPS.filter((stop) => stop !== "keyboard");
+
+  it("focuses the station with the number on the rail", () => {
+    for (const from of elsewhere) {
+      stations.forEach((stop, i) => assert.equal(press(String(i + 1), from), stop === from ? null : stop, `${i + 1} from ${from}`));
+      for (const key of ["0", "7", "8", "9"]) assert.equal(press(key, from), "type");
+    }
+    assert.equal(press("2", "overview", { code: "Numpad2" }), "riduMonitor");
+  });
+
+  it("steps with the brackets as with the arrows", () => {
+    for (const from of elsewhere) {
+      assert.equal(press("]", from), press("ArrowRight", from));
+      assert.equal(press("[", from), press("ArrowLeft", from));
+    }
+    assert.equal(press("]", "riduMonitor"), "thorHandheld");
+    assert.equal(press("[", "thorHandheld"), "riduMonitor");
+    assert.equal(press("]", "deskIndex"), "overview");
+  });
+
+  it("types digits and brackets on the Neo Ergo, which has those keys, and still leaves by arrow and Escape", () => {
+    for (const key of ["1", "2", "3", "4", "5", "6", "[", "]"]) assert.equal(press(key, "keyboard"), "type", key);
+    assert.equal(press("4", "keyboard", { code: "Numpad4" }), "type");
+    assert.equal(press("ArrowRight", "keyboard"), "riduMonitor");
+    assert.equal(press("ArrowLeft", "keyboard"), "overview");
+    assert.equal(press("Escape", "keyboard"), "overview");
+  });
+
+  it("returns to the overview with Escape and does nothing there", () => {
+    for (const from of stations) assert.equal(press("Escape", from), "overview");
+    assert.equal(press("Escape", "overview"), null);
+  });
+
+  const keys = ["1", "6", "[", "]", "ArrowRight", "ArrowLeft", "Escape", "a"];
+  it("leaves every key to a field that takes text", () => {
+    const fields = [element("input"), element("textarea"), element("select"), element("div", "contenteditable")];
+    for (const target of fields) for (const stop of STOPS) for (const key of keys) assert.equal(press(key, stop, { target }), null);
+  });
+
+  it("leaves every key with a modifier, a composition or another owner alone", () => {
+    for (const flag of ["ctrlKey", "metaKey", "altKey", "isComposing", "defaultPrevented"]) {
+      for (const stop of STOPS) for (const key of keys) assert.equal(press(key, stop, { [flag]: true }), null, `${flag} ${key}`);
+    }
+  });
+
+  it("takes one step per press, and none for a selection with Shift", () => {
+    for (const key of ["2", "]", "ArrowRight"]) assert.equal(press(key, "overview", { repeat: true }), null, key);
+    for (const key of ["ArrowRight", "ArrowLeft", "Escape"]) {
+      for (const stop of STOPS) assert.equal(press(key, stop, { shiftKey: true }), null, key);
+    }
+    assert.equal(press("2", "overview", { shiftKey: true, code: "Digit2" }), "riduMonitor", "a French layout shifts for its digits");
+  });
+
+  it("leaves Tab and function keys to the browser, and Enter and Space to a focused control", () => {
+    for (const key of ["Tab", "F5"]) assert.equal(press(key, "keyboard"), null);
+    for (const target of [element("a", "href"), element("button")]) {
+      assert.equal(press("Enter", "keyboard", { target }), null);
+      assert.equal(press(" ", "keyboard", { target }), null);
+      assert.equal(press("a", "keyboard", { target }), "type");
+      assert.equal(press("2", "overview", { target }), "riduMonitor");
+    }
+    assert.equal(press(" ", "keyboard", { target: element("button", "aria-current") }), "type");
   });
 });
 
@@ -442,6 +672,12 @@ describe("world page without a browser", () => {
       const external = attributes.includes('href="https://');
       assert.equal(attributes.includes('target="_blank" rel="noreferrer"'), external, attributes);
     }
+  });
+
+  it("offers three kinds of light and starts in daylight", () => {
+    const pressed = [...html.matchAll(/<button type="button" aria-pressed="(true|false)">([^<]*)<\/button>/g)];
+    assert.deepEqual(pressed.map(([, on, label]) => [label, on]), MOODS.map((mood) => [moodLabel[mood], String(mood === "daylight")]));
+    assert.equal(directory.includes(moodLabel.golden), false, "the directory has no room to light");
   });
 
   it("lists every stop on the rail and marks the overview", () => {

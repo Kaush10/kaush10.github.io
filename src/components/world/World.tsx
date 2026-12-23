@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { ROOMS } from "@/components/rooms";
 import games from "@/content/games.json";
 import { createGameThemes, type GameThemes } from "./artifacts/game-themes";
+import { MOODS, moodLabel, recallMood, rememberMood, type Mood } from "./mood";
 import { hasFeed, sleeve, useMusic, type Deck } from "./music";
 import { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel, type ArtifactId, type StopId } from "./plaques";
 import type { Cover } from "./shots";
@@ -25,6 +26,9 @@ function go(stop: StopId) {
   history.replaceState(null, "", stop === "overview" ? location.pathname + location.search : `#${stop}`);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
+
+/** The saved mood is read once, after the server's daylight has hydrated. */
+const subscribeToNothing = () => () => {};
 
 const neighbour = (stop: StopId, by: number) => STOPS[(STOPS.indexOf(stop) + by + STOPS.length) % STOPS.length];
 
@@ -80,6 +84,36 @@ const isEditable = (element: HTMLElement) =>
 const browserKeeps = (element: HTMLElement, code: string) =>
   /^(Tab|F\d+)$/.test(code) ||
   (/^(Enter|NumpadEnter|Space)$/.test(code) && element.matches("a[href], button:not([aria-current])"));
+
+const STEPS: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1, "[": -1, "]": 1 };
+
+/** The stop a key asks for. The Neo Ergo has digits and brackets of its own, so there they are typed. */
+function stopForKey(key: string, stop: StopId) {
+  if (key === "Escape") return "overview";
+  if (key.length === 1 && stop === "keyboard") return undefined;
+  const by = STEPS[key];
+  if (by) return neighbour(stop, by);
+  return /^[1-9]$/.test(key) ? STOPS[Number(key)] : undefined;
+}
+
+type KeyPress = Pick<
+  KeyboardEvent,
+  "key" | "code" | "repeat" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey" | "isComposing" | "defaultPrevented"
+>;
+
+/** Where a key press goes: to another stop, to the artifact as typing, or null for the browser. */
+export function routeKey(event: KeyPress, target: HTMLElement, stop: StopId): StopId | "type" | null {
+  if (event.defaultPrevented || event.isComposing) return null;
+  if (event.altKey || event.ctrlKey || event.metaKey) return null;
+  if (isEditable(target)) return null;
+  const next = stopForKey(event.key, stop);
+  if (next) {
+    // Shift with an arrow extends a selection. With a character it is how some layouts reach a digit.
+    const selecting = event.shiftKey && event.key.length > 1;
+    return selecting || event.repeat || next === stop ? null : next;
+  }
+  return browserKeeps(target, event.code) ? null : "type";
+}
 
 type Music = Deck & { art: string; onArtError(): void };
 
@@ -215,12 +249,25 @@ function Label({ id, music, onToggle, themes }: LabelProps) {
   );
 }
 
-function Header({ ref }: { ref?: React.Ref<HTMLElement> }) {
+function MoodSwitch({ mood, onPick }: { mood: Mood; onPick(mood: Mood): void }) {
+  return (
+    <div className="mood" role="group" aria-label="Light">
+      {MOODS.map((each) => (
+        <button key={each} type="button" aria-pressed={each === mood} onClick={() => onPick(each)}>
+          {moodLabel[each]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Header({ ref, children }: { ref?: React.Ref<HTMLElement>; children?: React.ReactNode }) {
   return (
     <header ref={ref}>
       <a className="back" href="/">
         <span aria-hidden>←</span> {page.backToHorizon}
       </a>
+      {children}
       <nav aria-label="Rooms">
         {ROOMS.map(({ href, label }) => (
           <a key={href} href={href} aria-current={href === "/world/" ? "page" : undefined}>
@@ -263,6 +310,9 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
   const [toured, setToured] = useState(false);
   const stop = useSyncExternalStore(subscribeToHash, () => stopFromHash(location.hash), () => "overview" as const);
   const at = STOPS.indexOf(stop);
+  const saved = useSyncExternalStore(subscribeToNothing, recallMood, () => "daylight" as const);
+  const [picked, setPicked] = useState<Mood | null>(null);
+  const mood = picked ?? saved;
   if (stop !== "overview" && !toured) setToured(true);
 
   useEffect(() => {
@@ -311,6 +361,12 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
     parts.forEach((part) => observer.observe(part));
     return () => observer.disconnect();
   }, [stage, stop]);
+  useEffect(() => stage?.light(mood), [stage, mood]);
+  useEffect(() => {
+    // The browser's own bars take the colour of the room.
+    const room = getComputedStyle(view.current!).getPropertyValue("--room");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", room);
+  }, [mood]);
   useEffect(() => stage?.artwork(music.art), [stage, music.art]);
   useEffect(() => stage?.spin(music.spinning), [stage, music.spinning]);
 
@@ -321,20 +377,14 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
       held.clear();
     }
     function press(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = (document.activeElement ?? document.body) as HTMLElement;
-      if (isEditable(target)) return;
-      const turn = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      if (turn || event.key === "Escape") {
-        const next = turn ? neighbour(stop, turn) : "overview";
-        if (event.shiftKey || event.repeat || next === stop) return;
+      const route = routeKey(event, (document.activeElement ?? document.body) as HTMLElement, stop);
+      if (!route) return;
+      if (route !== "type") {
         event.preventDefault();
-        go(next);
-        focusRail(rail.current!, next);
+        go(route);
+        focusRail(rail.current!, route);
         return;
       }
-      if (browserKeeps(target, event.code)) return;
       if (!event.repeat && stage?.key(event.code, true)) held.add(event.code);
       if (held.has(event.code)) event.preventDefault();
     }
@@ -389,6 +439,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
     <main
       ref={view}
       className="studio"
+      data-mood={mood}
       aria-label={page.title}
       style={{ "--stops": STOPS.length, "--at": at } as React.CSSProperties}
       onWheel={onWheel}
@@ -399,7 +450,15 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
     >
       <canvas ref={canvas} aria-hidden className={stage && "ready"} />
       <h1 className="unseen">{page.title}</h1>
-      <Header ref={header} />
+      <Header ref={header}>
+        <MoodSwitch
+          mood={mood}
+          onPick={(next) => {
+            rememberMood(next);
+            setPicked(next);
+          }}
+        />
+      </Header>
       {!stage && (
         <p className="loading" role="status">
           {page.loading}
@@ -415,7 +474,12 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
         <ol>
           {STOPS.map((id, i) => (
             <li key={id}>
-              <button type="button" aria-current={id === stop ? "true" : undefined} onClick={() => go(id)}>
+              <button
+                type="button"
+                aria-current={id === stop ? "true" : undefined}
+                aria-keyshortcuts={i ? String(i) : "Escape"}
+                onClick={() => go(id)}
+              >
                 <span aria-hidden className="number">
                   {i}
                 </span>
