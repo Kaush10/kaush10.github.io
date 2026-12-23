@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { bakeOcclusion, occlusionUV, type Receiver } from "./occlusion";
+import { between } from "./lighting";
 import { block, mesh, metricUV, type Surfaces } from "./surfaces";
 
 // The desk top is y = 0. The wall is behind it, the window is on the left.
@@ -8,8 +9,6 @@ export const DESK = { width: 2.1, depth: 0.82, back: -0.42 } as const;
 const WALL = -0.46;
 const FLOOR = -0.74;
 const SIDE = -1.72;
-/** Late afternoon: low enough to rake the plaster and throw the window across it. */
-const toSun = new THREE.Vector3(-1, 0.44, 0.62).normalize();
 
 /** Deterministic, so every visit and every capture gets the same room. */
 function sequence(seed: number) {
@@ -77,7 +76,8 @@ function windowWall(s: Surfaces) {
   blade.quadraticCurveTo(-0.006, 0.04, 0.056, 0);
   blade.quadraticCurveTo(-0.006, -0.04, -0.056, 0);
   const leaf = new THREE.ShapeGeometry(blade, 8);
-  const leaves = new THREE.InstancedMesh(leaf, new THREE.MeshBasicMaterial({ color: "#7c8a5a", side: THREE.DoubleSide }), 170);
+  const foliage = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const leaves = new THREE.InstancedMesh(leaf, foliage, 170);
   const pose = new THREE.Object3D();
   for (let i = 0; i < leaves.count; i++) {
     const along = random();
@@ -89,12 +89,13 @@ function windowWall(s: Surfaces) {
   }
   leaves.castShadow = true;
   group.add(leaves);
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), new THREE.MeshBasicMaterial({ color: "#fff3d8", fog: false }));
-  sky.rotation.y = Math.PI / 2;
-  sky.position.set(-1.6, 1, 0.8);
-  group.add(sky);
+  const sky = new THREE.MeshBasicMaterial({ fog: false });
+  const view = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), sky);
+  view.rotation.y = Math.PI / 2;
+  view.position.set(-1.6, 1, 0.8);
+  group.add(view);
   group.position.x = SIDE - 0.08;
-  return group;
+  return { group, foliage, sky };
 }
 
 /** The linen lamp from the photographs: a tall drum on a turned base. */
@@ -103,7 +104,6 @@ function lamp(s: Surfaces) {
   const shade = s.linen.clone();
   shade.emissive.set("#ff9d4a");
   shade.emissiveMap = shade.map;
-  shade.emissiveIntensity = 0.85;
   shade.side = THREE.DoubleSide;
   const drum = metricUV(new THREE.CylinderGeometry(0.066, 0.07, 0.29, 64, 1, true));
   // Wrap the weave round the drum. Box projection would smear it at the sides.
@@ -118,10 +118,15 @@ function lamp(s: Surfaces) {
     [0.04, 0.33].map((y) => new THREE.TorusGeometry(y < 0.1 ? 0.07 : 0.066, 0.0016, 8, 64).rotateX(Math.PI / 2).translate(0, y, 0)),
   );
   group.add(mesh(rims, s.brass));
-  const glow = new THREE.PointLight("#ff9b4d", 0.34, 1.7, 2);
+  const glow = new THREE.PointLight("#ff9b4d", 0, 1.7, 2);
   glow.position.y = 0.2;
+  // Light leaves through the linen, so the shadow starts below the drum and its base.
+  glow.castShadow = true;
+  Object.assign(glow.shadow.camera, { near: 0.19, far: 1.7 });
+  glow.shadow.bias = -0.003;
+  glow.shadow.radius = 2.5;
   group.add(glow);
-  return group;
+  return { group, shade, glow };
 }
 
 /** A plum branch in a stoneware bottle. */
@@ -188,12 +193,13 @@ function motes() {
     phase[i] = random();
   }
   const time = { value: 0 };
+  const tint = { value: new THREE.Color() };
   const points = new THREE.Points(
     new THREE.BufferGeometry()
       .setAttribute("position", new THREE.BufferAttribute(position, 3))
       .setAttribute("phase", new THREE.BufferAttribute(phase, 1)),
     new THREE.ShaderMaterial({
-      uniforms: { time, height: { value: 1 } },
+      uniforms: { time, tint, height: { value: 1 } },
       vertexShader: /* glsl */ `
         attribute float phase;
         uniform float time, height;
@@ -206,10 +212,11 @@ function motes() {
           glow = (.15 + .22*sin(t*3. + phase*20.)*phase) * smoothstep(.35, .9, -eye.z);
         }`,
       fragmentShader: /* glsl */ `
+        uniform vec3 tint;
         varying float glow;
         void main() {
           float r = length(gl_PointCoord - .5);
-          gl_FragColor = vec4(vec3(1., .86, .62) * glow * smoothstep(.5, .1, r), 1.);
+          gl_FragColor = vec4(tint * glow * smoothstep(.5, .1, r), 1.);
         }`,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
@@ -219,7 +226,7 @@ function motes() {
   points.onBeforeRender = (renderer) => {
     points.material.uniforms.height.value = renderer.domElement.height * 2.2;
   };
-  return { points, tick: (seconds: number) => (time.value = seconds) };
+  return { points, tint: tint.value, tick: (seconds: number) => (time.value = seconds) };
 }
 
 /** What metal and glass reflect: a warm room with one tall window and a soft ceiling bounce. */
@@ -257,32 +264,32 @@ function reflections(renderer: THREE.WebGLRenderer) {
 export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: Surfaces, compact: boolean) {
   const environment = reflections(renderer);
   scene.environment = environment.texture;
-  scene.environmentIntensity = 0.7;
-  scene.background = new THREE.Color("#cdb797");
-  const fog = new THREE.Fog("#e0c7a0");
+  const air = new THREE.Color();
+  scene.background = air;
+  const fog = new THREE.Fog(air);
   scene.fog = fog;
 
   const table = desk(s);
   const wall = mesh(metricUV(new THREE.PlaneGeometry(8, 4.4)), s.plaster.clone(), 0.9, FLOOR + 2.2, WALL);
   const ground = mesh(planks(18, 8, 0.02, 4.4, 0.0016), s.floor.clone(), 0.9, FLOOR - 0.01, WALL + 2.2);
   const skirting = mesh(block(8, 0.11, 0.018), s.oak, 0.9, FLOOR + 0.055, WALL + 0.009);
-  scene.add(table.group, wall, ground, skirting, windowWall(s));
-  const light = lamp(s);
-  light.position.set(-0.36, 0, -0.27);
+  const outside = windowWall(s);
+  scene.add(table.group, wall, ground, skirting, outside.group);
+  const linen = lamp(s);
+  linen.group.position.set(-0.36, 0, -0.27);
   const bough = branch(s);
   bough.position.set(0.94, 0, -0.27);
-  scene.add(light, bough);
+  scene.add(linen.group, bough);
 
   const dust = motes();
-  const sun = new THREE.DirectionalLight("#ffd8ab", 5.8);
-  sun.position.copy(toSun).multiplyScalar(4);
+  const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
   // Redrawn only while something moves, so it can be large.
   const shadowSize = compact ? 3072 : 4096;
   Object.assign(sun.shadow.camera, { left: -1.75, right: 1.75, top: 1.4, bottom: -1.05, near: 0.5, far: 7 });
   sun.shadow.bias = -0.0002;
-  // Blue sky fills what the sun misses, and the oak bounces warm light back up.
-  scene.add(sun, new THREE.HemisphereLight("#cddcf0", "#c99a6c", 0.6), dust.points);
+  const fill = new THREE.HemisphereLight();
+  scene.add(sun, fill, dust.points);
 
   const plane = (part: THREE.Mesh, size: number, origin: number[], u: number[], v: number[]): Receiver => {
     const receiver = {
@@ -303,6 +310,28 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
   let freeOcclusion = () => {};
   return {
     tick: dust.tick,
+    /** Set every light to `hour` on the evening. */
+    light(hour: number) {
+      const { a, b, t } = between(hour);
+      const { lerp } = THREE.MathUtils;
+      sun.position.lerpVectors(a.toSun, b.toSun, t).setLength(4);
+      sun.color.lerpColors(a.sun, b.sun, t);
+      sun.intensity = lerp(a.sunPower, b.sunPower, t);
+      outside.sky.color.lerpColors(a.sky, b.sky, t);
+      outside.foliage.color.lerpColors(a.leaves, b.leaves, t);
+      air.lerpColors(a.air, b.air, t);
+      fog.color.lerpColors(a.haze, b.haze, t);
+      fill.color.lerpColors(a.above, b.above, t);
+      fill.groundColor.lerpColors(a.below, b.below, t);
+      fill.intensity = lerp(a.fill, b.fill, t);
+      scene.environmentIntensity = lerp(a.reflections, b.reflections, t);
+      linen.glow.intensity = lerp(a.lamp, b.lamp, t);
+      // By day the lamp is too faint to cast any, so nothing that moves has to redraw them.
+      linen.glow.shadow.intensity = Math.min(1, hour);
+      linen.glow.shadow.autoUpdate = hour > 0;
+      linen.shade.emissiveIntensity = lerp(a.shade, b.shade, t);
+      dust.tint.lerpColors(a.dust, b.dust, t);
+    },
     /** Draw the next shadows at this share of their full size. */
     shadowDetail(share: number) {
       const size = shadowSize * share;
@@ -310,8 +339,12 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
       // A coarser texel shades itself further out, so the offset that hides it grows as well.
       sun.shadow.normalBias = 0.0016 / share;
       sun.shadow.mapSize.setScalar(size);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
+      // The lamp draws six of these, one for each side of a cube.
+      linen.glow.shadow.mapSize.setScalar(size / 4);
+      for (const { shadow } of [sun, linen.glow]) {
+        shadow.map?.dispose();
+        shadow.map = null;
+      }
     },
     /** The air thickens behind whatever the camera is on, however far back it stands. */
     haze(distance: number) {
@@ -327,6 +360,7 @@ export function buildRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene, s: 
       freeOcclusion();
       environment.dispose();
       sun.dispose();
+      linen.glow.dispose();
     },
   };
 }

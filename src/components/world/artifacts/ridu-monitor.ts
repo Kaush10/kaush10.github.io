@@ -304,7 +304,7 @@ export function riduMonitor({ surfaces: s }: Kit): Artifact {
   let happyUntil = 0;
   return {
     object,
-    tick({ time, dt, focused, pointer }) {
+    tick({ time, dt, dark, focused, pointer }) {
       const still = dt === Infinity;
       if (time > nextBlink) {
         blinkAt = time;
@@ -322,7 +322,7 @@ export function riduMonitor({ surfaces: s }: Kit): Artifact {
       uniforms.happy.value = ease(uniforms.happy.value, !still && time < happyUntil ? 1 : 0, 16, dt);
       const gaze = uniforms.gaze.value;
       gaze.set(ease(gaze.x, pointer.x, 5, dt), ease(gaze.y, pointer.y, 5, dt));
-      glow.intensity = 0.03 * (0.5 + 0.5 * uniforms.open.value);
+      glow.intensity = (0.03 + 0.05 * dark) * (0.5 + 0.5 * uniforms.open.value);
       return false;
     },
     press() {

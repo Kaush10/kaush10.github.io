@@ -428,7 +428,10 @@ export function keyboard({ surfaces: s }: Kit): Artifact {
   deck.rotation.x = TILT;
   const { metal, plate } = shell();
   const caps = capMesh(s);
-  deck.add(mesh(metal, s.aluminium), mesh(plate, s.graphite), caps);
+  // Warm light between the caps, off by day.
+  const backlight = s.graphite.clone();
+  backlight.emissive.set("#ff8a3c");
+  deck.add(mesh(metal, s.aluminium), mesh(plate, backlight), caps);
   const { rubber, steel } = loose();
   object.add(deck, mesh(rubber, s.rubber), mesh(steel, s.steel));
 
@@ -484,7 +487,8 @@ export function keyboard({ surfaces: s }: Kit): Artifact {
 
   return {
     object,
-    tick({ dt, focused }) {
+    tick({ dt, dark, focused }) {
+      backlight.emissiveIntensity = 0.45 * dark;
       // A key released in another window never reports it.
       if (!focused || !document.hasFocus()) release();
       let moving = false;

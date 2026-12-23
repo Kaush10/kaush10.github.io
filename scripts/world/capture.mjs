@@ -1,6 +1,6 @@
 // Capture the studio, one settled frame per stop.
-//   node scripts/world/capture.mjs <origin> <folder> [--size 1440x900] [--scale 1] [--stops overview,keyboard] [--fallback]
-// Writes <desktop|mobile>-<size>-<stop>-<scale>x.png. --fallback captures the whole directory page without WebGL.
+//   node scripts/world/capture.mjs <origin> <folder> [--size 1440x900] [--scale 1] [--stops overview,keyboard] [--mood night] [--fallback]
+// Writes <desktop|mobile>-<size>-<stop>[-<mood>]-<scale>x.png. --fallback captures the whole directory page without WebGL.
 // Runs headless on the software rasteriser with reduced motion, so it needs no GPU and starts no render loop.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -41,18 +41,20 @@ export async function settled(page, stop, timeout = 90_000) {
 }
 
 async function main([origin, folder, ...rest]) {
-  if (!origin || !folder) throw new Error("Usage: capture.mjs <origin> <folder> [--size WxH] [--scale N] [--stops a,b] [--fallback]");
+  if (!origin || !folder) throw new Error("Usage: capture.mjs <origin> <folder> [--size WxH] [--scale N] [--stops a,b] [--mood name] [--fallback]");
   const option = (name, fallback) => (rest.includes(`--${name}`) ? rest[rest.indexOf(`--${name}`) + 1] : fallback);
   const { artifacts } = JSON.parse(readFileSync(new URL("../../src/components/world/plaques.json", import.meta.url), "utf8"));
   const size = option("size", "1440x900");
   const scale = Number(option("scale", "1"));
+  const mood = option("mood", "daylight");
   const fallback = rest.includes("--fallback");
   const stops = fallback ? ["fallback"] : option("stops", ["overview", ...Object.keys(artifacts)].join()).split(",");
   const device = deviceFor(...size.split("x").map(Number));
   mkdirSync(resolve(folder), { recursive: true });
   const browser = await launchChrome(fallback ? NO_GL : SOFTWARE_GL);
   try {
-    const page = await browser.newPage({ ...device.options, deviceScaleFactor: scale, reducedMotion: "reduce" });
+    const storageState = { cookies: [], origins: [{ origin: new URL(origin).origin, localStorage: [{ name: "world-mood", value: mood }] }] };
+    const page = await browser.newPage({ ...device.options, deviceScaleFactor: scale, reducedMotion: "reduce", storageState });
     page.on("console", (message) => ["error", "warning"].includes(message.type()) && console.log(message.type(), message.text().slice(0, 600)));
     page.on("pageerror", (error) => console.log("pageerror", error.message.slice(0, 600)));
     for (const stop of stops) {
@@ -61,8 +63,11 @@ async function main([origin, folder, ...rest]) {
       await page.goto("about:blank");
       await page.goto(`${origin}/world/${fallback ? "" : `#${stop}`}`);
       if (fallback) await page.locator(".directory").waitFor();
-      else await settled(page, stop);
-      const file = `${device.name}-${size}-${stop}-${scale}x.png`;
+      else {
+        await page.locator(`canvas[data-mood="${mood}"]`).waitFor({ timeout: 90_000 });
+        await settled(page, stop);
+      }
+      const file = `${device.name}-${size}-${stop}${mood === "daylight" ? "" : `-${mood}`}-${scale}x.png`;
       await page.screenshot({ path: join(folder, file), fullPage: fallback, timeout: 90_000 });
       console.log(file, `${Date.now() - started} ms`);
     }

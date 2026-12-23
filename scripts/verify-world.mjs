@@ -1,5 +1,5 @@
 // Drive the exported /world/ in headless Chrome. Needs `npm run build` first.
-//   node scripts/verify-world.mjs [desktop] [mobile] [fallback] [motion] [keys] [--gpu]
+//   node scripts/verify-world.mjs [desktop] [mobile] [fallback] [motion] [keys] [moods] [--gpu]
 // No part named means all of them. The software rasteriser is the default, --gpu uses the hardware
 // and prints a frame rate. Screenshots go to .verify-shots/.
 import assert from "node:assert/strict";
@@ -124,7 +124,7 @@ async function assertFits(page, label) {
     if (flat) return found;
     const card = document.querySelector(".plaque");
     if (card.scrollHeight > card.clientHeight + 1) note("plaque scrolls", card);
-    const parts = [".back", "header nav", ".rail", ".plaque", ".hint"]
+    const parts = [".back", ".mood", "header nav", ".rail", ".plaque", ".hint"]
       .map((name) => document.querySelector(name))
       .filter((el) => el && visible(el) && el.getBoundingClientRect().height > 0);
     parts.forEach((a, i) =>
@@ -302,7 +302,7 @@ async function mobile(browser, { url, shots, errors }) {
       await arrived(page, stop);
       await assertFits(page, `mobile ${stop}`);
       const small = await page.evaluate(() =>
-        [...document.querySelectorAll(".pager button, .plaque a, .plaque button, header a")]
+        [...document.querySelectorAll(".pager button, .plaque a, .plaque button, header a, .mood button")]
           .filter((el) => el.checkVisibility() && el.getBoundingClientRect().height < 43.9)
           .map((el) => el.textContent),
       );
@@ -385,8 +385,103 @@ async function keys(browser, { url, errors }) {
     }
     await page.evaluate(() => document.querySelectorAll(".verify-field").forEach((field) => field.remove()));
     await arrived(page, "overview");
-    console.log("keys: modifiers and fields are left alone");
+    await page.locator(".mood button").last().click();
+    await page.keyboard.press("3");
+    await arrived(page, "thorHandheld");
+    console.log("keys: modifiers and fields are left alone, and a pressed button does not hold on to them");
   });
+}
+
+/** Text on the interface with less than 4.5:1 contrast against the paper it is on. */
+const faint = (page) =>
+  page.evaluate(() => {
+    const light = (color) => {
+      const [r, g, b] = color.match(/[\d.]+/g).map((value) => (value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const paper = (el) => {
+      const { backgroundColor } = getComputedStyle(el);
+      return /, 0\)$|transparent/.test(backgroundColor) ? paper(el.parentElement) : backgroundColor;
+    };
+    return [...document.querySelectorAll(".studio :not(.unseen)")]
+      .filter((el) => el.checkVisibility({ visibilityProperty: true }) && [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()))
+      .map((el) => {
+        const [a, b] = [light(getComputedStyle(el).color), light(paper(el))];
+        return { text: el.textContent, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+      })
+      .filter(({ ratio }) => ratio < 4.5);
+  });
+
+/** The average colour of the page. */
+async function tone(page) {
+  const png = (await page.screenshot({ timeout: 90_000 })).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(1, 1).getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, 1, 1);
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    return { r, g, b, sum: r + g + b };
+  }, png);
+}
+
+/** Each mood relights the room, keeps the interface readable, and is there on the next visit. */
+async function moods(browser, { url, shots, errors }) {
+  const { MOODS, moodLabel } = await import("../src/components/world/mood.ts");
+  const button = (page, mood) => page.getByRole("button", { name: moodLabel[mood], exact: true });
+  const pressed = (page, mood) => page.locator(`.studio[data-mood="${mood}"] .mood [aria-pressed="true"]`, { hasText: moodLabel[mood] }).waitFor();
+  const lit = (page, mood) => page.locator(`canvas.ready[data-mood="${mood}"]`).waitFor({ timeout: 90_000 });
+
+  async function relight(width, height) {
+    const { name, options } = deviceFor(width, height);
+    await withPage(browser, { ...options, reducedMotion: "reduce" }, errors, async (page) => {
+      await page.goto(`${url}#riduMonitor`);
+      await arrived(page, "riduMonitor");
+      const tones = {};
+      for (const mood of MOODS) {
+        await button(page, mood).click();
+        await lit(page, mood);
+        await pressed(page, mood);
+        await frames(page);
+        assert.deepEqual(await faint(page), [], `${name} ${mood}`);
+        await assertFits(page, `${name} ${mood}`);
+        tones[mood] = await tone(page);
+        await page.screenshot({ path: join(shots, `world-${name}-${mood}.png`), timeout: 90_000 });
+      }
+      const { daylight, golden, night } = tones;
+      assert(golden.r / golden.b > daylight.r / daylight.b, "golden hour is warmer than daylight");
+      assert(night.sum < golden.sum && golden.sum < daylight.sum, "the room darkens as the evening goes on");
+      console.log("moods:", name, "average colour", JSON.stringify(tones));
+      if (name === "mobile") return;
+      await page.reload();
+      await pressed(page, "night");
+      await lit(page, "night");
+      console.log("moods: kept over a reload");
+    });
+  }
+
+  async function blocked() {
+    await withPage(browser, { ...deviceFor(1440, 900).options, reducedMotion: "reduce" }, errors, async (page) => {
+      await page.addInitScript(() =>
+        Object.defineProperty(window, "localStorage", {
+          get() {
+            throw new DOMException("Access is denied.", "SecurityError");
+          },
+        }),
+      );
+      await page.goto(url);
+      await pressed(page, "daylight");
+      await button(page, "night").click();
+      await pressed(page, "night");
+      console.log("moods: work with storage blocked");
+    });
+  }
+
+  await blocked();
+  await relight(1440, 900);
+  await relight(390, 844);
 }
 
 async function swipe(page, selector, dx) {
@@ -514,6 +609,12 @@ async function motion(browser, { url, errors, gpu }) {
     if (!gpu) await page.waitForFunction(() => Number(document.querySelector("canvas").dataset.quality) > 0, null, { timeout: 60_000 });
     console.log("motion: quality tier", await page.locator("canvas").getAttribute("data-quality"));
 
+    await page.locator(".mood button").last().click();
+    await frames(page, 2);
+    assert.equal(await page.locator("canvas").getAttribute("data-mood"), "daylight", "night does not fall at once");
+    await page.locator('canvas[data-mood="night"]').waitFor({ timeout: 90_000 });
+    console.log("motion: night falls gradually");
+
     const resting = (wanted) =>
       page.waitForFunction((rest) => performance.now() - window.lastRequest > 1500 === rest, wanted, { polling: 250, timeout: 60_000 });
     await resting(true);
@@ -523,7 +624,7 @@ async function motion(browser, { url, errors, gpu }) {
   });
 }
 
-const parts = { desktop, mobile, fallback, motion, keys };
+const parts = { desktop, mobile, fallback, motion, keys, moods };
 
 /** The studio's code may load on /world/ only. */
 function checkIsolation(out) {

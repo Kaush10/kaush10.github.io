@@ -17,6 +17,8 @@ export type Tick = {
   time: number;
   /** Seconds since the last frame, at most 0.05. Infinity means settle at once (reduced motion). */
   dt: number;
+  /** How far night has fallen, 0 to 1. Things that light themselves turn up with it. */
+  dark: number;
   /** The camera is on this artifact. */
   focused: boolean;
   /** Pointer in -1..1, 0,0 when it is off the canvas. */

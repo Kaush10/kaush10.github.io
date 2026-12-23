@@ -15,8 +15,10 @@ const { PollError, createTimeoutSignal, nextDeck, parseRetryAfterMs, parseTrackP
 const { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel } = await import("../src/components/world/plaques.ts");
 const { frame, shotFor } = await import("../src/components/world/shots.ts");
 const { mount, pointerToNdc } = await import("../src/components/world/stage.ts");
-const { BEST, TIERS, nextQuality, pixelRatio } = await import("../src/components/world/quality.ts");
 const { World, coverFor, routeKey, wheelSteps } = await import("../src/components/world/World.tsx");
+const { MOODS, moodLabel, parseMood, recallMood, rememberMood } = await import("../src/components/world/mood.ts");
+const { between, evening, glide } = await import("../src/components/world/lighting.ts");
+const { BEST, TIERS, nextQuality, pixelRatio } = await import("../src/components/world/quality.ts");
 const { default: games } = await import("../src/content/games.json");
 
 function sleep(ms) {
@@ -407,6 +409,99 @@ describe("world adaptive quality", () => {
   });
 });
 
+describe("world moods", () => {
+  /** Run with `localStorage` replaced by a value or a getter. */
+  function withStorage(descriptor, run) {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, ...descriptor });
+    try {
+      return run();
+    } finally {
+      if (before) Object.defineProperty(globalThis, "localStorage", before);
+      else delete globalThis.localStorage;
+    }
+  }
+  const memory = () => {
+    const items = new Map();
+    return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => void items.set(key, value) };
+  };
+
+  it("reads only its own three names and falls back to daylight", () => {
+    for (const mood of MOODS) assert.equal(parseMood(mood), mood);
+    for (const saved of [null, "", "Night", " night", "dusk", "0", "toString", "null", '"night"']) {
+      assert.equal(parseMood(saved), "daylight", String(saved));
+    }
+  });
+
+  it("remembers the mood between visits", () => {
+    withStorage({ value: memory() }, () => {
+      assert.equal(recallMood(), "daylight");
+      for (const mood of MOODS) {
+        rememberMood(mood);
+        assert.equal(recallMood(), mood);
+      }
+    });
+  });
+
+  it("works without storage", () => {
+    const blocked = () => {
+      throw new Error("The operation is insecure.");
+    };
+    for (const descriptor of [{ get: blocked }, { value: { getItem: blocked, setItem: blocked } }, { value: undefined }]) {
+      withStorage(descriptor, () => {
+        rememberMood("night");
+        assert.equal(recallMood(), "daylight");
+      });
+    }
+  });
+
+  it("puts every mood on the evening in order, and holds the ends", () => {
+    MOODS.forEach((mood, hour) => {
+      const { a, b, t } = between(hour);
+      assert.equal(t === 1 ? b : a, evening.find((key) => key.hour === hour), mood);
+      assert(t === 0 || t === 1);
+    });
+    assert.equal(between(-1).a, evening[0]);
+    assert.equal(between(-1).t, 0);
+    assert.equal(between(9).b, evening.at(-1));
+    assert.equal(between(9).t, 1);
+  });
+
+  it("blends neighbours, so day reaches night through sunset", () => {
+    const { a, b, t } = between(0.25);
+    assert.deepEqual([a.hour, b.hour, t], [0, 1, 0.25]);
+    const sunset = between(1.25);
+    assert(sunset.a.hour === 1 && sunset.b.hour > 1 && sunset.b.hour < 2);
+  });
+
+  it("lowers and warms the sun, then hands the room to the lamp", () => {
+    const [day, golden, night] = MOODS.map((_, hour) => evening.find((key) => key.hour === hour));
+    const height = ({ toSun }) => toSun.clone().normalize().y;
+    const warmth = ({ sun }) => sun.r / sun.b;
+    assert(height(golden) < height(day));
+    assert(warmth(golden) > warmth(day) && warmth(night) < 1);
+    assert(night.sunPower < golden.sunPower / 4);
+    assert(day.lamp < golden.lamp && golden.lamp < night.lamp);
+    assert.equal(Math.min(...evening.map((key) => key.sunPower)), evening.find((key) => key.hour > 1 && key.hour < 2).sunPower);
+  });
+
+  it("glides to its goal without passing it, at any frame rate, and turns round midway", () => {
+    for (const dt of [1 / 144, 1 / 60, 0.05]) {
+      let state = [0, 0];
+      for (let time = 0; time < 6; time += dt) {
+        state = glide(...state, 2, 2.4, dt);
+        assert(state[0] >= 0 && state[0] <= 2 + 1e-9);
+      }
+      assert(Math.abs(state[0] - 2) < 0.001, `${state[0]} at ${dt}`);
+    }
+    let state = [0, 0];
+    for (let i = 0; i < 30; i++) state = glide(...state, 2, 2.4, 1 / 60);
+    const turned = state[0];
+    for (let i = 0; i < 600; i++) state = glide(...state, 0, 2.4, 1 / 60);
+    assert(turned > 0.2 && Math.abs(state[0]) < 0.001);
+  });
+});
+
 describe("world keys", () => {
   const plain = { isContentEditable: false, matches: () => false };
   const element = (tag, attributes = "") => ({
@@ -577,6 +672,12 @@ describe("world page without a browser", () => {
       const external = attributes.includes('href="https://');
       assert.equal(attributes.includes('target="_blank" rel="noreferrer"'), external, attributes);
     }
+  });
+
+  it("offers three kinds of light and starts in daylight", () => {
+    const pressed = [...html.matchAll(/<button type="button" aria-pressed="(true|false)">([^<]*)<\/button>/g)];
+    assert.deepEqual(pressed.map(([, on, label]) => [label, on]), MOODS.map((mood) => [moodLabel[mood], String(mood === "daylight")]));
+    assert.equal(directory.includes(moodLabel.golden), false, "the directory has no room to light");
   });
 
   it("lists every stop on the rail and marks the overview", () => {

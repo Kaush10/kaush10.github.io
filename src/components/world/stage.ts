@@ -7,6 +7,8 @@ import type { Artifact, Kit } from "./artifacts/kit";
 import { riduMonitor } from "./artifacts/ridu-monitor";
 import { thorHandheld } from "./artifacts/thor-handheld";
 import { turntable } from "./artifacts/turntable";
+import { glide } from "./lighting";
+import { MOODS, type Mood } from "./mood";
 import type { ArtifactId, StopId } from "./plaques";
 import { BEST, TIERS, nextQuality, pixelRatio, type Quality } from "./quality";
 import { buildRoom } from "./room";
@@ -46,7 +48,10 @@ export function pointerToNdc(
   };
 }
 
-const clamp = THREE.MathUtils.clamp;
+const { clamp, smoothstep } = THREE.MathUtils;
+const CAMERA_RATE = 5.2;
+/** Day turns to golden hour in about two seconds. */
+const EVENING_RATE = 2.4;
 /** Without input the studio comes to rest and stops drawing, unless the record is playing. */
 const REST_AFTER_MS = 15_000;
 const CENTRE = { x: 0, y: 0 };
@@ -115,6 +120,10 @@ export async function mount(
   let settled = false;
   let disposed = false;
   let quality: Quality = BEST;
+  let mood: Mood | undefined;
+  // Smoothed like the camera. The sun, the lamp, the sky and the haze all follow from this one number.
+  let hour = 0;
+  let hourSpeed = 0;
 
   function dispose() {
     if (disposed) return;
@@ -157,20 +166,26 @@ export async function mount(
     };
   }
 
-  /** Critically damped, so a new stop picked mid-move bends the path instead of restarting it. */
+  /** Move the camera. Returns true until it gets there. */
   function travel(to: Rail, dt: number) {
-    const rate = 5.2;
-    const decay = Math.exp(-rate * dt);
     let moving = false;
     for (const key of Object.keys(now) as (keyof Rail)[]) {
-      const gap = now[key] - to[key];
-      const lean = speed[key] + rate * gap;
-      now[key] = to[key] + (gap + lean * dt) * decay;
-      speed[key] = (speed[key] - rate * lean * dt) * decay;
+      [now[key], speed[key]] = glide(now[key], speed[key], to[key], CAMERA_RATE, dt);
       const tolerance = key === "shiftX" || key === "shiftY" ? 0.5 : key === "fov" ? 0.05 : 0.002;
       if (Math.abs(now[key] - to[key]) > tolerance) moving = true;
     }
     return moving;
+  }
+
+  /** Move the evening towards the mood. Returns true once it is there. */
+  function pass(to: Mood, dt: number) {
+    const goal = MOODS.indexOf(to);
+    if (hour === goal) return true;
+    [hour, hourSpeed] = glide(hour, hourSpeed, goal, EVENING_RATE, dt);
+    if (Math.abs(hour - goal) < 0.002) [hour, hourSpeed] = [goal, 0];
+    room.light(hour);
+    renderer.shadowMap.needsUpdate = true;
+    return hour === goal;
   }
 
   function hitAt(clientX: number, clientY: number) {
@@ -208,24 +223,20 @@ export async function mount(
     const elapsed = last ? Math.max(0, time - last) / 1000 : 0;
     // A rest is not a slow frame.
     last = still ? 0 : time;
-    if (!still) measure(elapsed);
-    const to = goal();
-    let moving = false;
-    if (still || !settled) {
-      Object.assign(now, to);
-      for (const key of Object.keys(speed) as (keyof Rail)[]) speed[key] = 0;
-    } else {
-      moving = travel(to, Math.min(elapsed, 0.05));
-    }
-    settled = true;
-
     const dt = still ? Infinity : Math.min(elapsed, 0.05);
-    if (!still) clock += dt;
+    if (!still) {
+      clock += dt;
+      measure(elapsed);
+    }
+    const moving = travel(goal(), settled ? dt : Infinity);
+    settled = true;
+    const lit = mood && pass(mood, dt);
+    const dark = smoothstep(hour, 1, 2);
     room.tick(clock);
     let shadows = false;
     for (const id of ids) {
       const focused = id === stop;
-      if (artifacts[id].tick?.({ time: clock, dt, focused, pointer: reduced.matches ? CENTRE : parallax })) shadows = true;
+      if (artifacts[id].tick?.({ time: clock, dt, dark, focused, pointer: reduced.matches ? CENTRE : parallax })) shadows = true;
     }
     if (shadows) renderer.shadowMap.needsUpdate = true;
 
@@ -242,6 +253,7 @@ export async function mount(
     camera.setViewOffset(width, height, now.shiftX, now.shiftY, width, height);
     renderer.render(scene, camera);
     if (!moving && canvas.dataset.view !== stop) canvas.dataset.view = stop;
+    if (lit && canvas.dataset.mood !== mood) canvas.dataset.mood = mood;
 
     if (!still) frameId = requestAnimationFrame(draw);
   }
@@ -350,6 +362,7 @@ export async function mount(
   signal?.addEventListener("abort", dispose, { once: true });
 
   try {
+    room.light(hour);
     adopt(BEST);
     fit();
     await renderer.compileAsync(scene, camera);
@@ -365,6 +378,13 @@ export async function mount(
       if (next !== stop) Object.assign(orbit, { yaw: 0, pitch: 0 });
       stop = next;
       cover = nextCover;
+      refresh();
+    },
+    /** The first mood is there at once, because the page has not shown the canvas yet. */
+    light(next: Mood) {
+      const first = !mood;
+      mood = next;
+      if (first) pass(next, Infinity);
       refresh();
     },
     artwork(url: string) {
