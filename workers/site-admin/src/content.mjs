@@ -2,13 +2,26 @@ import games from "../../../src/content/games.json" with { type: "json" };
 import { articles } from "../../../src/content/article-copy.mjs";
 
 const slugs = Object.keys(articles);
-const keys = ["games", "playlists", ...slugs.map(slug => "articles/" + slug)];
+const defaults = {
+  world: { locked: true, note: "Locked while under renovation." },
+  ...Object.fromEntries(["projects", "about", "links", ...slugs.map(slug => "project:" + slug)]
+    .map(key => [key, { locked: false, note: "" }])),
+};
+
+export function locks(record) {
+  const routes = Object.fromEntries(Object.entries(defaults).map(([route, fallback]) =>
+    [route, record?.routes[route] ?? fallback]));
+  return { updatedAt: record?.updatedAt ?? null, routes };
+}
+
+const keys = ["locks", "games", "playlists", ...slugs.map(slug => "articles/" + slug)];
 
 export async function content(kv) {
   const records = await kv.get(keys, { type: "json" });
   const times = [...records.values()].filter(Boolean).map(record => record.updatedAt);
   return {
     updatedAt: times.sort().at(-1) ?? null,
+    locks: locks(records.get("locks")),
     games: (records.get("games")?.value ?? games).map(game => ({ coverUrl: null, audioSrc: null, ...game })),
     articles: Object.fromEntries(slugs.flatMap(slug => {
       const copy = records.get("articles/" + slug)?.value;

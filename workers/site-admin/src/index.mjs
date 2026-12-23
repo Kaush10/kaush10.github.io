@@ -1,10 +1,9 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+export { SiteAccess } from "./access.mjs";
 import { content, valid } from "./content.mjs";
 import { error, media, partial, readBytes, writeMedia } from "./media.mjs";
 
 const origins = new Set(["https://kaushrajesh.com", "http://localhost:3000"]);
 const mediaKey = /^media\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
-const digest = value => createHash("sha256").update(value).digest();
 
 async function publish(token) {
   if (!token) return Response.json({ configured: false });
@@ -21,13 +20,12 @@ async function publish(token) {
 }
 
 async function admin(request, env, key) {
-  const { SITE_CONTENT: kv, ADMIN_SECRET: secret } = env;
-  if (!secret) return error(503, "Admin access is not configured.");
-  if (!timingSafeEqual(digest(request.headers.get("Authorization") ?? ""), digest("Bearer " + secret))) {
-    return error(401, "Invalid admin token.");
-  }
+  const kv = env.SITE_CONTENT;
   const method = request.method;
-  if (method === "GET" && key === "session") return Response.json({ authenticated: true });
+  const auth = await access(env, new Request(new URL("/auth/session", request.url), { headers: {
+    Origin: request.headers.get("Origin"), Authorization: request.headers.get("Authorization") ?? "",
+  } }));
+  if (!auth.ok) return auth;
   if (method === "GET" && key === "content") return Response.json(await content(kv));
   if (method === "POST" && key === "publish") return publish(env.GITHUB_PUBLISH_TOKEN);
   if ((method === "PUT" || method === "DELETE") && mediaKey.test(key)) return writeMedia(request, kv, key);
@@ -61,22 +59,30 @@ async function read(request, kv, key, ctx) {
   return range && key !== "content" ? partial(response, range) : response;
 }
 
+function access(env, request) {
+  return env.SITE_ACCESS.getByName("kaush").fetch(request);
+}
+
 const worker = {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const privateRoute = url.pathname.startsWith("/admin/");
-    const key = url.pathname.slice(privateRoute ? 7 : 1);
+    const adminRoute = url.pathname.startsWith("/admin/");
+    const privateRoute = adminRoute || url.pathname.startsWith("/auth/");
+    const key = url.pathname.slice(adminRoute ? 7 : 1);
     const origin = request.headers.get("Origin");
     const headers = new Headers({ Vary: "Origin", "Cache-Control": "no-store" });
     if ((privateRoute || origin !== null) && !origins.has(origin)) return new Response(null, { status: 403, headers });
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
     if (request.method === "OPTIONS") {
-      headers.set("Access-Control-Allow-Methods", privateRoute ? "GET, PUT, DELETE, POST" : "GET");
+      headers.set("Access-Control-Allow-Methods", privateRoute ? "GET, PUT, DELETE, POST, PATCH" : "GET");
       headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range");
       return new Response(null, { status: 204, headers });
     }
     try {
-      const response = privateRoute ? await admin(request, env, key) : await read(request, env.SITE_CONTENT, key, ctx);
+      const accessRoute = url.pathname === "/locks" || url.pathname.startsWith("/auth/")
+        || adminRoute && /^(session$|locks$|passkeys|sessions\/)/.test(key);
+      const response = accessRoute ? await access(env, request)
+        : adminRoute ? await admin(request, env, key) : await read(request, env.SITE_CONTENT, key, ctx);
       if (privateRoute && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {
         const path = mediaKey.test(key) ? key : "content";
         ctx.waitUntil(caches.default.delete(url.origin + "/" + path).catch(() => {}));

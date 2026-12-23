@@ -5,11 +5,12 @@ import { chromium } from "playwright-core";
 import { resolveStaticPath } from "./verify-world.mjs";
 import { SOFTWARE_GL, settled } from "./world/capture.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
-import { memoryKV } from "../workers/site-admin/memory-kv.mjs";
+import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
 
 const shots = process.argv[2] || ".verify-shots";
 const origin = "http://localhost:3000";
-const env = { SITE_CONTENT: memoryKV(), ADMIN_SECRET: crypto.randomUUID() };
+const env = memoryEnv();
+const api = process.env.NEXT_PUBLIC_SITE_ADMIN_API_URL || "http://localhost:8791";
 const browser = await chromium.launch({
   headless: true, windowsHide: true, channel: "chrome", args: SOFTWARE_GL,
 });
@@ -35,7 +36,7 @@ await page.route("**/*", async route => {
     const path = resolveStaticPath("out", url.pathname);
     return route.fulfill({ path });
   }
-  if (url.origin === "http://localhost:8791") {
+  if (url.origin === api) {
     const headers = await req.allHeaders();
     const response = await worker.fetch(new Request(url, { method: req.method(), headers, body: req.postDataBuffer() }), env);
     return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
@@ -54,9 +55,10 @@ await page.route("**/*", async route => {
 
 try {
   await page.goto(origin + "/admin/");
-  await page.getByLabel("Admin token").waitFor();
+  await page.getByLabel("Admin passphrase").waitFor();
+  await button("Sign in with passkey").waitFor();
   await capture("login");
-  await page.getByLabel("Admin token").fill(env.ADMIN_SECRET);
+  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
   await button("Sign in →").click();
   await page.getByText("Worker connected").waitFor();
   assert.equal(await page.evaluate(() => localStorage.length), 0);
@@ -99,7 +101,7 @@ try {
   await page.waitForFunction(() => document.querySelector("audio").ended);
   await button("Save games").click();
   await saved();
-  const read = () => page.evaluate(async () => (await fetch("http://localhost:8791/content")).json());
+  const read = () => page.evaluate(async url => (await fetch(url + "/content")).json(), api);
   const { games } = await read();
   assert.equal(games[0].title, "Fortnite");
   assert.deepEqual(games.filter(g => g.featuredRank).sort((a, b) => a.featuredRank - b.featuredRank).map(g => g.title),
@@ -133,10 +135,13 @@ try {
   await button("Save rack").click();
   await saved();
   assert.deepEqual((await read()).playlistsConfig, { pinned: ["list1"], hidden: ["list2"], order: ["list1", "list0", "list2"] });
+  await button("Access & Locks").click();
+  await page.getByRole("switch", { name: "Lock World", checked: true }).click();
+  await page.getByRole("switch", { name: "Lock World", checked: false }).waitFor();
   await button("Sign out").click();
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   console.log("Sign-in, media playback, ordering, ranks, copy and playlists passed.");
-  assert.match(readFileSync("out/projects/corp/index.html", "utf8"), /<span>Corp<\/span>/);
+  assert.match(readFileSync("out/projects/corp/index.html", "utf8"), /<title>Corp · Kaush Rajesh<\/title>/);
   await page.goto(origin + "/projects/corp/");
   await page.getByRole("heading", { name: "Corp Studio", exact: true }).waitFor();
   await page.getByText("A revised first paragraph.").waitFor();

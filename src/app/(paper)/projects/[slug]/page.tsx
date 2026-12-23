@@ -1,3 +1,4 @@
+import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { ProjectArticle } from "@/components/paper/ProjectArticle";
 import { notFound } from "next/navigation";
@@ -30,16 +31,18 @@ export default async function ProjectPage({ params }: Props) {
   const next = projects[(position + 1) % projects.length];
 
   return (
-    <PaperFrame current="/projects/">
-      <main className="mx-auto w-full max-w-[1160px]">
-        <ProjectArticle key={slug} project={project} slug={slug} />
-        {projects.length > 1 && (
-          <nav aria-label="Other projects" className="article-end">
-            <a href={`/projects/${previous.slug}/`}><small>← Previous</small>{previous.title}</a>
-            <a href={`/projects/${next.slug}/`}><small>Next →</small>{next.title}</a>
-          </nav>
-        )}
-      </main>
-    </PaperFrame>
+    <PasskeyLockGate route={`project:${slug}`} title={project.title}>
+      <PaperFrame current="/projects/">
+        <main className="mx-auto w-full max-w-[1160px]">
+          <ProjectArticle key={slug} project={project} slug={slug} />
+          {projects.length > 1 && (
+            <nav aria-label="Other projects" className="article-end">
+              <a href={`/projects/${previous.slug}/`}><small>← Previous</small>{previous.title}</a>
+              <a href={`/projects/${next.slug}/`}><small>Next →</small>{next.title}</a>
+            </nav>
+          )}
+        </main>
+      </PaperFrame>
+    </PasskeyLockGate>
   );
 }
