@@ -1,44 +1,42 @@
 "use client";
 
-import type { MotionValue } from "motion/react";
-import { type RefObject, useEffect, useRef } from "react";
-import { LUT_ROWS, LUT_WIDTH, bakeLut } from "./horizon-optics";
-import { bellScale, frameWidth, limbSign, poseAt } from "./horizon-pose";
-import { FRAGMENT_SHADER, type ShaderTuning, VERTEX_SHADER } from "./horizon-shader";
+import { type MotionValue, motion, useTransform } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { LUT_ROWS, LUT_WIDTH, bakeLut, cssHorizon } from "./horizon-optics";
+import { ECLIPSE, NARROWEST, frameWidth, limbSign, poseAt } from "./horizon-pose";
+import { FRAGMENT_SHADER, VERTEX_SHADER } from "./horizon-shader";
 
 const MAX_DPR = 2;
 
-function compileShader(gl: WebGLRenderingContext, type: number, source: string) {
-  const shader = gl.createShader(type);
-  if (!shader) return null;
-  gl.shaderSource(shader, source);
-  gl.compileShader(shader);
-  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
-  gl.deleteShader(shader);
+function buildProgram(gl: WebGLRenderingContext) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX_SHADER], [gl.FRAGMENT_SHADER, FRAGMENT_SHADER]] as const) {
+    const shader = gl.createShader(type);
+    if (!shader) return null;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+    // Freed along with the program.
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return program;
+  gl.deleteProgram(program);
   return null;
 }
 
 /**
  * The horizon, drawn by one full-screen shader triangle. It reads the scroll
- * progress and the tuning each frame rather than through React, so scrolling
- * never re-renders. If WebGL is unavailable or the context is lost, the canvas
- * hides and the CSS fallback behind it shows through.
+ * progress each frame rather than through React, so scrolling never
+ * re-renders. The same light in CSS shows until the shader's first frame, and
+ * for good if WebGL is unavailable or its context is lost.
  */
-export function HorizonCanvas({
-  progress,
-  tuning,
-  reduceMotion,
-}: {
-  progress: MotionValue<number>;
-  tuning: RefObject<ShaderTuning>;
-  reduceMotion: boolean;
-}) {
+export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValue<number>; reduceMotion: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [live, setLive] = useState(false);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
+    const canvas = canvasRef.current!;
     const attrs: WebGLContextAttributes = {
       antialias: false,
       alpha: false,
@@ -47,30 +45,8 @@ export function HorizonCanvas({
       powerPreference: "high-performance",
     };
     const gl = canvas.getContext("webgl2", attrs) ?? canvas.getContext("webgl", attrs);
-    if (!gl) {
-      canvas.style.visibility = "hidden";
-      return;
-    }
-
-    const vertexShader = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
-    const program = vertexShader && fragmentShader ? gl.createProgram() : null;
-    if (!vertexShader || !fragmentShader || !program) {
-      if (vertexShader) gl.deleteShader(vertexShader);
-      if (fragmentShader) gl.deleteShader(fragmentShader);
-      canvas.style.visibility = "hidden";
-      return;
-    }
-    gl.attachShader(program, vertexShader);
-    gl.attachShader(program, fragmentShader);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      gl.deleteProgram(program);
-      gl.deleteShader(vertexShader);
-      gl.deleteShader(fragmentShader);
-      canvas.style.visibility = "hidden";
-      return;
-    }
+    const program = gl && buildProgram(gl);
+    if (!gl || !program) return;
     gl.useProgram(program);
 
     const buffer = gl.createBuffer();
@@ -91,124 +67,113 @@ export function HorizonCanvas({
 
     const loc = (name: string) => gl.getUniformLocation(program, name);
     const u = {
-      uResolution: loc("uResolution"),
-      uTime: loc("uTime"),
-      uPointer: loc("uPointer"),
-      uLimb: loc("uLimb"),
-      uRimY: loc("uRimY"),
-      uCurvature: loc("uCurvature"),
-      uPlumeCenter: loc("uPlumeCenter"),
-      uPlumeEdge: loc("uPlumeEdge"),
-      uCoreLoss: loc("uCoreLoss"),
-      uPalette: loc("uPalette"),
-      uFrameWidth: loc("uFrameWidth"),
-      uBellScale: loc("uBellScale"),
-      uCrown: loc("uCrown"),
-      uPlume: loc("uPlume"),
-      uPinch: loc("uPinch"),
-      uRim: loc("uRim"),
-      uWarmth: loc("uWarmth"),
-      uRose: loc("uRose"),
-      uBreath: loc("uBreath"),
-      uGrain: loc("uGrain"),
+      resolution: loc("uResolution"),
+      frameWidth: loc("uFrameWidth"),
+      time: loc("uTime"),
+      pointer: loc("uPointer"),
+      limb: loc("uLimb"),
+      rimY: loc("uRimY"),
+      curvature: loc("uCurvature"),
+      plumeCenter: loc("uPlumeCenter"),
+      plumeEdge: loc("uPlumeEdge"),
+      coreLoss: loc("uCoreLoss"),
+      palette: loc("uPalette"),
     };
     gl.uniform1i(loc("uLut"), 0);
-    gl.uniform2f(u.uPointer, 0, 0);
+    gl.uniform1f(loc("uAlive"), reduceMotion ? 0 : 1);
 
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-    const resize = () => {
-      const { clientWidth: w, clientHeight: h } = canvas;
-      if (!w || !h) return;
-      const bw = Math.floor(w * dpr);
-      const bh = Math.floor(h * dpr);
-      if (canvas.width !== bw || canvas.height !== bh) {
-        canvas.width = bw;
-        canvas.height = bh;
-      }
-      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      gl.uniform2f(u.uResolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
-      gl.uniform1f(u.uFrameWidth, frameWidth(w / h));
-    };
-
-    let pointerX = 0;
-    let pointerY = 0;
-    let targetX = 0;
-    let targetY = 0;
-    const onPointer = (e: PointerEvent) => {
-      targetX = (e.clientX / window.innerWidth) * 2 - 1;
-      targetY = (e.clientY / window.innerHeight) * 2 - 1;
-    };
-
-    const draw = (time: number) => {
+    /** Seconds the light has been moving. It stops with the loop, so a hidden tab comes back to the frame it left. */
+    let clock = 0;
+    const draw = () => {
       const pose = poseAt(progress.get());
-      const tune = tuning.current;
-      gl.uniform1f(u.uLimb, limbSign(pose.limb));
-      gl.uniform1f(u.uRimY, pose.rimY);
-      gl.uniform1f(u.uCurvature, pose.curvature);
-      gl.uniform1f(u.uPlumeCenter, pose.plumeCenter);
-      gl.uniform1f(u.uPlumeEdge, pose.plumeEdge);
-      gl.uniform1f(u.uCoreLoss, pose.coreLoss);
-      gl.uniform1f(u.uPalette, pose.palette);
-      gl.uniform1f(u.uPlume, tune.plume);
-      gl.uniform1f(u.uPinch, tune.pinch);
-      gl.uniform1f(u.uCrown, tune.crown);
-      gl.uniform1f(u.uBellScale, bellScale(tune.crown));
-      gl.uniform1f(u.uRim, tune.rim);
-      gl.uniform1f(u.uWarmth, tune.warmth);
-      gl.uniform1f(u.uRose, tune.rose);
-      gl.uniform1f(u.uBreath, reduceMotion ? 0 : tune.breath);
-      gl.uniform1f(u.uGrain, tune.grain);
-      gl.uniform1f(u.uTime, time);
+      gl.uniform1f(u.limb, limbSign(pose.limb));
+      gl.uniform1f(u.rimY, pose.rimY);
+      gl.uniform1f(u.curvature, pose.curvature);
+      gl.uniform1f(u.plumeCenter, pose.plumeCenter);
+      gl.uniform1f(u.plumeEdge, pose.plumeEdge);
+      gl.uniform1f(u.coreLoss, pose.coreLoss);
+      gl.uniform1f(u.palette, pose.palette);
+      gl.uniform1f(u.time, clock);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
-    let frame = 0;
-    const loop = (now: number) => {
-      pointerX += (targetX - pointerX) * 0.04;
-      pointerY += (targetY - pointerY) * 0.04;
-      gl.uniform2f(u.uPointer, pointerX, pointerY);
-      draw(now / 1000);
-      frame = requestAnimationFrame(loop);
-    };
-
+    // Resizing clears the canvas, so repaint in the same frame.
     const observer = new ResizeObserver(() => {
-      resize();
-      if (reduceMotion) draw(0);
+      const { clientWidth: w, clientHeight: h } = canvas;
+      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(u.resolution, canvas.width, canvas.height);
+      gl.uniform1f(u.frameWidth, frameWidth(w / h));
+      draw();
+      setLive(true);
     });
     observer.observe(canvas);
-    resize();
 
-    // Reduced motion: no breathing, no parallax, and a frame only when the
-    // scroll or size changes.
-    let unsubscribe = () => {};
+    const controller = new AbortController();
+    const { signal } = controller;
+    let frame = 0;
     if (reduceMotion) {
-      draw(0);
-      unsubscribe = progress.on("change", () => draw(0));
+      // No motion of its own: a frame only when the scroll moves.
+      const unsubscribe = progress.on("change", draw);
+      signal.addEventListener("abort", unsubscribe);
     } else {
-      window.addEventListener("pointermove", onPointer, { passive: true });
-      frame = requestAnimationFrame(loop);
+      const pointer = { x: 0, y: 0, toX: 0, toY: 0 };
+      let last = 0;
+      let eclipsed = false;
+      const loop = (now: number) => {
+        frame = requestAnimationFrame(loop);
+        clock += (now - last) / 1000;
+        last = now;
+        pointer.x += (pointer.toX - pointer.x) * 0.04;
+        pointer.y += (pointer.toY - pointer.y) * 0.04;
+        gl.uniform2f(u.pointer, pointer.x, pointer.y);
+        // Nothing is lit during the eclipse, so one dark frame is enough.
+        const p = progress.get();
+        const wasEclipsed = eclipsed;
+        eclipsed = p > ECLIPSE.start && p < ECLIPSE.end;
+        if (!eclipsed || !wasEclipsed) draw();
+      };
+      const run = () => {
+        cancelAnimationFrame(frame);
+        if (document.hidden) return;
+        last = performance.now();
+        frame = requestAnimationFrame(loop);
+      };
+      document.addEventListener("visibilitychange", run, { signal });
+      window.addEventListener("pointermove", (e) => {
+        pointer.toX = (e.clientX / window.innerWidth) * 2 - 1;
+        pointer.toY = (e.clientY / window.innerHeight) * 2 - 1;
+      }, { signal, passive: true });
+      run();
     }
-
-    const onLost = (e: Event) => {
-      e.preventDefault();
+    canvas.addEventListener("webglcontextlost", () => {
       cancelAnimationFrame(frame);
-      canvas.style.visibility = "hidden";
-    };
-    canvas.addEventListener("webglcontextlost", onLost);
+      setLive(false);
+    }, { signal });
 
     return () => {
+      controller.abort();
       cancelAnimationFrame(frame);
-      unsubscribe();
       observer.disconnect();
-      window.removeEventListener("pointermove", onPointer);
-      canvas.removeEventListener("webglcontextlost", onLost);
       gl.deleteBuffer(buffer);
       gl.deleteTexture(lut);
       gl.deleteProgram(program);
-      gl.deleteShader(vertexShader);
-      gl.deleteShader(fragmentShader);
     };
-  }, [progress, tuning, reduceMotion]);
+  }, [progress, reduceMotion]);
 
-  return <canvas ref={canvasRef} aria-hidden className="absolute inset-0 block h-full w-full" />;
+  return (
+    <>
+      {!live && <CssLight progress={progress} />}
+      <canvas ref={canvasRef} aria-hidden data-live={live} className="absolute inset-0 block size-full data-[live=false]:invisible" />
+    </>
+  );
+}
+
+const ONE_HEIGHT_ACROSS = `min(100dvh, ${(100 / NARROWEST).toFixed(3)}dvw)`;
+
+function CssLight({ progress }: { progress: MotionValue<number> }) {
+  const background = useTransform(progress, (p) => cssHorizon(poseAt(p), ONE_HEIGHT_ACROSS));
+  return <motion.div aria-hidden data-css-light style={{ background }} className="absolute inset-0" />;
 }

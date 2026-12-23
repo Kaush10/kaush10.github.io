@@ -1,0 +1,187 @@
+// The horizon's scroll, replayed frame by frame without a browser. Every
+// stream also runs on an uneven clock, so a slow machine can't change where it lands.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import ts from "typescript";
+
+const source = readFileSync(new URL("../src/components/horizon/act-engine.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
+});
+const { ActEngine } = await import(`data:text/javascript,${encodeURIComponent(outputText)}`);
+
+const LENGTH = 1350;
+const QUIET_MS = 90;
+const CLOCKS = { steady: () => 16, uneven: (i) => [7, 31, 12, 48, 16, 9, 22][i % 7] };
+
+// One wheel delta per frame. Zero is a frame with no event.
+const flick = [2, 8, 20, 45, 65, 54, 42, 36, 33, 28, 25, 18, 13, 9, 6, 5, 4, 3, 2, 2];
+const light = [1, 2, 4, 6, 8, 9, 10, 11, 10, 9, 7, 5, 4, 3, 2, 1];
+const hard = [4, 20, 60, 110, 160, 190, 180, 165, 150, 136, 122, 110, 98, 88, 79, 70, 62, 55, 48, 42, 37, 32, 28, 24, 20, 17, 14, 11, 9, 7, 5, 4, 3, 2, 1, 1];
+const pause = (ms) => Array(Math.ceil(ms / 16)).fill(0);
+const up = (deltas) => deltas.map((d) => -d);
+
+function visitor(act, clock) {
+  const engine = new ActEngine(LENGTH, act * LENGTH);
+  let scroll = act * LENGTH;
+  let time = 0;
+  let lastEvent = -Infinity;
+  let gesture = false;
+  const path = [engine.at];
+  return {
+    engine,
+    path,
+    replay(deltas) {
+      deltas.forEach((delta, i) => {
+        const elapsed = clock(i);
+        time += elapsed;
+        if (delta) {
+          engine.wheel(time);
+          gesture = true;
+          lastEvent = time;
+          scroll = Math.min(2 * LENGTH, Math.max(0, scroll + delta));
+          engine.scrolled(scroll, time);
+        } else if (gesture && time - lastEvent >= QUIET_MS) {
+          gesture = false;
+          scroll = engine.rest();
+        }
+        engine.step(elapsed / 1000);
+        path.push(engine.at);
+      });
+      return this;
+    },
+  };
+}
+
+const journeys = [
+  ["one mouse notch", 0, [100], 1],
+  ["four quick notches", 0, [100, 0, 0, 100, 0, 0, 100, 0, 0, 100], 1],
+  ["a slow roll of notches", 0, [100, ...pause(150), 100, ...pause(150), 100], 1],
+  ["a flick", 0, flick, 1],
+  ["a light flick", 1, light, 2],
+  ["a hard flick, which keeps to one act", 0, hard, 1],
+  ["a flick up", 2, up(flick), 1],
+  ["a long momentum tail", 0, [...flick, ...Array(40).fill(1)], 1],
+  ["a second flick after the first lands", 0, [...flick, ...pause(900), ...flick], 2],
+  ["a second flick while the first is still landing", 0, [...flick, ...pause(150), ...flick], 2],
+  ["a second flick on top of the first one's momentum", 0, [...flick, ...Array(9).fill(2), ...flick], 2],
+  ["leaning on the pad after a flick", 0, [...flick, ...Array(18).fill(4), 9, 12, 10, 9, 7, 6, 4, 2, 1], 1],
+  ["a bump while still on the way", 0, [...flick, 9, 13, 18, 13, 9, 5, 3, 1], 1],
+  ["a stray tick back at lift-off", 0, [...flick, -1, 2, 1, -1, 1], 1],
+  ["a change of mind", 0, [...flick, ...up(flick)], 0],
+  ["a nudge", 1, [4, 8, 10, 4], 1],
+  ["a slow drag that stops short", 0, Array(60).fill(3), 1],
+  ["pushing on at the end", 2, flick, 2],
+];
+
+for (const [name, from, deltas, to] of journeys) {
+  test(`${name} lands on act ${to + 1}`, () => {
+    for (const [clock, tick] of Object.entries(CLOCKS)) {
+      const { engine } = visitor(from, tick).replay([...deltas, ...pause(2500)]);
+      assert.equal(engine.at, to, clock);
+    }
+  });
+}
+
+test("a flick never stalls, backs up or overshoots on its way", () => {
+  const { path } = visitor(0, CLOCKS.steady).replay([...flick, ...pause(2500)]);
+  const steps = path.slice(1).map((at, i) => at - path[i]);
+  assert.ok(steps.every((step) => step > -1e-6), "backed up");
+  assert.ok(Math.max(...path) < 1.001, "overshot");
+  const moving = steps.slice(6, path.findIndex((at) => at > 0.95));
+  assert.ok(Math.min(...moving) > 0.004, `stalled at ${Math.min(...moving)} acts a frame`);
+});
+
+test("a flick never runs past the act it lands on, however hard", () => {
+  for (const force of [0.5, 1, 1.5, 2, 3]) {
+    for (const [clock, tick] of Object.entries(CLOCKS)) {
+      const { path } = visitor(0, tick).replay([...hard.map((d) => d * force), ...pause(2500)]);
+      const landed = path.at(-1);
+      assert.ok(landed === 1 || landed === 2, `${force} times as hard, ${clock}: stopped at ${landed}`);
+      assert.ok(Math.max(...path) < landed + 0.001, `${force} times as hard, ${clock}: reached ${Math.max(...path)}`);
+    }
+  }
+});
+
+test("a slow drag follows the scroll, at most a tenth of a second behind", () => {
+  const { engine } = visitor(1, CLOCKS.steady).replay(Array(60).fill(4));
+  const behind = 1 + 240 / LENGTH - engine.at;
+  const speed = 4 / 16 / LENGTH; // acts per ms
+  assert.ok(behind >= 0 && behind <= 105 * speed, `${behind / speed}ms behind`);
+});
+
+test("a turn mid-flight goes back from where the picture is", () => {
+  const { path } = visitor(0, CLOCKS.steady).replay([...flick, ...up(flick), ...pause(2500)]);
+  const jumps = path.slice(1).map((at, i) => Math.abs(at - path[i]));
+  assert.ok(Math.max(...jumps) < 0.09, `jumped ${Math.max(...jumps)} acts in a frame`);
+});
+
+// A finger: how far it drags the page, move by move, then how far momentum carries it.
+const swipes = [
+  ["a short quick swipe", 0, [-50, -60, -50, -45], [300, 200, 120, 60, 20], 1],
+  ["a swipe with no momentum", 1, [-60, -60, -60, -60], [], 2],
+  ["a hard swipe, which keeps to one act", 0, [-90, -120, -120], [900, 500, 200, 60], 1],
+  ["a swipe back", 2, [60, 70, 60], [-400, -200, -60], 1],
+  ["a swipe taken back before letting go", 0, [-80, -80, -80, 60, 60], [], 0],
+  ["a tap that slips", 1, [-8, 4], [], 1],
+];
+for (const [name, from, drag, momentum, to] of swipes) {
+  test(`${name} lands on act ${to + 1}`, () => {
+    const engine = new ActEngine(844, from * 844);
+    let y = from * 844;
+    const move = (by) => {
+      y = Math.min(2 * 844, Math.max(0, y + by));
+      engine.scrolled(y, 0);
+      engine.step(1 / 60);
+    };
+    engine.hold();
+    drag.forEach((by) => move(-by));
+    assert.equal(engine.goal, y / 844, "left the finger");
+    engine.release();
+    momentum.forEach(move);
+    assert.equal(engine.rest(), to * 844);
+    while (engine.step(1 / 60));
+    assert.equal(engine.at, to);
+  });
+}
+
+test("a second swipe before the first has landed goes on to the next act", () => {
+  const engine = new ActEngine(844, 0);
+  const swipe = (y) => {
+    engine.hold();
+    engine.scrolled(y, 0);
+    engine.release();
+    engine.step(1 / 60);
+    return engine.rest();
+  };
+  assert.equal(swipe(200), 844);
+  assert.ok(engine.at < 0.5);
+  assert.equal(swipe(844 + 200), 2 * 844);
+});
+
+test("a scrollbar drag stays where it is left", () => {
+  const engine = new ActEngine(LENGTH, 0);
+  engine.scrolled(0.3 * LENGTH, 0);
+  while (engine.step(1 / 60));
+  assert.equal(engine.at, 0.3);
+});
+
+for (const [px, to] of [[190, 1], [600, 1], [844, 1], [1000, 1], [1500, 2], [8, 0]]) {
+  test(`a scroll to ${px}px before the page woke up lands on act ${to + 1}`, () => {
+    assert.equal(new ActEngine(844, px).rest(), to * 844);
+  });
+}
+
+test("a resize keeps the place", () => {
+  const engine = new ActEngine(LENGTH, LENGTH);
+  assert.equal(engine.resize(600), 600);
+  assert.equal(engine.step(1 / 60), false);
+});
+
+test("two quick key presses go two acts", () => {
+  const engine = new ActEngine(LENGTH, 0);
+  engine.goBy(1);
+  engine.step(1 / 60);
+  assert.equal(engine.goBy(1), 2 * LENGTH);
+});
