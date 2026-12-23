@@ -156,6 +156,7 @@ const digest = bytes => createHash("sha256").update(bytes).digest();
 const encode = bytes => bytes.toString("base64url");
 
 function cbor(value) {
+  if (value == null) return Buffer.from([value === null ? 0xf6 : 0xf7]);
   const head = (type, n) => Buffer.from(n < 24 ? [type + n] : n < 256 ? [type + 24, n] : [type + 25, n >> 8, n & 255]);
   if (typeof value === "number") return value < 0 ? head(32, -1 - value) : head(0, value);
   if (value instanceof Map) return Buffer.concat([head(160, value.size), ...Array.from(value).flat().map(cbor)]);
@@ -170,7 +171,9 @@ function device(query, rsa = false) {
   const part = name => Buffer.from(publicKey.export({ format: "jwk" })[name], "base64url");
   const cose = new Map(rsa ? [[1, 3], [3, -257], [-1, part("n")], [-2, part("e")]]
     : [[1, 2], [3, -7], [-1, 1], [-2, part("x")], [-3, part("y")]]);
-  async function ceremony(register, { origin = site, rp = "kaushrajesh.com", flags = 5, count = 0, tamper } = {}) {
+  async function ceremony(register, {
+    origin = site, rp = "kaushrajesh.com", flags = 5, count = 0, tamper, fmt = "none", userHandle,
+  } = {}) {
     const base = register ? "/admin/passkeys/register/" : "/auth/passkey/";
     const post = (path, body) => query(base + path, {
       method: "POST", auth: register ? "Bearer " + token : null, body: JSON.stringify(body),
@@ -184,19 +187,32 @@ function device(query, rsa = false) {
     const response = { clientDataJSON: encode(client) };
     if (register) {
       const data = Buffer.concat([header, Buffer.alloc(17), Buffer.from([id.length]), id, cbor(cose)]);
-      response.attestationObject = encode(cbor(new Map([["fmt", "none"], ["attStmt", new Map()], ["authData", data]])));
+      const attStmt = fmt === "packed" ? new Map([
+        ["alg", -7], ["sig", sign("sha256", Buffer.concat([data, digest(client)]), privateKey)],
+        ["x5c", null], ["ecdaaKeyId", undefined],
+      ]) : new Map();
+      response.attestationObject = encode(cbor(new Map([["fmt", fmt], ["attStmt", attStmt], ["authData", data]])));
       response.transports = ["internal"];
     } else {
       const signature = sign("sha256", Buffer.concat([header, digest(client)]), privateKey);
       if (tamper) signature[signature.length - 1] ^= 1;
       response.authenticatorData = encode(header);
       response.signature = encode(signature);
+      response.userHandle = userHandle;
     }
     const verify = () => post("verify", { id: encode(id), type: "public-key", response, label: "  Phone  " });
     return { verify, options };
   }
   return { id: encode(id), register: args => ceremony(true, args), login: args => ceremony(false, args) };
 }
+
+test("packed attestation and an empty assertion user handle work together", async () => {
+  const key = device(fixture().query);
+  const registration = await key.register({ fmt: "packed" });
+  assert.equal((await registration.verify()).status, 200);
+  const login = await key.login({ userHandle: "" });
+  assert.equal((await login.verify()).status, 200);
+});
 
 for (const algorithm of ["ES256", "RS256"]) {
   test(algorithm + " enrollment, single-use assertion, shared admin session and revocation", async () => {

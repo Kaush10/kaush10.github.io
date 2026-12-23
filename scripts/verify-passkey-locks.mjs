@@ -121,11 +121,23 @@ try {
   await toggle(false).click();
   await toggle(true).waitFor();
   const locked = await coldVisit();
-  await locked.route("**/locks", route => route.abort(), { times: 1 });
+  const models = [];
+  locked.on("request", req => { if (new URL(req.url()).pathname.endsWith(".glb")) models.push(req.url()); });
+  const blockLocks = () => locked.route("**/locks", route => route.abort(), { times: 1 });
+  await blockLocks();
   await locked.reload();
+  await button(locked, "Retry").waitFor();
+  assert.equal(await locked.locator("canvas").count(), 0);
+  assert.deepEqual(models, []);
   await button(locked, "Retry").click();
   await gate(locked);
-  console.log("Public World mounted, re-lock and offline retry passed.");
+  await blockLocks();
+  await Promise.all([
+    locked.waitForEvent("requestfailed", req => req.url().endsWith("/locks")),
+    locked.goto(origin + "/links/"),
+  ]);
+  await locked.getByRole("heading", { name: "Links", exact: true }).waitFor();
+  console.log("World opened and re-locked. With locks blocked, World made zero GLB requests, Retry worked and Links opened.");
   await admin.getByRole("switch", { name: "Lock Corp", exact: true }).click();
   await admin.getByLabel("Corp lock note").fill("Revising the case study.");
   await admin.locator(".route").filter({ hasText: "/projects/corp/" }).getByText("Save", { exact: true }).click();

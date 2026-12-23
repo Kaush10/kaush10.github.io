@@ -11,7 +11,7 @@ The static site reads public content from one Worker backed by Workers KV. One S
 
 Sign in once with the admin passphrase. Under **Access & Locks**, choose **Connect passkey**. The passphrase stays in session storage for recovery. Passkey sign-in saves a signed seven-day session in local storage for both Studio and the site. Revoking a credential invalidates its sessions. Signing out all devices ends passkey sessions and leaves the recovery secret valid.
 
-World starts locked. Other routes start public. With the API configured, gated pages wait for a public route or a verified session before mounting. Locks control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
+World starts locked. Other routes start public. If the configured Worker cannot confirm access, World shows Retry and the other routes open, even if previously locked in Studio. Locks control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
 
 The coordinator serializes verification, remembers spent challenges until expiry, and keeps current credentials, epoch and route settings in durable storage alongside the KV records. Change these through Studio. Direct edits in KV will not update an existing coordinator. Use the uncached `/locks` endpoint for access decisions.
 

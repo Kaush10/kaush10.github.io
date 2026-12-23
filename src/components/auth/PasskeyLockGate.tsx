@@ -8,14 +8,14 @@ import styles from "./gate.module.css";
 type Props = { route: string; title?: string; defaultLocked?: boolean; children: ReactNode };
 type State = "checking" | "open" | "offline" | { note: string };
 
-async function check(route: string): Promise<State> {
+async function check(route: string, defaultLocked = false): Promise<State> {
   const token = savedToken();
   const [locks, session] = await Promise.allSettled([
     request("/locks") as Promise<Locks>, token && verifySession(token),
   ]);
   if (session.status === "fulfilled" && session.value?.authenticated) return "open";
   const entry = locks.status === "fulfilled" && locks.value?.routes?.[route];
-  if (!entry || typeof entry.locked !== "boolean") return "offline";
+  if (!entry || typeof entry.locked !== "boolean") return defaultLocked ? "offline" : "open";
   return entry.locked ? { note: entry.note } : "open";
 }
 
@@ -32,9 +32,9 @@ function Gate({ children, route, title, defaultLocked }: Props) {
 
   useEffect(() => {
     let active = true;
-    check(route).then(result => { if (active) setState(result); });
+    check(route, defaultLocked).then(result => { if (active) setState(result); });
     return () => { active = false; };
-  }, [route, attempt]);
+  }, [route, defaultLocked, attempt]);
 
   async function unlock(secret?: string) {
     setBusy(true);

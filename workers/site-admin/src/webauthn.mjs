@@ -16,7 +16,7 @@ function decode(value) {
   return bytes;
 }
 
-// Definite-length CBOR for none attestation, COSE keys and authenticator extensions.
+// Definite-length CBOR for attestation objects, COSE keys and authenticator extensions.
 function cbor(bytes) {
   let offset = 0;
   function take(length) {
@@ -37,6 +37,7 @@ function cbor(bytes) {
     if (type === 2) return take(length);
     if (type === 3) return take(length).toString();
     if (type === 7 && (size === 20 || size === 21)) return size === 21;
+    if (type === 7 && (size === 22 || size === 23)) return size === 22 ? null : undefined;
     check((type === 4 || type === 5) && length <= bytes.length - offset);
     if (type === 4) return Array.from({ length }, () => read(depth + 1));
     const map = new Map();
@@ -98,7 +99,7 @@ export function clientData(body, origin, register) {
 }
 
 function authenticator(data, rpId, register) {
-  check(Buffer.isBuffer(data) && data.subarray(0, 32).equals(hash(rpId)));
+  check(data.subarray(0, 32).equals(hash(rpId)));
   const flags = data[32];
   check((flags & 5) === 5 && Boolean(flags & 64) === register && (!(flags & 16) || (flags & 8)));
   return data.readUInt32BE(33);
@@ -116,8 +117,10 @@ function extensions(data, offset) {
 export async function registration({ id, response }, rpId) {
   const bytes = decode(response.attestationObject);
   const { value, offset } = cbor(bytes);
-  check(offset === bytes.length && value.get("fmt") === "none" && value.get("attStmt")?.size === 0);
+  // We request no attestation and make no trust decision based on the statement.
+  check(offset === bytes.length && value instanceof Map && typeof value.get("fmt") === "string");
   const data = value.get("authData");
+  check(Buffer.isBuffer(data));
   const signCount = authenticator(data, rpId, true);
   const length = data.readUInt16BE(53);
   check(length > 0 && length <= 1023 && encode(data.subarray(55, 55 + length)) === id);
@@ -131,7 +134,7 @@ export async function registration({ id, response }, rpId) {
 }
 
 export async function assertion(response, key, clientHash) {
-  check(response.userHandle == null || response.userHandle === user.id);
+  check(response.userHandle == null || response.userHandle === "" || response.userHandle === user.id);
   const data = decode(response.authenticatorData);
   const count = authenticator(data, key.rpId, false);
   extensions(data, 37);
