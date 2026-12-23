@@ -3,12 +3,17 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ROOMS } from "@/components/rooms";
 import games from "@/content/games.json";
+import { createGameThemes, type GameThemes } from "./artifacts/game-themes";
 import { hasFeed, sleeve, useMusic, type Deck } from "./music";
 import { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel, type ArtifactId, type StopId } from "./plaques";
 import type { Cover } from "./shots";
 import type { Stage } from "./stage";
 
 const ARTIFACTS = STOPS.filter((id) => id !== "overview");
+/** A game plays the file it names as `audioSrc`, such as `/world/audio/deadlock.mp3`. */
+const clips: Record<string, string> = Object.fromEntries(
+  games.flatMap((game: { mark: string; audioSrc?: string }) => (game.audioSrc ? [[game.mark, game.audioSrc]] : [])),
+);
 
 // The address bar owns the current stop. `replaceState` is silent, so `go` announces it.
 function subscribeToHash(changed: () => void) {
@@ -106,12 +111,44 @@ function Track({ track, spinning, art, onArtError }: Music) {
   );
 }
 
-function Games() {
+const useThemes = (themes: GameThemes) => useSyncExternalStore(themes.subscribe, themes.state, themes.state);
+
+/** Covers its row. Pointing at it previews the theme, pressing it pulls the case out and holds the theme. */
+function ThemeButton({ themes, mark, title }: { themes: GameThemes; mark: string; title: string }) {
+  const { selected, playing } = useThemes(themes);
+  return (
+    <button
+      type="button"
+      className="theme"
+      aria-label={`${title} theme`}
+      aria-pressed={selected === mark}
+      data-playing={playing === mark || undefined}
+      onClick={() => themes.select(mark)}
+      onPointerEnter={() => themes.hover(mark)}
+      onPointerLeave={() => themes.hover(null)}
+      onFocus={() => themes.hover(mark)}
+      onBlur={() => themes.hover(null)}
+    />
+  );
+}
+
+function SoundButton({ themes }: { themes: GameThemes }) {
+  const { muted } = useThemes(themes);
+  return (
+    <button type="button" className="sound" aria-pressed={!muted} onClick={() => themes.mute(!muted)}>
+      sound <span aria-hidden className="disc" />
+    </button>
+  );
+}
+
+/** `themes` is left out where there is no shelf to play them. */
+function Games({ themes }: { themes?: GameThemes }) {
   return (
     <ul className="games">
       {games.map((game) => (
         <li key={game.mark}>
-          <b aria-hidden style={{ color: game.ink }}>
+          {themes && clips[game.mark] && <ThemeButton themes={themes} mark={game.mark} title={game.title} />}
+          <b aria-hidden style={{ "--game": game.ink } as React.CSSProperties}>
             {game.mark}
           </b>
           {game.title ? (
@@ -144,8 +181,10 @@ function OtherWork() {
   );
 }
 
-/** Everything one label says. `onToggle` is left out where there is no deck to run. */
-function Label({ id, music, onToggle }: { id: ArtifactId; music: Music; onToggle?: () => void }) {
+type LabelProps = { id: ArtifactId; music: Music; onToggle?: () => void; themes?: GameThemes };
+
+/** Everything one label says. `onToggle` and `themes` are left out where there is no room to run them. */
+function Label({ id, music, onToggle, themes }: LabelProps) {
   const { eyebrow, title, caption, detail, primaryAction, secondaryAction } = plaque(id);
   const primaryHref = id === "turntable" ? music.track.url : primaryAction?.href;
   return (
@@ -159,7 +198,8 @@ function Label({ id, music, onToggle }: { id: ArtifactId; music: Music; onToggle
       {/* Not announced: the track changes on its own, and the links follow in reading order. */}
       <div className="body" aria-live="off">
         {id === "turntable" && <Track {...music} />}
-        {id === "gamesShelf" && <Games />}
+        {id === "gamesShelf" && <Games themes={themes} />}
+        {id === "gamesShelf" && themes && Object.keys(clips).length > 0 && <SoundButton themes={themes} />}
         {id === "deskIndex" && <OtherWork />}
         <div className="actions">
           {id === "turntable" && onToggle && (
@@ -217,6 +257,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
   const chip = useRef<HTMLParagraphElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const [turnWheel] = useState(wheelSteps);
+  const [themes] = useState(() => createGameThemes(clips));
   const [stage, setStage] = useState<Stage>();
   const [hovered, setHovered] = useState<ArtifactId | null>(null);
   const [toured, setToured] = useState(false);
@@ -232,7 +273,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
       const context = element.getContext("webgl2", { alpha: false, antialias: true });
       if (!context) return onFail();
       const { mount } = await import("./stage");
-      setStage(await mount(element, context, { pick: go, hover: setHovered, toggleDeck: onToggle }, signal));
+      setStage(await mount(element, context, { pick: go, hover: setHovered, toggleDeck: onToggle, themes }, signal));
     }
     element.addEventListener("webglcontextlost", onFail, { signal });
     start().catch((error) => {
@@ -241,7 +282,23 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
       onFail();
     });
     return () => controller.abort();
-  }, [onFail, onToggle]);
+  }, [onFail, onToggle, themes]);
+
+  useEffect(() => {
+    // `go` announces a stop inside the click or key press that asked for it, in time to unlock audio.
+    const unlock = () => stopFromHash(location.hash) === "gamesShelf" && themes.unlock();
+    const hush = () => document.hidden && themes.leave();
+    const gestures = ["hashchange", "click", "keydown"];
+    gestures.forEach((name) => window.addEventListener(name, unlock));
+    document.addEventListener("visibilitychange", hush);
+    return () => {
+      gestures.forEach((name) => window.removeEventListener(name, unlock));
+      document.removeEventListener("visibilitychange", hush);
+    };
+  }, [themes]);
+  useEffect(() => {
+    if (stop === "gamesShelf") return themes.leave;
+  }, [stop, themes]);
 
   useEffect(() => {
     if (!stage) return;
@@ -385,7 +442,7 @@ function Studio({ music, onToggle, onFail }: { music: Music; onToggle: () => voi
       <section ref={card} className="plaque" aria-live="polite">
         {stop !== "overview" && (
           <article key={stop}>
-            <Label id={stop} music={music} onToggle={onToggle} />
+            <Label id={stop} music={music} onToggle={onToggle} themes={themes} />
             <button
               type="button"
               className="close"

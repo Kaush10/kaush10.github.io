@@ -26,22 +26,25 @@ const solid = (geometry: THREE.BufferGeometry) => metricUV(geometry.toNonIndexed
 const rod = (radius: number, length: number, segments = 28) =>
   solid(new THREE.CylinderGeometry(radius, radius, length, segments));
 
-/** One letter in one ink, its tone built by cutting a screen out of it. */
-function letter(glyph: string, ink: string, height: number, screen?: (ctx: CanvasRenderingContext2D, size: number) => void) {
+/** Screen rulings in pixels, fixed so every cover prints at the same grain whatever its shapes measure. */
+const DOT = 957 / 46;
+const BAR = 957 / 26;
+
+type Screen = (ctx: CanvasRenderingContext2D, size: number) => void;
+
+/** One shape in one ink on a square plate, its tone built by cutting a screen out of it. */
+function plate(size: number, ink: string, border: number, shape: (ctx: CanvasRenderingContext2D, paint: "stroke" | "fill") => void, screen?: Screen) {
   const canvas = document.createElement("canvas");
-  const size = (canvas.width = canvas.height = Math.ceil(height * 1.3));
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  ctx.font = `900 ${height * 1.39}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
-  ctx.textAlign = "center";
   ctx.lineJoin = "miter";
-  // A border of bare ground separates this letter from the one behind it.
+  // A border of bare ground separates this shape from the one behind it.
   ctx.strokeStyle = GROUND;
-  ctx.lineWidth = height * 0.075;
-  const baseline = size / 2 + height / 2;
-  ctx.strokeText(glyph, size / 2, baseline);
+  ctx.lineWidth = border;
+  shape(ctx, "stroke");
   ctx.fillStyle = ink;
-  ctx.fillText(glyph, size / 2, baseline);
-  // Only paint where the letter already is, so the cuts never spill on the letter behind.
+  shape(ctx, "fill");
+  // Only paint where the shape already is, so the cuts never spill on the one behind.
   ctx.globalCompositeOperation = "source-atop";
   ctx.fillStyle = GROUND;
   screen?.(ctx, size);
@@ -50,11 +53,10 @@ function letter(glyph: string, ink: string, height: number, screen?: (ctx: Canva
 
 /** A 45 degree dot screen that opens up towards the top. */
 function halftone(ctx: CanvasRenderingContext2D, size: number) {
-  const pitch = size / 46;
-  for (let row = 0; row * pitch < size; row++) {
-    for (let x = row % 2 ? pitch : 0; x < size; x += pitch * 2) {
+  for (let row = 0; row * DOT < size; row++) {
+    for (let x = row % 2 ? DOT : 0; x < size; x += DOT * 2) {
       ctx.beginPath();
-      ctx.arc(x, row * pitch, pitch * (0.9 - (0.75 * row * pitch) / size), 0, Math.PI * 2);
+      ctx.arc(x, row * DOT, DOT * (0.9 - (0.75 * row * DOT) / size), 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -62,11 +64,96 @@ function halftone(ctx: CanvasRenderingContext2D, size: number) {
 
 /** Horizontal bars that thin out towards the bottom. */
 function lines(ctx: CanvasRenderingContext2D, size: number) {
-  const pitch = size / 26;
-  for (let y = 0; y < size; y += pitch) ctx.fillRect(0, y, size, pitch * (0.78 - (0.72 * y) / size));
+  for (let y = 0; y < size; y += BAR) ctx.fillRect(0, y, size, BAR * (0.78 - (0.72 * y) / size));
 }
 
-/** One ink on warm black: the mark steps across the front in three tones and runs off the sheet. */
+const TONES = [halftone, lines, undefined];
+
+type Art = (ctx: CanvasRenderingContext2D, game: Game, front: number, height: number) => void;
+
+/** The mark steps across the front and runs off the sheet. */
+const letters: Art = (ctx, { mark, ink }, front, height) => {
+  const glyphs = [...mark];
+  const cap = height * 0.5;
+  const size = Math.ceil(cap * 1.3);
+  glyphs.forEach((glyph, i) => {
+    const art = plate(size, ink, cap * 0.075, (pen, paint) => {
+      pen.font = `900 ${cap * 1.39}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+      pen.textAlign = "center";
+      pen[`${paint}Text`](glyph, size / 2, size / 2 + cap / 2);
+    }, TONES[i + TONES.length - glyphs.length]);
+    const step = i / Math.max(1, glyphs.length - 1);
+    ctx.drawImage(art, front * (0.13 + step * 0.76) - size / 2, height * (0.49 + step * 0.36) - size / 2);
+  });
+};
+
+/** A lock plate in three rings, with the keyhole cut through the middle. */
+const keyhole: Art = (ctx, { ink }, front, height) => {
+  const [x, y] = [front * 0.653, height * 0.67];
+  [0.42, 0.28, 0.16].forEach((share, i) => {
+    const radius = height * share;
+    const size = Math.ceil(radius * 2 + 56);
+    const art = plate(size, ink, 56, (pen, paint) => {
+      pen.beginPath();
+      pen.arc(size / 2, size / 2, radius, 0, Math.PI * 2);
+      pen[paint]();
+    }, TONES[i]);
+    ctx.drawImage(art, x - size / 2, y - size / 2);
+  });
+  ctx.fillStyle = GROUND;
+  ctx.beginPath();
+  ctx.arc(x, y - 58, 78, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - 30, y - 40);
+  ctx.lineTo(x + 30, y - 40);
+  ctx.lineTo(x + 78, y + 148);
+  ctx.lineTo(x - 78, y + 148);
+  ctx.fill();
+};
+
+/** An umbrella glider coming in on the wind, one tone to each panel. */
+const glider: Art = (ctx, { ink }, front, height) => {
+  const radius = front * 0.58;
+  const tilt = 0.3;
+  const size = Math.ceil(radius * 2.3);
+  ctx.save();
+  ctx.translate(front * 0.41, height * 0.675);
+  ctx.save();
+  ctx.rotate(tilt);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 30;
+  ctx.beginPath();
+  ctx.moveTo(0, -radius * 1.09);
+  ctx.lineTo(0, radius * 0.62);
+  ctx.arc(-70, radius * 0.62, 70, 0, Math.PI);
+  ctx.stroke();
+  ctx.restore();
+  // Ribs of a round canopy seen from the side are half ellipses that meet at the top.
+  const ribs = [-1, -0.36, 0.36, 1];
+  TONES.forEach((tone, i) => {
+    const [left, right] = [ribs[i] * radius, ribs[i + 1] * radius];
+    const art = plate(size, ink, 34, (pen, paint) => {
+      pen.save();
+      pen.translate(size / 2, size / 2);
+      pen.rotate(tilt);
+      pen.beginPath();
+      pen.ellipse(0, 0, Math.abs(left), radius, 0, -Math.PI / 2, left < 0 ? -Math.PI : 0, left < 0);
+      pen.quadraticCurveTo((left + right) / 2, -radius * 0.24, right, 0);
+      pen.ellipse(0, 0, Math.abs(right), radius, 0, right < 0 ? -Math.PI : 0, -Math.PI / 2, right > 0);
+      pen.closePath();
+      pen[paint]();
+      pen.restore();
+    }, tone);
+    ctx.drawImage(art, -size / 2, -size / 2);
+  });
+  ctx.restore();
+};
+
+/** Covers drawn for one game, by mark. Any other game gets its letters. */
+const covers: Record<string, Art> = { DL: keyhole, FN: glider };
+
+/** One ink on warm black: one shape said three times, in dots, bars and solid. */
 function sheet(game: Game) {
   const front = PRINT.front * DOTS_PER_MM;
   const spine = PRINT.spine * DOTS_PER_MM;
@@ -79,13 +166,7 @@ function sheet(game: Game) {
     ctx.beginPath();
     ctx.rect(0, 0, front, height);
     ctx.clip();
-    const glyphs = [...game.mark];
-    const tones = [halftone, lines, undefined];
-    glyphs.forEach((glyph, i) => {
-      const art = letter(glyph, game.ink, height * 0.5, tones[i + tones.length - glyphs.length]);
-      const step = i / Math.max(1, glyphs.length - 1);
-      ctx.drawImage(art, front * (0.13 + step * 0.76) - art.width / 2, height * (0.49 + step * 0.36) - art.height / 2);
-    });
+    (covers[game.mark] ?? letters)(ctx, game, front, height);
     ctx.fillStyle = game.ink;
     const margin = 56;
     ctx.fillRect(margin, height * 0.215, front - margin * 2, 5);
@@ -247,7 +328,7 @@ function gamepad() {
   return { body, parts: mergeGeometries(parts) };
 }
 
-export function gamesShelf({ surfaces: s }: Kit): Artifact {
+export function gamesShelf({ surfaces: s, refresh, themes }: Kit): Artifact {
   const object = new THREE.Group();
   const { width, height, depth } = BOARD;
   object.add(
@@ -307,7 +388,7 @@ export function gamesShelf({ surfaces: s }: Kit): Artifact {
     }
     object.add(group);
     const back = Math.sin(LEAN) * CASE.height + Math.sin(Math.abs(turn)) * (CASE.width / 2) + 0.0015;
-    return { group, x, turn, back, out: 0 };
+    return { mark: game.mark, group, x, turn, back, out: 0 };
   });
   const place = ({ group, x, turn, back, out }: (typeof cases)[number]) => {
     const t = smooth(out);
@@ -316,19 +397,20 @@ export function gamesShelf({ surfaces: s }: Kit): Artifact {
   };
   cases.forEach(place);
 
-  let picked: THREE.Group | null = null;
+  const markAt = (hit: THREE.Intersection | null) =>
+    cases.find(({ group }) => group === hit?.object.parent)?.mark ?? null;
   return {
     object,
-    press(hit) {
-      const found = cases.find(({ group }) => group === hit.object.parent);
-      picked = found && found.group !== picked ? found.group : null;
-    },
+    press: (hit) => themes.select(markAt(hit)),
+    hover: (hit) => themes.hover(markAt(hit)),
+    // The label can pull a case out too, and the loop may be asleep.
+    dispose: themes.subscribe(refresh),
     tick({ dt, focused }) {
-      if (!focused) picked = null;
+      const { selected } = themes.state();
       let moving = false;
       for (const item of cases) {
         const step = dt / 0.6;
-        const next = item.group === picked ? Math.min(1, item.out + step) : Math.max(0, item.out - step);
+        const next = focused && item.mark === selected ? Math.min(1, item.out + step) : Math.max(0, item.out - step);
         if (next === item.out) continue;
         item.out = next;
         place(item);

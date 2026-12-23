@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { deskIndex } from "./artifacts/desk-index";
 import { gamesShelf } from "./artifacts/games-shelf";
 import { keyboard } from "./artifacts/keyboard";
+import type { GameThemes } from "./artifacts/game-themes";
 import type { Artifact, Kit } from "./artifacts/kit";
 import { riduMonitor } from "./artifacts/ridu-monitor";
 import { thorHandheld } from "./artifacts/thor-handheld";
@@ -19,6 +20,8 @@ export type StageEvents = {
   hover(id: ArtifactId | null): void;
   /** The deck was pressed. The page answers with `spin`. */
   toggleDeck(): void;
+  /** Shared with the label, so that a case and its row agree. */
+  themes: GameThemes;
 };
 
 const places: Record<ArtifactId, { at: [number, number, number]; turn: number }> = {
@@ -75,7 +78,7 @@ export async function mount(
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const surfaces = createSurfaces(renderer);
   const room = buildRoom(renderer, scene, surfaces, compact);
-  const kit: Kit = { surfaces, refresh, toggleDeck: events.toggleDeck };
+  const kit: Kit = { surfaces, refresh, toggleDeck: events.toggleDeck, themes: events.themes };
   const deck = turntable(kit);
   const artifacts: Record<ArtifactId, Artifact> = {
     turntable: deck,
@@ -312,6 +315,7 @@ export async function mount(
     if (ndc) parallax.set(ndc.x, ndc.y);
     const found = hitAt(event.clientX, event.clientY);
     setHover(found && found.id !== stop ? found.id : null, found ? "pointer" : "grab");
+    if (stop !== "overview") artifacts[stop].hover?.(found?.id === stop ? found.hit : null);
     stir();
   }, options);
   canvas.addEventListener("pointerup", (event) => {
@@ -326,9 +330,11 @@ export async function mount(
     refresh();
   }, options);
   canvas.addEventListener("pointercancel", () => (drag = null), options);
-  canvas.addEventListener("pointerleave", () => {
+  // Not `pointerleave`: that comes after React has told the label that the pointer entered it.
+  canvas.addEventListener("pointerout", () => {
     parallax.set(0, 0);
     setHover(null, "");
+    if (stop !== "overview") artifacts[stop].hover?.(null);
     stir();
   }, options);
   window.addEventListener("resize", resize, options);
