@@ -27,6 +27,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
         env:
+          NEXT_PUBLIC_SITE_ADMIN_API_URL: ${{ vars.NEXT_PUBLIC_SITE_ADMIN_API_URL }}
           NEXT_PUBLIC_SPOTIFY_API_URL: ${{ vars.NEXT_PUBLIC_SPOTIFY_API_URL }}
       - uses: actions/upload-pages-artifact@v3
         with:
