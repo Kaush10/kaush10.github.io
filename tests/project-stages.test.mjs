@@ -7,7 +7,7 @@ import { chromium } from "playwright-core";
 import { serve } from "../scripts/serve-export.mjs";
 
 const out = resolve(import.meta.dirname, "../out");
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
 const copy = Object.fromEntries(slugs.map(slug =>
   [slug, JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/content/projects/${slug}/copy.json`), "utf8"))]));
 
@@ -204,13 +204,29 @@ describe("Wirt Dash preview", { concurrency: 2 }, () => {
   });
 });
 
+for (const slug of ["nightline-90", "cyberworlds"]) {
+  test(`${slug} opens the game and source from a five-screen article`, async t => {
+    const page = await open(t, `/projects/${slug}/`);
+    const article = page.locator("article");
+    assert.equal(await article.locator(".plate img").count(), 5);
+    for (const [name, href] of [
+      [`Play ${copy[slug].title}`, `https://kaushrajesh.com/${slug}/`],
+      ["Source", `https://github.com/Kaush10/${slug}`],
+    ]) {
+      const link = article.getByRole("link", { name });
+      assert.ok(await link.isVisible());
+      assert.equal(await link.getAttribute("href"), href);
+    }
+  });
+}
+
 describe("Project index", { concurrency: 2 }, () => {
   test("filters are one tab stop and leave browser shortcuts alone", async t => {
     const page = await open(t, "/projects/");
     const filters = page.getByRole("group", { name: "Filter projects" }).getByRole("button");
     await filters.first().press("ArrowRight");
     assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");
-    assert.equal(await page.getByRole("status").innerText().then(text => text.includes("2 of 8 projects")), true);
+    assert.equal(await page.getByRole("status").innerText().then(text => text.includes(`1 of ${slugs.length} projects`)), true);
     assert.equal(await filters.nth(1).evaluate(el => el.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }))), true);
     assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");
@@ -345,7 +361,7 @@ describe("Touch targets", { concurrency: 2 }, () => {
 });
 
 test("using a stage and the inspector leaves the article's words alone", async t => {
-  for (const slug of ["ridu-station", "wirt-dash", "vinskal"]) {
+  for (const slug of ["ridu-station", "wirt-dash", "vinskal", "nightline-90", "cyberworlds"]) {
     const page = await open(t, `/projects/${slug}/`);
     const prose = () => page.locator(".article-header, .article-lead, .chapter-copy, figcaption").allTextContents();
     const words = await prose();
@@ -354,7 +370,9 @@ test("using a stage and the inspector leaves the article's words alone", async t
     for (const button of await page.locator("#demo button").all()) await button.click();
     await page.keyboard.press("Escape");
     if (await page.locator(".plate").count()) {
-      await page.locator(".plate").first().press("Enter");
+      const plate = page.locator(".plate").first();
+      await plate.click({ trial: true });
+      await plate.press("Enter");
       await page.getByRole("dialog").waitFor();
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("Escape");

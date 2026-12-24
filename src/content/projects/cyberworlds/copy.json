@@ -1,7 +1,7 @@
 {
   "title": "Cyberworlds",
   "summary": "A quiet 3D journey for the browser, where you pilot a solar-foil skiff through drowned observatories and wake what their builders left running.",
-  "lead": "Cyberworlds opens on a small skiff in still water, facing an arch over 200 meters tall. The first realm, The Glass Meridian, is playable from start to finish in a browser tab. Six more realms are charted on the Realm Atlas and still sealed.",
+  "lead": "Cyberworlds opens on a small skiff in still water, facing an arch over 200 meters tall. You can play all seven worlds in a browser tab, from The Glass Meridian to the sanctuary beneath the sea in The Quiet Continuum. A final flyover closes the journey.",
   "frames": [
     {
       "heading": "Water and sky",
@@ -23,7 +23,7 @@
       "heading": "Seven realms on one line",
       "caption": "The Realm Atlas, with two of The Glass Meridian's three relays awake.",
       "paragraphs": [
-        "The Atlas lays out all seven realms, from The Glass Meridian to The Quiet Continuum. Only Realm I is open today.",
+        "The Atlas lays out all seven realms, from The Glass Meridian to The Quiet Continuum. Each world you wake opens the next gate and leaves a memory in the Codex. You can return to any world you’ve opened or play it again from the beginning.",
         "Each realm is written as data in src/realms: ground, sea, monuments, relays, currents, thermals, light, and score. The simulation, the renderer, and the audio all read that same description."
       ]
     },

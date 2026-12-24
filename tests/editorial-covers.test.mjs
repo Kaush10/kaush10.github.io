@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import { serve } from "../scripts/serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
 const out = resolve(import.meta.dirname, "../out");
 let browser, server;
 before(async () => {
@@ -39,7 +39,7 @@ async function checkPlayback(video, slug) {
     v.duration >= 4 && v.duration <= 8 && v.videoWidth >= 1200, slug), slug);
 }
 
-test("eight 2× jackets on the index play only the selected film and keep filtering by keyboard", async t => {
+test("2× jackets on the index play only the selected film", async t => {
   const requests = [];
   const page = await open(t, "/projects/", {}, requests);
   const covers = page.locator(".specimens .project-cover");
@@ -67,11 +67,22 @@ test("eight 2× jackets on the index play only the selected film and keep filter
   }
   await page.mouse.move(1, 1);
   await page.waitForFunction(() => [...document.querySelectorAll("video")].every(v => v.paused));
+  assert.deepEqual(secondStills(requests), []);
+});
+
+test("the Experiments filter keeps project numbers and plays game previews from the keyboard", async t => {
+  const requests = [];
+  const page = await open(t, "/projects/", {}, requests);
+  const covers = page.locator(".specimens .project-cover");
   await page.getByRole("button", { name: "All", exact: true }).press("End");
-  assert.equal(await covers.count(), 2);
-  assert.equal(await page.locator(".specimen-label span").first().textContent(), "07");
+  assert.equal(await covers.count(), 4);
+  assert.equal(await page.locator(".specimen-label span").first().textContent(), "02");
   await page.keyboard.press("Tab");
-  await checkPlayback(covers.first().locator("video"), "cyberworlds");
+  await checkPlayback(covers.first().locator("video"), "corp");
+  await page.keyboard.press("ArrowDown");
+  await checkPlayback(covers.nth(1).locator("video"), "cyberworlds");
+  await page.keyboard.press("ArrowDown");
+  await checkPlayback(covers.nth(2).locator("video"), "nightline-90");
   assert.deepEqual(secondStills(requests), []);
 });
 
@@ -94,7 +105,7 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   assert.equal(await links.nth(2).locator("video").getAttribute("src"), null);
 });
 
-test("a reduced-motion visit shows the eight static prints in the strip", async t => {
+test("a reduced-motion visit shows all static prints in the strip", async t => {
   const requests = [];
   const page = await open(t, "/", { reducedMotion: "reduce" }, requests);
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));

@@ -4,7 +4,7 @@
 //
 // Side by side they are one walk through the light at `/`, in the colours
 // measured there: each cover picks up where the one before left off, from the
-// white heat at the limb out to rose, and the last two are the night on its
+// white heat at the limb out to rose, and the last three are the night on its
 // other side: into its blue edge, then away from it. Needs Chrome or CHROME_PATH.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -27,6 +27,7 @@ const covers = [
   { slug: "rr-custom-homes", drawing: [330, -44, -18], mark: 86, text: "Custom<br>Homes" },
   { slug: "thock-co", drawing: [322, -62, -22], mark: 240 },
   { slug: "cyberworlds", drawing: [322, -49, -20], mark: 236, night: [0.62, 0.02] },
+  { slug: "nightline-90", drawing: [322, -49, -20], mark: 200, night: [0.26, 0.02] },
   { slug: "wirt-dash", drawing: [300, -56, -14], mark: 152, night: [0.02, 0.62] },
 ];
 
