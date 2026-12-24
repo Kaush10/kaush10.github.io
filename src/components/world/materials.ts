@@ -7,10 +7,10 @@ const PEAK = 4;
 const STOPS = 12;
 const TINT = 4;
 /** Baked sky light on an open, level surface. Less of it means a corner, where reflections fade too. */
-const OPEN = 0.05;
+const OPEN = 0.1;
 
 /** Seen to shine. Each takes its colour from the light of the moment, or from its own tint. */
-const SHINE = { led: null, tape: "tape", bulb: "bulb", lightbox: "lightbox", keyglow: "keyglow" } as const;
+const SHINE = { led: null, tape: "tape", bulb: "bulb", shade: "bulb", lightbox: "lightbox", keyglow: "keyglow" } as const;
 
 const unpack = /* glsl */ `
 uniform mat3 lightA;
@@ -57,7 +57,7 @@ export function createMaterials(maps: { a: THREE.Texture; b: THREE.Texture }) {
     if (!known || (!known.map && material.map)) sources.set(material.name, material);
   }
 
-  function bake(material: THREE.MeshStandardMaterial, baked: Baked, zone: Zone, mirrors: boolean) {
+  function bake(material: THREE.MeshStandardMaterial, baked: Baked, zone: Zone, mirrors: boolean, print = false) {
     material.envMap = seen[zone] ?? null;
     reflective[zone].push(material);
     material.onBeforeCompile = (shader) => {
@@ -91,6 +91,11 @@ export function createMaterials(maps: { a: THREE.Texture; b: THREE.Texture }) {
           vec3 up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
           vec3 bump = geometryNormal - nonPerturbedNormal;
           baked.rgb *= clamp(1.0 + 1.5 * dot(bump, normalize(up + geometryViewDir * 0.4)), 0.3, 2.0);
+          ${print
+            ? `// Artwork keeps its own colours: the light on it is evened out, and half as warm as in the room.
+          float level = dot(baked.rgb, vec3(0.3, 0.5, 0.2));
+          baked.rgb = 0.34 + mix(baked.rgb, vec3(level), 0.5) / (1.4 + 1.6 * level);`
+            : ""}
           float open = clamp(baked.a / ${OPEN.toFixed(3)}, 0.12, 1.0);
           #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
             radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * open;
@@ -106,7 +111,7 @@ export function createMaterials(maps: { a: THREE.Texture; b: THREE.Texture }) {
             : ""}`,
         );
     };
-    material.customProgramCacheKey = () => `${baked}${mirrors}`;
+    material.customProgramCacheKey = () => `${baked}${mirrors}${print}`;
   }
 
   /** The finished material for a surface. Zones differ only in what they reflect. */
@@ -128,7 +133,7 @@ export function createMaterials(maps: { a: THREE.Texture; b: THREE.Texture }) {
         color: color.clone().multiplyScalar(TINT), map, roughness, roughnessMap, metalness, normalMap,
         vertexColors: true, transparent: clear, opacity, depthWrite: !clear, envMapIntensity: clear ? 2.2 : 1,
       });
-      if (normalMap) standard.normalScale.setScalar(name === "slate" ? 0.3 : name === "desk" ? 0.35 : 0.7);
+      if (normalMap) standard.normalScale.setScalar(name === "desk" ? 0.35 : 0.7);
       for (const texture of [map, roughnessMap, normalMap]) if (texture) texture.anisotropy = 8;
       bake(standard, baked, zone, name === "desk" || name === "satin");
       material = standard;
@@ -172,7 +177,7 @@ export function createMaterials(maps: { a: THREE.Texture; b: THREE.Texture }) {
     /** Lit like the room, but with a picture of its own: a cover, a sleeve, a label. `gain` lifts one that stands in shade. */
     printed(zone: Zone, gain = 1) {
       const material = new THREE.MeshStandardMaterial({ map: blank, roughness: 0.42 });
-      bake(material, "corners", zone, false);
+      bake(material, "corners", zone, false, true);
       material.color.setScalar(0.92 * gain);
       made.set(`printed ${made.size}`, material);
       return material;
@@ -185,7 +190,7 @@ export function createMaterials(maps: { a: THREE.Texture; b: THREE.Texture }) {
       columns(shared.lightA.value, light.underglow, light.lamp, light.games);
       columns(shared.lightB.value, light.magenta, light.cyan, light.sky);
       shine.led.setScalar(TINT * 2.6);
-      for (const name of ["tape", "bulb", "lightbox", "keyglow"] as const) shine[name].copy(light[name]).multiplyScalar(TINT);
+      for (const [name, source] of Object.entries(SHINE)) if (source) shine[name as keyof typeof SHINE].copy(light[source]).multiplyScalar(TINT);
     },
     dispose() {
       const textures = new Set<THREE.Texture>([maps.a, maps.b, blank]);

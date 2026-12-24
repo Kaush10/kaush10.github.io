@@ -29,6 +29,7 @@ const read = (file) => readFileSync(file, "utf8");
 const { artifacts, hud } = JSON.parse(read(join(root, "src/components/world/plaques.json")));
 const STOPS = ["overview", "projects", "keyboard", "rig", "music", "games"];
 const games = JSON.parse(read(join(root, "src/content/games.json")));
+const room = JSON.parse(read(join(root, "src/components/world/room.json")));
 const nameOf = (stop) => (stop === "overview" ? hud.overview.label : artifacts[stop].title);
 
 export function resolveStaticPath(outDir, rawUrl) {
@@ -156,23 +157,31 @@ const interfaceBoxes = (page) =>
     [".studio", "header", ".rail", ".plaque"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()),
   );
 
-/** Where an artifact stands on screen in the overview. The hover chip confirms the aim. */
-async function aim(page, id) {
+/** The stage's camera at a stop, as a function from a point in the room to a point on the page. `near` is the library shelf. */
+async function projector(page, stop, near = false) {
   const { Vector3, PerspectiveCamera } = await import("three");
-  const { frame, shotFor } = await import("../src/components/world/shots.ts");
+  const { frame, shotFor, stand } = await import("../src/components/world/shots.ts");
   const { coverFor } = await import("../src/components/world/World.tsx");
   const boxes = await interfaceBoxes(page);
   const { width, height } = boxes[0];
-  const shot = shotFor("overview", { width, height });
+  const shot = shotFor(stop, { width, height }, near);
   const { fov, distance, shiftX, shiftY } = frame(shot, { width, height }, coverFor(...boxes));
-  const camera = new PerspectiveCamera(fov, width / height, 0.05, 14);
-  const target = new Vector3(...shot.target);
-  camera.position.setFromSphericalCoords(distance, Math.PI / 2 - shot.pitch, shot.yaw).add(target);
-  camera.lookAt(target);
+  const camera = new PerspectiveCamera(fov, width / height, 0.05, 16);
+  camera.position.set(...stand(shot.target, shot.yaw, shot.pitch, distance));
+  camera.lookAt(...shot.target);
   camera.setViewOffset(width, height, shiftX, shiftY, width, height);
   camera.updateMatrixWorld();
-  const point = new Vector3(...shotFor(id, { width, height }).target).project(camera);
-  const [x, y] = [((point.x + 1) / 2) * width, ((1 - point.y) / 2) * height];
+  return (point) => {
+    const { x, y } = new Vector3(...point).project(camera);
+    return [((x + 1) / 2) * width, ((1 - y) / 2) * height];
+  };
+}
+
+/** Where an artifact stands on screen in the overview. The hover chip confirms the aim. */
+async function aim(page, id) {
+  const { shotFor } = await import("../src/components/world/shots.ts");
+  const { width, height } = (await interfaceBoxes(page))[0];
+  const [x, y] = (await projector(page, "overview"))(shotFor(id, { width, height }).target);
   for (const [dx, dy] of [[0, 0], [0, 14], [0, 28], [-20, 10], [20, 10], [0, -14], [-40, 20], [40, 20], [0, 44]]) {
     await page.mouse.move(x + dx, y + dy);
     await frames(page, 2);
@@ -236,14 +245,14 @@ async function desktop(browser, { url, shots, errors }) {
     await arrived(page, "overview");
     console.log("desktop: arrows, Escape, close, editable and modifier guards");
 
-    for (const id of ["music", "rig", "games"]) {
+    for (const id of STOPS.slice(1)) {
       await page.mouse.click(...(await aim(page, id)));
       await arrived(page, id);
       assert.equal(await page.locator(".chip.shown").count(), 0, "the chip leaves with the pick");
       await page.keyboard.press("Escape");
       await arrived(page, "overview");
     }
-    console.log("desktop: three artifacts picked in the overview");
+    console.log("desktop: all five stations found and picked in the overview");
 
     // Collapse and restore must not throw or poison the renderer.
     for (const size of ["0px", ""]) {
@@ -345,7 +354,9 @@ async function zones(browser, { url, shots, errors }) {
     await player.click();
     await covers.nth(1).click();
     assert.equal(await title.count(), 0, "the disc goes back");
-    await page.mouse.click(...(await findPressable(page, Array.from({ length: 30 }, (_, i) => [560 + (i % 10) * 40, 460 - Math.floor(i / 10) * 60]))));
+    const { onWall } = await import("../src/components/world/room.ts");
+    const discAt = await projector(page, "music");
+    await page.mouse.click(...(await findPressable(page, [0.18, 0.34, 0.5, 0.67].flatMap((along) => [0.44, 0.61].map((up) => discAt(onWall("music", along, up, 0.08)))))));
     await title.waitFor();
     console.log("zones: a CD out, into the player and back, from the panel and from the rack");
 
@@ -361,14 +372,37 @@ async function zones(browser, { url, shots, errors }) {
     await shoot(page, "games");
     await page.getByRole("button", { name: "Cyberpunk 2077", exact: true }).click();
     assert.equal(await pressedRow(page).count(), 0, "the case goes back");
-    await page.mouse.click(...(await findPressable(page, Array.from({ length: 30 }, (_, i) => [200 + (i % 10) * 60, 360 + Math.floor(i / 10) * 60]))));
-    await pressedRow(page).waitFor({ state: "attached" });
+    // Every spine on the shelf is a box of its own, and pulls out the game that is printed on it.
+    const shelf = await projector(page, "games", true);
+    for (const [i, { title: game }] of games.entries()) {
+      await page.mouse.click(...(await findPressable(page, [shelf(await spineOf(i))])));
+      await frames(page, 2);
+      assert.equal(await pressedRow(page).getAttribute("aria-label"), game, "the spine and its row agree");
+      if (i === 0) await shoot(page, "spine");
+      await pressedRow(page).click();
+      assert.equal(await pressedRow(page).count(), 0, "the case goes back");
+    }
+    // A spine picked from the wide view opens the library with that game in hand.
+    await page.getByRole("button", { name: artifacts.games.topLabel, exact: true }).click();
+    assert.equal(await rows.count(), 3);
+    const wall = await projector(page, "games");
+    await page.mouse.click(...(await findPressable(page, [wall(await spineOf(games.length - 1))])));
+    await frames(page, 2);
+    assert.equal(await rows.count(), games.length, "the library opens");
+    assert.equal(await pressedRow(page).getAttribute("aria-label"), games.at(-1).title);
     assert.equal(await page.locator(".sound").count(), games.some(({ audioSrc }) => audioSrc) ? 1 : 0);
-    console.log("zones: top three, library and a case from either side");
+    console.log("zones: top three, every spine on the shelf, and the library from either side");
   });
 }
 
 /** The pager, swipes, target sizes, and a phone on its side. */
+/** The middle of a spine on the library shelf. */
+async function spineOf(i) {
+  const { onWall } = await import("../src/components/world/room.ts");
+  const { library } = room;
+  return onWall("games", (i - (games.length - 1) / 2) * library.step, library.shelf + 0.2, -0.045);
+}
+
 async function mobile(browser, { url, shots, errors }) {
   const options = { ...deviceFor(390, 844).options, reducedMotion: "reduce" };
   await withPage(browser, options, errors, async (page) => {
@@ -399,6 +433,15 @@ async function mobile(browser, { url, shots, errors }) {
     await swipe(page, ".pager p", -120);
     await arrived(page, "games");
     console.log("mobile: six stops by pager, wrap, swipes, 44 px targets");
+
+    await page.getByRole("button", { name: artifacts.games.libraryLabel }).tap();
+    await frames(page, 2);
+    await page.touchscreen.tap(...(await projector(page, "games", true))(await spineOf(games.length - 1)));
+    await page.locator(`.case[aria-label="${games.at(-1).title}"][aria-pressed="true"]`).waitFor();
+    await frames(page, 2);
+    const hidden = await page.locator('.case[aria-pressed="true"]').evaluate((el) => el.getBoundingClientRect().bottom - document.querySelector(".plaque").getBoundingClientRect().bottom);
+    assert(hidden <= 1, `the row of a tapped spine is ${hidden} px out of sight`);
+    console.log("mobile: a tapped spine comes out and shows its row");
 
     await page.setViewportSize({ width: 844, height: 390 });
     for (const stop of STOPS) {
@@ -491,9 +534,9 @@ const faint = (page) =>
       .filter(({ ratio }) => ratio < 4.5);
   });
 
-/** The average colour of the page. */
-async function tone(page) {
-  const png = (await page.screenshot({ timeout: 90_000 })).toString("base64");
+/** The average colour of a part of the page. */
+async function tone(page, clip) {
+  const png = (await page.screenshot({ clip, timeout: 90_000 })).toString("base64");
   return page.evaluate(async (data) => {
     const image = new Image();
     image.src = `data:image/png;base64,${data}`;
@@ -518,7 +561,10 @@ async function moods(browser, { url, shots, errors }) {
     await withPage(browser, { ...options, reducedMotion: "reduce" }, errors, async (page) => {
       await page.goto(`${url}#projects`);
       await arrived(page, "projects");
+      // The window shows the sky, and what is under its sill shows the light in the room.
+      const sill = Math.round((await projector(page, "projects"))([0, 0.5, room.wall])[1]);
       const tones = {};
+      const skies = {};
       for (const mood of MOODS) {
         await button(page, mood).click();
         await lit(page, mood);
@@ -526,14 +572,16 @@ async function moods(browser, { url, shots, errors }) {
         await frames(page);
         assert.deepEqual(await faint(page), [], `${name} ${mood}`);
         await assertFits(page, `${name} ${mood}`);
-        tones[mood] = await tone(page);
+        tones[mood] = await tone(page, { x: 0, y: sill, width, height: height - sill });
+        skies[mood] = await tone(page, { x: 0, y: 0, width, height: sill });
         await page.screenshot({ path: join(shots, `world-${name}-${mood}.png`), timeout: 90_000 });
       }
       const { afterHours, twilight, studioLamp } = tones;
       const warmth = ({ r, b }) => r / b;
       assert(warmth(studioLamp) > warmth(afterHours) && warmth(afterHours) > warmth(twilight), "the lamps are warm and the dusk is cool");
+      assert(warmth(skies.twilight) > warmth(skies.afterHours) && warmth(skies.twilight) > warmth(skies.studioLamp), "the last light is in the window");
       for (const [mood, { sum }] of Object.entries(tones)) assert(sum > 45 && sum < 330, `${mood} is a night that can be seen: ${sum}`);
-      console.log("moods:", name, "average colour", JSON.stringify(tones));
+      console.log("moods:", name, "average colour", JSON.stringify(tones), "sky", JSON.stringify(skies));
       if (name === "mobile") return;
       await page.reload();
       await pressed(page, "studioLamp");
@@ -570,7 +618,11 @@ async function swipe(page, selector, dx) {
   const session = await page.context().newCDPSession(page);
   const send = (type, touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
   await send("touchStart", [{ x, y }]);
-  for (let i = 1; i <= 6; i++) await send("touchMove", [{ x: x + (dx * i) / 6, y }]);
+  for (let i = 1; i <= 6; i++) {
+    await send("touchMove", [{ x: x + (dx * i) / 6, y }]);
+    // The pace of a finger. A faster flick makes the browser spend the next tap on stopping it.
+    await page.waitForTimeout(40);
+  }
   await send("touchEnd", []);
   await session.detach();
 }
@@ -611,9 +663,72 @@ async function fallback(browser, { url, shots, errors }) {
   }
 }
 
+/** The view as 24 by 15 patches of light, so that two moments can be compared without their grain. */
+async function patches(page) {
+  const png = (await page.screenshot({ timeout: 90_000 })).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const context = new OffscreenCanvas(24, 15).getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, 24, 15);
+    return [...context.getImageData(0, 0, 24, 15).data];
+  }, png);
+}
+const apart = (a, b) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
+
+/** Pull the view sideways from a point, as a hand would, and let go. */
+async function pull(page, [x, y], dx, steps = 6) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= steps; i++) await page.mouse.move(x + (dx * i) / steps, y);
+  await page.mouse.up();
+}
+
+/** A look round the room by hand: it turns, picks nothing, and comes home by itself unless motion is reduced. */
+async function lookAround(browser, { url, errors }, viewport) {
+  const spot = [viewport.width * 0.5, viewport.height * 0.3];
+  await withPage(browser, { viewport, reducedMotion: "no-preference" }, errors, async (page) => {
+    await page.goto(url);
+    await arrived(page, "overview");
+    await page.mouse.move(...spot);
+    await page.waitForTimeout(1200);
+    const before = await patches(page);
+    await pull(page, spot, viewport.width * 0.3);
+    await page.waitForTimeout(1500);
+    const turned = apart(before, await patches(page));
+    assert.equal(await hashOf(page), "", "a drag through the room picks nothing");
+    await page.mouse.move(...spot);
+    await page.waitForTimeout(8000);
+    const home = apart(before, await patches(page));
+    console.log("motion: look round, turned by", turned.toFixed(2), "and home within", home.toFixed(2));
+    assert(turned > 1.5 && home < turned / 3, "the view turns with the hand and comes home");
+    // A hand that shakes a little still clicks.
+    const [x, y] = await aim(page, "music");
+    await page.waitForTimeout(600);
+    await pull(page, [x, y], 3, 1);
+    await arrived(page, "music");
+  });
+  await withPage(browser, { viewport, reducedMotion: "reduce" }, errors, async (page) => {
+    await page.goto(url);
+    await arrived(page, "overview");
+    const before = await patches(page);
+    await pull(page, spot, viewport.width * 0.3);
+    await frames(page, 4);
+    const turned = await patches(page);
+    assert(apart(before, turned) > 1.5, "a drag still turns the view");
+    await page.mouse.move(spot[0], spot[1] + 60);
+    await page.waitForTimeout(6500);
+    assert(apart(turned, await patches(page)) < 0.4, "nothing moves on its own under reduced motion");
+    console.log("motion: under reduced motion the view stays where it was put");
+  });
+}
+
 /** The checks that need a running loop: wheel, typing, drag, a hidden tab, a move cut short, and rest. */
 async function motion(browser, { url, errors, gpu }) {
   const viewport = gpu ? { width: 1440, height: 900 } : { width: 720, height: 450 };
+  await lookAround(browser, { url, errors }, viewport);
   await withPage(browser, { viewport, reducedMotion: "no-preference" }, errors, async (page) => {
     await page.addInitScript(() => {
       const request = window.requestAnimationFrame;

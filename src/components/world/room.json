@@ -1,0 +1,13 @@
+{
+  "floor": -0.73,
+  "ceiling": 1.94,
+  "soffit": 1.77,
+  "wall": -0.46,
+  "corner": 1.56,
+  "splay": 0.42,
+  "reach": 7.2,
+  "stations": { "music": 1.2, "games": 1.16 },
+  "table": -0.06,
+  "turntable": { "pivot": [0.183, -0.108], "arm": 0.23 },
+  "library": { "shelf": 0.338, "slots": 10, "step": 0.066 }
+}

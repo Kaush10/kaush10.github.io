@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { GameThemes } from "./artifacts/game-themes";
-import { fetchTracks, tones, topThree, type Disc, type Entry, type Game, type Track } from "./catalog";
+import { fetchTracks, pressing, topThree, type Disc, type Entry, type Game, type Track } from "./catalog";
 import { hasFeed, type Deck } from "./music";
 import { artifacts, plaque, type ArtifactId } from "./plaques";
 
@@ -101,13 +101,13 @@ function useTracks(disc?: Disc) {
   return id === null ? undefined : known[id];
 }
 
-/** The artwork, or rings in the colours that the disc has in the room. */
+/** The artwork, or a blank in the colours that the disc has in the room. */
 function DiscCover({ disc: { id, name, cover } }: { disc: Disc }) {
   const [failed, setFailed] = useState(false);
   if (!cover || failed) {
-    const [bright, mid, dark] = tones(id);
+    const [paper, words, bright, mid] = pressing(id).colors;
     return (
-      <span className="blank" style={{ "--bright": bright, "--mid": mid, "--dark": dark } as React.CSSProperties}>
+      <span className="blank" style={{ "--paper": paper, "--words": words, "--bright": bright, "--mid": mid } as React.CSSProperties}>
         {name}
       </span>
     );
@@ -200,7 +200,7 @@ export const GameList = ({ games }: { games: Game[] }) => (
   <ul className="games">{games.map((game) => <GameRow key={game.id} game={game} />)}</ul>
 );
 
-/** The top three, or the drawer with the whole library. A game that is only in the drawer opens it. */
+/** The top three, or the whole library on its spines. */
 export function GamesWall({ games, themes, open, onOpen, sound }: {
   games: Game[];
   themes: GameThemes;
@@ -210,15 +210,19 @@ export function GamesWall({ games, themes, open, onOpen, sound }: {
 }) {
   const { selected, playing, muted } = useThemes(themes);
   const best = topThree(games);
-  const all = open || (selected !== null && !best.some(({ mark }) => mark === selected));
+  const list = useRef<HTMLUListElement>(null);
+  // A case picked in the room shows its row too, however short the panel is.
+  useEffect(() => {
+    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [selected, open]);
   const words = artifacts.games;
   return (
     <>
       <div className="shelves" role="group" aria-label={words.title}>
-        <button type="button" aria-pressed={!all} onClick={() => { onOpen(false); if (all && selected) themes.select(null); }}>
+        <button type="button" aria-pressed={!open} onClick={() => { onOpen(false); if (open && selected) themes.select(null); }}>
           {words.topLabel}
         </button>
-        <button type="button" aria-pressed={all} onClick={() => onOpen(true)}>
+        <button type="button" aria-pressed={open} onClick={() => { onOpen(true); if (!open && selected) themes.select(null); }}>
           {words.libraryLabel} <span className="number">{games.length}</span>
         </button>
         {sound && (
@@ -227,8 +231,8 @@ export function GamesWall({ games, themes, open, onOpen, sound }: {
           </button>
         )}
       </div>
-      <ul className="games">
-        {(all ? games : best).map((game) => (
+      <ul className="games" ref={list}>
+        {(open ? games : best).map((game) => (
           <GameRow key={game.id} game={game}>
             {/* Covers its row. Pointing at it previews the theme, pressing it pulls the case out and holds the theme. */}
             <button

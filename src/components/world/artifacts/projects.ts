@@ -164,61 +164,60 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
     texture.needsUpdate = true;
   }
 
+  /** One wide line of status over one row of stations, large enough to read from the chair. */
   function drawBar() {
     const { pen, texture } = bar;
-    const words = artifacts.projects.strip;
-    pen.fillStyle = "#07060d";
+    const [left, right, line] = [64, BAR_WIDTH - 64, 452];
+    pen.fillStyle = "#06060a";
     pen.fillRect(0, 0, BAR_WIDTH, BAR_HEIGHT);
-    pen.fillStyle = SOFT;
-    pen.font = `400 40px ${type.mono}`;
-    const live = track?.state === "playing";
-    pen.fillText(track ? artifacts.music.states[track.state] : "", 72, 108);
+
+    // The time, as large as the panel allows
     const now = new Date();
     pen.fillStyle = INK;
-    pen.font = `400 150px ${type.serif}`;
-    pen.textAlign = "right";
-    pen.fillText(now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), BAR_WIDTH - 72, 190);
-    pen.textAlign = "left";
-    // A long title gets smaller before it gets cut.
-    const title = track?.title ?? "";
-    pen.font = `400 128px ${type.serif}`;
-    pen.font = `400 ${Math.max(76, Math.min(128, (128 * 1100) / pen.measureText(title).width))}px ${type.serif}`;
-    pen.fillText(clip(pen, title, 1100), 72, 236);
+    pen.font = `400 248px ${type.serif}`;
+    const clock = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/i, "");
+    pen.fillText(clock, left - 8, 288);
+    const hours = pen.measureText(clock).width;
     pen.fillStyle = SOFT;
-    pen.font = `400 50px ${type.sans}`;
-    pen.fillText(clip(pen, track?.artist ?? "", 1180), 72, 320);
-    if (live) {
-      pen.fillStyle = ACCENT;
-      pen.beginPath();
-      pen.arc(48, 94, 12, 0, Math.PI * 2);
-      pen.fill();
+    pen.font = `400 46px ${type.sans}`;
+    const date = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    pen.fillText(date, left, 384);
+    const wide = Math.max(430, hours, pen.measureText(date).width);
+
+    // What is playing
+    const x = left + wide + 96;
+    pen.fillStyle = FAINT;
+    pen.fillRect(x - 52, 96, 3, 288);
+    if (track) {
+      const live = track.state === "playing";
+      pen.fillStyle = live ? ACCENT : SOFT;
+      pen.font = `500 46px ${type.sans}`;
+      pen.fillText(artifacts.music.states[track.state], x, 130);
+      // A long title gets smaller before it gets cut.
+      pen.fillStyle = INK;
+      pen.font = `400 148px ${type.serif}`;
+      pen.font = `400 ${Math.max(84, Math.min(148, (148 * (right - x)) / pen.measureText(track.title).width))}px ${type.serif}`;
+      pen.fillText(clip(pen, track.title, right - x), x - 4, 280);
+      pen.fillStyle = SOFT;
+      pen.font = `400 56px ${type.sans}`;
+      pen.fillText(clip(pen, track.artist, right - x), x, 380);
     }
 
-    // One pill per station
-    const gap = 20;
-    const width = (BAR_WIDTH - 144 - gap * (STOPS.length - 1)) / STOPS.length;
-    pills = STOPS.map((id, i) => ({ x: 72 + i * (width + gap), y: 404, width, height: 132, name: id }));
+    // The stations
+    const width = BAR_WIDTH / STOPS.length;
+    pills = STOPS.map((id, i) => ({ x: i * width, y: line, width, height: BAR_HEIGHT - line, name: id }));
     pen.textAlign = "center";
     pen.textBaseline = "middle";
-    pen.font = `500 40px ${type.sans}`;
-    for (const { x, y, width: wide, height, name } of pills) {
+    pen.font = `500 50px ${type.sans}`;
+    for (const { x: from, y, height, name } of pills) {
       const here = name === stop;
-      pen.fillStyle = here ? INK : pointed === name ? "#ffffff2c" : "#ffffff12";
-      pen.fillRect(x, y, wide, height);
+      pen.fillStyle = here ? INK : pointed === name ? "#ffffff30" : "#ffffff12";
+      pen.fillRect(from + (from ? 3 : 0), y, width - 3, height);
       pen.fillStyle = here ? "#0b0a12" : INK;
-      pen.fillText(clip(pen, stopLabel(name as StopId), wide - 24), x + wide / 2, y + height / 2 + 2);
+      pen.fillText(clip(pen, stopLabel(name as StopId), width - 28), from + width / 2, y + height / 2);
     }
     pen.textAlign = "left";
     pen.textBaseline = "alphabetic";
-    pen.fillStyle = FAINT;
-    pen.fillRect(72, 590, BAR_WIDTH - 144, 2);
-    pen.fillStyle = SOFT;
-    pen.font = `400 40px ${type.mono}`;
-    words.hardware.forEach((part, i) => {
-      pen.textAlign = (["left", "center", "right"] as const)[i];
-      pen.fillText(part, [72, BAR_WIDTH / 2, BAR_WIDTH - 72][i], 660);
-    });
-    pen.textAlign = "left";
     texture.needsUpdate = true;
   }
 

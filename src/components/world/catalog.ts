@@ -37,12 +37,25 @@ export const previewDiscs: Disc[] = artifacts.music.previews.map(({ id, name, de
   id, name, description, count: null, cover: null, url: null,
 }));
 
-/** Colours for a disc without artwork, picked by its name so that they never change. */
-export function tones(id: string) {
+/** Paper, lettering and two inks for each pressing in the series. */
+const PRESSINGS = [
+  ["#16233f", "#f3e6cf", "#f3b04a", "#e4572e"],
+  ["#e6dac2", "#1d2530", "#2f7f86", "#d8572a"],
+  ["#70262a", "#f6dfc0", "#f2a541", "#2b1622"],
+  ["#dde2da", "#1c2a2a", "#355c5a", "#e0a030"],
+  ["#e2a23a", "#2a1a16", "#b33a22", "#f6ead2"],
+  ["#213029", "#efe3cb", "#86a873", "#e58b57"],
+  ["#ede1d0", "#2d1f1a", "#8a5a3c", "#cf5f3a"],
+  ["#2a2346", "#f2e3d6", "#8f7ae0", "#f08a6a"],
+] as const;
+
+/** The sleeve of a disc without artwork: its number in the series and its colours. It depends on the id only, so it never changes. */
+export function pressing(id: string) {
+  const place = previewDiscs.findIndex((disc) => disc.id === id);
   let hash = 7;
   for (const letter of id) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
-  const hue = hash % 360;
-  return [`hsl(${hue} 62% 58%)`, `hsl(${(hue + 46) % 360} 58% 34%)`, `hsl(${(hue + 210) % 360} 44% 16%)`, hash] as const;
+  const number = (place < 0 ? hash : place) % PRESSINGS.length;
+  return { number, colors: PRESSINGS[number] };
 }
 
 function onHost(value: unknown, allowed: RegExp) {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Studio } from "../studio";
 import { createKeySound, thock } from "./key-sound";
-import type { Hit, Part } from "./part";
+import { reachBox, type Hit, type Part } from "./part";
 
 const PITCH = 0.01905;
 const TRAVEL = 0.0034;
@@ -52,7 +52,7 @@ export function keyboard({ part, face, materials }: Studio): Part {
       uniform float time;
       void main() {
         float wave = 0.72 + 0.28 * sin(vAt.x * 22.0 + time * 0.8);
-        vec3 tone = mix(color, color.brg, 0.35 + 0.35 * sin(vAt.x * 9.0 - time * 0.35)) * wave * 0.22;
+        vec3 tone = mix(color, vec3(color.b * 0.55, color.r, color.b), 0.5 + 0.5 * sin(vAt.x * 9.0 - time * 0.35)) * wave * 0.5;
         for (int i = 0; i < ${RIPPLES}; i++) {
           float away = distance(vAt.xz, rings[i].xy) - rings[i].z * 0.34;
           tone += color.grb * exp(-away * away * 9000.0) * exp(-rings[i].z * 5.0);
@@ -63,10 +63,7 @@ export function keyboard({ part, face, materials }: Studio): Part {
   glow.material = light;
   let nextRing = 0;
 
-  const reach = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.034, 0.125).translate(0, 0.018, 0));
-  reach.position.copy(board.position);
-  reach.rotation.copy(board.rotation);
-  reach.updateMatrixWorld();
+  const reach = reachBox(board, [0.33, 0.034, 0.125], [0, 0.018, 0]);
 
   const sound = createKeySound();
   const state: Motion[] = keys.map(() => ({ held: false, hold: 0, down: false, depth: 0, speed: 0 }));

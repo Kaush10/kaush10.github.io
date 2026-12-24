@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { ArtifactId, StopId } from "../plaques";
 
 export type Tick = {
@@ -26,3 +26,11 @@ export type Part = {
   /** Stop what the scene graph does not own, such as audio. */
   dispose?(): void;
 };
+
+/** An unseen box that catches the pointer, given in the space of the part it belongs to. */
+export function reachBox(part: THREE.Object3D, size: [number, number, number], at: [number, number, number]) {
+  const box = new THREE.Mesh(new THREE.BoxGeometry(...size).translate(...at));
+  part.updateWorldMatrix(true, false);
+  box.matrixWorld.copy(part.matrixWorld);
+  return box;
+}

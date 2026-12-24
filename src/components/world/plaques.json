@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "world",
-    "metaDescription": "Walk through Kaush Rajesh's studio at night: his projects on the monitor, the PC and keyboard he uses, a live listening table and a wall of games.",
+    "metaDescription": "Walk through Kaush Rajesh's studio at night: his projects on the monitor, the PC and keyboard he uses, a live record corner and a wall of games.",
     "loading": "opening the studio...",
     "backToHorizon": "horizon",
     "fallbackHeading": "studio directory",
@@ -13,8 +13,8 @@
       "hint": "full studio view"
     },
     "controls": {
-      "desktop": "click anything in the room to step closer. left and right arrow keys move between stations. escape steps back.",
-      "touch": "tap a station below or tap anything in the room to step closer.",
+      "desktop": "drag to look around the room. click anything in it to step closer, or use the arrow keys. escape steps back.",
+      "touch": "drag to look around. tap anything in the room, or a station below, to step closer.",
       "closeButtonAria": "return to overview"
     },
     "inspect": "step closer"
@@ -35,13 +35,6 @@
         "meta": "bio, timeline and resume",
         "href": "/about/",
         "cta": "read about me"
-      },
-      "strip": {
-        "hardware": [
-          "RYZEN 5 7600X",
-          "RX 9070 XT",
-          "32 GB DDR5"
-        ]
       }
     },
     "keyboard": {
@@ -174,7 +167,7 @@
     "games": {
       "eyebrow": "games wall",
       "title": "games",
-      "caption": "my top three, and a drawer with the rest of the library.",
+      "caption": "my top three, and the whole library on its spines. pull one out.",
       "topLabel": "top three",
       "libraryLabel": "library",
       "soundLabel": "sound"

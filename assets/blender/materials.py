@@ -73,16 +73,69 @@ def wood(size, dark, pale, rings, seed, planks=0):
     return color, 0.5 + 0.22 * pore - 0.1 * (fibre - 0.5), relief(height, 1.4)
 
 
-def slate(size, seed=3):
-    """Honed stone: broad clouding, thin trowel arcs and a few pits."""
+def cloud(size, slope, seed, stretch=1.0, low=1.0):
+    """Tiling noise with a natural spectrum and no grid in it. `stretch` draws it out along u."""
+    fy, fx = np.meshgrid(np.fft.fftfreq(size) * size, np.fft.rfftfreq(size) * size, indexing="ij")
+    f = np.hypot(fx * stretch, fy)
+    spectrum = np.fft.rfft2(np.random.default_rng(seed).normal(size=(size, size))) * np.where(f < low, 0, 1 / np.maximum(f, 1) ** slope)
+    out = np.fft.irfft2(spectrum, s=(size, size))
+    return (out - out.mean()) / out.std()
+
+
+def plaster(size, seed=3):
+    """Lime plaster worked with a wide brush: soft clouds, and strokes that cross."""
+    broad = cloud(size, 1.9, seed)
+    across, down = cloud(size, 1.5, seed + 1, 0.45, 3), cloud(size, 1.5, seed + 2, 0.45, 3).T
+    which = smoothstep(-0.5, 0.5, cloud(size, 2.2, seed + 3, low=2))
+    stroke = across * which + down * (1 - which)
+    fine = cloud(size, 0.7, seed + 4, low=40)
+    tone = 1 + 0.13 * broad + 0.045 * stroke + 0.018 * fine
+    color = np.array([0.096, 0.100, 0.112]) * np.clip(tone, 0.4, 1.8)[..., None]
+    return color, np.clip(0.80 + 0.03 * stroke, 0, 1), relief(0.26 * stroke, 1.0)
+
+
+def hide(size, seed=60):
+    """Leather: small cells with soft creases between them."""
+    rng = np.random.default_rng(seed)
     u, v = tile(size)
-    cloud = fbm(u, v, 3, 3, seed)
-    arc = fbm(u + 0.35 * cloud, v - 0.35 * cloud, 5, 14, seed + 5)
-    grit = noise(u, v, 380, 380, seed + 9)
-    pit = smoothstep(0.86, 0.97, noise(u, v, 150, 150, seed + 10))
-    tone = 0.62 + 0.5 * cloud + 0.26 * (arc - 0.5) + 0.06 * (grit - 0.5) - 0.25 * pit
-    color = np.array([0.128, 0.130, 0.142]) * tone[..., None]
-    return color, 0.72 + 0.16 * (arc - 0.5) + 0.1 * pit, relief(1.6 * arc + 0.8 * cloud + 0.1 * grit - 0.12 * pit, 1.7)
+    count = 900
+    points = rng.random((count, 2))
+    first = np.full((size, size), 9.0)
+    second = first.copy()
+    for x, y in points:
+        d = np.hypot((u - x + 0.5) % 1 - 0.5, (v - y + 0.5) % 1 - 0.5)
+        second = np.minimum(second, np.maximum(first, d))
+        first = np.minimum(first, d)
+    crease = 1 - smoothstep(0.0, 0.009, second - first)
+    drift = cloud(size, 1.6, seed + 1)
+    tone = 1 + 0.10 * drift - 0.35 * crease
+    return np.array([0.0270, 0.0240, 0.0250]) * tone[..., None], np.clip(0.44 + 0.05 * drift + 0.2 * crease, 0, 1), relief(-2.2 * crease + 0.3 * drift, 1.0)
+
+
+def knots(wide, seed=70):
+    """The whole rug: a dark wool ground, a hand-drawn lattice in cream and a rust band at each end."""
+    high = wide * 2 // 3
+    v, u = np.mgrid[0:high, 0:wide]
+    x, y = (u + 0.5) / wide * 2.7, (v + 0.5) / high * 1.8
+    wobble = lambda s: 0.010 * np.sin(x * 9.1 + s) + 0.008 * np.sin(y * 11.7 + 2 * s) + 0.006 * np.sin((x + y) * 23 + 3 * s)
+    cell, line = 0.450, np.zeros((high, wide))
+    a, b = x + wobble(1.0), y * 1.0 + wobble(2.0)
+    for way in (1, -1):
+        phase = ((a + way * b * 0.75) / cell) % 1
+        gap = np.minimum(phase, 1 - phase) * cell
+        line = np.maximum(line, 1 - smoothstep(0.0080, 0.0125, gap))
+        line = np.maximum(line, 0.75 * (1 - smoothstep(0.0030, 0.0070, np.abs(gap - 0.036))))
+    rng = np.random.default_rng(seed)
+    tuft = rng.random((high // 3 + 1, wide // 3 + 1)).repeat(3, 0).repeat(3, 1)[:high, :wide]
+    border = np.minimum(x, 2.7 - x)
+    line = line * smoothstep(0.200, 0.206, border)
+    color = mix((0.044, 0.038, 0.046), (0.340, 0.295, 0.240), line * (0.72 + 0.28 * tuft))
+    band = smoothstep(0.060, 0.064, border) * (1 - smoothstep(0.120, 0.124, border))
+    teeth = (np.abs(((y / 0.060) % 1) - 0.5) * 0.058 + 0.150 > border) & (border > 0.140)
+    color = color * (1 - band[..., None]) + np.array([0.170, 0.050, 0.026]) * band[..., None]
+    color = np.where(teeth[..., None], np.array([0.250, 0.205, 0.160]), color)
+    shade = 0.62 + 0.55 * tuft + 0.10 * np.sin(y * 260)
+    return color * shade[..., None], np.full((high, wide), 0.95), None
 
 
 def ebony(size, seed=21):
@@ -105,16 +158,8 @@ def braid(size, seed=0):
     return np.ones((size, size, 3)) * (0.35 + 0.65 * height)[..., None], np.full((size, size), 0.55), relief(height * size / 40, 1.0)
 
 
-def felt(size, seed=40):
-    u, v = tile(size)
-    pile = fbm(u, v, 40, 40, seed, 4)
-    weave = 0.5 + 0.5 * np.sin(tau * v * 48 + 2 * noise(u, v, 24, 48, seed + 5))
-    tone = 0.62 + 0.45 * pile + 0.22 * weave
-    return np.array([0.060, 0.057, 0.066]) * tone[..., None], np.full((size, size), 0.96), relief(1.2 * pile + 0.8 * weave, 2.0)
-
-
 def pump(size):
-    """The cap of the liquid cooler: a lattice of thin blades between two circles, magenta to cyan."""
+    """The cap of the liquid cooler: a lattice of thin blades between two circles, cyan at the top and magenta below."""
     v, u = np.mgrid[0:size, 0:size]
     x, y = (u + 0.5) / size * 2 - 1, (v + 0.5) / size * 2 - 1
     r, a = np.hypot(x, y), np.arctan2(y, x)
@@ -129,7 +174,7 @@ def pump(size):
     tips = 0.9 + 0.09 * (1 - smoothstep(0.05, 0.28, np.abs(spoke - 0.5)))
     mask = smoothstep(0.455, 0.47, r) * (1 - smoothstep(tips - 0.015, tips, r))
     lit = mask * (0.16 + 0.84 * lattice)
-    across = smoothstep(-0.75, 0.75, x + 0.18 * y)
+    across = smoothstep(-0.72, 0.62, y - 0.30 * x)
     color = mix((1.0, 0.05, 0.62), (0.03, 0.72, 1.0), across)
     violet = np.exp(-((across - 0.5) / 0.22) ** 2)
     color = color * (1 - 0.55 * violet[..., None]) + np.array([0.42, 0.16, 1.0]) * (0.55 * violet[..., None])
@@ -197,6 +242,7 @@ PLAIN = {
     "gel": ((0.52, 0.52, 0.60), 0.3, 0, {}),
     "board": ((0.010, 0.011, 0.014), 0.5, 0.1, {}),
     "blind": ((0.110, 0.042, 0.022), 0.5, 0, {}),
+    "leaf": ((0.10, 0.10, 0.10), 0.42, 0, {}),
     "vinyl": ((0.006, 0.006, 0.007), 0.22, 0, {}),
     # Metals
     "steel": ((0.62, 0.62, 0.65), 0.26, 1, {}),
@@ -208,7 +254,8 @@ PLAIN = {
     "prism": ((0.80, 0.80, 0.84), 0.16, 1, {}),
     # Seen through or replaced by the page
     "glass": ((0.012, 0.013, 0.018), 0.05, 0, {"alpha": 0.2}),
-    "clear": ((0.10, 0.10, 0.11), 0.08, 0, {"alpha": 0.16}),
+    "clear": ((0.10, 0.10, 0.11), 0.06, 0, {"alpha": 0.14}),
+    "acrylic": ((0.030, 0.024, 0.020), 0.05, 0, {"alpha": 0.30}),
     "screen": ((0.0, 0.0, 0.0), 0.3, 0, {}),
     "city": ((0.0, 0.0, 0.0), 1.0, 0, {}),
     "cover": ((0.5, 0.5, 0.5), 0.42, 0, {}),
@@ -217,21 +264,23 @@ PLAIN = {
 #: Things that light up: name: (colour, strength in the bake, the light group they belong to).
 #: The page multiplies the colour, so the tint of each part carries its own hue.
 GLOW = {
-    "led": ((1, 1, 1), 60.0, "rig"),
-    "keyglow": ((1, 1, 1), 6.0, "screens"),
+    "led": ((1, 1, 1), 220.0, "rig"),
+    "keyglow": ((1, 1, 1), 22.0, "screens"),
     "tape": ((1, 1, 1), 60.0, "underglow"),
     "bulb": ((1, 1, 1), 60.0, "lamp"),
-    "lightbox": ((1, 1, 1), 60.0, "games"),
-    "pump": ((1, 1, 1), 24.0, "rig"),
+    "shade": ((1, 1, 1), 3.0, "lamp"),
+    "lightbox": ((1, 1, 1), 20.0, "games"),
+    "pump": ((1, 1, 1), 90.0, "rig"),
     "signal": ((1, 1, 1), 0.0, None),
 }
 
 TEXTURED = {
     "walnut": lambda: wood(1024, (0.034, 0.014, 0.0065), (0.150, 0.068, 0.031), 7, 2),
-    "floor": lambda: wood(1024, (0.016, 0.0085, 0.006), (0.052, 0.029, 0.019), 11, 30, planks=8),
-    "slate": lambda: slate(1024),
+    "floor": lambda: wood(1024, (0.0200, 0.0105, 0.0070), (0.085, 0.045, 0.026), 13, 30, planks=8),
+    "plaster": lambda: plaster(1024),
     "desk": lambda: ebony(1024),
-    "rug": lambda: felt(512),
+    "rug": lambda: knots(1536),
+    "leather": lambda: hide(384),
     "sleeving": lambda: braid(128),
     "grip": lambda: graffiti(512),
 }

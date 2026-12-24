@@ -2,23 +2,23 @@ import * as THREE from "three";
 import { RACK_SLOTS, type Disc } from "../catalog";
 import { ease } from "../lighting";
 import { artifacts } from "../plaques";
+import plan from "../room.json";
 import type { Studio } from "../studio";
 import { discArt } from "./covers";
-import type { Hit, Part } from "./part";
+import { reachBox, type Hit, type Part } from "./part";
 import { clip, loadImage, sheet, type Typefaces } from "./print";
 
 /** Radians a second at 33⅓. */
 const SPEED = ((100 / 3) * Math.PI * 2) / 60;
-/** From the platter's centre to the arm's pivot, and the arm's length. assets/blender/music.py has the same numbers. */
-const PIVOT = { x: 0.183, z: -0.108 };
-const ARM = 0.23;
+/** From the platter's centre to the arm's pivot, and the arm's length. */
+const { pivot: [PIVOT_X, PIVOT_Z], arm: ARM } = plan.turntable;
 const [LEAD_IN, RUN_OUT] = [0.146, 0.066];
 /** A side lasts about twenty minutes. */
 const SIDE_SECONDS = 1200;
 
 /** How far the arm swings in for its needle to stand `radius` metres from the centre. */
 export function armAngle(radius: number) {
-  const gap = (angle: number) => Math.hypot(PIVOT.x - ARM * Math.sin(angle), PIVOT.z + ARM * Math.cos(angle)) - radius;
+  const gap = (angle: number) => Math.hypot(PIVOT_X - ARM * Math.sin(angle), PIVOT_Z + ARM * Math.cos(angle)) - radius;
   let [low, high] = [0, 0.95];
   for (let i = 0; i < 30; i++) {
     const middle = (low + high) / 2;
@@ -30,10 +30,56 @@ export function armAngle(radius: number) {
 const START = armAngle(LEAD_IN);
 const END = armAngle(RUN_OUT);
 
+/** A meter needle at rest, and how far full level moves it. Radians. */
+const REST = 0.8;
+const SWEEP = 1.45;
+
+/** The page hears nothing of the record, so the meters follow a made-up bar of four beats. */
+function loudness(time: number) {
+  const beat = time * 1.95;
+  const kick = Math.exp(-5 * (beat % 1)) * (Math.floor(beat) % 4 === 3 ? 0.7 : 1);
+  return 0.34 + 0.3 * kick + 0.1 * Math.sin(time * 1.7) + 0.08 * Math.sin(time * 7.3) * Math.sin(time * 3.1);
+}
+
+/** The dial of a level meter, lit from behind. */
+function meterDial(type: Typefaces) {
+  const { pen, texture } = sheet(624, 384);
+  const [x, y, radius] = [312, 366, 246];
+  const glow = pen.createRadialGradient(x, y, 30, x, y, 390);
+  glow.addColorStop(0, "#ffc26a");
+  glow.addColorStop(0.55, "#f39a3c");
+  glow.addColorStop(1, "#a8521a");
+  pen.fillStyle = glow;
+  pen.fillRect(0, 0, 624, 384);
+  const at = (level: number) => -Math.PI / 2 - REST + SWEEP * level;
+  pen.lineWidth = 5;
+  for (const [from, to, tone] of [[0, 0.76, "#1c0d04"], [0.76, 1.05, "#8f1204"]] as const) {
+    pen.strokeStyle = tone;
+    pen.beginPath();
+    pen.arc(x, y, radius, at(from), at(to));
+    pen.stroke();
+  }
+  pen.textAlign = "center";
+  pen.font = `500 27px ${type.sans}`;
+  for (const [level, words] of [[0, "20"], [0.19, "10"], [0.36, "7"], [0.5, "5"], [0.63, "3"], [0.76, "0"], [0.91, "3"], [1.05, ""]] as const) {
+    const [cos, sin] = [Math.cos(at(level)), Math.sin(at(level))];
+    pen.strokeStyle = pen.fillStyle = level < 0.76 ? "#1c0d04" : "#8f1204";
+    pen.beginPath();
+    pen.moveTo(x + cos * radius, y + sin * radius);
+    pen.lineTo(x + cos * (radius + 24), y + sin * (radius + 24));
+    pen.stroke();
+    pen.fillText(words, x + cos * (radius + 48), y + sin * (radius + 48) + 9);
+  }
+  pen.fillStyle = "#1c0d04";
+  pen.font = `500 38px ${type.sans}`;
+  pen.fillText("VU", x, y - 122);
+  return texture;
+}
+
 type Events = { pickDisc(id: string): void; loadDisc(id: string | null): void; refresh(): void };
 type Slot = { node: THREE.Object3D; rest: THREE.Vector3; lean: number; out: number; art: THREE.MeshStandardMaterial };
 
-/** The listening table. The record follows the feed and nothing else. The CDs answer the visitor. */
+/** The music wall. The record and the meters follow the feed and nothing else. The CDs answer the visitor. */
 export function music({ part, face, materials }: Studio, type: Typefaces, events: Events): Part & {
   spin(on: boolean): void;
   sleeve(url: string): void;
@@ -51,6 +97,10 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
   face("sleeve-art").material = face("label").material = sleeveArt;
   const discFace = materials.printed("music");
   face("disc-art").material = discFace;
+  const dial = meterDial(type);
+  const dialLight = new THREE.MeshBasicMaterial({ map: dial });
+  face("vu").material = dialLight;
+  const needles = [0, 1].map((i) => ({ node: part(`needle-${i}`), level: 0 }));
   const oled = sheet(1240, 248);
   const oledLight = new THREE.MeshBasicMaterial({ map: oled.texture });
   face("oled").material = oledLight;
@@ -131,12 +181,8 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
   drawOled();
 
   const idOf = ({ item }: Hit) => (item?.startsWith("cd") ? inSlot(Number(item.slice(2)))?.id : undefined);
-  const reach = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.34, 0.44));
-  reach.position.set(-1.64, 0.11, -0.23);
-  reach.updateMatrixWorld();
-  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.085, 0.21).translate(0, 0.04, 0));
-  part("player").getWorldPosition(tray.position);
-  tray.updateMatrixWorld();
+  const reach = reachBox(part("music"), [1.98, 1.96, 0.5], [0, 0.26, 0.24]);
+  const tray = reachBox(part("player"), [0.26, 0.085, 0.21], [0, 0.04, 0]);
 
   return {
     targets: [
@@ -144,7 +190,7 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
       { object: tray, stop: "music", item: "player" },
       { object: reach, stop: "music" },
     ],
-    tick({ dt }) {
+    tick({ dt, time }) {
       turning = ease(turning, live ? 1 : 0, live ? 1.6 : 1.1, dt);
       if (dt !== Infinity) {
         platter.rotateY(-SPEED * turning * dt);
@@ -158,6 +204,14 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
       const down = Math.max(THREE.MathUtils.smoothstep(cue, 0.86, 0.985), 1 - THREE.MathUtils.smoothstep(cue, 0.015, 0.12));
       arm.rotation.x = -0.05 * (1 - down) - (live ? 0.007 * down : 0);
       lamps[0].color.setRGB(3.2, 1.1, 0.3).multiplyScalar(turning).addScalar(0.004);
+
+      // The meters glow faintly all evening. Their needles move with the record.
+      dialLight.color.setScalar(0.34 + 0.9 * turning);
+      needles.forEach((needle, i) => {
+        const loud = live && dt !== Infinity ? loudness(time + i * 0.11) : 0;
+        needle.level = ease(needle.level, loud, loud > needle.level ? 16 : 5, dt);
+        needle.node.rotation.z = REST - SWEEP * needle.level;
+      });
 
       // A new disc: the lid opens, the disc drops in, the lid closes, and it runs up.
       if (change < 1) {
@@ -230,8 +284,8 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
     dispose() {
       prints.forEach((texture) => texture.dispose());
       sleevePrint?.dispose();
-      [...lamps, oledLight].forEach((material) => material.dispose());
-      oled.texture.dispose();
+      [...lamps, oledLight, dialLight].forEach((material) => material.dispose());
+      [oled.texture, dial].forEach((texture) => texture.dispose());
       [reach, tray].forEach(({ geometry }) => geometry.dispose());
     },
   };
