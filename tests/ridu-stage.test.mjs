@@ -84,8 +84,8 @@ test("the exported walkthrough loops, pauses on each chapter and keeps position 
   await button("Pause").waitFor();
   const video = host.locator("video");
   assert.deepEqual(await video.evaluate(v => [v.loop, v.muted, v.playsInline]), [true, true, true]);
-  for (const [name, start] of [["Today", 3], ["Pull forecast", 6], ["Patch income", 9], ["Pull planner", 12],
-    ["Refunds", 16], ["Agent preview", 18.5], ["Yixuan", 20], ["Boss notes", 23], ["Launch visor", 0]]) {
+  for (const [name, start] of [["Today", 4.3], ["Top Drawer", 7.2], ["Agents", 15.5], ["Yixuan's discs", 21.9],
+    ["Remielle's discs", 33.4], ["Codex", 42.7], ["Boss dossier", 45.1], ["W-Engines", 52.6], ["Launch visor", 0]]) {
     await button(name).click();
     await page.waitForFunction(time => {
       const v = document.querySelector("#demo video");
@@ -121,20 +121,20 @@ test("without byte ranges, jumps share one local copy and Play starts at the lat
   });
   await button("Play").click();
   await button("Pause").waitFor();
-  await button("Refunds").click();
+  await button("Remielle's discs").click();
   await button("Play").click();
   await button("Pause").waitFor();
   // Long enough for a stream that kept playing to show a position.
   await page.waitForTimeout(800);
-  assert.equal(await button("Refunds").getAttribute("aria-current"), "step");
+  assert.equal(await button("Remielle's discs").getAttribute("aria-current"), "step");
   assert.deepEqual(await page.evaluate(() => window.shown), []);
   settle(true);
   await page.waitForFunction(() => {
     const v = document.querySelector("#demo video");
-    return !v.paused && v.currentTime > 16.2;
+    return !v.paused && v.currentTime > 33.6;
   });
   await button("Pause").waitFor();
-  assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 16)), []);
+  assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 33.4)), []);
   assert.equal(copies.length, 1);
 });
 
@@ -145,7 +145,7 @@ test("a failed local copy stops the walkthrough and offers a retry", async t => 
   const button = name => host.getByRole("button", { name, exact: true });
   await host.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await button("Pause").waitFor();
-  await button("Refunds").click();
+  await button("Remielle's discs").click();
   await button("Play").click();
   await button("Pause").waitFor();
   settle(false);
@@ -162,10 +162,10 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   await host.evaluate(el => { el.requestFullscreen = undefined; el.scrollIntoView({ block: "center", behavior: "instant" }); });
   await page.waitForFunction(() => document.querySelector("#demo video").readyState >= 1);
   assert.equal(await host.locator("video").evaluate(v => v.paused), true);
-  await host.getByText("Patch income").tap();
+  await host.getByText("Top Drawer").tap();
   await page.waitForFunction(() => {
     const video = document.querySelector("#demo video");
-    return video.paused && video.currentTime === 9 && video.readyState >= 2 && !video.seeking;
+    return video.paused && Math.abs(video.currentTime - 7.2) < .05 && video.readyState >= 2 && !video.seeking;
   });
   await host.getByText("Expand ↗").tap();
   await host.getByText("Exit fullscreen").waitFor();
@@ -173,7 +173,7 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   assert.ok(await host.evaluate(el => el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight + 1));
   await page.keyboard.press("Escape");
   await host.getByText("Expand ↗").waitFor();
-  assert.equal(await host.locator("video").evaluate(v => v.currentTime), 9);
+  assert.ok(await host.locator("video").evaluate(v => Math.abs(v.currentTime - 7.2) < .05));
   assert.equal(await page.locator("article > header").evaluate(el => el.inert), false);
 });
 

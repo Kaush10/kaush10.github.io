@@ -109,10 +109,10 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
     const { page, at, chapters, slider } = await ridu(t, { reduced: true });
     assert.equal(await chapters.evaluateAll(items => items.filter(item => item.tabIndex === 0).length), 1);
     await chapters.first().press("ArrowDown");
-    await at(3);
+    await at(4.3);
     assert.ok(await focused(chapters.nth(1)));
     assert.equal(await chapters.nth(1).getAttribute("aria-current"), "step");
-    for (const [key, index, seconds] of [["End", 8, 23], ["ArrowDown", 0, 0], ["ArrowUp", 8, 23], ["Home", 0, 0]]) {
+    for (const [key, index, seconds] of [["End", 8, 52.6], ["ArrowDown", 0, 0], ["ArrowUp", 8, 52.6], ["Home", 0, 0]]) {
       await page.keyboard.press(key);
       await at(seconds);
       assert.ok(await focused(chapters.nth(index)), key);
@@ -125,8 +125,8 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
 
   test("the scrubber steps by a second, pages by chapter and plays from the space bar", async t => {
     const { page, at, slider } = await ridu(t, { reduced: true });
-    for (const [key, seconds] of [["ArrowRight", 1], ["ArrowUp", 2], ["ArrowLeft", 1], ["PageUp", 3], ["PageUp", 6],
-      ["PageDown", 3], ["End", 26], ["ArrowRight", 26], ["Home", 0], ["ArrowDown", 0]]) {
+    for (const [key, seconds] of [["ArrowRight", 1], ["ArrowUp", 2], ["ArrowLeft", 1], ["PageUp", 4.3], ["PageUp", 7.2],
+      ["PageDown", 4.3], ["End", 58.7], ["ArrowRight", 58.7], ["Home", 0], ["ArrowDown", 0]]) {
       await slider.press(key);
       await at(seconds);
       assert.equal(Number(await slider.inputValue()), seconds, key);
@@ -145,7 +145,7 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
     await stage.locator("[aria-busy=true]").waitFor();
     await stage.getByText("Loading").waitFor();
     deliver();
-    await at(16);
+    await at(33.4);
     await page.waitForFunction(() => !document.querySelector("#demo [aria-busy=true]"));
     assert.equal(await stage.getByText("Loading").count(), 0);
   });
@@ -162,7 +162,7 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
     await stage.getByRole("button", { name: "Retry", exact: true }).press("Enter");
     await page.waitForFunction(() => {
       const v = document.querySelector("#demo video");
-      return !v.paused && v.currentTime > 16;
+      return !v.paused && v.currentTime > 33.4;
     });
     assert.equal(await stage.getByRole("alert").count(), 0);
     assert.equal(await chapters.nth(5).getAttribute("aria-current"), "step");

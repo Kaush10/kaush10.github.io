@@ -17,10 +17,10 @@ export const riduStation = {
   ],
   hero: {
     image: hero,
-    alt: "Ridu Station Today screen showing Battery Charge, time to full, HoYoLAB daily check-in, Inter-Knot Pass ticket, and Deadly Assault timer.",
+    alt: "Today shows the Inter-Knot Pass ticket and calendar, 182 of 240 Battery Charge full at 3:29 PM, and the HoYoLAB check-in, between the Top Drawer half open and fully open.",
   },
   frames: [
-    { ...copy.frames[0], image: glance, alt: "The Pulls drawer shows the odds for both targets, then the patch income and the probability curve." },
-    { ...copy.frames[1], image: flow, alt: "Yixuan's build grade beside the Dead End Butcher trial conditions and score thresholds." },
+    { ...copy.frames[0], image: glance, video: new URL("./clip-agents.mp4", import.meta.url).pathname, alt: "Yixuan's and Remielle's Drive Discs side by side, with a grade on all six slots and the substat rolls of the selected disc." },
+    { ...copy.frames[1], image: flow, video: new URL("./clip-codex.mp4", import.meta.url).pathname, alt: "The Codex W-Engine shelf, Dead End Butcher's stats and resistances, and the Qingming Birdcage W-Engine page." },
   ],
 } satisfies PublishedProject;

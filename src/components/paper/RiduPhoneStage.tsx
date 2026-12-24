@@ -9,16 +9,16 @@ import "./ridu-stage.css";
 const walkthrough = "/previews/ridu-iphone-walkthrough.mp4";
 const chapters = [
   [0, "Launch visor"],
-  [3, "Today"],
-  [6, "Pull forecast"],
-  [9, "Patch income"],
-  [12, "Pull planner"],
-  [16, "Refunds"],
-  [18.5, "Agent preview"],
-  [20, "Yixuan"],
-  [23, "Boss notes"],
+  [4.3, "Today"],
+  [7.2, "Top Drawer"],
+  [15.5, "Agents"],
+  [21.9, "Yixuan's discs"],
+  [33.4, "Remielle's discs"],
+  [42.7, "Codex"],
+  [45.1, "Boss dossier"],
+  [52.6, "W-Engines"],
 ] as const;
-const duration = 26;
+const duration = 58.7;
 
 function timestamp(seconds: number) {
   return `0:${String(Math.floor(seconds)).padStart(2, "0")}`;
