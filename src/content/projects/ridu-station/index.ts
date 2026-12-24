@@ -17,10 +17,10 @@ export const riduStation = {
   ],
   hero: {
     image: hero,
-    alt: "Today shows the Inter-Knot Pass ticket and calendar, 182 of 240 Battery Charge full at 3:29 PM, and the HoYoLAB check-in, between the Top Drawer half open and fully open.",
+    alt: "Today shows the Inter-Knot Pass ticket over a chart of 13,590 Polychromes collected, 182 of 240 Battery Charge full at 3:29 PM, and the HoYoLAB check-in, between the launch visor and the claimed check-in.",
   },
   frames: [
     { ...copy.frames[0], image: glance, video: new URL("./clip-agents.mp4", import.meta.url).pathname, alt: "Yixuan's and Remielle's Drive Discs side by side, with a grade on all six slots and the substat rolls of the selected disc." },
-    { ...copy.frames[1], image: flow, video: new URL("./clip-codex.mp4", import.meta.url).pathname, alt: "The Codex W-Engine shelf, Dead End Butcher's stats and resistances, and the Qingming Birdcage W-Engine page." },
+    { ...copy.frames[1], image: flow, video: new URL("./clip-codex.mp4", import.meta.url).pathname, alt: "The Codex W-Engine shelf, the Qingming Birdcage W-Engine page, and the Bangboo shelf." },
   ],
 } satisfies PublishedProject;

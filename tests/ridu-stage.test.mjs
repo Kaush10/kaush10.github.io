@@ -84,8 +84,8 @@ test("the exported walkthrough loops, pauses on each chapter and keeps position 
   await button("Pause").waitFor();
   const video = host.locator("video");
   assert.deepEqual(await video.evaluate(v => [v.loop, v.muted, v.playsInline]), [true, true, true]);
-  for (const [name, start] of [["Today", 4.3], ["Top Drawer", 7.2], ["Agents", 15.5], ["Yixuan's discs", 21.9],
-    ["Remielle's discs", 33.4], ["Codex", 42.7], ["Boss dossier", 45.1], ["W-Engines", 52.6], ["Launch visor", 0]]) {
+  for (const [name, start] of [["Today", 4.2], ["Top Drawer", 10.4], ["Agents", 19.6], ["Yixuan's discs", 26],
+    ["Remielle's discs", 37.5], ["Codex", 46.4], ["Bangboos", 49.3], ["W-Engines", 52.8], ["Launch visor", 0]]) {
     await button(name).click();
     await page.waitForFunction(time => {
       const v = document.querySelector("#demo video");
@@ -131,10 +131,10 @@ test("without byte ranges, jumps share one local copy and Play starts at the lat
   settle(true);
   await page.waitForFunction(() => {
     const v = document.querySelector("#demo video");
-    return !v.paused && v.currentTime > 33.6;
+    return !v.paused && v.currentTime > 37.7;
   });
   await button("Pause").waitFor();
-  assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 33.4)), []);
+  assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 37.5)), []);
   assert.equal(copies.length, 1);
 });
 
@@ -165,7 +165,7 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   await host.getByText("Top Drawer").tap();
   await page.waitForFunction(() => {
     const video = document.querySelector("#demo video");
-    return video.paused && Math.abs(video.currentTime - 7.2) < .05 && video.readyState >= 2 && !video.seeking;
+    return video.paused && Math.abs(video.currentTime - 10.4) < .05 && video.readyState >= 2 && !video.seeking;
   });
   await host.getByText("Expand ↗").tap();
   await host.getByText("Exit fullscreen").waitFor();
@@ -173,7 +173,7 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   assert.ok(await host.evaluate(el => el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight + 1));
   await page.keyboard.press("Escape");
   await host.getByText("Expand ↗").waitFor();
-  assert.ok(await host.locator("video").evaluate(v => Math.abs(v.currentTime - 7.2) < .05));
+  assert.ok(await host.locator("video").evaluate(v => Math.abs(v.currentTime - 10.4) < .05));
   assert.equal(await page.locator("article > header").evaluate(el => el.inert), false);
 });
 
