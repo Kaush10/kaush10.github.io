@@ -1,7 +1,8 @@
-// How a scroll becomes a place in the three acts. The browser owns the scroll
-// position. This owns the picture's, which follows on a critically damped
-// spring, and decides which act a gesture is on its way to. It knows
-// nothing of the DOM: act-scroll.ts feeds it. Places are in acts, 0..2.
+// How a gesture becomes a place in the three acts. A wheel or trackpad scrolls
+// the browser and the picture follows on a spring. A finger, on the stage or on
+// the rail, moves the picture itself and the scroll follows. Either way this
+// decides which act the gesture is on its way to. It knows nothing of the DOM:
+// act-scroll.ts feeds it. Places are in acts, 0..2.
 
 export type Act = 0 | 1 | 2;
 export const LAST_ACT = 2;
@@ -11,7 +12,7 @@ const DECISIVE_PX = 32;
 /** A finger still going this fast as it lifts, in px per ms, has flicked. A flick only has to move this far. */
 const FLICK = 0.3;
 const FLICK_PX = 10;
-/** A finger that hasn't scrolled for this long before it lifts had stopped. */
+/** A finger that hasn't moved for this long before it lifts had stopped. */
 const STOPPED_MS = 50;
 /** A gesture that slows to this share of its top speed is coasting. */
 const COASTING = 0.5;
@@ -25,9 +26,12 @@ const NEARLY = 0.15;
 const STRONG = 0.4;
 
 /** The spring's rate, in radians per second: tightest under a finger, tight under any other moving scroll, soft on the way in to an act. */
-const GRIP = 45;
+const GRIP = 90;
 const FOLLOW = 20;
 const LAND = 7.5;
+/** Let go of on the rail, the picture springs to its act: this fast, and loose enough to run past it once. */
+const BOUNCE = 13;
+const BOUNCE_DAMPING = 0.55;
 
 const clamp = (n: number) => Math.min(LAST_ACT, Math.max(0, n));
 
@@ -45,8 +49,10 @@ export function restingAct(from: number, to: number, decisive: number): Act {
 }
 
 type Pace = { speed: number; time: number };
+/** A finger's path in acts: the act it took hold of, where it last set out or turned back from, and how far it has got. */
+type Finger = Pace & { start: number; from: number; path: number; furthest: number };
 
-/** Takes a scroll into a running speed, in px per ms. */
+/** Takes a move into a running speed, in px per ms. */
 function track(pace: Pace, px: number, time: number) {
   const elapsed = Math.max(1, time - pace.time);
   pace.time = time;
@@ -61,24 +67,22 @@ export class ActEngine {
   goal: number;
   landing: Act | null = null;
 
+  private bouncing = false;
   private length: number;
   private scroll: number;
   /** How far the picture's path is ahead of the scroll, in px, until the scroll is next placed. */
   private offset = 0;
-  /** Where the gesture set out from, and the furthest it has got. */
-  private from: number;
-  private furthest: number;
-  /** A finger let go: whatever still scrolls is momentum, until rest(). */
-  private released = false;
+  /** Where the scroll set out from. */
+  private from = 0;
+  /** Nothing has landed yet, so a scroll made before this existed still counts from the top. */
+  private fresh = true;
   private gesture: (Pace & { top: number; slowest: number }) | null = null;
-  private finger: Pace | null = null;
+  private finger: Finger | null = null;
 
-  /** Every visit sets out from the top, so a scroll made before this existed still has a direction. */
   constructor(length: number, scroll: number) {
     this.length = length;
     this.scroll = scroll;
-    this.from = 0;
-    this.at = this.goal = this.furthest = clamp(scroll / length);
+    this.at = this.goal = clamp(scroll / length);
   }
 
   /** How far the picture still is from the act it is landing on. */
@@ -99,19 +103,53 @@ export class ActEngine {
     this.from = this.at;
   }
 
-  /** A finger came down. The picture stays under it until release(). */
+  /** A finger took hold. The picture stays under it until release() or letGo(). */
   hold(time: number) {
-    this.finger = { speed: 0, time };
-    this.from = this.furthest = this.landing ?? this.at;
+    const start = this.landing ?? this.at;
+    this.finger = { speed: 0, time, start, from: start, path: start, furthest: start };
+    this.goal = this.at;
+    this.landing = null;
+    this.gesture = null;
+    this.offset = 0;
   }
 
-  /** The finger let go, which settles where the picture is going. */
-  release(time: number) {
-    const { finger } = this;
-    this.finger = null;
-    const flicked = finger && time - finger.time < STOPPED_MS && Math.abs(finger.speed) > FLICK && finger.speed * (this.goal - this.from) > 0;
-    if (this.landing === null) this.land(restingAct(this.from, this.goal, flicked ? FLICK_PX / this.length : this.decisive));
-    this.released = true;
+  /** The finger moved the page by some px, as a scroll would. Returns where the scroll belongs, in px. */
+  drag(px: number, time: number): number {
+    const f = this.finger!;
+    track(f, px, time);
+    this.goal = clamp(this.goal + px / this.length);
+    f.path = clamp(f.path + px / this.length);
+    const turned = (f.path - f.furthest) * (f.furthest - f.from) < 0;
+    if (!turned || Math.abs(f.path - f.furthest) >= this.decisive) {
+      if (turned) f.from = f.furthest;
+      f.furthest = f.path;
+    }
+    return this.sync();
+  }
+
+  /** The finger is on the rail, at a place. Returns where the scroll belongs, in px. */
+  scrub(place: number): number {
+    this.goal = clamp(place);
+    return this.sync();
+  }
+
+  /** The finger left the stage: on to the next act its way, never further, or back. Returns where the scroll belongs, in px. */
+  release(time: number): number {
+    const { start, from, path, speed, time: moved } = this.finger!;
+    const way = Math.sign(path - from);
+    const flicked = time - moved < STOPPED_MS && speed * way > FLICK;
+    const enough = flicked ? FLICK_PX / this.length : this.decisive;
+    if ((path - from) * way < enough) this.land(Math.round(from) as Act);
+    // Taken back, it returns to where it started. Taken back past that, it goes on.
+    else this.land(nextAct((path - start) * way < enough ? from : start, way));
+    return this.place();
+  }
+
+  /** The finger left the rail: the picture springs into the nearest act. Returns where the scroll belongs, in px. */
+  letGo(): number {
+    this.land(Math.round(this.goal) as Act);
+    this.bouncing = true;
+    return this.place();
   }
 
   /** The browser scrolled to y. */
@@ -119,20 +157,15 @@ export class ActEngine {
     const before = this.scroll;
     if (y === before) return;
     this.scroll = y;
-    if (this.released) return;
+    if (this.finger) return;
     const g = this.gesture;
     if (!g) {
-      // A finger, the scrollbar or the browser itself: follow it exactly.
-      if (this.finger) track(this.finger, y - before, time);
+      // The scrollbar or the browser itself: follow it exactly. It has no
+      // direction of its own, so it rests on the nearest act.
       this.offset = 0;
-      // It sets out from the act the last one landed on.
-      if (this.landing !== null) this.from = this.furthest = this.landing;
       this.landing = null;
       this.goal = clamp(y / this.length);
-      const turned = (this.goal - this.furthest) * (this.furthest - this.from) < 0;
-      if (turned && Math.abs(this.goal - this.furthest) < this.decisive) return;
-      if (turned) this.from = this.furthest;
-      this.furthest = this.goal;
+      if (!this.fresh) this.from = this.goal;
       return;
     }
 
@@ -162,6 +195,7 @@ export class ActEngine {
 
   private land(act: Act) {
     this.landing = this.goal = act;
+    this.fresh = this.bouncing = false;
   }
 
   /** The gesture went quiet. Returns where the scroll belongs, in px. */
@@ -188,9 +222,12 @@ export class ActEngine {
   }
 
   private place(): number {
-    this.gesture = null;
-    this.released = false;
+    this.gesture = this.finger = null;
     this.offset = 0;
+    return this.sync();
+  }
+
+  private sync(): number {
     this.scroll = Math.round(this.goal * this.length);
     return this.scroll;
   }
@@ -208,9 +245,19 @@ export class ActEngine {
       this.velocity = 0;
       return false;
     }
+    // Both springs use the exact solution, so they land the same at any frame rate.
+    if (this.bouncing && this.landing !== null) {
+      const slow = BOUNCE * BOUNCE_DAMPING;
+      const swing = BOUNCE * Math.sqrt(1 - BOUNCE_DAMPING ** 2);
+      const push = (this.velocity + slow * away) / swing;
+      const [sin, cos] = [Math.sin(swing * seconds), Math.cos(swing * seconds)];
+      const decay = Math.exp(-slow * seconds);
+      this.at = this.goal + (away * cos + push * sin) * decay;
+      this.velocity = ((push * swing - slow * away) * cos - (away * swing + slow * push) * sin) * decay;
+      return true;
+    }
     // Coming in too fast for the soft landing, it brakes harder instead of running past.
     const rate = this.landing === null ? (this.finger ? GRIP : FOLLOW) : Math.max(LAND, away ? -this.velocity / away : 0);
-    // The exact solution, so it lands the same at any frame rate.
     const push = this.velocity + rate * away;
     const decay = Math.exp(-rate * seconds);
     this.at = this.goal + (away + push * seconds) * decay;

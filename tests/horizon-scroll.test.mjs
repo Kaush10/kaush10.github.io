@@ -117,77 +117,116 @@ test("a turn mid-flight goes back from where the picture is", () => {
   assert.ok(Math.max(...jumps) < 0.09, `jumped ${Math.max(...jumps)} acts in a frame`);
 });
 
-// A finger: how far it drags the page, a frame a move, then how far momentum
-// carries it. It lifts with the last move unless it stops first, for some ms.
+// A finger: how far it drags the page, a frame a move. It lifts with the last
+// move unless it stops first, for some ms.
+const PHONE = 844;
 const swipes = [
-  ["a short quick swipe", 0, [-50, -60, -50, -45], [300, 200, 120, 60, 20], 1],
-  ["a swipe with no momentum", 1, [-60, -60, -60, -60], [], 2],
-  ["a hard swipe, which keeps to one act", 0, [-90, -120, -120], [900, 500, 200, 60], 1],
-  ["a swipe back", 2, [60, 70, 60], [-400, -200, -60], 1],
-  ["a swipe taken back before letting go", 0, [-80, -80, -80, 60, 60], [], 0],
-  ["a tap that slips", 1, [-8, 4], [], 1],
-  ["a light flick", 0, [-5, -9, -12], [100, 60, 20], 1],
-  ["a light flick back", 1, [5, 9, 12], [], 0],
-  ["a slow drag that stops short", 1, Array(20).fill(-1), [], 1],
-  ["a short drag held still before it lifts", 1, [-5, -9, -12], [], 1, 200],
-  ["a flick back after a short drag on", 0, [-10, -10, 8, 8], [], 0],
+  ["a short quick swipe", 0, [-50, -60, -50, -45], 1],
+  ["a swipe from act 2", 1, [-60, -60, -60, -60], 2],
+  ["a hard swipe down the page, which keeps to one act", 0, [-90, -160, -200, -240, -120], 1],
+  ["a hard swipe back up, which keeps to one act", 2, [90, 160, 200, 240, 120], 1],
+  ["a slow drag most of the way", 0, Array(100).fill(-7), 1],
+  ["a swipe back", 2, [60, 70, 60], 1],
+  ["a swipe taken back before letting go", 0, [-80, -80, -80, 60, 60], 0],
+  ["a swipe taken back to act 2", 1, [-80, -80, -80, 60, 60], 1],
+  ["a swipe taken back and on past where it began", 1, [-80, -80, 100, 100, 100], 0],
+  ["a tap that slips", 1, [-8, 4], 1],
+  ["a light flick", 0, [-5, -9, -12], 1],
+  ["a light flick back", 1, [5, 9, 12], 0],
+  ["a slow drag that stops short", 1, Array(20).fill(-1), 1],
+  ["a short drag held still before it lifts", 1, [-5, -9, -12], 1, 200],
+  ["a flick back after a short drag on", 0, [-10, -10, 8, 8], 0],
+  ["pushing on at the end", 2, [-90, -120, -120], 2],
 ];
-for (const [name, from, drag, momentum, to, stopped = 0] of swipes) {
+for (const [name, from, drag, to, stopped = 0] of swipes) {
   test(`${name} lands on act ${to + 1}`, () => {
-    const engine = new ActEngine(844, from * 844);
-    let y = from * 844;
-    let time = 1000;
-    const move = (by) => {
-      y = Math.min(2 * 844, Math.max(0, y + by));
-      time += 16;
-      engine.scrolled(y, time);
-      engine.step(1 / 60);
-    };
-    engine.hold(time);
-    drag.forEach((by) => move(-by));
-    assert.equal(engine.goal, y / 844, "left the finger");
-    engine.release(time + stopped);
-    momentum.forEach(move);
-    assert.equal(engine.rest(), to * 844);
-    while (engine.step(1 / 60));
-    assert.equal(engine.at, to);
+    for (const [clock, tick] of Object.entries(CLOCKS)) {
+      const engine = new ActEngine(PHONE, from * PHONE);
+      let y = from * PHONE;
+      let time = 1000;
+      engine.hold(time);
+      drag.forEach((by, i) => {
+        y = Math.min(2 * PHONE, Math.max(0, y - by));
+        time += Math.min(tick(i), 40);
+        assert.equal(engine.drag(-by, time), Math.round(y), "the scroll left the finger");
+        engine.step(1 / 60);
+      });
+      assert.equal(engine.release(time + stopped), to * PHONE, clock);
+      while (engine.step(1 / 60));
+      assert.equal(engine.at, to, clock);
+    }
   });
 }
 
-test("a second swipe before the first has landed goes on to the next act", () => {
-  const engine = new ActEngine(844, 0);
-  const swipe = (y) => {
+test("a second swipe before the first has landed goes on to the next act, from where the picture is", () => {
+  const engine = new ActEngine(PHONE, 0);
+  const swipe = () => {
+    const before = engine.at;
     engine.hold(0);
-    engine.scrolled(y, 100);
-    engine.release(100);
+    assert.equal(engine.goal, before, "the picture jumped to the finger");
+    engine.drag(200, 100);
     engine.step(1 / 60);
-    return engine.rest();
+    return engine.release(100);
   };
-  assert.equal(swipe(200), 844);
+  assert.equal(swipe(), PHONE);
+  engine.step(1 / 60);
   assert.ok(engine.at < 0.5);
-  assert.equal(swipe(844 + 200), 2 * 844);
+  assert.equal(swipe(), 2 * PHONE);
 });
 
-test("a scroll with no finger behind it sets out from the act on screen", () => {
-  const engine = new ActEngine(844, 0);
+test("nothing the browser scrolls can move the picture out from under a finger", () => {
+  const engine = new ActEngine(PHONE, 0);
   engine.hold(0);
-  engine.scrolled(300, 100);
-  engine.release(100);
-  assert.equal(engine.rest(), 844);
-  engine.scrolled(300, 2000);
-  assert.equal(engine.rest(), 0);
+  engine.drag(100, 16);
+  engine.scrolled(700, 20);
+  assert.equal(engine.goal, 100 / PHONE);
+  engine.release(400);
+  assert.equal(engine.landing, 1);
 });
 
-test("the picture keeps within a twentieth of a second of a finger", () => {
-  const engine = new ActEngine(844, 0);
+for (const shift of [-90, -40, 40, 90]) {
+  test(`a toolbar shifting the page by ${shift}px leaves every act where it was`, () => {
+    for (const act of [0, 1, 2]) {
+      const engine = new ActEngine(PHONE, 0);
+      engine.goTo(act);
+      while (engine.step(1 / 60));
+      engine.scrolled(Math.min(2 * PHONE, Math.max(0, act * PHONE + shift)), 1000);
+      assert.equal(engine.rest(), act * PHONE);
+    }
+  });
+}
+
+test("the picture keeps within a fortieth of a second of a finger", () => {
+  const engine = new ActEngine(PHONE, 0);
   engine.hold(0);
   for (let i = 1; i <= 40; i++) {
-    engine.scrolled(i * 8, i * 16);
+    engine.drag(8, i * 16);
     engine.step(0.016);
   }
-  const behind = (320 - engine.at * 844) / 8 * 16;
-  assert.ok(behind >= 0 && behind <= 50, `${behind}ms behind`);
+  const behind = (320 - engine.at * PHONE) / 8 * 16;
+  assert.ok(behind >= 0 && behind <= 25, `${behind}ms behind`);
 });
+
+// The rail: the finger puts the picture anywhere, and letting go finds the nearest act.
+for (const [place, to] of [[0.1, 0], [0.45, 0], [0.55, 1], [0.7, 1], [1.44, 1], [1.6, 2], [2.4, 2], [-0.3, 0]]) {
+  test(`let go of the pill at ${place}, it springs into act ${to + 1}`, () => {
+    for (const from of [0, 1, 2]) {
+      const engine = new ActEngine(LENGTH, from * LENGTH);
+      engine.hold(0);
+      const scroll = engine.scrub(place);
+      while (engine.step(1 / 60));
+      const held = Math.min(2, Math.max(0, place));
+      assert.equal(engine.at, held);
+      assert.equal(scroll, Math.round(held * LENGTH));
+      assert.equal(engine.letGo(), to * LENGTH);
+      let past = 0;
+      while (engine.step(1 / 60)) past = Math.max(past, (engine.at - to) * Math.sign(to - held));
+      assert.equal(engine.at, to);
+      const reach = Math.abs(to - held);
+      if (reach) assert.ok(past > 0.05 * reach && past < 0.2 * reach, `bounced ${past} past, from ${reach} away`);
+    }
+  });
+}
 
 test("a landing survives the browser rounding the scroll to device pixels", () => {
   const engine = new ActEngine(LENGTH, 0);

@@ -220,6 +220,8 @@ export function ResumeDrop({ href }: { href: string }) {
       resize.disconnect();
       canvas.style.filter = "";
       (scene as PaperScene | null)?.dispose();
+      // The next visit starts with the timeline dark again.
+      timelineLit.set(0);
     };
   }, []);
 

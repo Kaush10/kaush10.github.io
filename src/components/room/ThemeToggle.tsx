@@ -1,12 +1,34 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 type Theme = "light" | "dark";
 
-// The theme lives on <html data-theme>, set before first paint by the script
-// in app/(classic)/layout.tsx. Light mode inverts the whole page (see room.css). The
-// site opens dark unless the visitor has chosen light.
+// The theme lives on <html data-theme> for as long as /about/ is up: set before
+// first paint by ThemeScript, or by ThemeToggle when coming from another room.
+// Light mode inverts the whole page (see room.css). The room opens dark unless
+// the visitor has chosen light.
+
+const THEME_SCRIPT = `(function(){var t="dark";try{if(localStorage.getItem("theme")==="light")t="light"}catch(e){}document.documentElement.dataset.theme=t})()`;
+
+/** Runs as the page is parsed. A browser never runs a script that arrives by navigation, and React warns about one, so there it is inert. */
+export function ThemeScript() {
+  return (
+    <script
+      type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }}
+    />
+  );
+}
+
+function savedTheme(): Theme {
+  try {
+    return localStorage.getItem("theme") === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
 
 function readTheme(): Theme {
   if (typeof document === "undefined") return "dark";
@@ -75,6 +97,12 @@ export function ThemeToggle() {
   // nothing plays on load.
   const [pulls, setPulls] = useState(0);
 
+  // The choice stays saved, but the attribute leaves with the room.
+  useLayoutEffect(() => {
+    applyTheme(savedTheme());
+    return () => { delete document.documentElement.dataset.theme; };
+  }, []);
+
   useEffect(() => {
     syncThemeColor(theme);
   }, [theme]);
@@ -101,13 +129,11 @@ export function ThemeToggle() {
       title={theme === "light" ? "Dark mode" : "Light mode"}
       className="theme-lamp fixed top-0 right-3 z-[60] h-[calc(env(safe-area-inset-top)+3rem)] w-9 focus-visible:outline-none md:right-5"
     >
-      <span
-        key={pulls}
-        aria-hidden
-        className={`theme-lamp-hang room-chrome [--chrome-delay:0.5s] ${pulls ? "is-pulled" : ""}`}
-      >
-        <span className="theme-lamp-cord" />
-        <span className="theme-lamp-bulb" />
+      <span aria-hidden className="room-chrome absolute inset-0 [--chrome-delay:0.9s]">
+        <span key={pulls} className={`theme-lamp-hang ${pulls ? "is-pulled" : ""}`}>
+          <span className="theme-lamp-cord" />
+          <span className="theme-lamp-bulb" />
+        </span>
       </span>
     </button>
   );

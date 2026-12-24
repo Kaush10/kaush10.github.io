@@ -9,10 +9,13 @@ const FULL_SPEED = 1.1;
 
 /**
  * The way through: a hairline in the right margin, a stop per act, and a pill
- * that rides the scroll. At the very top a cue hangs below it.
+ * that rides the scroll. A tap on a stop goes there. Dragging anywhere along
+ * it moves the acts themselves (act-scroll.ts listens for that). At the very
+ * top a cue hangs below it.
  */
-export function ActRail({ progress, reduceMotion, onSeek }: {
+export function ActRail({ progress, presence, reduceMotion, onSeek }: {
   progress: MotionValue<number>;
+  presence: MotionValue<number>;
   reduceMotion: boolean;
   onSeek: (act: Act) => void;
 }) {
@@ -30,7 +33,7 @@ export function ActRail({ progress, reduceMotion, onSeek }: {
   const height = useTransform(stretch, [0, 1], [3, 13]);
 
   return (
-    <motion.nav aria-label="Acts" data-scroll-rail style={{ color }} className="act-rail">
+    <motion.nav aria-label="Acts" data-scroll-rail style={{ color, opacity: presence }} className="act-rail">
       {STOPS.map((label, act) => (
         <button key={label} type="button" aria-label={label} onClick={() => onSeek(act as Act)} style={{ top: `${act * 50}%` }} />
       ))}

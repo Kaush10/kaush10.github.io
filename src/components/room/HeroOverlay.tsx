@@ -2,13 +2,8 @@
 
 import { motion, useScroll, useTransform } from "motion/react";
 
-/**
- * Over the hero scene: the page heading, the scroll cue, and a dim that comes
- * up as you scroll away. The headline itself is drawn by the scene (its
- * `text` layer), which also fades and lifts it on scroll, so the heading
- * here is for screen readers and search only.
- */
-export function HeroOverlay({ headline }: { headline: string }) {
+/** Over the hero scene: the scroll cue, and a dim that comes up as you scroll away. */
+export function HeroOverlay() {
   const { scrollY } = useScroll();
   const dim = useTransform(scrollY, [0, 700], [0, 0.75]);
   const cueOpacity = useTransform(scrollY, [0, 160], [1, 0]);
@@ -21,11 +16,9 @@ export function HeroOverlay({ headline }: { headline: string }) {
         className="pointer-events-none absolute inset-0 bg-black"
       />
 
-      <h1 className="sr-only">{headline}</h1>
-
       {/* The cue: a line draws down, grows an arrowhead, holds, then erases
           itself from the top into the tip, and starts again. */}
-      <div className="room-chrome pointer-events-none absolute inset-x-0 bottom-5 flex justify-center [--chrome-delay:0.55s]">
+      <div className="room-chrome pointer-events-none absolute inset-x-0 bottom-5 flex justify-center [--chrome-delay:1.25s]">
         <motion.a
           href="#about"
           aria-label="Scroll to about"

@@ -1,10 +1,6 @@
-@import "tailwindcss" source(none);
-@source "./";
-@source "../../components/horizon";
-@source "../../components/paper/LiveStages.tsx";
-
-/* The horizon at `/`. Its own sheet: no theme filter, no grain, nothing from
-   the other rooms. */
+/* The horizon at `/`: no theme filter, no grain, nothing from the other rooms.
+   It shares a document with /about/, so page-wide rules are kept to `/` with
+   `:has(.acts)` (see shared.css). */
 
 :root {
   --bone: #eeeeea;
@@ -30,47 +26,29 @@
   }
 }
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-eb-garamond);
-}
-
-html {
+html:has(.acts) {
   color-scheme: light;
   background: var(--bone);
 }
 
-/* Everything still scrolls. The bars just don't show. */
-html,
-body,
-.previews {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-:is(html, body, .previews)::-webkit-scrollbar {
-  display: none;
-}
-
 /* No rubber-band at either end: on a Mac the overscroll bounce would drag the
    whole stage and rail out of frame. */
-html,
-body {
+:is(html, body):has(.acts) {
   overscroll-behavior-y: none;
 }
 
-body {
+body:has(.acts) {
   background: var(--bone);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
 }
 
-::selection {
+.acts ::selection {
   background: var(--ink);
   color: var(--bone);
 }
 
-:focus-visible {
+:where(.acts) :focus-visible {
   outline: 1px solid;
   outline-offset: 4px;
 }
@@ -78,6 +56,11 @@ body {
 .acts {
   position: relative;
   height: calc(2 * var(--act) + 100dvh);
+}
+/* The page moves the acts under a finger itself. A strip of its own scrolling
+   has to be told again. */
+.acts[data-own-touch] :is(.stage, .previews) {
+  touch-action: pan-x pinch-zoom;
 }
 /* Clipped, not hidden: focus must never scroll the stage itself.
    The stage follows a phone's toolbar, but what is in it is measured in lvh
@@ -275,14 +258,15 @@ body {
   .act-two a:is(:hover, :focus-visible) > :nth-child(even) {
     translate: 4px;
   }
-  .act-two a[target]:is(:hover, :focus-visible) > :last-child {
-    translate: 0 2px;
-  }
 }
 @media (max-width: 639px) {
   /* The arrows stop short of the rail. */
   .act-two {
     padding-right: calc(var(--m) + 16px);
+  }
+  /* One line each, down to the narrowest phone. */
+  .act-two .horizon-display {
+    font-size: min(6.2vw, 1.65rem);
   }
   .act-two a > :nth-child(3) {
     display: none;
@@ -309,7 +293,8 @@ body {
 /* The row bleeds off the left edge of the screen, and stops at the rail's
    margin on the right. Its padding is room for the prints' shadows. */
 .previews {
-  --print-width: min(36vw, (100cqh - 74px) * 1.55);
+  /* Past a laptop's 1280px a print grows a third as fast as the screen, so the rest becomes room around it. */
+  --print-width: min(36vw, 12vw + 307px, (100cqh - 74px) * 1.55);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: var(--print-width);
@@ -465,6 +450,17 @@ body {
   width: var(--m);
   height: clamp(88px, 13svh, 128px);
   translate: 0 -50%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Somewhere to take hold: past both ends, and for a finger a little past the margin. */
+.act-rail::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -22px 0;
 }
 .act-rail::before {
   content: "";
@@ -474,6 +470,7 @@ body {
   translate: -50%;
   background: currentColor;
   opacity: 0.28;
+  transition: opacity 0.3s;
 }
 .act-rail button {
   position: absolute;
@@ -504,6 +501,29 @@ body {
   position: absolute;
   left: 50%;
   pointer-events: none;
+}
+.act-rail[data-scrubbing],
+.act-rail[data-scrubbing] button {
+  cursor: grabbing;
+}
+.act-rail[data-scrubbing]::before {
+  opacity: 0.6;
+}
+.act-pill {
+  transition: scale 0.35s var(--ease);
+}
+.act-rail[data-scrubbing] .act-pill {
+  scale: 1.5;
+}
+@media (pointer: coarse) {
+  .act-rail::after,
+  .act-rail button {
+    left: -14px;
+  }
+  .act-rail button {
+    width: calc(100% + 14px);
+    padding-left: 14px;
+  }
 }
 .act-pill > span {
   position: absolute;

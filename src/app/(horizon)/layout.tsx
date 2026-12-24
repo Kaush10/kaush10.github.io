@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { fontVariables } from "@/app/fonts";
+import { Crossing } from "@/components/Crossing";
+import "./shared.css";
 import "./horizon.css";
+import "./about/room.css";
 
 export const metadata: Metadata = {
   title: "Kaush Rajesh",
@@ -12,10 +15,14 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
+/** One document for `/` and `/about/`, so crossing between them never loads a page. */
 export default function HorizonLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${fontVariables} antialiased`}>
-      <body>{children}</body>
+    // /about/ sets data-theme before hydration, and scrolls smoothly within itself but not on the way in.
+    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning className={`${fontVariables} antialiased`}>
+      <body>
+        <Crossing>{children}</Crossing>
+      </body>
     </html>
   );
 }

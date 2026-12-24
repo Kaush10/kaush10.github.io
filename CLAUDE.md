@@ -13,8 +13,8 @@ Next.js 16 (App Router, `src/`), React 19, Tailwind CSS 4, TypeScript, npm.
 - `npm run dev`: local server at http://localhost:3000
 - `npm run build` and `npm run lint`: run both before calling a change done.
 
-Each room is a route group with its own root layout and CSS: `(horizon)` `/`, `(classic)` `/about/`,
-`(paper)` `/links/`, `/projects/` and `/projects/[slug]/`.
+Each route group has its own root layout and CSS: `(horizon)` `/` and `/about/` (one document, no page load
+between them, so keep each one's page-wide CSS behind `:has(.acts)` or `:has(.room)`), `(paper)` `/links/`, `/projects/` and `/projects/[slug]/`.
 `npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
 
 ## Add a project
