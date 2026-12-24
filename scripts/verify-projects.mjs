@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { serve } from "./serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
 const routes = ["/", "/projects/", ...slugs.map(slug => `/projects/${slug}/`), "/projects/corp/demo/", "/links/"];
 const shots = resolve(import.meta.dirname, "../.verify-shots");
 mkdirSync(shots, { recursive: true });
@@ -65,7 +65,7 @@ async function verify(mobile) {
       await shot("-strip");
     }
     if (name === "projects") {
-      for (const [category, count] of [["Products", 1], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 3], ["All", 8]]) {
+      for (const [category, count] of [["Products", 1], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 4], ["All", slugs.length]]) {
         await button(category).click();
         assert.equal(await page.locator(".specimens li").count(), count);
       }

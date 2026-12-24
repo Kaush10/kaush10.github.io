@@ -1,0 +1,39 @@
+{
+  "title": "NIGHTLINE 90",
+  "summary": "A night drive through Chicago in the rain. The closer you pass other cars, the more points you earn.",
+  "lead": "The road runs for 40 km before it loops back to Schaumburg. On the way into Chicago, jets cross overhead at O’Hare and Blue Line trains run between the lanes of the Kennedy.",
+  "frames": [
+    {
+      "heading": "The split at Jane Byrne",
+      "caption": "The Loop through the windshield, a few blocks past the interchange.",
+      "paragraphs": [
+        "At the Jane Byrne Interchange, the three left lanes stay on the expressway. The two on the right climb the Skyline Flyover. Take the high road and you get half a tank of overdrive at the far end.",
+        "Both routes lead into the Loop. Press C to move from behind the car to the driver’s seat."
+      ]
+    },
+    {
+      "heading": "Under Wacker Drive",
+      "caption": "The first stretch of Lower Wacker, under the amber lights.",
+      "paragraphs": [
+        "As the road drops below street level, the rain goes quiet and the engine echoes off the concrete. Farther in, the lights turn green.",
+        "Pass within a meter and a half of another car to start a chain. Every third pass raises the multiplier. A gap under half a meter counts as a razor."
+      ]
+    },
+    {
+      "heading": "Along the lake",
+      "caption": "The bend at Oak Street, with Lake Michigan on the right.",
+      "paragraphs": [
+        "Lake Shore Drive bends twice at Oak Street. The towers follow the inside of the curve and the water comes right up to the barrier. Farther south, the Calumet Skyway climbs above the shipping channel.",
+        "Flash your headlights at a slower driver and they’ll signal and move right when the next lane clears."
+      ]
+    },
+    {
+      "heading": "Three cars and a camera",
+      "caption": "The Wangan Midwest Interceptor in Photo Mode.",
+      "paragraphs": [
+        "The GT-90 Fastback, K-Spec Aero Saloon and Wangan Midwest Interceptor take turns on the title screen as you pick a car. The Saloon has the most grip. The Interceptor tops out at 219 mph.",
+        "Press Drive and you take the wheel wherever the car happens to be. Press P to freeze the drive, drag to orbit the car and press Enter to save a PNG."
+      ]
+    }
+  ]
+}
