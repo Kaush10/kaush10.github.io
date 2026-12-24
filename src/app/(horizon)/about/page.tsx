@@ -1,3 +1,4 @@
+import { CrossingLink } from "@/components/Crossing";
 import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import { BioSpotlight } from "@/components/room/BioSpotlight";
 import { HeroOverlay } from "@/components/room/HeroOverlay";
@@ -12,13 +13,6 @@ import { MorphLink } from "@/components/room/MorphLink";
 import { FrameDot, FrameRails, FrameRule } from "@/components/room/PageFrame";
 import { SpatialTimeline } from "@/components/room/SpatialTimeline";
 import { UnicornHero } from "@/components/room/UnicornHero";
-
-const HEADLINE = "hey, its kaush";
-
-// The hero's Unicorn Studio scene, served from the site's own copy (saved by
-// `npm run scene:pull`), so a later publish on Unicorn's side can't change
-// it. After pulling a new version, bump this so browsers fetch it.
-const HERO_SCENE_VERSION = "20261009-0022";
 
 const STEAM_URL = "https://steamcommunity.com/id/kaushreverse/";
 
@@ -39,21 +33,25 @@ function RoomContent() {
       <FrameRails />
 
       <section className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden bg-black select-none">
-        <UnicornHero src={`/hero-scene.json?v=${HERO_SCENE_VERSION}`} />
+        <UnicornHero />
 
-        <a
+        <CrossingLink
           href="/"
-          className="room-chrome absolute top-[calc(env(safe-area-inset-top)+0.25rem)] left-[var(--frame-x)] z-10 flex min-h-11 items-center font-mono text-[11px] tracking-[0.16em] text-white/65 uppercase hover:text-white"
+          className="room-chrome absolute top-[calc(env(safe-area-inset-top)+0.25rem)] left-[var(--frame-x)] z-10 flex min-h-11 items-center font-mono text-[11px] tracking-[0.16em] text-white/65 uppercase transition-colors hover:text-white"
         >
           ← horizon
-        </a>
+        </CrossingLink>
 
         <div
           aria-hidden
           className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-black"
         />
 
-        <HeroOverlay headline={HEADLINE} />
+        <HeroOverlay />
+
+        <FrameRule index="00" label="about" heading>
+          <FrameDot variant="lamp" />
+        </FrameRule>
       </section>
 
       <BioSpotlight>

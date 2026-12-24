@@ -14,7 +14,7 @@ const shots = process.argv[2] || ".verify-shots/passkeys";
 const origin = "http://localhost:3000";
 const env = memoryEnv();
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2",
-  ".wasm": "application/wasm", ".webp": "image/webp", ".glb": "model/gltf-binary", ".svg": "image/svg+xml" };
+  ".wasm": "application/wasm", ".webp": "image/webp", ".glb": "model/gltf-binary", ".svg": "image/svg+xml", ".txt": "text/plain" };
 const site = createServer(async (req, res) => {
   const path = resolveStaticPath("out", req.url);
   const file = path && await readFile(path).catch(() => null);
@@ -33,7 +33,8 @@ const api = createServer(async (req, res) => {
 
 const desktop = { width: 1440, height: 900 };
 const mobile = { width: 390, height: 844 };
-const browser = await chromium.launch({ channel: "chrome", headless: true, windowsHide: true, args: SOFTWARE_GL });
+// Another checkout's dev server may hold localhost over IPv6. This one is served over IPv4.
+const browser = await chromium.launch({ channel: "chrome", headless: true, windowsHide: true, args: [...SOFTWARE_GL, "--host-resolver-rules=MAP localhost 127.0.0.1"] });
 const errors = [];
 async function fresh() {
   const page = await browser.newPage({ viewport: desktop, deviceScaleFactor: 2, reducedMotion: "reduce" });
@@ -149,6 +150,37 @@ try {
   await button(locked, "Unlock").click();
   await locked.locator(".article-header").waitFor();
   console.log("Individual project note and passphrase recovery passed.");
+
+  // /about/ is reached from the horizon without a page load, and its gate still holds.
+  const crossing = await fresh();
+  const cross = async () => {
+    await crossing.goto(origin + "/");
+    await crossing.evaluate(() => { window.sameDocument = true; });
+    await crossing.locator('header a[href="/about/"]').click();
+  };
+  const about = crossing.getByRole("heading", { level: 1, name: "about", exact: true });
+  const scene = crossing.locator(".hero-scene");
+  await cross();
+  await about.waitFor();
+  await scene.waitFor({ state: "attached" });
+  await admin.getByRole("switch", { name: "Lock About", exact: true }).click();
+  await admin.getByRole("switch", { name: "Lock About", exact: true, checked: true }).waitFor();
+  await cross();
+  await gate(crossing);
+  assert.equal(await scene.count(), 0);
+  await capture(crossing, "about");
+  await crossing.reload();
+  await gate(crossing);
+  await cross();
+  await crossing.getByText("Use admin passphrase").click();
+  await crossing.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await button(crossing, "Unlock").click();
+  await scene.waitFor({ state: "attached" });
+  assert.equal(await crossing.evaluate(() => window.sameDocument), true);
+  await crossing.getByRole("link", { name: "← horizon" }).click();
+  await crossing.locator(".acts").waitFor();
+  assert.equal(await crossing.evaluate(() => window.sameDocument), true);
+  console.log("About opens from the horizon in one document, locks there and on a hard load, and unlocks in place.");
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

@@ -718,7 +718,7 @@ function checkIsolation(out) {
   console.log("World chunks", world.map((name) => [name, statSync(join(chunks, name)).size]));
   for (const [route, entry] of Object.entries({
     "/": "(horizon)",
-    "/about/": "(classic)/about",
+    "/about/": "(horizon)/about",
     "/projects/": "(paper)/projects",
     "/links/": "(paper)/links",
   })) {

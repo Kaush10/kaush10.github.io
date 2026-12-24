@@ -85,7 +85,7 @@ register(
 const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { lightAt } = await import("../src/components/room/timeline-motion.tsx");
-const { frameRailOpacity } = await import("../src/components/room/PageFrame.tsx");
+const { FrameRule } = await import("../src/components/room/PageFrame.tsx");
 const { ThemeToggle } = await import("../src/components/room/ThemeToggle.tsx");
 const { MorphLink, isExternalHref } = await import("../src/components/room/MorphLink.tsx");
 
@@ -130,25 +130,18 @@ describe("timeline-motion lightAt", () => {
   });
 });
 
-describe("PageFrame frameRailOpacity", () => {
-  it("returns 0 when viewport height is zero, negative, or non-finite", () => {
-    assert.equal(frameRailOpacity(0, 0), 0);
-    assert.equal(frameRailOpacity(500, 0), 0);
-    assert.equal(frameRailOpacity(500, -100), 0);
-    assert.equal(frameRailOpacity(500, Number.NaN), 0);
-    assert.equal(frameRailOpacity(500, Number.POSITIVE_INFINITY), 0);
-    assert.equal(frameRailOpacity(500, Number.NEGATIVE_INFINITY), 0);
-    assert.equal(frameRailOpacity(Number.NaN, 800), 0);
-    assert.equal(frameRailOpacity(Number.POSITIVE_INFINITY, 800), 0);
+describe("PageFrame FrameRule", () => {
+  const rule = (props) => renderToStaticMarkup(createElement(FrameRule, { index: "00", label: "about", ...props }));
+
+  it("makes the hero's label the page heading, readable by everyone", () => {
+    const [heading] = rule({ heading: true }).match(/<h1[^>]*>about<\/h1>/);
+    assert.doesNotMatch(heading, /aria-hidden/);
   });
 
-  it("fades rails linearly between 0.45*vh and 0.90*vh and clamps to [0, 1]", () => {
-    assert.equal(frameRailOpacity(0, 1000), 0);
-    assert.equal(frameRailOpacity(450, 1000), 0);
-    assert.equal(frameRailOpacity(675, 1000), 0.5);
-    assert.equal(frameRailOpacity(900, 1000), 1);
-    assert.equal(frameRailOpacity(2000, 1000), 1);
-    assert.equal(frameRailOpacity(-200, 1000), 0);
+  it("keeps every other rule decorative", () => {
+    const html = rule({});
+    assert.doesNotMatch(html, /<h1/);
+    assert.match(html, /<div aria-hidden="true"[^>]*>about<\/div>/);
   });
 });
 

@@ -21,48 +21,20 @@ type UnicornStudioSDK = {
 
 type SceneLayer = {
   layerType?: string;
-  width?: number;
-  height?: number;
-  heightMode?: number;
   compiledFragmentShaders?: string[];
-  breakpoints?: { name: string; props: Record<string, unknown> }[];
-  states?: { scroll?: { prop: string }[] };
 };
 
-/**
- * Phone adjustments to the scene, made to its data before it loads so they
- * hold through every re-layout (Unicorn applies breakpoints itself on resize):
- * - the headline, small in the scene's Mobile breakpoint, is set large on two
- *   lines (font size is relative to the canvas width);
- * - the frame, a rectangle with its desktop proportions locked, would shrink
- *   to a short box on a tall phone screen. It spans the screen's height
- *   instead, so it meets the page's frame below.
- */
-const MOBILE = { max: 575 };
-const MOBILE_HEADLINE = { fontSize: 0.15, width: 0.62 };
+// The site's own copy of the scene (saved by `npm run scene:pull`), so a later
+// publish on Unicorn's side can't change it. After pulling a new version, bump
+// this so browsers fetch it.
+const SCENE_URL = "/hero-scene.json?v=20261009-0022";
 
-function adjustForPhones(data: { layers?: SceneLayer[] }) {
-  const phone = window.matchMedia(`(max-width: ${MOBILE.max}px)`).matches;
-  for (const layer of data.layers ?? []) {
-    if (layer.layerType === "text") {
-      const mobile = layer.breakpoints?.find((b) => b.name === "Mobile");
-      if (mobile) Object.assign(mobile.props, MOBILE_HEADLINE);
-      // A leftover scroll row animates the box's width, which would re-wrap the larger text.
-      if (layer.states?.scroll)
-        layer.states.scroll = layer.states.scroll.filter(
-          (row) => row.prop !== "width",
-        );
-    }
-    // The frame's shader has its desktop proportions written in
-    // ("absHeight = absWidth / 1.7010"). On phones that line goes, so its
-    // height follows the screen; heightMode 0 is "relative" to match.
-    if (layer.layerType === "shape" && (layer.width ?? 0) > 0.5 && phone) {
-      layer.heightMode = 0;
-      layer.compiledFragmentShaders = layer.compiledFragmentShaders?.map(
-        (shader) => shader.replace(/absHeight = absWidth \/ [\d.]+;/, ""),
-      );
-    }
-  }
+/**
+ * The scene as published also draws a headline, a frame and a dot. The page
+ * has its own frame (see PageFrame), so only the light and wireframe stay.
+ */
+function keepSculpture(data: { layers?: SceneLayer[] }) {
+  data.layers = data.layers?.filter(({ layerType }) => layerType === "effect");
   return data;
 }
 
@@ -82,13 +54,13 @@ function smoothOutline(data: { layers?: SceneLayer[] }) {
 }
 
 /** Loads the scene, applies the adjustments, and puts it on the page for the SDK. */
-async function prepareScene(src: string, signal?: AbortSignal) {
-  const response = await fetch(src, { signal });
+async function prepareScene(signal: AbortSignal) {
+  const response = await fetch(SCENE_URL, { signal });
   if (!response.ok) {
     throw new Error(`Failed to load Unicorn Studio scene (${response.status})`);
   }
-  const data = smoothOutline(adjustForPhones(await response.json()));
-  if (signal?.aborted) {
+  const data = smoothOutline(keepSculpture(await response.json()));
+  if (signal.aborted) {
     throw new DOMException("Aborted", "AbortError");
   }
   const scriptId = "unicorn-scene";
@@ -136,6 +108,12 @@ function loadSdk() {
   return sdkPromise;
 }
 
+/** Gets the scene's files on their way before the visitor arrives. */
+export function warmHero() {
+  loadSdk().catch(() => {});
+  fetch(SCENE_URL).catch(() => {});
+}
+
 /** If the scene hasn't painted by now, stop waiting and show the still fallback. */
 const GIVE_UP_MS = 10_000;
 
@@ -145,17 +123,12 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 
 /**
  * Full-bleed Unicorn Studio scene. The scene tracks the pointer itself, so
- * anything layered on top should be pointer-events-none. The page stays black
- * until the scene has painted, then it blooms in (see .hero-scene) and marks
- * <html data-entered> so the chrome follows. If WebGL or the CDN fails, a
- * still CSS glow stands in.
+ * anything layered on top should be pointer-events-none. The hero stays black
+ * inside its frame until the scene has painted, then it blooms in (see
+ * .hero-scene) and marks <html data-entered>, which lights the lamp on the
+ * frame. If WebGL or the CDN fails, a still CSS glow stands in.
  */
-export function UnicornHero({
-  src,
-}: {
-  /** URL of the scene's published JSON (saved into public/ by `npm run scene:pull`). */
-  src: string;
-}) {
+export function UnicornHero() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [load, setLoad] = useState<Load>("loading");
 
@@ -175,8 +148,8 @@ export function UnicornHero({
     };
 
     // Render at the screen's own pixel density (capped at 2×), so the scene
-    // and the name it draws stay as sharp as the HTML around them. Anything
-    // lower is stretched by the browser and reads as soft.
+    // stays as sharp as the HTML around it. Anything lower is stretched by the
+    // browser and reads as soft.
     const dpi = Math.min(window.devicePixelRatio || 1, 2);
 
     const root = document.documentElement;
@@ -193,7 +166,7 @@ export function UnicornHero({
     };
     const giveUp = setTimeout(() => settle("failed"), GIVE_UP_MS);
 
-    Promise.all([loadSdk(), prepareScene(src, controller.signal)])
+    Promise.all([loadSdk(), prepareScene(controller.signal)])
       .then(([sdk, filePath]) => {
         if (cancelled || settled) return null;
         return sdk.addScene({ element, filePath, scale: 1, dpi });
@@ -233,7 +206,7 @@ export function UnicornHero({
       delete root.dataset.entered;
       setLoad("loading");
     };
-  }, [src]);
+  }, []);
 
   return (
     <div aria-hidden className="absolute inset-0">

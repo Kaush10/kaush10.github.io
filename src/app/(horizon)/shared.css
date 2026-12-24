@@ -1,0 +1,54 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../components/horizon";
+@source "../../components/room";
+@source "../../components/paper/LiveStages.tsx";
+
+/* What `/` and `/about/` share. They are one document, and moving between them
+   loads nothing, so both rooms' sheets are always present. Each one's page-wide
+   rules only apply while its own markup is on the page: `:has(.acts)` for the
+   horizon, `:has(.room)` for /about/. */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-serif: var(--font-eb-garamond);
+}
+
+/* Everything still scrolls. The bars just don't show. */
+html,
+body,
+.previews {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+:is(html, body, .previews)::-webkit-scrollbar {
+  display: none;
+}
+
+/* The dark between the rooms. It closes over the one being left, outlives the
+   change of page, and lifts off the next. */
+.veil {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 200;
+  height: 100lvh;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease-out;
+}
+.veil:not([data-phase="open"]) {
+  pointer-events: auto;
+}
+.veil[data-phase="dark"] {
+  opacity: 1;
+}
+/* /about/'s light mode inverts the page, veil and all. This keeps it dark. */
+html[data-theme="light"]:has(.room) .veil {
+  background: #fff;
+}

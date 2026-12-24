@@ -1,37 +1,21 @@
 "use client";
 
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
-import type { ReactNode } from "react";
+import { useInView } from "motion/react";
+import { useRef, type ReactNode } from "react";
 
-// The hero scene draws a thin frame: two rails and a header rule with a dot
-// on it. The rest of the page continues that frame, so the whole thing reads
-// as one bordered sheet. Each section opens with its own header rule.
+// One frame runs the whole page, so it reads as one bordered sheet: two rails
+// from the hero's header rule to the closing rule, and a header rule with
+// something at its centre for each section. It draws itself in order: a rule
+// out from its centre, then its labels, and in the hero the rails down from
+// the rule's ends. The motion is all CSS (see "Page frame" in room.css).
 
-export function frameRailOpacity(y: number, vh: number) {
-  if (!Number.isFinite(y) || !Number.isFinite(vh) || vh <= 0) return 0;
-  return Math.min(1, Math.max(0, (y - vh * 0.45) / (vh * 0.45)));
-}
-
-/**
- * The frame's side rails, from the bottom of the hero (where the scene's own
- * rails end) down to the closing rule. They come in as the hero dims away.
- */
+/** The frame's side rails. The hero's length traces downward on entry, and the rest is already there below it. */
 export function FrameRails() {
-  const { scrollY } = useScroll();
-  const opacity = useTransform(scrollY, (y) => {
-    const vh = typeof window === "undefined" ? 800 : window.innerHeight;
-    return frameRailOpacity(y, vh);
-  });
-
   return (
-    <motion.div
-      aria-hidden
-      style={{ opacity }}
-      className="pointer-events-none absolute inset-x-0 top-[100svh] bottom-[var(--frame-top)]"
-    >
-      <span className="absolute inset-y-0 left-[var(--frame-x)] w-px bg-[var(--frame-line)]" />
-      <span className="absolute inset-y-0 right-[var(--frame-x)] w-px bg-[var(--frame-line)]" />
-    </motion.div>
+    <div aria-hidden className="frame-rails">
+      <span className="left-[var(--frame-x)]" />
+      <span className="right-[var(--frame-x)]" />
+    </div>
   );
 }
 
@@ -43,46 +27,58 @@ export function FrameRails() {
 export function FrameRule({
   index,
   label,
+  heading = false,
   position = "top",
   children,
 }: {
   index: string;
   label: string;
+  /** The label is the page's heading, rather than decoration. */
+  heading?: boolean;
   /** `top`: a header, 7.1% down the section. `bottom`: the closing rule, 7.1% up from its end. */
   position?: "top" | "bottom";
   children?: ReactNode;
 }) {
-  const reduceMotion = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const drawn = useInView(ref, { once: true });
   const place = position === "top" ? "top-[var(--frame-top)]" : "bottom-[var(--frame-top)]";
+  const Label = heading ? "h1" : "div";
 
   return (
-    <div aria-hidden className={`pointer-events-none absolute inset-x-[var(--frame-x)] ${place} h-px`}>
-      <motion.span
-        initial={reduceMotion ? false : { scaleX: 0 }}
-        whileInView={{ scaleX: 1 }}
-        viewport={{ once: true }}
-        transition={{ duration: 1.1, ease: [0.65, 0, 0.35, 1] }}
-        className="absolute inset-0 bg-[var(--frame-line)]"
-      />
-      <div className="absolute top-3 left-3 font-mono text-[10px] tracking-[0.2em] text-white/45 uppercase">
+    <div
+      ref={ref}
+      data-drawn={drawn || undefined}
+      className={`frame-rule pointer-events-none absolute inset-x-[var(--frame-x)] ${place} h-px`}
+    >
+      <span aria-hidden className="frame-line" />
+      <div aria-hidden className="frame-label left-3">
         {index}
       </div>
-      <div className="absolute top-3 right-3 font-mono text-[10px] tracking-[0.2em] text-white/45 uppercase">
+      <Label aria-hidden={!heading || undefined} className="frame-label right-3">
         {label}
-      </div>
-      {children && <div className="absolute top-0 left-1/2 -translate-1/2">{children}</div>}
+      </Label>
+      {children && (
+        <div aria-hidden className="frame-centre">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
 
-/** A dot for the centre of a rule. `ring` is unlit; `solid` is the dim bookend to the hero's dot. */
-export function FrameDot({ variant }: { variant: "ring" | "solid" }) {
+/**
+ * A dot for the centre of a rule. `lamp` is the hero's, which comes up with
+ * the scene; `ring` is unlit; `solid` is the dim bookend to the hero's.
+ */
+export function FrameDot({ variant }: { variant: "lamp" | "ring" | "solid" }) {
   return (
     <span
-      className={`block size-[calc(var(--frame-dot)*0.42)] rounded-full ${
-        variant === "ring"
-          ? "border border-white/25 bg-black"
-          : "bg-[#5c5c60] shadow-[0_0_14px_rgb(255_255_255/0.12)]"
+      className={`block rounded-full ${
+        {
+          lamp: "frame-lamp",
+          ring: "size-[calc(var(--frame-dot)*0.42)] border border-white/25 bg-black",
+          solid: "size-[calc(var(--frame-dot)*0.42)] bg-[#5c5c60] shadow-[0_0_14px_rgb(255_255_255/0.12)]",
+        }[variant]
       }`}
     />
   );

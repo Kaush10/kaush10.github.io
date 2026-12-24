@@ -6,8 +6,8 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    // Each room (/, /room/, /notes/ and /links/) has its own root layout, so
-    // moving between them is always a full page load. Plain <a> says so, and
+    // Only / and /about/ share a root layout (see Crossing.tsx). Moving between
+    // any other rooms is always a full page load. Plain <a> says so, and
     // avoids <Link> prefetching segment files that the static export writes
     // somewhere other than where the client asks (404s on GitHub Pages).
     rules: { "@next/next/no-html-link-for-pages": "off" },
