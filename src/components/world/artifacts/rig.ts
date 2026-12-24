@@ -1,7 +1,6 @@
-import * as THREE from "three";
 import type { Studio } from "../studio";
 import { ease } from "../lighting";
-import type { Part } from "./part";
+import { reachBox, type Part } from "./part";
 
 const CRUISE = 5.5;
 const RUSH = 26;
@@ -10,10 +9,7 @@ const RUSH = 26;
 export function rig({ part, materials }: Studio): Part {
   const fans = [0, 1, 2].map((i) => part(`fan-${i}`));
   const { pulse, time } = materials.shared;
-  const reach = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.32, 0.26).translate(0, 0.16, 0));
-  part("fan-0").parent!.getWorldPosition(reach.position);
-  reach.rotation.y = -0.3;
-  reach.updateMatrixWorld();
+  const reach = reachBox(part("fan-0").parent!, [0.41, 0.32, 0.26], [0, 0.16, 0]);
   let speed = CRUISE;
   return {
     targets: [{ object: reach, stop: "rig" }],

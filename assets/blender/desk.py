@@ -3,8 +3,8 @@ from math import cos, pi, sin, tau
 
 import numpy as np
 
-from kit import (Node, Shape, box, capsule, circle, curve, dice, drape, ellipsoid, grid, inset, join, lathe, quad, ring, rod,
-                 rounded, sculpt, slab, smax, smin, soften, text, thin, tube, turn, twist)
+from kit import (Node, Shape, box, capsule, circle, curve, dice, drape, ellipsoid, join, lathe, quad, ring, rod, rounded,
+                 sculpt, slab, smax, smin, soften, text, tube, twist)
 
 SCREEN_X = -0.13
 
@@ -20,7 +20,7 @@ def monitor():
     node.add(text("LG", 0.0058, 0.0003).at(0.0040, y - h / 2 + 0.0082, 0.0175), "print", (0.55, 0.55, 0.58))
     # The back swells round the electronics
     node.add(slab(rounded(0.420, 0.240, 0.030, 6), 0.034, 0.010).at(0, y - 0.020, -0.034), "black")
-    node.add(ring(0.055, 0.0022, 64, 6).at(0, y - 0.02, -0.0345), "led", (0.75, 0.05, 0.12))
+    node.add(ring(0.055, 0.0022, 64, 6).at(0, y - 0.02, -0.0345), "led", (0.10, 0.02, 0.10))
     # Neck and foot
     node.add(slab(rounded(0.078, 0.046, 0.006, 4), 0.300, 0.0015).rot(x=-pi / 2).at(0, 0.0095, -0.058), "matte")
     node.add(box(0.110, 0.100, 0.030, 0.004).at(0, y - 0.03, -0.045), "matte")
@@ -30,34 +30,90 @@ def monitor():
 
 
 def strip():
-    """The 1920 by 720 bar display, tucked in below the monitor on a folded steel stand."""
-    node = Node("strip", (SCREEN_X, 0.0, -0.040), (0.0, 0.03, 0.0), tile=0.2)
-    lean = -0.26
-    w, h = 0.3060, 0.1210
-    body = lambda shape: shape.rot(x=lean).at(0, 0.0170, 0.026)
-    node.add(body(slab(rounded(w, h, 0.0050, 4), 0.0090, 0.0010).at(0, h / 2, -0.010)), "black")
-    node.add(body(slab(rounded(w - 0.0020, h - 0.0020, 0.0042, 3), 0.0010, 0.0003).at(0, h / 2, -0.0010)), "gloss")
-    fold = np.array([(0.0, 0.0), (0.060, 0.0), (0.060, 0.0022), (0.0022, 0.0022), (-0.016, 0.0520), (-0.0180, 0.0512)])
-    for x in (-0.085, 0.085):
-        node.add(slab(fold[::-1] * [-1, 1], 0.026, 0.0004).rot(y=-pi / 2).at(x + 0.013, 0.0, -0.020), "gunmetal")
-    node.add(box(0.250, 0.0060, 0.0120, 0.0020).at(0, 0.0140, 0.0245), "gunmetal")
-    glow = Node("strip-screen", (0, 0.0170 + h / 2 * cos(lean), 0.026 + h / 2 * sin(lean) + 0.0004), (lean, 0.0, 0.0), node)
-    glow.add(quad(0.2928, 0.1098), "screen")
+    """The 1920 by 720 bar display. It leans back in the shadow of the monitor, on a wedge of folded steel."""
+    node = Node("strip", (SCREEN_X, 0.0, -0.008), (0.0, 0.03, 0.0), tile=0.2)
+    lean = -0.56
+    w, h = 0.3080, 0.1180
+    body = lambda shape: shape.rot(x=lean).at(0, 0.0085, 0.050)
+    node.add(body(slab(rounded(w, h, 0.0060, 5), 0.0075, 0.0016).at(0, h / 2, -0.0085)), "graphite", (0.6, 0.6, 0.65))
+    node.add(body(slab(rounded(w - 0.0016, h - 0.0016, 0.0052, 5), 0.0012, 0.0004).at(0, h / 2, -0.0010)), "gloss")
+    side = soften([(0.044, 0.0), (0.052, 0.0), (0.050, 0.0120), (-0.0080, 0.1010), (-0.0140, 0.0980), (0.030, 0.0060), (-0.030, 0.0060), (-0.030, 0.0)], 0.0015, 2)
+    for x in (-0.105, 0.105):
+        node.add(slab(side, 0.0040, 0.0006).rot(y=-pi / 2).at(x + 0.002, 0.0, -0.0040), "gunmetal")
+    node.add(tube(curve([(0.120, 0.030, 0.008), (0.135, 0.012, -0.012), (0.140, 0.0030, -0.050), (0.120, 0.0030, -0.110), (0.110, 0.0030, -0.200)], 30), 0.0019, 8), "rubber")
+    glow = Node("strip-screen", (0, 0.0085 + h / 2 * cos(lean) + 0.0004 * -sin(lean), 0.050 + h / 2 * sin(lean) + 0.0005), (lean, 0.0, 0.0), node)
+    glow.add(quad(0.2992, 0.1122), "screen")
     return [node, glow]
 
 
 def lamp():
-    """A slim task lamp at the left end. Its warm disc is the one the studio lamp mood turns up."""
-    node = Node("lamp", (-0.735, 0.0, -0.235), (0.0, 0.55, 0.0), tile=0.2)
-    node.add(lathe([(0.066, 0), (0.0675, 0.0015), (0.0675, 0.0105), (0.0655, 0.0125), (0, 0.0125)], 64), "black")
-    node.add(rod(0.0042, 0.430, 20, 0.001).at(0, 0.0120, 0), "brass")
-    node.add(rod(0.0110, 0.024, 28, 0.002).at(0, 0.427, 0), "black")
-    node.add(rod(0.0036, 0.235, 16, 0.001).rot(x=pi / 2).at(0, 0.4395, -0.035), "brass")
-    head = [(0.0020, 0.0440), (0.0100, 0.0440), (0.0560, 0.0140), (0.0580, 0.0010), (0.0572, 0.0), (0.0545, 0.0020), (0.0500, 0.0120), (0.0, 0.0200)]
-    node.add(lathe(head[::-1], 64).scale(1, 1, 1).at(0, 0.4000, 0.178), "black")
-    node.add(rod(0.0055, 0.010, 20, 0.001).at(0, 0.4420, 0.178), "brass")
-    node.add(lathe([(0.0480, 0.0), (0.0, -0.0010)][::-1], 48).at(0, 0.4105, 0.178), "bulb")
+    """An articulated task lamp at the left end. Its warm disc is the one the studio lamp mood turns up."""
+    node = Node("lamp", (-0.770, 0.0, -0.250), (0.0, 0.75, 0.0), tile=0.2)
+    node.add(lathe([(0.074, 0), (0.0755, 0.0015), (0.0755, 0.0120), (0.0735, 0.0140), (0.016, 0.0160), (0.012, 0.0400), (0, 0.0400)], 64), "matte", (1.6, 1.6, 1.6))
+    foot, elbow, wrist = np.array([0, 0.046, 0.0]), np.array([0, 0.335, -0.120]), np.array([0, 0.440, 0.205])
+    across = np.array([1.0, 0, 0])
+    # Twin rods on each arm, springs on the lower one, a brass pin at every joint
+    for a, b in ((foot, elbow), (elbow, wrist)):
+        way = (b - a) / np.linalg.norm(b - a)
+        side = np.cross(way, across)
+        for s in (-1, 1):
+            node.add(tube(np.linspace(a, b, 8) + side * s * 0.0085, 0.0034, 10), "matte", (1.8, 1.8, 1.8))
+        for t in (0.10, 0.90):
+            at = a + (b - a) * t
+            node.add(box(0.0090, 0.0260, 0.0100, 0.0015).rot(x=np.arctan2(way[2], way[1])).rot(x=pi / 2).at(*at), "matte", (1.8, 1.8, 1.8))
+    way = (elbow - foot) / np.linalg.norm(elbow - foot)
+    for s in (-1, 1):
+        line = foot + np.outer(np.linspace(0.06, 0.46, 14), elbow - foot) + across * s * 0.0130
+        node.add(tube(line[[0, -1]], 0.0009, 6), "steel")
+        node.add(twist(line[2:-2], 0.0030, 1, 0.0034, 5, 7), "steel")
+    for at in (foot, elbow, wrist):
+        node.add(rod(0.0110, 0.0240, 28, 0.0020).rot(z=pi / 2).at(0.0120, at[1], at[2]), "brass")
+        node.add(rod(0.0065, 0.0320, 20, 0.0010).rot(z=pi / 2).at(0.0160, at[1], at[2]), "gunmetal")
+    # The shade hangs from the wrist and looks down at the notebook
+    head = lambda shape: shape.rot(x=-0.30).at(wrist[0], wrist[1] - 0.012, wrist[2] + 0.010)
+    shade = [(0.0660, -0.0860), (0.0665, -0.0840), (0.0560, -0.0480), (0.0400, -0.0240), (0.0280, -0.0150), (0.0265, 0.0100), (0.0230, 0.0140), (0, 0.0145)]
+    node.add(head(lathe(shade, 64)), "matte", (1.8, 1.8, 1.8))
+    node.add(head(lathe([(0, -0.0300), (0.0360, -0.0300), (0.0530, -0.0490), (0.0640, -0.0850), (0.0660, -0.0860)], 64)), "white", (0.8, 0.76, 0.70))
+    node.add(head(lathe([(0, -0.0700), (0.0160, -0.0660), (0.0240, -0.0520), (0.0200, -0.0380), (0.0120, -0.0300)], 32)), "bulb")
     return [node]
+
+
+def clutter():
+    """What a day at this desk leaves behind."""
+    node = Node("clutter", tile=0.12)
+    # Notebook with a band, and a pen across it
+    note = lambda shape: shape.rot(y=0.34).at(-0.700, 0.0004, 0.150)
+    node.add(note(box(0.148, 0.0030, 0.210, 0.0008).at(0, 0.0015, 0)), "leather", (1.7, 1.5, 1.4))
+    node.add(note(box(0.142, 0.0110, 0.204, 0.0006).at(0.001, 0.0085, 0)), "print", (0.78, 0.74, 0.66))
+    node.add(note(box(0.148, 0.0026, 0.210, 0.0008).at(0, 0.0152, 0)), "leather", (1.7, 1.5, 1.4))
+    node.add(note(box(0.0060, 0.0006, 0.211, 0.0002).at(0.0560, 0.0168, 0)), "print", (0.42, 0.10, 0.05))
+    pen = lambda shape: shape.rot(x=pi / 2).rot(y=-0.75).at(-0.735, 0.0217, 0.090)
+    node.add(pen(lathe([(0.0006, 0), (0.0036, 0.0120), (0.0046, 0.0180), (0.0046, 0.1240), (0.0040, 0.1270), (0, 0.1270)], 20)), "brass")
+    node.add(pen(box(0.0022, 0.0360, 0.0012, 0.0004).at(0, 0.1060, -0.0054)), "steel")
+    # Coffee, on a cork coaster
+    x, z = -0.560, -0.075
+    node.add(rod(0.0480, 0.0050, 48, 0.0010).at(x, 0.0002, z), "print", (0.36, 0.23, 0.13))
+    cup = [(0.0300, 0.0052), (0.0360, 0.0075), (0.0400, 0.0200), (0.0405, 0.0880), (0.0392, 0.0895), (0.0376, 0.0880), (0.0372, 0.0760)]
+    node.add(lathe(cup, 56).at(x, 0, z), "print", (0.10, 0.12, 0.13))
+    node.add(lathe([(0.0374, 0.0770), (0, 0.0772)], 40).at(x, 0, z), "gloss", (3.4, 1.8, 1.0))
+    grip = curve([(0.0390, 0.0730, 0), (0.0600, 0.0720, 0), (0.0670, 0.0500, 0), (0.0580, 0.0290, 0), (0.0392, 0.0260, 0)], 22)
+    node.add(tube(grip, 0.0050, 10, flat=1.3).rot(y=0.7).at(x, 0, z), "print", (0.10, 0.12, 0.13))
+    # The router: a white tower that tapers, with one small light
+    tower = lambda y: 0.034 + 0.012 * (1 - y / 0.215)
+    levels = [(0.0, 0.92), (0.004, 1.0), (0.100, 1.0), (0.205, 1.0), (0.215, 0.90)]
+    rings = [np.column_stack([o[:, 0], np.full(len(o), y), -o[:, 1]]) for y, k in levels for o in [rounded(2 * tower(y) * k, 2 * tower(y) * k, 0.018 * k, 6)]]
+    n = len(rings[0])
+    f = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(rings) - 1) for i in range(n)]
+    node.add(Shape(np.concatenate(rings), [*f, tuple(range((len(rings) - 1) * n, len(rings) * n))]).rot(y=0.4).at(0.440, 0, -0.300), "white", (0.92, 0.92, 0.92))
+    node.add(rod(0.0016, 0.0006, 12).rot(x=pi / 2).at(0, 0.150, 0.0382).rot(y=0.4).at(0.440, 0, -0.300), "led", (0.5, 0.75, 1.0))
+    # A snap pouch for the in-ears
+    pouch = lambda shape: shape.rot(y=-0.45).at(0.790, 0.0002, 0.235)
+    flap = soften([(-0.052, -0.038), (0.052, -0.038), (0.052, 0.036), (-0.052, 0.036)], 0.012, 5)
+    node.add(pouch(slab(flap, 0.0170, 0.0070).rot(x=-pi / 2)), "leather", (3.6, 2.2, 1.5))
+    lid = soften([(-0.0522, -0.006), (0.0, -0.022), (0.0522, -0.006), (0.0522, 0.0364), (-0.0522, 0.0364)], [0.006, 0.02, 0.006, 0.012, 0.012], 5)
+    node.add(pouch(slab(lid, 0.0022, 0.0010).rot(x=-pi / 2).at(0, 0.0164, 0)), "leather", (3.9, 2.4, 1.6))
+    node.add(pouch(lathe([(0.0056, 0), (0.0056, 0.0012), (0.0044, 0.0020), (0, 0.0022)], 24).at(0, 0.0184, 0.0100)), "brass")
+    return node
 
 
 # --- Mice -----------------------------------------------------------------------------------------
@@ -344,4 +400,4 @@ def mat():
 
 
 def make():
-    return [*monitor(), *strip(), *lamp(), mat(), superlight(), viper(), controller(), ears()]
+    return [*monitor(), *strip(), *lamp(), mat(), superlight(), viper(), controller(), ears(), clutter()]

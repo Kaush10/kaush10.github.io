@@ -207,7 +207,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
   const [project, setProject] = useState(0);
   const [pickedDisc, setPickedDisc] = useState<string | null>(null);
   const [loadedDisc, setLoadedDisc] = useState<string | null>(null);
-  const [drawer, setDrawer] = useState(false);
+  const [library, setLibrary] = useState(false);
   const stop = useSyncExternalStore(subscribeToHash, () => stopFromHash(location.hash), () => "overview" as const);
   const at = STOPS.indexOf(stop);
   const saved = useSyncExternalStore(subscribeToNothing, recallMood, () => MOODS[0]);
@@ -224,7 +224,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
       const context = element.getContext("webgl2", { alpha: false, antialias: false });
       if (!context) return onFail();
       const { mount } = await import("./stage");
-      const events = { pick: go, hover: setHovered, project: setProject, visit, pickDisc, loadDisc: setLoadedDisc, themes };
+      const events = { pick: go, hover: setHovered, project: setProject, visit, pickDisc, loadDisc: setLoadedDisc, browse: setLibrary, themes };
       setStage(await mount(element, context, events, entries, signal));
     }
     element.addEventListener("webglcontextlost", onFail, { signal });
@@ -249,7 +249,11 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
     };
   }, [themes]);
   useEffect(() => {
-    if (stop === "games") return themes.leave;
+    if (stop !== "games") return;
+    return () => {
+      themes.leave();
+      setLibrary(false);
+    };
   }, [stop, themes]);
 
   useEffect(() => {
@@ -279,7 +283,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
     themes.stock(clipsOf(games));
     stage?.library(games);
   }, [stage, themes, games]);
-  useEffect(() => stage?.drawer(drawer), [stage, drawer]);
+  useEffect(() => stage?.browse(library), [stage, library]);
 
   useEffect(() => {
     const held = new Set<string>();
@@ -357,7 +361,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
       </>
     ),
     games: (
-      <GamesWall games={games} themes={themes} open={drawer} onOpen={setDrawer} sound={games.some(({ audioSrc }) => audioSrc)} />
+      <GamesWall games={games} themes={themes} open={library} onOpen={setLibrary} sound={games.some(({ audioSrc }) => audioSrc)} />
     ),
   };
 

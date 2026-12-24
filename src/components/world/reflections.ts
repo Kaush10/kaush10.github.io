@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import type { Materials, Zone } from "./materials";
+import { onWall } from "./room";
 
 const SPOTS: Record<Zone, [number, number, number]> = {
   desk: [0.05, 0.42, 0.75],
-  music: [-1.62, 0.42, 0.45],
-  games: [1.6, 0.55, 0.55],
+  music: onWall("music", 0, 0.42, 0.9),
+  games: onWall("games", 0, 0.55, 0.8),
 };
 const ZONES = Object.keys(SPOTS) as Zone[];
 

@@ -1,66 +1,89 @@
 import * as THREE from "three";
 import { topThree, type Game } from "../catalog";
-import { ease } from "../lighting";
+import { glide } from "../lighting";
+import plan from "../room.json";
 import type { Studio } from "../studio";
 import { gameFront, gameSpine } from "./covers";
 import type { GameThemes } from "./game-themes";
-import type { Hit, Part } from "./part";
+import { reachBox, type Hit, type Part } from "./part";
 import { loadImage, type Typefaces } from "./print";
 
-const SLOTS = 8;
-/** The step between two cases in the drawer. assets/blender/games.py has the same numbers. */
-const STEP = 0.127;
-const DRAWER = 0.105;
+const { slots: SLOTS, step: STEP } = plan.library;
+/** A case is as deep as its cover is wide. It clears its neighbours before it turns. */
+const DEPTH = 0.19;
+const CLEAR = DEPTH + 0.05;
+/** The camera stands a little to the right of the shelf, and a cover looks at it. */
+const FACE = 0.16;
 
 type Box = {
   node: THREE.Object3D;
   rest: THREE.Vector3;
   turn: number;
-  /** 0 on the shelf, 1 in the visitor's hand. */
+  /** 0 on the shelf, 1 in the visitor's hand, and how fast it is getting there. */
   out: number;
+  speed: number;
   front: THREE.MeshStandardMaterial;
   spine: THREE.MeshStandardMaterial;
   game?: Game;
 };
 
-/** Three boxed favourites in lit niches over a drawer with the whole library. */
-export function games({ part, face, materials }: Studio, type: Typefaces, themes: GameThemes, events: { refresh(): void }): Part & {
+const { smoothstep } = THREE.MathUtils;
+
+/** Three favourites face out on their plinths, over a shelf where the whole library stands spine by spine. */
+export function games({ part, face, materials }: Studio, type: Typefaces, themes: GameThemes, events: {
+  refresh(): void;
+  /** Look at the library, or back at the top three. */
+  browse(library: boolean): void;
+}): Part & {
   stock(games: Game[]): void;
-  open(wide: boolean): void;
+  browse(library: boolean): void;
 } {
-  const box = (name: string, gain: number): Box => {
+  const wall = part("games");
+  const box = (name: string): Box => {
     const node = part(name);
-    const [front, spine] = [materials.printed("games", gain), materials.printed("games", gain)];
+    const [front, spine] = [materials.printed("games", 1.5), materials.printed("games", 1.5)];
     face(`${name}-front`).material = front;
     face(`${name}-spine`).material = spine;
-    return { node, rest: node.position.clone(), turn: node.rotation.y, out: 0, front, spine };
+    return { node, rest: node.position.clone(), turn: node.rotation.y, out: 0, speed: 0, front, spine };
   };
-  const heroes = [0, 1, 2].map((i) => box(`hero-${i}`, 2.1));
-  const cases = Array.from({ length: SLOTS }, (_, i) => box(`case-${i}`, 1.15));
-  const drawer = part("tray");
-  const closed = drawer.position.z;
-  const fronts = new Map<string, THREE.Texture>();
+  const heroes = [0, 1, 2].map((i) => box(`hero-${i}`));
+  const cases = Array.from({ length: SLOTS }, (_, i) => box(`case-${i}`));
+  /** What the pointer finds for a case. It stays on the shelf, so a case that slides out does not slip from under the pointer. */
+  const slots = cases.map(() => reachBox(wall, [STEP, 0.285, DEPTH], [0, 0, 0]));
+  const ends = [-1, 1].map((side, i) => ({ side, node: part(`bookend-${i}`) }));
+  const fronts = new Map<string, THREE.CanvasTexture>();
   let library: Game[] = [];
   let page = 0;
-  let pulled = 0;
-  let wide = false;
+  let browsing = false;
+  /** Whether the pointer in the room is on the library shelf, or null when it is on no box. */
+  let over: boolean | null = null;
 
   function dress(target: Box, game: Game | undefined, share: number) {
     target.game = game;
     target.node.visible = Boolean(game);
     if (!game) return;
-    target.front.map = fronts.get(game.mark)!;
+    const front = fronts.get(game.mark)!;
+    target.front.map = front;
     target.spine.map?.dispose();
-    target.spine.map = gameSpine(game, type, share);
+    target.spine.map = gameSpine(game, type, share, front.image);
   }
 
-  /** The drawer shows eight at a time and centres what it has. */
+  /** The cases stand together in the middle of the shelf, between two bookends. */
   function arrange() {
     const shown = library.slice(page * SLOTS, (page + 1) * SLOTS);
     cases.forEach((each, i) => {
-      dress(each, shown[i], 0.074);
+      dress(each, shown[i], 0.06 / 0.285);
       each.rest.x = (i - (shown.length - 1) / 2) * STEP;
+      slots[i].visible = Boolean(shown[i]);
+      slots[i].matrixWorld.copy(wall.matrixWorld).multiply(new THREE.Matrix4().makeTranslation(each.rest.x, each.rest.y + 0.1425, each.rest.z));
     });
+    for (const { side, node } of ends) node.position.x = side * (shown.length * STEP * 0.5 + 0.002);
+  }
+
+  function dressAll() {
+    const best = topThree(library);
+    heroes.forEach((hero, i) => dress(hero, best[i], 0.053 / 0.38));
+    arrange();
   }
 
   function stock(next: Game[]) {
@@ -75,28 +98,25 @@ export function games({ part, face, materials }: Studio, type: Typefaces, themes
         if (library !== next) return;
         fronts.get(game.mark)?.dispose();
         fronts.set(game.mark, gameFront(game, type, image));
-        for (const each of [...heroes, ...cases]) if (each.game?.mark === game.mark) each.front.map = fronts.get(game.mark)!;
+        dressAll();
         events.refresh();
       }, () => {});
     }
-    const best = topThree(next);
-    heroes.forEach((hero, i) => dress(hero, best[i], 0.165));
-    arrange();
+    dressAll();
   }
 
-  const gameOf = ({ item }: Hit) => {
+  const find = ({ item }: Hit) => {
     if (!item) return undefined;
     const [row, i] = item.split(":");
-    return (row === "hero" ? heroes : cases)[Number(i)].game;
+    const game = (row === "hero" ? heroes : cases)[Number(i)].game;
+    return game && { mark: game.mark, shelved: row === "case" };
   };
-  const reach = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.96, 0.24));
-  reach.position.set(1.64, 0.56, -0.34);
-  reach.updateMatrixWorld();
+  const reach = reachBox(wall, [1.98, 1.96, 0.5], [0, 0.26, 0.05]);
 
   return {
     targets: [
       ...heroes.map(({ node }, i) => ({ object: node, stop: "games" as const, item: `hero:${i}` })),
-      ...cases.map(({ node }, i) => ({ object: node, stop: "games" as const, item: `case:${i}` })),
+      ...[slots, cases.map(({ node }) => node)].flatMap((row) => row.map((object, i) => ({ object, stop: "games" as const, item: `case:${i}` }))),
       { object: reach, stop: "games" },
     ],
     tick({ dt, stop }) {
@@ -107,44 +127,49 @@ export function games({ part, face, materials }: Studio, type: Typefaces, themes
         page = Math.floor(at / SLOTS);
         arrange();
       }
-      const favourite = heroes.some(({ game }) => game && game.mark === selected);
-      // The drawer comes out when the camera arrives, and further for a game that lives only there.
-      pulled = ease(pulled, there ? (wide || (selected && !favourite) ? 1 : 0.4) : 0, 4.5, dt);
-      drawer.position.z = closed + DRAWER * pulled;
-
-      for (const each of [...heroes, ...cases]) {
-        const { game, node, rest, turn } = each;
-        if (!game) continue;
-        const hero = heroes.includes(each);
-        const mine = there && game.mark === selected && (hero || !favourite);
-        each.out = ease(each.out, mine ? 1 : there && game.mark === pointed ? 0.2 : 0, 7, dt);
-        const { out } = each;
-        if (hero) {
-          node.position.set(rest.x, rest.y + 0.012 * out, rest.z + 0.17 * out);
-          node.rotation.set(-0.05 * out, turn * (1 - out), 0);
-        } else {
-          node.position.set(rest.x * (1 - 0.12 * out), rest.y + 0.12 * out, rest.z + 0.12 * out);
-          node.rotation.set(-0.08 * out, turn * (1 - out), 0);
-          node.scale.setScalar(1 + 0.12 * out);
-        }
+      // A favourite stands in the room twice. Only the box that was meant comes out.
+      const move = (each: Box, shelved: boolean) => {
+        const mark = there && each.game?.mark;
+        const goal = mark && mark === selected && shelved === browsing ? 1 : mark && mark === pointed && shelved === (over ?? browsing) ? 0.18 : 0;
+        [each.out, each.speed] = glide(each.out, each.speed, goal, 7, dt);
+        return each.out;
+      };
+      for (const hero of heroes) {
+        const { node, rest, turn } = hero;
+        const out = move(hero, false);
+        node.position.set(rest.x, rest.y + 0.012 * out, rest.z + 0.17 * out);
+        node.rotation.set(-0.05 * out, turn * (1 - out), 0);
+      }
+      for (const each of cases) {
+        const { node, rest, turn } = each;
+        const out = move(each, true);
+        const slide = smoothstep(out, 0, 0.6);
+        const spin = smoothstep(out, 0.42, 1);
+        node.position.set(rest.x * (1 - 0.3 * spin), rest.y + 0.016 * spin, rest.z + CLEAR * slide + 0.05 * spin);
+        node.rotation.set(-0.04 * spin, turn + (FACE - turn) * spin, 0);
       }
     },
     hover(hit) {
-      const game = hit && gameOf(hit);
-      themes.hover(game ? game.mark : null);
-      return Boolean(game);
+      const found = hit && find(hit);
+      over = found ? found.shelved : null;
+      themes.hover(found ? found.mark : null);
+      return Boolean(found);
     },
     press(hit) {
-      const game = gameOf(hit);
-      if (game) themes.select(game.mark);
+      const found = find(hit);
+      if (!found) return;
+      // The other box of the game that is out: they change places.
+      const swap = themes.state().selected === found.mark && found.shelved !== browsing;
+      events.browse(found.shelved);
+      if (!swap) themes.select(found.mark);
     },
     stock,
-    open(next) {
-      wide = next;
+    browse(next) {
+      browsing = next;
     },
     dispose() {
       fronts.forEach((texture) => texture.dispose());
-      reach.geometry.dispose();
+      [reach, ...slots].forEach(({ geometry }) => geometry.dispose());
     },
   };
 }

@@ -13,7 +13,8 @@ const src = resolve(import.meta.dirname, "../src");
 const { PollError, createTimeoutSignal, nextDeck, parseRetryAfterMs, parseTrackPayload, restingDeck, sleeve } =
   await import("../src/components/world/music.ts");
 const { STOPS, artifacts, hud, page, plaque, stopFromHash, stopLabel } = await import("../src/components/world/plaques.ts");
-const { frame, shotFor } = await import("../src/components/world/shots.ts");
+const { frame, shotFor, spring, stand } = await import("../src/components/world/shots.ts");
+const { clearance, onWall, wallYaw } = await import("../src/components/world/room.ts");
 const { mount, pointerToNdc } = await import("../src/components/world/stage.ts");
 const { World, coverFor, routeKey, wheelSteps } = await import("../src/components/world/World.tsx");
 const { MOODS, moodLabel, parseMood, recallMood, rememberMood } = await import("../src/components/world/mood.ts");
@@ -281,11 +282,14 @@ function lens(shot, size, cover) {
   return { camera, target, project };
 }
 
+/** Every place the camera stands: the stops, and the library shelf up close. */
+const VIEWS = [...STOPS.map((stop) => [stop, false]), ["games", true]];
+
 describe("world framing", () => {
   for (const { size, cover } of layouts) {
     it(`keeps every shot clear of the interface at ${size.width}x${size.height}`, () => {
-      for (const stop of STOPS) {
-        const shot = shotFor(stop, size);
+      for (const [stop, near] of VIEWS) {
+        const shot = shotFor(stop, size, near);
         const used = stop === "overview" ? { ...cover, right: 0, bottom: 74 } : cover;
         const { camera, target, project } = lens(shot, size, used);
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -297,6 +301,14 @@ describe("world framing", () => {
       }
     });
   }
+
+  it("steps up to the library, and to nothing else", () => {
+    for (const { size } of layouts) {
+      const [wide, near] = [shotFor("games", size), shotFor("games", size, true)];
+      assert(near.width < wide.width * 0.6 && near.height < wide.height * 0.6, "the shelf is closer than the wall");
+      assert.equal(shotFor("music", size, true), shotFor("music", size));
+    }
+  });
 
   it("moves the centre by half of what is covered", () => {
     const size = { width: 1440, height: 900 };
@@ -318,6 +330,50 @@ describe("world framing", () => {
     const phone = [box(0, 0, 390, 844), box(0, 0, 390, 56), box(12, 782, 366, 50)];
     assert.deepEqual(coverFor(...phone, box(12, 774, 366, 0)), { top: 56, right: 0, bottom: 62 });
     assert.deepEqual(coverFor(...phone, box(12, 474, 366, 300)), { top: 56, right: 0, bottom: 370 });
+  });
+});
+
+describe("world room", () => {
+  /** How far the pointer alone sways the camera. */
+  const SWAY = 0.035;
+
+  it("measures from the nearest wall, and counts what lies outside as less than zero", () => {
+    assert(clearance([0, 0.5, 1]) > 0.5);
+    for (const outside of [[0, 0.5, -0.6], [-2.4, 0.5, 0], [2.4, 0.5, 0], [0, -0.8, 1], [0, 1.9, 1], [0, 0.5, 9]]) assert(clearance(outside) < 0, outside.join());
+    for (const side of ["music", "games"]) {
+      assert(Math.abs(clearance(onWall(side, 0.3, 0.5, 0))) < 1e-9, "a point on the wall touches it");
+      assert(Math.abs(clearance(onWall(side, 0.3, 0.5, 0.4)) - 0.4) < 1e-9, "out of the wall is into the room");
+    }
+  });
+
+  it("hangs the music on the left wall and the games on the right, both turned to the viewer", () => {
+    assert(onWall("music", 0, 0, 0)[0] < -1.5 && onWall("games", 0, 0, 0)[0] > 1.5);
+    assert(wallYaw.music > 0.9 && wallYaw.games === -wallYaw.music);
+    const size = { width: 1440, height: 900 };
+    assert(shotFor("music", size).yaw > 0.6 && shotFor("games", size).yaw < -0.6, "the camera turns to face each side");
+  });
+
+  for (const size of [{ width: 1440, height: 900 }, { width: 2560, height: 1080 }, { width: 720, height: 450 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    it(`keeps the camera inside the walls at ${size.width}x${size.height}, however far it is dragged`, () => {
+      const covers = size.width < 700 ? { top: 56, right: 0, bottom: 370 } : { top: 64, right: Math.min(380, size.width * 0.42), bottom: 74 };
+      for (const [stop, near] of VIEWS) {
+        const shot = shotFor(stop, size, near);
+        const [side, down, up] = shot.look;
+        const { distance } = frame(shot, size, stop === "overview" ? { ...covers, right: 0, bottom: 74 } : covers);
+        for (const yaw of [-side - SWAY, 0, side + SWAY]) {
+          for (const pitch of [-down - SWAY, 0, up + SWAY]) {
+            const room = clearance(stand(shot.target, shot.yaw + yaw, shot.pitch + pitch, distance));
+            assert(room > 0.1, `${stop} at ${yaw.toFixed(2)}, ${pitch.toFixed(2)} has ${room.toFixed(2)} m`);
+          }
+        }
+      }
+    });
+  }
+
+  it("follows a small drag and holds back a long one", () => {
+    assert(Math.abs(spring(0.02, 0.3) - 0.02) < 0.0005);
+    assert(spring(0.6, 0.3) < 0.3 && spring(0.6, 0.3) > 0.28);
+    assert.equal(spring(-0.4, 0.3), -spring(0.4, 0.3));
   });
 });
 

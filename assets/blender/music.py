@@ -1,20 +1,115 @@
-"""The listening table: a turntable, a top-loading CD player and a two-tier rack of jewel cases."""
-from math import pi, tau
+"""The music wall: records below, a turntable, an amplifier and a CD player between two speakers, and sleeves on the slats."""
+from math import cos, pi, sin, tau
 
 import numpy as np
 
-from kit import Node, box, circle, curve, join, lathe, quad, ring, rod, rounded, slab, soften, text, tube
+from joinery import CLOTH, cabinet, flat, rail, records
+from kit import Node, bar, block, box, circle, curve, join, lathe, quad, ring, rod, rounded, slab, soften, text, tube
+from plan import FLOOR, ROOM, SOFFIT, TABLE, frame
 
-TOP = -0.060
+WIDTH, DEPTH = 1.960, 0.450
+TOP = TABLE + 0.0002
 #: From the platter's centre to the tonearm's pivot. The page swings the arm with the same numbers.
-PIVOT = (0.1830, -0.1080)
-ARM = 0.2300
+PIVOT, ARM = ROOM["turntable"]["pivot"], ROOM["turntable"]["arm"]
+#: The shelf for sleeves and the rack for discs hang at this height.
+LEDGE = 0.380
 
 
-def turntable():
-    node = Node("deck", (-1.945, TOP, -0.215), (0.0, 0.05, 0.0), tile=0.5)
-    node.add(slab(rounded(0.440, 0.350, 0.012, 6), 0.046, 0.0022).rot(x=-pi / 2).at(0, 0.014, 0), "satin")
-    node.add(slab(rounded(0.4408, 0.3508, 0.0124, 6), 0.010, 0.0005).rot(x=-pi / 2).at(0, 0.0195, 0), "walnut")
+def credenza(wall):
+    node = Node("credenza", parent=wall, tile=0.8)
+    for x, w, y, _ in cabinet(node, WIDTH, DEPTH, FLOOR, TABLE, [(1, "open"), (1, "open"), (0.62, "reeds"), (1, "open")]):
+        records(node, x - w / 2 + 0.003, x + w / 2 - 0.003, y, DEPTH - 0.040, int(x * 100) + 200)
+    return [node, Node("credenza-top", (0, TOP, DEPTH / 2), parent=wall, tile=1.0, dots=430).add(flat(WIDTH - 0.004, DEPTH - 0.004), "desk")]
+
+
+def slats(wall):
+    """Walnut battens from the cabinet to the ceiling, washed by a long picture light."""
+    node = Node("slats", (0, TABLE, 0), parent=wall, tile=0.8)
+    w, h, pitch = WIDTH, SOFFIT - TABLE, 0.0420
+    node.add(rail(w, h, 0.0060, 0.001, 20).at(0, h / 2, 0.0036), "ink", (1.5, 1.4, 1.4))
+    count = int(w / pitch)
+    for k in range(count):
+        tone = 0.86 + 0.24 * ((k * 104729) % 17) / 17
+        node.add(bar(0.0270, h, 0.0200, 0.0016, 20).at((k - (count - 1) / 2) * pitch, 0, 0.0160), "walnut", (tone,) * 3)
+    light = Node("sconce", (-0.030, 1.120, 0.026), parent=wall, tile=0.4)
+    light.add(rail(1.300, 0.0220, 0.0220, 0.004, 24).at(0, 0, 0.1500), "brass")
+    for x in (-0.420, 0.420):
+        light.add(tube(curve([(x, -0.030, 0.0), (x, 0.012, 0.050), (x, 0.022, 0.110), (x, 0.006, 0.150)], 14), 0.0048, 10), "brass")
+        light.add(rod(0.0240, 0.0080, 36, 0.0012).rot(x=pi / 2).at(x, -0.030, 0), "brass")
+    glow = Node("sconce-light", (0, -0.0114, 0.1500), parent=light).add(box(1.270, 0.0020, 0.0120, 0.0008), "bulb", (0.8, 0.8, 0.8))
+    return [node, light, glow]
+
+
+def speaker(wall, side):
+    """A two-way monitor in walnut, turned in towards the listener."""
+    node = Node(f"speaker-{side}", (side * 0.850, TOP, 0.215), (0.0, -side * 0.20, 0.0), wall, tile=0.5)
+    w, h, d, base = 0.205, 0.345, 0.250, 0.012
+    node.add(box(w * 0.86, base, d * 0.86, 0.003).at(0, base / 2, 0), "rubber")
+    node.add(slab(rounded(w, h, 0.004, 3), d, 0.0014).at(0, base + h / 2, -d / 2), "walnut", (1.15, 1.10, 1.05))
+    front = d / 2
+    node.add(slab(rounded(w - 0.016, h - 0.016, 0.003, 3), 0.004, 0.0010).at(0, base + h / 2, front - 0.0020), "satin", (1.3, 1.3, 1.35))
+    face = front + 0.0020
+    # Woofer: rubber roll, pulp cone, a metal plug that points forward
+    low = lambda shape: shape.rot(x=pi / 2).at(0, base + 0.122, face)
+    node.add(low(lathe([(0.0860, 0), (0.0860, 0.0034), (0.0845, 0.0044), (0.0770, 0.0044), (0.0765, 0.0020)], 72)), "gunmetal", (0.8, 0.8, 0.8))
+    node.add(low(lathe([(0.0770, 0.0016), (0.0745, 0.0056), (0.0705, 0.0066), (0.0665, 0.0050), (0.0650, 0.0010)], 72)), "rubber", (1.3, 1.3, 1.3))
+    node.add(low(lathe([(0.0652, 0.0014), (0.0500, -0.0050), (0.0350, -0.0130), (0.0200, -0.0230), (0, -0.0230)], 72)), "print", (0.060, 0.056, 0.054))
+    node.add(low(lathe([(0.0165, -0.0230), (0.0160, -0.0050), (0.0125, 0.0020), (0.0060, 0.0060), (0, 0.0070)], 40)), "brass")
+    for k in range(6):
+        a = k * tau / 6 + 0.26
+        node.add(rod(0.0026, 0.0012, 12).rot(x=pi / 2).at(0.0814 * cos(a), base + 0.122 + 0.0814 * sin(a), face + 0.0044), "ink")
+    # Tweeter in a shallow horn
+    high = lambda shape: shape.rot(x=pi / 2).at(0, base + 0.268, face)
+    node.add(high(lathe([(0.0520, 0), (0.0520, 0.0026), (0.0505, 0.0034), (0.0400, 0.0022), (0.0280, -0.0030), (0.0180, -0.0110), (0.0150, -0.0120)], 64)), "satin", (1.8, 1.8, 1.9))
+    node.add(high(lathe([(0.0150, -0.0120), (0.0142, -0.0060), (0.0110, -0.0010), (0.0060, 0.0018), (0, 0.0026)], 36)), "gunmetal", (0.7, 0.7, 0.75))
+    node.add(quad(0.0230, 0.0030).at(-w / 2 + 0.030, base + 0.018, face + 0.0003), "brass")
+    return node
+
+
+def amplifier(wall):
+    """An integrated amplifier with two needle meters. The page draws their dials and moves the needles."""
+    node = Node("amplifier", (0.010, TOP, 0.205), parent=wall, tile=0.4)
+    w, h, d, y = 0.340, 0.104, 0.250, 0.012
+    node.add(slab(rounded(w - 0.010, d, 0.004, 3), h - 0.004, 0.0014).rot(x=-pi / 2).at(0, y + 0.002, -0.004), "satin", (1.4, 1.4, 1.45))
+    for x in (-0.130, 0.130):
+        for z in (-0.090, 0.095):
+            node.add(lathe([(0.0150, 0), (0.0165, 0.0015), (0.0165, 0.0110), (0.0145, 0.0125), (0, 0.0125)], 28).at(x, 0, z), "gunmetal")
+    front = d / 2 - 0.004
+    node.add(slab(rounded(w, h, 0.0035, 3), 0.0090, 0.0014).at(0, y + h / 2, front - 0.002), "silver", (0.80, 0.78, 0.74))
+    face = front + 0.0070
+    # Vents over the output stage
+    for k in range(24):
+        node.add(box(0.0034, 0.0010, 0.110, 0.0004).at(-0.120 + k * 0.0105, y + h - 0.0018, -0.030), "ink")
+    dial = Node("vu", (0, 0, 0), parent=node)
+    nodes = [node, dial]
+    for k, x in enumerate((-0.1100, -0.0170)):
+        node.add(slab(rounded(0.0860, 0.0560, 0.0030, 3), 0.0016, 0.0005).at(x, y + 0.060, face - 0.0008), "gloss")
+        dial.add(quad(0.0780, 0.0480).at(x, y + 0.060, face + 0.0012), "screen")
+        node.add(slab(rounded(0.0800, 0.0500, 0.0020, 3), 0.0010, 0.0003).at(x, y + 0.060, face + 0.0040), "clear", (0.5, 0.5, 0.5))
+        needle = Node(f"needle-{k}", (x, y + 0.0385, face + 0.0022), parent=node)
+        nodes.append(needle.add(box(0.0007, 0.0400, 0.0003, 0.0001).at(0, 0.0195, 0), "ink"))
+        node.add(rod(0.0042, 0.0010, 20).rot(x=pi / 2).at(x, y + 0.0385, face + 0.0026), "ink")
+    # Volume, and a row of small controls
+    knob = circle(1, 72) * (0.0245 * (1 - 0.018 * (np.arange(72) % 2)))[:, None]
+    node.add(slab(knob, 0.0200, 0.0016).at(0.1150, y + 0.060, face), "silver", (1.0, 0.98, 0.95))
+    node.add(rod(0.0205, 0.0008, 40).rot(x=pi / 2).at(0.1150, y + 0.060, face + 0.0197), "silver", (0.8, 0.78, 0.76))
+    node.add(box(0.0016, 0.0100, 0.0008, 0.0002).rot(z=0.75).at(0.1150 - 0.0115, y + 0.060 + 0.0120, face + 0.0208), "ink")
+    for k in range(5):
+        x = -0.1100 + k * 0.0300
+        if k < 3:
+            node.add(rod(0.0062, 0.0100, 28, 0.0010).rot(x=pi / 2).at(x, y + 0.0165, face), "silver", (0.95, 0.93, 0.9))
+        else:
+            node.add(rod(0.0030, 0.0016, 16).rot(x=pi / 2).at(x, y + 0.0165, face), "gunmetal")
+            node.add(rod(0.0016, 0.0110, 12, 0.0006).rot(x=pi / 2 - 0.35).at(x, y + 0.0165, face), "steel")
+    node.add(rod(0.0060, 0.0030, 28, 0.0008).rot(x=pi / 2).at(-0.1450, y + 0.0165, face), "gunmetal")
+    node.add(rod(0.0017, 0.0012, 14).rot(x=pi / 2).at(-0.1330, y + 0.0165, face), "led", (1.0, 0.36, 0.06))
+    return nodes
+
+
+def turntable(wall):
+    node = Node("deck", (-0.450, TOP, 0.228), parent=wall, tile=0.5)
+    node.add(slab(rounded(0.440, 0.350, 0.012, 6), 0.046, 0.0022).rot(x=-pi / 2).at(0, 0.014, 0), "walnut", (1.05, 1.0, 1.0))
+    node.add(slab(rounded(0.4390, 0.3490, 0.0115, 6), 0.0040, 0.0010).rot(x=-pi / 2).at(0, 0.0563, 0), "satin")
     for x in (-0.180, 0.180):
         for z in (-0.135, 0.135):
             node.add(lathe([(0.0190, 0), (0.0205, 0.0020), (0.0205, 0.0120), (0.0175, 0.0145), (0, 0.0145)], 32).at(x, 0, z), "gunmetal")
@@ -64,15 +159,33 @@ def turntable():
     arm.add(box(0.0022, 0.0040, 0.0022, 0.0003).at(0, -0.0125, ARM - 0.0040), "steel")
     lift = tube(curve([(0.0085, 0.0005, 0.224), (0.0150, 0.0010, 0.226), (0.0200, 0.0040, 0.231)], 10), 0.0009, 6)
     arm.add(lift, "steel")
-    jacket = Node("sleeve", (-1.985, TOP, -0.4080), (-0.055, 0.0, 0.0), tile=0.5)
-    jacket.add(box(0.3150, 0.3150, 0.0035, 0.0008).at(0, 0.1575, 0), "print", (0.35, 0.35, 0.35))
-    front = Node("sleeve-art", (0, 0.1575, 0.0019), parent=jacket).add(quad(0.3130, 0.3130), "cover")
-    return [node, lamp, platter, record, cover, arm, jacket, front]
+    return [node, lamp, platter, record, cover, arm, dust_cover(node, top)]
 
 
-def player():
+def dust_cover(deck, top):
+    """Smoked acrylic, propped open on two spring hinges."""
+    w, d, h, t = 0.432, 0.334, 0.062, 0.0032
+    lid = Node("dust-cover", (0, top + 0.006, -0.170), (-1.12, 0.0, 0.0), deck, tile=0.3)
+    lid.add(slab(rounded(w, d, 0.010, 5), t, 0.0008).rot(x=-pi / 2).at(0, h - t, d / 2), "acrylic")
+    for x in (-w / 2 + t / 2, w / 2 - t / 2):
+        lid.add(box(t, h - t, d - 0.014, 0.0008).at(x, (h - t) / 2, d / 2), "acrylic")
+    for z in (t / 2, d - t / 2):
+        lid.add(box(w - 0.014, h - t, t, 0.0008).at(0, (h - t) / 2, z), "acrylic")
+    # Polished edges catch the light and draw the shape of the lid
+    line = rounded(w - 0.002, d - 0.002, 0.010, 5)
+    line = np.vstack([line, line[:1]])
+    for y in (0.001, h - 0.001):
+        lid.add(tube(np.column_stack([line[:, 0], np.full(len(line), y), d / 2 - line[:, 1]]), 0.0010, 6), "gel", (1.3, 1.3, 1.4))
+    for x in (-0.140, 0.140):
+        deck.add(box(0.034, 0.026, 0.014, 0.002).at(x, top + 0.006, -0.1700), "gunmetal")
+        deck.add(rod(0.0052, 0.040, 18, 0.0008).rot(z=pi / 2).at(x + 0.020, top + 0.012, -0.1640), "steel")
+        lid.add(box(0.026, 0.040, 0.0030, 0.0008).at(x, 0.024, -0.0016), "gunmetal")
+    return lid
+
+
+def player(wall):
     """A top loader. The disc turns under a round window; the display is on the front."""
-    node = Node("player", (-1.330, TOP, -0.120), (0.0, -0.05, 0.0), tile=0.3)
+    node = Node("player", (0.400, TOP, 0.235), parent=wall, tile=0.3)
     w, d, h = 0.2600, 0.2100, 0.0600
     cx, cz, r = -0.045, -0.006, 0.0660
     well = circle(r + 0.0012, 72, cx, -cz)[::-1]
@@ -110,29 +223,87 @@ def player():
     return [node, oled, lamp, disc, print_, lid]
 
 
-def rack():
-    """Eight jewel cases on two ledges. The page fills them in order and pulls one out at a time."""
-    node = Node("rack", (-1.335, TOP, -0.340), tile=0.5)
-    w, rise = 0.640, 0.1500
-    lean = -0.20
+def sleeves(wall):
+    """A shelf for what is playing. The page prints the live cover on the sleeve in the middle."""
+    node = Node("ledge", (-0.470, LEDGE, 0.026), parent=wall, tile=0.5)
+    w = 0.780
+    node.add(rail(w, 0.016, 0.060, 0.0014, 16).at(0, -0.008, 0.030), "walnut", (1.2, 1.15, 1.1))
+    node.add(rail(w, 0.022, 0.0030, 0.0008, 16).at(0, 0.0030, 0.0590), "brass")
+    jacket = Node("sleeve", (-0.300, LEDGE, 0.0640), (-0.070, 0.0, 0.0), wall, tile=0.5)
+    jacket.add(box(0.3150, 0.3150, 0.0035, 0.0008).at(0, 0.1575, 0), "print", (0.35, 0.35, 0.35))
+    front = Node("sleeve-art", (0, 0.1575, 0.0019), parent=jacket).add(quad(0.3130, 0.3130), "cover")
+    # A second sleeve with a printed sun and bars
+    lean = lambda shape: shape.rot(x=-0.075).at(-0.200, 0, 0.0320)
+    ink, sand, rust = (0.045, 0.050, 0.075), (0.62, 0.54, 0.40), (0.55, 0.13, 0.045)
+    node.add(lean(box(0.3150, 0.3150, 0.0035, 0.0008).at(0, 0.1575, 0)), "print", sand)
+    sheet = lambda shape, z=0.0020: lean(shape.at(0, 0.1575, z))
+    node.add(sheet(slab(circle(0.0880, 64, 0, 0.036), 0.0001, back=False)), "print", rust)
+    for k in range(7):
+        node.add(sheet(quad(0.3130, 0.0030 + k * 0.0032).at(0, 0.0340 - k * 0.0230 - k * k * 0.0006), 0.0024), "print", ink)
+    node.add(sheet(text("NIGHT DRIVE", 0.0110, 0.012, "LEFT", 1.35).at(-0.1400, 0.1360), 0.0024), "print", ink)
+    return [node, jacket, front]
+
+
+def crate(wall):
+    """A crate of records on the floor, half pulled out for the evening."""
+    node = Node("crate", (-0.600, FLOOR, 0.720), (0.0, 0.16, 0.0), wall, tile=0.5)
+    w, d, h, t = 0.365, 0.420, 0.270, 0.014
+    for side in (-1, 1):
+        for k in range(3):
+            node.add(box(t, 0.080, d, 0.0016).at(side * (w / 2 - t / 2), 0.048 + k * 0.093, 0), "walnut", (1.7, 1.55, 1.35))
+            node.add(box(w - 2 * t, 0.080, t, 0.0016).at(0, 0.048 + k * 0.093, side * (d / 2 - t / 2)), "walnut", (1.75, 1.6, 1.4))
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            node.add(bar(0.020, h, 0.020, 0.001, 4).at(sx * (w / 2 - 0.024), 0.006, sz * (d / 2 - 0.024)), "walnut", (1.4, 1.3, 1.2))
+    node.add(box(w - 0.030, 0.010, d - 0.030, 0.001).at(0, 0.018, 0), "walnut", (1.2, 1.1, 1.0))
+    node.add(slab(rounded(0.092, 0.026, 0.013, 5), 0.0006).at(0, 0.236, d / 2 + 0.0002), "ink")
+    rng = np.random.default_rng(31)
+    z = -d / 2 + 0.030
+    k = 0
+    while z < d / 2 - 0.040:
+        tone = CLOTH[rng.integers(len(CLOTH))] * rng.uniform(0.7, 1.1)
+        lean = -0.10 + 0.24 * (z / d + 0.5)
+        node.add(block(0.3140, 0.3140, 0.0034).at(0, 0.157, 0).rot(x=lean).at(rng.uniform(-0.004, 0.004), 0.024 + 0.004 * rng.random(), z), "print", tuple(tone))
+        z += rng.uniform(0.0050, 0.0085)
+        k += 1
+    last = lambda shape: shape.at(0, 0.157, 0.0022).rot(x=lean).at(0, 0.026, z - 0.006)
+    node.add(last(quad(0.3100, 0.3100)), "print", (0.10, 0.20, 0.20))
+    for k in range(6):
+        node.add(last(slab(circle(0.130 - k * 0.022, 48, 0.030, 0.050), 0.0001, back=False).at(z=0.0004 + k * 0.0002)), "print", ((0.62, 0.56, 0.42), (0.10, 0.20, 0.20))[k % 2])
+    return node
+
+
+def rack(wall):
+    """Eight jewel cases on two steel ledges. The page fills them in order and pulls one out at a time."""
+    node = Node("rack", (0.420, LEDGE - 0.022, 0.026), parent=wall, tile=0.5)
+    w, rise = 0.690, 0.1720
+    lean = -0.13
     for x in (-w / 2, w / 2):
-        side = soften([(-0.050, 0), (0.060, 0), (0.060, 0.012), (-0.014, 0.310), (-0.050, 0.310)], [0.002, 0.002, 0.004, 0.010, 0.004], 3)
-        node.add(slab(side, 0.0120, 0.0010).rot(y=-pi / 2).at(x + 0.006, 0, 0), "walnut")
+        side = soften([(0, 0), (0.072, 0), (0.072, 0.016), (0.030, 0.330), (0, 0.330)], [0.002, 0.004, 0.006, 0.010, 0.002], 3)
+        node.add(slab(side, 0.0120, 0.0010).rot(y=-pi / 2).at(x + 0.006, 0, 0), "walnut", (1.2, 1.15, 1.1))
     cases = []
     for tier in range(2):
-        y, z = 0.0140 + tier * rise, 0.0370 - tier * 0.0400
-        node.add(box(w - 0.0125, 0.0050, 0.0340, 0.0008).at(0, y, z), "gunmetal")
-        node.add(box(w - 0.0125, 0.0120, 0.0024, 0.0006).at(0, y + 0.0050, z + 0.0170), "gunmetal")
-        node.add(rod(0.0030, w - 0.0120, 14).rot(z=pi / 2).at(w / 2 - 0.006, y + 0.0900, z - 0.0330), "gunmetal")
+        y, z = 0.0120 + tier * rise, 0.0480 - tier * 0.0160
+        node.add(rail(w - 0.0125, 0.0040, 0.0400, 0.0008, 14).at(0, y, z - 0.004), "brass", (0.8, 0.8, 0.8))
+        node.add(rail(w - 0.0125, 0.0120, 0.0024, 0.0006, 14).at(0, y + 0.0050, z + 0.0160), "brass", (0.8, 0.8, 0.8))
         for k in range(4):
-            case = Node(f"cd-{tier * 4 + k}", (-0.2310 + k * 0.1540, y + 0.0028, z + 0.0040), (lean, 0.0, 0.0), node, tile=0.2)
-            case.add(box(0.1420, 0.1250, 0.0098, 0.0009).at(0, 0.0625, 0), "gloss", (2.2, 2.2, 2.5))
-            ribs = [box(0.0011, 0.1180, 0.0006, 0.0002).at(-0.0692 + i * 0.0021, 0.0625, 0.0050) for i in range(5)]
-            case.add(join(*ribs), "gloss", (3.5, 3.5, 4.0))
-            art = Node(f"cd-art-{tier * 4 + k}", (0.0060, 0.0625, 0.00505), parent=case).add(quad(0.1240, 0.1210), "cover")
+            case = Node(f"cd-{tier * 4 + k}", (-0.2475 + k * 0.1650, y + 0.0024, z + 0.0040), (lean, 0.0, 0.0), node, tile=0.2)
+            # The booklet lies on the black tray, under a clear lid that catches the light
+            case.add(box(0.1410, 0.1240, 0.0062, 0.0008).at(0, 0.0625, -0.0016), "gloss", (2.0, 2.0, 2.2))
+            for i in range(9):
+                case.add(box(0.0011, 0.1180, 0.0007, 0.0002).at(-0.0688 + i * 0.0014, 0.0625, 0.0018), "gloss", (3.6, 3.6, 4.0))
+            case.add(slab(rounded(0.1420, 0.1250, 0.0012, 2), 0.0014, 0.0005).at(0, 0.0625, 0.0042), "clear")
+            for y_ in (0.0008, 0.1242):
+                case.add(box(0.1420, 0.0014, 0.0090, 0.0004).at(0, y_, 0.0006), "clear", (1.6, 1.6, 1.7))
+            for x_ in (-0.0702, 0.0702):
+                case.add(box(0.0014, 0.1230, 0.0090, 0.0004).at(x_, 0.0625, 0.0006), "clear", (1.6, 1.6, 1.7))
+            for y_ in (0.030, 0.095):
+                case.add(box(0.0016, 0.0090, 0.0010, 0.0002).at(0.0690, y_, 0.0034), "clear", (2, 2, 2))
+            art = Node(f"cd-art-{tier * 4 + k}", (0.0060, 0.0625, 0.0024), parent=case).add(quad(0.1240, 0.1210), "cover")
             cases += [case, art]
     return [node, *cases]
 
 
 def make():
-    return [*turntable(), *player(), *rack()]
+    wall = frame("music", "music")
+    return [wall, *credenza(wall), *slats(wall), speaker(wall, -1), speaker(wall, 1), *amplifier(wall), *turntable(wall), *player(wall), *sleeves(wall), crate(wall), *rack(wall)]

@@ -3,7 +3,7 @@ from math import cos, pi, sin, tau
 
 import numpy as np
 
-from kit import (Node, Shape, box, circle, curve, grid, inset, join, lathe, paint, quad, ring, rod, rounded, screw, slab, soften,
+from kit import (Node, Shape, box, circle, curve, join, lathe, paint, quad, ring, rod, rounded, screw, slab, soften, 
                  text, tube)
 
 W, H, D = 0.370, 0.288, 0.186
@@ -15,12 +15,17 @@ TRAY = BACK + 0.024
 MAGENTA, VIOLET, BLUE, CYAN = (1.0, 0.06, 0.62), (0.42, 0.10, 1.0), (0.10, 0.22, 1.0), (0.02, 0.80, 0.95)
 
 
-def spectrum(t):
-    """The case's own rainbow: violet, blue, cyan, violet, magenta and round again."""
-    stops = np.array([VIOLET, BLUE, CYAN, (0.10, 0.45, 1.0), VIOLET, MAGENTA])
-    t = (np.asarray(t) % 1) * len(stops)
-    i = np.floor(t).astype(int)
-    return stops[i % len(stops)] * (1 - (t - i))[..., None] + stops[(i + 1) % len(stops)] * (t - i)[..., None]
+def rim(p):
+    """The light round a fan: cyan that deepens to blue on one side."""
+    share = 0.5 + 0.5 * np.sin(np.arctan2(p[:, 1], p[:, 0]) + 0.6)
+    return np.outer(share, (0.02, 0.80, 1.0)) + np.outer(1 - share, (0.10, 0.34, 1.0))
+
+
+def sail(size):
+    """Three sails, the maker's mark, on the plane z = 0."""
+    strokes = [((-0.0052, -0.0030), (0.0010, -0.0036), (-0.0022, 0.0002)), ((-0.0040, 0.0006), (0.0034, -0.0036), (-0.0002, 0.0026)),
+               ((-0.0020, 0.0032), (0.0060, -0.0034), (0.0024, 0.0052))]
+    return [slab(np.array([a, b, ((b[0] + c[0]) / 2 + 0.0004, (b[1] + c[1]) / 2 + 0.0004), c]) * size, 0.0004) for a, b, c in strokes]
 
 
 def pixels(w, h, pitch, hole, keep, depth=0.0016, margin=0.006, corner=0.012):
@@ -75,7 +80,9 @@ def board(node):
     node.add(slab(side, 0.017, 0.0012).at(x0 + 0.010, 0.112, top), "graphite")
     for k in range(9):
         node.add(box(0.030, 0.0009, 0.0006, 0.0001).rot(z=0.86).at(x0 + 0.025 + 0.0008 * (k % 2), 0.126 + k * 0.0115, top + 0.0172), "black")
-    node.add(text("msi", 0.0062, 0.0003, shear=0.2).rot(z=-0.72).at(x0 + 0.027, 0.140, top + 0.0178), "print", (0.75, 0.75, 0.8))
+    plate = np.array([(0.0020, 0.0220), (0.0300, 0.0020), (0.0300, 0.0300), (0.0020, 0.0500)])
+    node.add(slab(plate, 0.0008, 0.0002).at(x0 + 0.010, 0.114, top + 0.0168), "gunmetal", (0.95, 0.95, 1.0))
+    node.add(text("MSI", 0.0088, 0.0005, shear=0.15, spacing=0.95).rot(z=-0.62).at(x0 + 0.0262, 0.1400, top + 0.0179), "print", (0.82, 0.82, 0.86))
     for k in range(5):
         node.add(box(0.0028, 0.082, 0.017, 0.0005).at(x0 + 0.044 + k * 0.0040, 0.176, top + 0.0085), "black")
     node.add(slab(rounded(0.090, 0.018, 0.002, 2), 0.022, 0.001).at(x0 + 0.085, 0.247, top), "graphite")
@@ -130,79 +137,78 @@ def board(node):
 
 
 def cooler(node, top):
-    """The pump block and the two braided tubes that run round it to the radiator."""
-    x, y = -0.048, 0.163
-    face = 0.031
-    block = rounded(0.056, 0.056, 0.0125, 6)
-    node.add(slab(block, 0.040, 0.0030).at(x, y, top + 0.010), "satin")
-    node.add(slab(rounded(0.070, 0.070, 0.012, 3), 0.004, 0.0006).at(x, y, top + 0.005), "graphite")
-    node.add(lathe([(0.0268, 0), (0.0268, 0.0030), (0.0258, 0.0040), (0.0252, 0.0040), (0.0250, 0.0022)], 72).rot(x=pi / 2).at(x, y, top + 0.049), "satin")
+    """The pump, and the two braided tubes that leave it on the left, hang in a loop and climb to the radiator."""
+    x, y = -0.050, 0.170
+    node.add(slab(rounded(0.074, 0.074, 0.0240, 8), 0.040, 0.0040).at(x, y, top + 0.010), "satin")
+    node.add(slab(rounded(0.060, 0.098, 0.006, 3), 0.004, 0.0006).at(x, y, top + 0.005), "graphite")
+    node.add(lathe([(0.0335, 0), (0.0335, 0.0030), (0.0325, 0.0042), (0.0312, 0.0042), (0.0308, 0.0022)], 80).rot(x=pi / 2).at(x, y, top + 0.049), "satin")
     for sx in (-1, 1):
         for sy in (-1, 1):
-            for part in screw(0.0042, 0.012):
-                node.add(part.at(x + sx * 0.0345, y + sy * 0.0375, top + 0.006), "steel")
-    z = top + face + 0.0010
+            for part in screw(0.0046, 0.014):
+                node.add(part.at(x + sx * 0.0270, y + sy * 0.0445, top + 0.006), "steel")
+    z = top + 0.032
+    pair = []
     for k in range(2):
-        s = k * 0.0128
-        path = curve([(x - 0.022, y - 0.004 - s * 0.7, z - 0.006 + k * 0.001), (x - 0.040 - s * 0.2, y - 0.004 - s, z - 0.001),
-                      (x - 0.053 - s * 0.35, y - 0.022 - s * 0.6, z + 0.007), (x - 0.044 - s * 0.35, y - 0.052 - s * 0.7, z + 0.016),
-                      (x - 0.012, y - 0.071 - s, z + 0.022), (x + 0.034, y - 0.069 - s, z + 0.022),
-                      (x + 0.088 + s * 0.4, y - 0.040 - s * 0.7, z + 0.016), (x + 0.118 + s * 0.7, y + 0.004 - s * 0.2, z + 0.008),
-                      (x + 0.134 + s * 0.8, y + 0.046, z + 0.002), (x + 0.140 + s, y + 0.078, z - 0.004)], 72)
-        node.add(tube(path, 0.0060, 12, 0.0165), "sleeving", (0.085, 0.085, 0.095))
-    node.add(box(0.012, 0.030, 0.0155, 0.002).rot(z=0.62).at(x + 0.099, y - 0.034, z + 0.0145), "black")
+        s, near = k * 0.0068, k * 0.0092
+        path = curve([(x - 0.030, y + 0.004 - s, z - 0.008 + near), (x - 0.044 - s * 0.4, y - 0.002 - s, z - 0.004 + near), (x - 0.050 - s * 0.6, y - 0.018 - s * 0.6, z + 0.004 + near),
+                      (x - 0.038 - s * 0.6, y - 0.042 - s, z + 0.013 + near), (x - 0.008, y - 0.0600 - s, z + 0.018 + near), (x + 0.026, y - 0.0640 - s, z + 0.019 + near),
+                      (x + 0.060 + s * 0.4, y - 0.0560 - s * 0.9, z + 0.018 + near), (x + 0.090 + s * 0.7, y - 0.0340 - s * 0.6, z + 0.015 + near), (x + 0.115 + s, y + 0.0040, z + 0.011 + near),
+                      (x + 0.130 + s, y + 0.046, z + 0.007 + near), (x + 0.139 + s, y + 0.082, z + 0.003 + near), (x + 0.143 + s, y + 0.112, z + near)], 96)
+        node.add(tube(path, 0.0056, 12, 0.0165), "sleeving", (0.030, 0.030, 0.034))
+        pair.append(path)
+    # Velcro holds the pair together at the bottom of the loop and on the way up
+    middle = (pair[0] + pair[1]) / 2
+    for at in (44, 72):
+        node.add(tube(middle[at:at + 5], 0.0120, 24), "print", (0.036, 0.036, 0.040))
+        node.add(tube(middle[at + 3:at + 5], 0.0123, 24), "print", (0.062, 0.062, 0.068))
     return x, y, top + 0.0512
 
 
 def graphics(node):
     """The Gigabyte card, flat along the bottom with its fins to the glass."""
-    x0, x1, z1 = LEFT + 0.022, 0.137, 0.066
+    x0, x1, z1 = LEFT + 0.015, 0.112, 0.066
     middle, length = (x0 + x1) / 2, x1 - x0
     z0 = TRAY + 0.010
     depth = z1 - z0
     node.add(box(length, 0.0024, depth, 0.0006).at(middle, 0.1035, (z0 + z1) / 2), "graphite")
     # The backplate folds over the edge and is notched for the power sockets.
-    fold = soften([(x0, 0.0915), (-0.045, 0.0915), (-0.040, 0.0955), (0.006, 0.0955), (0.010, 0.0925), (x1, 0.0925), (x1, 0.1040), (x0, 0.1040)], 0.0008, 2)
-    node.add(slab(fold, 0.0018, 0.0004).at(z=z1), "gunmetal", (0.55, 0.55, 0.65))
+    fold = soften([(x0, 0.0915), (-0.062, 0.0915), (-0.057, 0.0955), (-0.034, 0.0955), (-0.030, 0.0925), (x1, 0.0925), (x1, 0.1040), (x0, 0.1040)], 0.0008, 2)
+    node.add(slab(fold, 0.0018, 0.0004).at(z=z1), "gunmetal", (1.05, 1.05, 1.15))
     for k in range(5):
         node.add(rod(0.0022, 0.0009, 14).at(x0 + 0.03 + k * 0.056, 0.1046, z1 - 0.024 - 0.03 * (k % 2)), "steel", (0.6, 0.6, 0.65))
     node.add(box(length - 0.010, 0.030, depth - 0.018, 0.001).at(middle, 0.0755, (z0 + z1) / 2 - 0.007), "matte", (0.3, 0.3, 0.3))
-    for a, b in ((x0 + 0.010, -0.052), (-0.030, x1 - 0.014)):
+    for a, b in ((x0 + 0.010, -0.058), (-0.040, x1 - 0.010)):
         count = int((b - a) / 0.00215)
         for k in range(count):
-            node.add(box(0.00042, 0.0275, 0.020, 0.0001).at(a + (k + 0.5) * (b - a) / count, 0.0765, z1 - 0.0098), "fins")
+            node.add(box(0.00042, 0.0275, 0.020, 0.0001).at(a + (k + 0.5) * (b - a) / count, 0.0765, z1 - 0.0098), "fins", (0.6, 0.62, 0.7))
         for y in (0.0660, 0.0765, 0.0860):
             node.add(box(b - a, 0.0009, 0.0006, 0.0001).at((a + b) / 2, y, z1 + 0.0002), "fins", (0.7, 0.7, 0.75))
     for y in (0.069, 0.081):
-        node.add(rod(0.0032, 0.030, 14).rot(z=pi / 2).at(-0.027, y, z1 - 0.008), "steel", (0.85, 0.6, 0.45))
-    # The shroud: a long blade with a kink, the names, and the light bar
-    shroud = soften([(x0, 0.0395), (x1 + 0.004, 0.0395), (x1 + 0.004, 0.049), (x1 - 0.022, 0.0625), (0.060, 0.0625), (0.052, 0.0600),
-                     (-0.030, 0.0600), (-0.040, 0.0625), (x0, 0.0625)], 0.001, 2)
+        node.add(rod(0.0032, 0.030, 14).rot(z=pi / 2).at(-0.049, y, z1 - 0.008), "steel", (0.85, 0.6, 0.45))
+    # The shroud: a dark blade, a raised lip with the names, and a pale strut that braces each end
+    shroud = soften([(x0, 0.0395), (x1, 0.0395), (x1, 0.0520), (x1 - 0.016, 0.0625), (-0.030, 0.0625), (-0.040, 0.0600), (-0.056, 0.0600), (-0.066, 0.0625), (x0, 0.0625)], 0.001, 2)
     node.add(slab(shroud, depth, 0.0010).at(z=z0 + 0.002), "satin")
-    for side, (a, b) in enumerate((((x0, 0.0560), (x0 + 0.040, 0.0420)), ((x1 + 0.004, 0.0600), (x1 - 0.052, 0.0410)))):
-        s = 1 if side == 0 else -1
-        plate = np.array([a, (a[0], b[1] - 0.0015), (b[0], b[1] - 0.0015)])
-        if s < 0:
-            plate = plate[::-1]
-        node.add(slab(soften(plate, 0.0008, 2), 0.0014, 0.0003).at(z=z1 + 0.0018), "gunmetal", (0.75, 0.76, 0.85))
-    node.add(text("RADEON", 0.0074, 0.0002, spacing=1.16).at(x0 + 0.079, 0.0508, z1 + 0.0022), "print", (0.42, 0.42, 0.46))
-    node.add(text("GIGABYTE", 0.0062, 0.0003, spacing=1.06).at(0.0165, 0.0508, z1 + 0.0022), "print", (0.42, 0.42, 0.46))
+    face = z1 + 0.0018
+    for strut in ([(x0, 0.0690), (x0, 0.0540), (x0 + 0.0230, 0.0385), (x0 + 0.0420, 0.0385)], [(x1, 0.0540), (x1, 0.0700), (x1 - 0.0100, 0.0700), (x1 - 0.0480, 0.0385), (x1 - 0.0220, 0.0385)]):
+        node.add(slab(soften(strut, 0.0008, 2), 0.0018, 0.0004).at(z=face), "gunmetal", (1.45, 1.47, 1.60))
+    lip = soften([(-0.0840, 0.0388), (0.0600, 0.0388), (0.0730, 0.0560), (-0.0700, 0.0560)], 0.0010, 2)
+    node.add(slab(lip, 0.0024, 0.0008).at(z=face - 0.0010), "graphite", (0.80, 0.80, 0.88))
+    node.add(text("RADEON", 0.0074, 0.0002, spacing=1.10).at(x0 + 0.0640, 0.0500, face + 0.0004), "print", (0.55, 0.55, 0.60))
+    node.add(text("GIGABYTE", 0.0058, 0.0003, spacing=1.06).at(-0.0180, 0.0474, face + 0.0018), "print", (0.62, 0.62, 0.66))
+    node.add(slab(np.array([(0.0110, 0.0428), (0.0530, 0.0428), (0.0600, 0.0522), (0.0180, 0.0522)]), 0.0006).at(z=face + 0.0012), "gloss")
     lean = 0.0045
-    for a, b in ((0.0600, 0.0885), (0.0912, 0.0962)):
-        bar = np.array([(a, 0.0475), (b, 0.0475), (b + lean, 0.0535), (a + lean, 0.0535)])
-        node.add(slab(bar, 0.0010).at(z=z1 + 0.0018), "led", (0.86, 0.30, 1.0))
-    node.add(slab(np.array([(0.0565, 0.0455), (0.0985, 0.0455), (0.1045, 0.0555), (0.0610, 0.0555)]), 0.0006).at(z=z1 + 0.0014), "gloss")
+    for a, b in ((0.0170, 0.0425), (0.0452, 0.0480), (0.0504, 0.0522)):
+        node.add(slab(np.array([(a, 0.0446), (b, 0.0446), (b + lean, 0.0504), (a + lean, 0.0504)]), 0.0010).at(z=face + 0.0014), "led", (0.86, 0.34, 1.0))
 
-    # Sleeved leads fold over the edge, side by side, held by two combs
-    for k in range(12):
-        x = 0.0125 + k * 0.00415
-        s = k / 11
-        path = curve([(x, 0.0985, z1 - 0.012), (x - 0.0005, 0.0965, z1 + 0.0055), (x + 0.001, 0.1070, z1 + 0.0105),
-                      (x + 0.005 + 0.004 * s, 0.1200 + 0.003 * s, z1 + 0.0020), (x + 0.014 + 0.012 * s, 0.1265 + 0.002 * s, z1 - 0.018),
-                      (x + 0.034 + 0.016 * s, 0.1225, z1 - 0.040), (x + 0.062 + 0.014 * s, 0.1120, z1 - 0.060)], 22)
-        node.add(tube(path, 0.00205, 8, 0.0085), "sleeving", (0.23, 0.23, 0.26) if k % 4 != 1 else (0.13, 0.13, 0.15))
-    node.add(box(0.0520, 0.0034, 0.0066, 0.0008).rot(x=-0.15).at(0.0362, 0.1075, z1 + 0.0098), "gel", (0.25, 0.25, 0.3))
-    node.add(box(0.0530, 0.0066, 0.0100, 0.0008).at(0.0355, 0.0965, z1 - 0.009), "matte")
+    # Three flat runs of sleeved wire plug into the edge, stand up off the glass side and bend away to the supply
+    for run, x in enumerate((-0.0140, 0.0105, 0.0350)):
+        node.add(box(0.0205, 0.0100, 0.0120, 0.0008).at(x, 0.0790, z1 - 0.002), "matte")
+        for k in range(4):
+            a, late = x + (k - 1.5) * 0.0048, 0.0028 * (3 - k) + 0.004 * run
+            path = curve([(a, 0.0790, z1 + 0.002), (a + 0.0006, 0.0800, z1 + 0.0125), (a + 0.0060, 0.0930, z1 + 0.0170), (a + 0.0170, 0.1110 + late * 0.5, z1 + 0.0120),
+                          (a + 0.0350, 0.1215 + late, z1 - 0.004), (a + 0.0620, 0.1210 + late, z1 - 0.024), (0.1040, 0.1130 + late, z1 - 0.044)], 24)
+            node.add(tube(path, 0.00215, 8, 0.0085), "sleeving", (0.021, 0.021, 0.023))
+        node.add(box(0.0200, 0.0034, 0.0064, 0.0008).rot(x=-0.35, z=-0.28).at(x + 0.0054, 0.0922, z1 + 0.0168), "gel", (0.10, 0.10, 0.12))
 
 
 def shell(node):
@@ -242,6 +248,8 @@ def shell(node):
     for x in (LEFT + 0.050, RIGHT - 0.050):
         for z in (-0.060, 0.060):
             node.add(rod(0.0105, 0.008, 28, 0.0012).at(x, 0, z), "rubber")
+    # A strip behind the border of the glass lights the parts and is not seen itself
+    node.add(box(W - 0.090, 0.0024, 0.0050, 0.0008).at(-0.020, FEET + H - 0.0055, FRONT - 0.0060), "led", (1.25, 1.05, 1.60))
     # Sockets on the front edge
     for k, (h, r) in enumerate(((0.0095, 0.0016), (0.0140, 0.0010), (0.0068, 0.0034))):
         node.add(slab(rounded(0.0052 if k < 2 else 0.0068, h, r, 4), 0.0008, 0.0002).rot(y=pi / 2).at(RIGHT - 0.0001, FEET + 0.030 + k * 0.021, FRONT - 0.034), "ink")
@@ -250,15 +258,32 @@ def shell(node):
 
 
 def supply(node):
-    """The power supply stands behind the front panel, with the case's pixel bracket before it."""
-    node.add(box(0.066, 0.150, 0.125, 0.002).at(RIGHT - 0.040, FEET + 0.196, -0.012), "matte", (0.8, 0.8, 0.9))
-    node.add(quad(0.040, 0.052).at(RIGHT - 0.045, FEET + 0.180, 0.0508), "print", (0.09, 0.09, 0.11))
-    for k in range(7):
-        node.add(quad(0.030 - 0.004 * (k % 3), 0.0011).at(RIGHT - 0.0485, FEET + 0.198 - k * 0.0045, 0.0511), "print", (0.32, 0.32, 0.36))
+    """The power supply on end, the black plate that covers it, and the leads that nobody needed tucked in below."""
+    x, y, face = 0.1300, FEET + 0.1660, 0.0500
+    node.add(box(0.066, 0.156, 0.125, 0.002).at(x, y, face - 0.0625), "matte", (1.3, 1.3, 1.4))
+    for k in range(8):
+        node.add(box(0.0014, 0.0300, 0.0008, 0.0003).rot(z=0.62).at(x - 0.0160 + k * 0.0036, y + 0.0420 - k * 0.0046, face + 0.0003), "graphite", (1.4, 1.4, 1.5))
+    node.add(quad(0.0010, 0.0950).at(x - 0.0270, y - 0.010, face + 0.0003), "print", (0.40, 0.32, 0.12))
+    node.add(quad(0.070, 0.060).rot(y=-pi / 2).at(x - 0.0333, y - 0.030, face - 0.045), "print", (0.36, 0.35, 0.37))
+    for k in range(6):
+        node.add(quad(0.052 - 0.007 * (k % 3), 0.0022).rot(y=-pi / 2).at(x - 0.0335, y - 0.010 - k * 0.0072, face - 0.045), "print", (0.07, 0.07, 0.08))
+    # The plate steps back to the right below the supply, on an angled cut
+    a, b, top, low = 0.1270, RIGHT - 0.0050, FEET + H - 0.0040, FEET + 0.0080
+    outline = [(b, low), (b, top), (a, top), (a, 0.1290), (a + 0.0040, 0.1230), (a + 0.0190, 0.1130), (a + 0.0225, 0.1060), (a + 0.0225, low + 0.0090), (a + 0.0130, low + 0.0060), (a + 0.0130, low)]
+    spots = [(px, py) for px in (0.1376, 0.1644) for py in (0.2850, 0.2710, 0.2480, 0.2225)]
+    node.add(slab(outline, 0.0020, 0.0006, [circle(0.0024, 16, *at)[::-1] for at in spots]).at(z=FRONT - 0.0110), "matte", (1.2, 1.2, 1.25))
+    for k, (px, py) in enumerate(spots):
+        node.add(ring(0.0028, 0.0006, 20, 6).at(px, py, FRONT - 0.0090), "graphite")
+        if k % 3 == 0:
+            node.add(rod(0.0022, 0.0012, 16, 0.0003).rot(x=pi / 2).at(px, py, FRONT - 0.0100), "steel", (0.5, 0.5, 0.55))
     rng = np.random.default_rng(12)
-    gone = rng.random((40, 40))
-    bracket = pixels(0.0585, H - 0.040, 0.0122, 0.0094, lambda i, j, nx, ny: i > 0 or gone[i, j] > 0.45, margin=0.004, corner=0.003)
-    node.add(bracket.at(RIGHT - 0.0435, FEET + H / 2 - 0.006, FRONT - 0.020), "matte", (1.5, 1.5, 1.7))
+    for k in range(13):
+        around = np.linspace(0, tau, 23)
+        wide, tall = rng.uniform(0.012, 0.022), rng.uniform(0.026, 0.037)
+        lie = rng.uniform(-0.25, 0.25)
+        px, py = wide * np.cos(around), tall * np.sin(around)
+        loop = np.column_stack([0.1240 + rng.uniform(-0.004, 0.006) + px * cos(lie) - py * sin(lie), 0.0590 + rng.uniform(-0.004, 0.004) + px * sin(lie) + py * cos(lie), 0.0300 + k * 0.0032 + 0.004 * np.sin(2 * around + k)])
+        node.add(tube(loop, 0.0020, 6, 0.0085), "sleeving", (0.030, 0.030, 0.034))
 
 
 def make():
@@ -273,28 +298,37 @@ def make():
     nodes = [rig]
     # One fan on the back wall, two under the radiator. Each light ring turns, which moves the colours round it.
     spots = [((LEFT + 0.006, FEET + 0.163, 0.022), (0.0, pi / 2, 0.0)),
-             ((LEFT + 0.090, FEET + H - 0.031, 0.018), (pi / 2, 0.0, 0.0)),
-             ((LEFT + 0.211, FEET + H - 0.031, 0.018), (pi / 2, 0.0, 0.0))]
+             ((LEFT + 0.090, FEET + H - 0.0205, 0.018), (pi / 2, 0.0, 0.0)),
+             ((LEFT + 0.211, FEET + H - 0.0205, 0.018), (pi / 2, 0.0, 0.0))]
     for k, (spot, facing) in enumerate(spots):
         rig.add(frame.rot(*facing).at(*spot), "satin")
         blades = Node(f"fan-{k}", spot, facing, rig, tile=0.2).add(rotor, "satin", (0.8, 0.8, 0.9))
         light = Node(f"halo-{k}", spot, facing, rig).add(
-            halo, "led", paint(halo, lambda p: spectrum(np.arctan2(p[:, 1], p[:, 0]) / tau + k * 0.23)))
+            halo, "led", paint(halo, rim))
+        if k:
+            light.add(rod(0.0105, 0.0006, 28).rot(x=pi / 2).at(z=0.0226), "led", (0.13, 0.05, 0.42))
         nodes += [blades, light]
-    rig.add(box(0.262, 0.026, 0.120, 0.002).at(LEFT + 0.158, FEET + H - 0.0165, 0.018), "matte")
+    # The radiator, its end tank and the mark on its face
+    rad, face = FEET + H - 0.0115, 0.0800
+    rig.add(box(0.272, 0.0170, 0.1240, 0.0022).at(LEFT + 0.1560, rad, face - 0.0620), "matte", (0.42, 0.42, 0.45))
+    rig.add(box(0.0210, 0.0176, 0.1250, 0.0026).at(LEFT + 0.2810, rad, face - 0.0620), "matte", (0.55, 0.55, 0.60))
+    for part in sail(1.05):
+        rig.add(part.at(LEFT + 0.1400, rad - 0.0032, face), "print", (0.80, 0.82, 0.86))
+    # The sides of its two fans: ribs, and a plate in the middle
+    for hub in (LEFT + 0.090, LEFT + 0.211):
+        rig.add(box(0.0240, 0.0190, 0.0030, 0.0008).at(hub, FEET + H - 0.0330, 0.0770), "satin", (0.60, 0.60, 0.64))
+        for s in (-1, 1):
+            for k in range(3):
+                rig.add(box(0.0360, 0.0014, 0.0030, 0.0004).rot(z=s * 0.05 * (k - 1)).at(hub + s * 0.0310, FEET + H - 0.0270 - 0.0060 * k, 0.0765), "satin", (1.15, 1.15, 1.2))
 
-    nodes.append(Node("pump", (x, y, z), parent=rig).add(quad(0.0512, 0.0512), "pump"))
-    # A sail in three strokes on the black centre of the cap
-    crest = [((-0.0052, -0.0030), (0.0010, -0.0036), (-0.0022, 0.0002)), ((-0.0040, 0.0006), (0.0034, -0.0036), (-0.0002, 0.0026)),
-             ((-0.0020, 0.0032), (0.0060, -0.0034), (0.0024, 0.0052))]
-    for a, b, c in crest:
-        sail = np.array([a, b, ((b[0] + c[0]) / 2 + 0.0004, (b[1] + c[1]) / 2 + 0.0004), c])
-        rig.add(slab(sail, 0.0004).at(x, y, z + 0.0006), "led", (0.95, 0.92, 1.0))
+    nodes.append(Node("pump", (x, y, z), parent=rig).add(quad(0.0630, 0.0630), "pump"))
+    for part in sail(1.3):
+        rig.add(part.at(x, y, z + 0.0006), "led", (0.95, 0.92, 1.0))
 
     # Tempered glass with a printed black border, held by four thumbscrews
     pane = Node("rig-glass", parent=rig, tile=0.2)
     outline = rounded(W, H, 0.015, 8)
-    window = rounded(W * 0.850, H * 0.800, 0.004, 3, -W * 0.012, H * 0.002)
+    window = rounded(W - 0.026, H - 0.020, 0.005, 3)
     rig.add(slab(outline, 0.0010, 0, [window[::-1]]).at(0, FEET + H / 2, FRONT - 0.0002), "gloss")
     pane.add(slab(outline, 0.0036, 0.0008, back=False).at(0, FEET + H / 2, FRONT + 0.0010), "glass")
     for sx in (-1, 1):

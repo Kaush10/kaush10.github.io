@@ -8,7 +8,7 @@ from math import cos, pi, sin, tau
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
 
 
@@ -141,15 +141,21 @@ def box(w, h, d, r=0.0008):
                     s[axis], s[a], s[b] = along, sa, sb
                     return index[(face, *s)]
                 quad = (corner(a, -1), corner(b, -1), corner(b, 1), corner(a, 1))
-                f.append(quad if sa * sb < 0 else quad[::-1])
+                f.append(quad if sa * sb > 0 else quad[::-1])
     for s in np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).T.reshape(-1, 3):
         tri = tuple(index[(axis, *s)] for axis in range(3))
         f.append(tri if s.prod() > 0 else tri[::-1])
     return Shape(np.array(v), f)
 
 
+def block(w, h, d):
+    """Six plain faces, for things that come by the hundred."""
+    v = np.array([(x, y, z) for z in (-d, d) for y in (-h, h) for x in (-w, w)]) / 2
+    return Shape(v, [(4, 5, 7, 6), (1, 0, 2, 3), (5, 1, 3, 7), (0, 4, 6, 2), (6, 7, 3, 2), (0, 1, 5, 4)])
+
+
 def slab(outline, depth, r=0.0, holes=(), back=True):
-    """Extrude an outline from z = 0 to z = depth. `r` eases the outer rims, `holes` cut through."""
+    """Extrude an outline from z = 0 to z = depth. `r` eases the outer rims, `holes` cut through and run clockwise."""
     outline = np.asarray(outline, float)
     r = min(r, depth * 0.49)
     rings = [(outline, 0.0), (outline, depth)] if r <= 0 else [
@@ -170,7 +176,7 @@ def slab(outline, depth, r=0.0, holes=(), back=True):
         v += [np.column_stack([hole, np.zeros(m)]), np.column_stack([hole, np.full(m, depth)])]
         for i in range(m):
             j = (i + 1) % m
-            f.append((base + j, base + i, base + m + i, base + m + j))
+            f.append((base + i, base + j, base + m + j, base + m + i))
         rear.append(np.arange(m) + base)
         front.append(np.arange(m) + base + m)
         base += 2 * m
@@ -489,7 +495,7 @@ def dice(shape, longest):
 
 @dataclass
 class Node:
-    """One object in the exported file. Shapes are given in its own space, around `pivot`."""
+    """One object in the exported file. Shapes are given in its own space, around `pivot`. Without shapes it is a frame for its children."""
     name: str
     pivot: tuple = (0.0, 0.0, 0.0)
     turn: tuple = (0.0, 0.0, 0.0)
@@ -532,6 +538,24 @@ SHARP = 0.95
 
 def build(node, materials):
     """Turn a node into a Blender object. The file is z up, so y and z trade places on the way in."""
+    node.thing = bpy.data.objects.new(node.name, solid(node, materials) if node.parts else None)
+    bpy.context.scene.collection.objects.link(node.thing)
+    if node.parts:
+        modifier = node.thing.modifiers.new("normals", "WEIGHTED_NORMAL")
+        modifier.keep_sharp, modifier.weight, modifier.mode = True, 100, "FACE_AREA"
+        bpy.context.view_layer.objects.active = node.thing
+        with bpy.context.temp_override(object=node.thing, active_object=node.thing):
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+    x, y, z = node.pivot
+    node.thing.location = (x, -z, y)
+    node.thing.rotation_mode = "QUATERNION"
+    swap = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
+    node.thing.rotation_quaternion = Matrix(swap @ turn(*node.turn) @ swap.T).to_quaternion()
+    if node.parent:
+        node.thing.parent = node.parent.thing
+
+
+def solid(node, materials):
     slots, v, f, uv, mat, tint, base = [], [], [], [], [], [], 0
     for seed, (shape, name, color) in enumerate(node.parts):
         if name not in slots:
@@ -556,23 +580,7 @@ def build(node, materials):
     mesh.validate()
     mesh.shade_smooth()
     mesh.set_sharp_from_angle(angle=SHARP)
-    thing = bpy.data.objects.new(node.name, mesh)
-    bpy.context.scene.collection.objects.link(thing)
-    modifier = thing.modifiers.new("normals", "WEIGHTED_NORMAL")
-    modifier.keep_sharp, modifier.weight, modifier.mode = True, 100, "FACE_AREA"
-    bpy.context.view_layer.objects.active = thing
-    with bpy.context.temp_override(object=thing, active_object=thing):
-        bpy.ops.object.modifier_apply(modifier=modifier.name)
-    x, y, z = node.pivot
-    thing.location = (x, -z, y)
-    thing.rotation_mode = "QUATERNION"
-    swap = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)
-    from mathutils import Matrix
-    thing.rotation_quaternion = Matrix(swap @ turn(*node.turn) @ swap.T).to_quaternion()
-    if node.parent:
-        thing.parent = node.parent.thing
-    node.thing = thing
-    return thing
+    return mesh
 
 
 def paint(shape, color):

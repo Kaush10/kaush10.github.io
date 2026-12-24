@@ -16,7 +16,8 @@ import type { ArtifactId, StopId } from "./plaques";
 import { createPost } from "./post";
 import { BEST, TIERS, nextQuality, pixelRatio, type Quality } from "./quality";
 import { createMirror, createReflections } from "./reflections";
-import { frame, isPortrait, shotFor, type Cover } from "./shots";
+import plan from "./room.json";
+import { frame, isPortrait, shotFor, spring, stand, type Cover } from "./shots";
 import { loadStudio } from "./studio";
 
 export type Stage = Awaited<ReturnType<typeof mount>>;
@@ -31,6 +32,8 @@ export type StageEvents = {
   /** A CD was pulled out, or loaded into the player. */
   pickDisc(id: string): void;
   loadDisc(id: string | null): void;
+  /** A case was picked: from the library shelf, or from the top three. */
+  browse(library: boolean): void;
   /** Shared with the label, so that a case and its row agree. */
   themes: GameThemes;
 };
@@ -48,13 +51,18 @@ export function pointerToNdc(
 }
 
 const { clamp } = THREE.MathUtils;
-const CAMERA_RATE = 5.2;
+/** How eagerly each part of the camera follows. It turns its head first and arrives last, so a move across the room swings. */
+const RATES = { x: 4.4, y: 4.4, z: 4.4, yaw: 5.2, pitch: 4.4, fov: 4.2, distance: 3.9, shiftX: 5.2, shiftY: 5.2 };
+/** Radians for each pixel of a drag. */
+const DRAG = { yaw: 0.0032, pitch: 0.0026 };
+/** Left alone for this long, a view of the whole room returns to where it was composed. */
+const HOME_AFTER_MS = 5_000;
 /** One mood turns into the next in about a second and a half. */
 const MOOD_RATE = 3.4;
 /** Without input the studio comes to rest and stops drawing, unless the record is playing. */
 const REST_AFTER_MS = 15_000;
-/** Which table top mirrors the room at each stop. The wall shots have none in view. */
-const MIRRORS: Record<StopId, number | null> = { overview: 0, projects: 0, keyboard: 0.0032, rig: 0, music: -0.0598, games: null };
+/** Which table top mirrors the room at each stop. */
+const MIRRORS: Record<StopId, number> = { overview: 0, projects: 0, keyboard: 0.0032, rig: 0, music: plan.table, games: plan.table };
 
 export async function mount(
   canvas: HTMLCanvasElement,
@@ -85,11 +93,11 @@ export async function mount(
   const mirror = createMirror(renderer, scene, materials);
   const reflections = createReflections(renderer, scene, materials, compact ? 128 : 256);
   const light = darkness();
-  const city = createCity(studio.face("city"), light);
+  const city = createCity([0, 1, 2].map((row) => studio.face(`city-${row}`)), light);
 
   const screens = projects(studio, entries, type, { project: events.project, visit: events.visit, go: events.pick, refresh });
   const table = music(studio, type, { ...events, refresh });
-  const wall = games(studio, type, events.themes, { refresh });
+  const wall = games(studio, type, events.themes, { refresh, browse: events.browse });
   const typing = keyboard(studio);
   const parts: Record<ArtifactId, Part> = { projects: screens, keyboard: typing, rig: rig(studio), music: table, games: wall };
   const all = Object.values(parts);
@@ -107,16 +115,19 @@ export async function mount(
   const now = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, fov: 26, distance: 1, shiftX: 0, shiftY: 0 };
   type Rail = typeof now;
   const speed: Rail = { ...now, fov: 0, distance: 0 };
-  const orbit = { yaw: 0, pitch: 0 };
+  /** How far the visitor has pulled the view round, before the spring holds it back. */
+  const pull = { yaw: 0, pitch: 0 };
   let stop: StopId = "overview";
   let cover: Cover = { top: 0, right: 0, bottom: 0 };
   let drag: { x: number; y: number; moved: boolean } | null = null;
+  let released = 0;
   let hovered: ArtifactId | null = null;
   let frameId = 0;
   let last = 0;
   let clock = 0;
   let woken = 0;
   let playing = false;
+  let near = false;
   /** Nothing is drawn before every shader is built, or the page would freeze for each one. */
   let built = false;
   let settled = false;
@@ -148,15 +159,16 @@ export async function mount(
 
   function goal(): Rail {
     const size = { width: canvas.clientWidth, height: canvas.clientHeight };
-    const shot = shotFor(stop, size);
+    const shot = shotFor(stop, size, near);
     const [x, y, z] = shot.target;
+    const [side, down, up] = shot.look;
     const sway = reduced.matches ? 0 : 1;
     return {
       x,
       y,
       z,
-      yaw: shot.yaw + orbit.yaw + parallax.x * 0.035 * sway,
-      pitch: shot.pitch + orbit.pitch - parallax.y * 0.02 * sway,
+      yaw: shot.yaw + spring(pull.yaw, side) + parallax.x * 0.035 * sway,
+      pitch: shot.pitch + spring(pull.pitch, pull.pitch < 0 ? down : up) - parallax.y * 0.02 * sway,
       ...frame(shot, size, cover),
     };
   }
@@ -165,7 +177,7 @@ export async function mount(
   function travel(to: Rail, dt: number) {
     let moving = false;
     for (const key of Object.keys(now) as (keyof Rail)[]) {
-      [now[key], speed[key]] = glide(now[key], speed[key], to[key], CAMERA_RATE, dt);
+      [now[key], speed[key]] = glide(now[key], speed[key], to[key], RATES[key], dt);
       const tolerance = key === "shiftX" || key === "shiftY" ? 0.5 : key === "fov" ? 0.05 : 0.002;
       if (Math.abs(now[key] - to[key]) > tolerance) moving = true;
     }
@@ -226,18 +238,14 @@ export async function mount(
       clock += dt;
       measure(elapsed);
     }
+    if (stop === "overview" && !drag && !reduced.matches && time - released > HOME_AFTER_MS) Object.assign(pull, { yaw: 0, pitch: 0 });
     const moving = travel(goal(), settled ? dt : Infinity);
     settled = true;
     const lit = mood && pass(mood, dt);
     city.tick(clock);
     for (const part of all) part.tick?.({ time: clock, dt, stop });
 
-    const flat = Math.cos(now.pitch) * now.distance;
-    camera.position.set(
-      now.x + Math.sin(now.yaw) * flat,
-      now.y + Math.sin(now.pitch) * now.distance,
-      now.z + Math.cos(now.yaw) * flat,
-    );
+    camera.position.set(...stand([now.x, now.y, now.z], now.yaw, now.pitch, now.distance));
     camera.lookAt(now.x, now.y, now.z);
     camera.aspect = width / height;
     camera.fov = now.fov;
@@ -308,9 +316,10 @@ export async function mount(
       const dy = event.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) < 6) return;
       Object.assign(drag, { x: event.clientX, y: event.clientY, moved: true });
-      const overview = stop === "overview";
-      orbit.yaw = clamp(orbit.yaw - dx * 0.0032, overview ? -0.2 : -0.5, overview ? 0.2 : 0.5);
-      orbit.pitch = clamp(orbit.pitch + dy * 0.0026, overview ? -0.05 : -0.1, overview ? 0.16 : 0.4);
+      // Past twice the limit the spring gives nothing more, so the way back would start with dead travel.
+      const [side, down, up] = shotFor(stop, { width: canvas.clientWidth, height: canvas.clientHeight }, near).look;
+      pull.yaw = clamp(pull.yaw - dx * DRAG.yaw, -2 * side, 2 * side);
+      pull.pitch = clamp(pull.pitch + dy * DRAG.pitch, -2 * down, 2 * up);
       setHover(null, "grabbing");
       refresh();
       return;
@@ -328,6 +337,7 @@ export async function mount(
   canvas.addEventListener("pointerup", (event) => {
     const click = drag && !drag.moved;
     drag = null;
+    released = performance.now();
     canvas.style.cursor = "";
     if (!click) return;
     const found = hitAt(event.clientX, event.clientY);
@@ -336,7 +346,10 @@ export async function mount(
     else events.pick(found.stop);
     refresh();
   }, options);
-  canvas.addEventListener("pointercancel", () => (drag = null), options);
+  canvas.addEventListener("pointercancel", () => {
+    drag = null;
+    released = performance.now();
+  }, options);
   // Not `pointerleave`: that comes after React has told the label that the pointer entered it.
   canvas.addEventListener("pointerout", () => {
     parallax.set(0, 0);
@@ -372,7 +385,7 @@ export async function mount(
   return {
     focus(next: StopId, nextCover: Cover) {
       if (next !== stop) {
-        Object.assign(orbit, { yaw: 0, pitch: 0 });
+        Object.assign(pull, { yaw: 0, pitch: 0 });
         if (stop !== "overview") parts[stop].hover?.(null);
       }
       stop = next;
@@ -412,9 +425,10 @@ export async function mount(
       wall.stock(list);
       refresh();
     },
-    /** Pull the drawer with the whole library out, or push it back. */
-    drawer(open: boolean) {
-      wall.open(open);
+    /** Step up to the library shelf, or back to the whole games wall. */
+    browse(library: boolean) {
+      near = library;
+      wall.browse(library);
       refresh();
     },
     key(code: string, down: boolean) {
