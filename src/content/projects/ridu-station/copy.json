@@ -1,19 +1,19 @@
 {
   "title": "Ridu Station",
   "summary": "A native iPhone and Apple Watch tracker for Zenless Zone Zero built in SwiftUI.",
-  "lead": "I used to open Zenless Zone Zero just to check my Battery Charge and do cap math in my head. Now Ridu Station puts the exact time to full, HoYoLAB daily check-in, and endgame reset timers on Today right after the opening visor film clears.",
+  "lead": "I used to open Zenless Zone Zero just to check my Battery Charge and do cap math in my head. Now Ridu Station puts the exact time to full, HoYoLAB daily check-in, and Inter-Knot Pass tracking on Today right after the opening visor film clears.",
   "frames": [
     {
-      "heading": "Top Drawer and Pulls math",
-      "caption": "The Top Drawer LCD drum, patch income forecast, and pull odds curve.",
+      "heading": "Top Drawer and Drive Disc builds",
+      "caption": "Six graded Drive Disc slots for Yixuan and Remielle, with set bonuses and effective substat rolls.",
       "paragraphs": [
-        "Most of the daily signal lives in a three-detent Top Drawer with a segmented LCD drum at the top of the phone. Pull down once for Battery status and rituals, again for full Inter-Knot Pass tracking across 29 daily cycling tickets, or jump straight into Pulls.",
-        "In Pulls, I wanted to answer one real question. If I want both a featured agent and their W-Engine, how far will 105 pulls actually go? The odds curve factors in pity, cashback refunds as pulls mature, and remaining patch income before the banner ends."
+        "Most of the daily signal lives in a three-detent Top Drawer with a segmented LCD drum at the top of the phone. Pull down once for Battery status and rituals, again for full Inter-Knot Pass tracking across 29 daily cycling tickets.",
+        "In Agents, the Drive Disc screen places all six graded slots around the equipped W-Engine above the active set bonuses. Yixuan runs four-piece Yunkui Tales with two-piece Branch & Blade Song, and Remielle runs four-piece Feathered Fate with two-piece Freedom Blues. Tap any disc to see its effective substat rolls and remaining headroom."
       ]
     },
     {
       "heading": "Actionable build grading",
-      "caption": "Yixuan's build grade beside the Dead End Butcher fight notes.",
+      "caption": "The Codex shelves, Dead End Butcher's boss dossier and phase resistances, and the Qingming Birdcage W-Engine detail.",
       "paragraphs": [
         "A bare SSS letter grade never tells you what to farm next. Under the score, Ridu Station isolates the weakest Drive Disc and flags where its substat rolls actually landed, like three wasted rolls into flat HP.",
         "Right next to character builds, the boss screen keeps active trial mechanics within reach while assembling a squad, such as triggering Disorder on Dead End Butcher for 25% more Anomaly damage over ten seconds."
@@ -24,7 +24,7 @@
     "heading": "Native on iPhone and Watch",
     "paragraphs": [
       "I built the app natively in SwiftUI, WidgetKit, and watchOS so everything stays local on device. Your HoYoLAB session never leaves the iPhone Keychain, and both widgets and the Apple Watch companion read the latest synced snapshot and timestamp.",
-      "Live Activities stay quiet until they matter. A Battery Charge Live Activity only appears during the final four hours before cap, and an unfinished endgame cycle shows up on its last day. If both overlap, Battery takes priority."
+      "Live Activities stay quiet until they matter. A Battery Charge Live Activity only appears during the final four hours before cap."
     ]
   }
 }
