@@ -7,7 +7,6 @@ import { chromium } from "playwright-core";
 import { serve } from "../scripts/serve-export.mjs";
 
 const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
-const homeSlugs = slugs.filter(slug => slug !== "nightline-90");
 const out = resolve(import.meta.dirname, "../out");
 let browser, server;
 before(async () => {
@@ -92,7 +91,7 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   const page = await open(t, "/", {}, requests);
   const links = page.locator(".preview-link");
   assert.deepEqual(await links.locator("img").evaluateAll(images => images.map(img => img.getAttribute("src"))),
-    homeSlugs.map(slug => `/prints/${slug}.webp`));
+    slugs.map(slug => `/prints/${slug}.webp`));
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await links.first().hover();
   await checkPlayback(links.first().locator("video"), "vinskal");
@@ -112,7 +111,7 @@ test("a reduced-motion visit shows all static prints in the strip", async t => {
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.locator(".preview-link").first().hover();
   const opacity = await page.locator(".previews li").evaluateAll(items => items.map(item => getComputedStyle(item).opacity));
-  assert.deepEqual(opacity, homeSlugs.map(() => "1"));
+  assert.deepEqual(opacity, slugs.map(() => "1"));
   assert.equal(await page.locator(".previews video[src]").count(), 0);
   assert.deepEqual(requests.filter(path => path.endsWith(".mp4")), []);
   assert.deepEqual(secondStills(requests), []);
