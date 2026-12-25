@@ -8,7 +8,6 @@ import copy from "./copy.json";
 
 export const nightline90 = {
   ...copy,
-  hideFromLanding: true,
   category: "Experiments",
   role: "Game design & development",
   year: "2026",

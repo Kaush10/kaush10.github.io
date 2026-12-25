@@ -18,7 +18,6 @@ export type ProductScreen = {
 };
 
 type ProjectDetails = {
-  hideFromLanding?: boolean;
   category: Category;
   title: string;
   lead?: string;
