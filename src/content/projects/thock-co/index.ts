@@ -8,6 +8,7 @@ import copy from "./copy.json";
 export const thockCo = {
   ...copy,
   category: "Web & Client",
+  stageTone: "dark",
   role: "Keyboard builds & development",
   year: "2025 to present",
   specs: { scope: "Custom keyboard builds, acoustic studio, Web Audio synthesis, and photography" },

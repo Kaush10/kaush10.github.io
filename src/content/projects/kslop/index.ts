@@ -9,6 +9,7 @@ export const kslop = {
   ...copy,
   draft: true,
   category: "Products",
+  stageTone: "dark",
   role: "Design & development",
   year: "2026",
   specs: { scope: "Storefront, save sync API, and the client library inside each game" },

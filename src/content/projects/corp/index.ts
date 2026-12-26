@@ -8,6 +8,7 @@ import copy from "./copy.json";
 export const corp = {
   ...copy,
   category: "Experiments",
+  stageTone: "light",
   role: "Design & engineering",
   year: "2026",
   specs: { scope: "Scheduling, agent conversations, ticketing and releases" },

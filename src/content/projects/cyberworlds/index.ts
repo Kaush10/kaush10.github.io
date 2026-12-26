@@ -9,6 +9,7 @@ import copy from "./copy.json";
 export const cyberworlds = {
   ...copy,
   category: "Experiments",
+  stageTone: "dark",
   role: "Game design & development",
   year: "2026",
   specs: { scope: "Headless simulation, realm data, Three.js rendering, Blender pipeline, and WebAudio score" },

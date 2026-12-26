@@ -30,37 +30,38 @@ async function open(t, path, options = {}, requests = []) {
   return page;
 }
 
-async function checkPlayback(video, slug) {
+/** Two games fill the stage with the film the homepage plays. The rest have one cut for their stage. */
+const stageFilm = slug => (["cyberworlds", "nightline-90"].includes(slug) ? `/previews/${slug}.mp4` : `/stages/${slug}.mp4`);
+
+async function checkPlayback(video, src) {
   await video.page().waitForFunction(v => v.currentTime > 0 && !v.paused && getComputedStyle(v).opacity === "1",
     await video.elementHandle());
-  assert.ok(await video.evaluate((v, slug) =>
+  assert.ok(await video.evaluate((v, src) =>
     v.muted && v.loop && v.playsInline && v.preload === (v.poster ? "none" : "metadata") &&
-    v.currentSrc.endsWith(`/previews/${slug}.mp4`) &&
-    v.duration >= 4 && v.duration <= 12 && v.videoWidth >= 1200, slug), slug);
+    new URL(v.currentSrc).pathname === src &&
+    v.duration >= 4 && v.duration <= 12 && Math.max(v.videoWidth, v.videoHeight) >= 1200, src), src);
 }
 
-test("2× jackets on the index play only the selected film", async t => {
+test("the stages on the index play only the selected film", async t => {
   const requests = [];
   const page = await open(t, "/projects/", {}, requests);
   const covers = page.locator(".specimens .project-cover");
   assert.equal(await covers.count(), slugs.length);
-  // Every print is in before anyone points at it.
+  // Every stage is in before anyone points at it.
   assert.ok(await covers.locator("img").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
   assert.equal(await covers.locator("video[src]").count(), 0);
   for (const [i, slug] of slugs.entries()) {
     const cover = covers.nth(i);
-    const img = cover.locator("img");
-    assert.equal(await img.getAttribute("src"), `/prints/${slug}.webp`);
-    assert.deepEqual(await img.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1760, 1840]);
+    assert.match(await cover.locator(".stage-device img, .stage-scene img").evaluate(img => new URL(img.currentSrc).pathname), new RegExp(`^/stages/${slug}(-1000)?\\.webp$`));
     await page.locator(".specimen-label").nth(i).hover();
     if (["thorddd", "fuhdev"].includes(slug)) {
       assert.equal(await cover.locator("video").count(), 0);
       continue;
     }
-    const movie = readFileSync(resolve(out, "previews", slug + ".mp4"));
+    const movie = readFileSync(out + stageFilm(slug));
     assert.ok(movie.length < 3_000_000 && movie.includes("avc1"), slug);
     assert.ok(movie.indexOf("moov") > 0 && movie.indexOf("moov") < movie.indexOf("mdat"), slug);
-    await checkPlayback(cover.locator("video"), slug);
+    await checkPlayback(cover.locator("video"), stageFilm(slug));
     assert.equal(await page.locator('video[data-playing="true"]').count(), 1);
   }
   await page.mouse.move(1, 1);
@@ -79,11 +80,11 @@ test("the Experiments category keeps project numbers and plays game previews fro
   await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 5);
   assert.equal(await listed.locator(".specimen-number").first().textContent(), "02");
   await page.keyboard.press("Tab");
-  await checkPlayback(covers.first().locator("video"), "corp");
+  await checkPlayback(covers.first().locator("video"), "/stages/corp.mp4");
   await page.keyboard.press("ArrowDown");
-  await checkPlayback(covers.nth(1).locator("video"), "cyberworlds");
+  await checkPlayback(covers.nth(1).locator("video"), "/previews/cyberworlds.mp4");
   await page.keyboard.press("ArrowDown");
-  await checkPlayback(covers.nth(2).locator("video"), "nightline-90");
+  await checkPlayback(covers.nth(2).locator("video"), "/previews/nightline-90.mp4");
   assert.deepEqual(secondStills(requests), []);
 });
 
@@ -98,9 +99,9 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   assert.ok(await links.locator("img").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await links.first().hover();
-  await checkPlayback(links.first().locator("video"), "vinskal");
+  await checkPlayback(links.first().locator("video"), "/previews/vinskal.mp4");
   await links.first().press("ArrowRight");
-  await checkPlayback(links.nth(1).locator("video"), "corp");
+  await checkPlayback(links.nth(1).locator("video"), "/previews/corp.mp4");
   assert.equal(await links.locator('video[data-playing="true"]').count(), 1);
   assert.deepEqual(secondStills(requests), []);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -127,7 +128,7 @@ for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specime
     const requests = [];
     page.on("request", request => {
       const { pathname } = new URL(request.url());
-      if (pathname === "/previews/thorddd.mp4" || pathname === "/prints/thorddd-alt.webp") requests.push(pathname);
+      if (pathname.endsWith("/thorddd.mp4") || pathname === "/prints/thorddd-alt.webp") requests.push(pathname);
     });
     if (path === "/") await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
     const link = page.locator(selector + '[href="/projects/thorddd/"]');
@@ -159,7 +160,7 @@ test("Wirt Dash has one launch action, a static reduced-motion poster and no emb
     return v.paused && image.naturalWidth >= 1200 && image.naturalHeight < image.naturalWidth;
   }));
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await checkPlayback(video, "wirt-dash");
+  await checkPlayback(video, "/previews/wirt-dash.mp4");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => document.querySelector("#demo video").paused);
 });

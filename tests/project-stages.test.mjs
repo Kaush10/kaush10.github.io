@@ -308,7 +308,7 @@ describe("Project index", { concurrency: 2 }, () => {
     await fades(1, 1);
   });
 
-  test("the rooms float on the picture's top right corner, over every project", async t => {
+  test("the rooms are written on the stage's top right corner, in an ink that suits every project", async t => {
     const page = await open(t, "/projects/", { reduced: true });
     const covered = () => page.locator(".paper-nav nav a").evaluateAll(links => links.filter(link => {
       const { x, y, width, height } = link.getBoundingClientRect();
@@ -318,6 +318,9 @@ describe("Project index", { concurrency: 2 }, () => {
       await page.locator(`.specimen-label[href="/projects/${slug}/"]`).hover();
       await page.waitForFunction(slug => document.querySelector('li[data-active="true"] a').getAttribute("href") === `/projects/${slug}/`, slug);
       assert.deepEqual(await covered(), [], slug);
+      const dark = await page.locator('li[data-active="true"]').getAttribute("data-stage-tone") === "dark";
+      assert.deepEqual(await page.locator(".paper-nav nav a").evaluateAll(links => [...new Set(links.map(link => getComputedStyle(link).color))]),
+        dark ? ["rgb(244, 243, 239)", "rgba(244, 243, 239, 0.74)"] : ["rgb(20, 20, 19)", "rgb(74, 74, 69)"], slug);
     }
     for (const [width, height] of [[900, 640], [1280, 520], [1920, 1080]]) {
       await page.setViewportSize({ width, height });

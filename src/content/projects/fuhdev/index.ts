@@ -8,6 +8,7 @@ import copy from "./copy.json";
 export const fuhdev = {
   ...copy,
   category: "Experiments",
+  stageTone: "dark",
   role: "Game design & development",
   year: "2026",
   specs: { scope: "Three.js, pixel shaders, an idle economy, a fighting game, 74 sound clips, and one bus" },

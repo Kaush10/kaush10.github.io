@@ -34,6 +34,7 @@ export default {
   title: ${JSON.stringify(name)},
   draft: true,
   category: "Products",
+  stageTone: "light",
   role: "",
   year: "${year}",
   summary: "",
