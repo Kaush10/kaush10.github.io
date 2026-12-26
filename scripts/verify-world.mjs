@@ -315,7 +315,7 @@ async function zones(browser, { url, shots, errors }) {
     await arrived(page, "projects");
     const tabs = page.locator(".plaque .tabs button");
     const names = await tabs.allTextContents();
-    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "Cyberworlds", "NIGHTLINE 90", "About"]);
+    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "Cyberworlds", "NIGHTLINE 90", "Fuh You Dev Tycoon", "About"]);
     for (const [i, name] of names.entries()) {
       await tabs.nth(i).click();
       assert.equal(await title.textContent(), name);
@@ -337,7 +337,7 @@ async function zones(browser, { url, shots, errors }) {
     await page.keyboard.press("ArrowDown");
     assert.equal(await title.textContent(), names[(names.indexOf(picked) + 1) % names.length]);
     await shoot(page, "projects");
-    console.log("zones: ten entries by tab, by key and on the monitor");
+    console.log("zones: eleven entries by tab, by key and on the monitor");
 
     await page.keyboard.press("4");
     await arrived(page, "music");

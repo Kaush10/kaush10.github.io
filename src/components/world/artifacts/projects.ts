@@ -9,7 +9,7 @@ import { clip, cover, loadImage, sheet, wrap, type Pen, type Typefaces } from ".
 const [WIDTH, HEIGHT] = [1920, 1080];
 const [BAR_WIDTH, BAR_HEIGHT] = [1920, 720];
 const SIDE = 520;
-const ROW = 92;
+const FIRST = 140;
 const INK = "#f2eff7";
 const SOFT = "#a7a1b8";
 const FAINT = "#ffffff1c";
@@ -38,6 +38,8 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
   screens.forEach((screen, i) => (screen.material = surfaces[i]));
 
   const heroes = new Map<string, HTMLImageElement | null>();
+  /** Every project fits above the hint, however many there are. */
+  const row = Math.min(92, (HEIGHT - 84 - FIRST) / entries.length);
   let index = 0;
   let hovered: string | null = null;
   /** How far the picture has come in after a change, 0 to 1. */
@@ -121,26 +123,25 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
     pen.textAlign = "right";
     pen.fillText(String(entries.length).padStart(2, "0"), SIDE - 48, 84);
     pen.textAlign = "left";
-    const first = 140;
     entries.forEach(({ title, kind }, i) => {
-      const y = first + i * ROW;
+      const y = FIRST + i * row;
       const name = `tab:${i}`;
       if (i === index) {
         pen.fillStyle = "#ffffff14";
-        pen.fillRect(0, y, SIDE, ROW);
+        pen.fillRect(0, y, SIDE, row);
         pen.fillStyle = ACCENT;
-        pen.fillRect(0, y, 6, ROW);
+        pen.fillRect(0, y, 6, row);
       } else if (hovered === name) {
         pen.fillStyle = "#ffffff0a";
-        pen.fillRect(0, y, SIDE, ROW);
+        pen.fillRect(0, y, SIDE, row);
       }
       pen.fillStyle = i === index || hovered === name ? INK : "#cbc6d8";
       pen.font = `500 30px ${type.sans}`;
-      pen.fillText(clip(pen, title, SIDE - 96), 48, y + 42);
+      pen.fillText(clip(pen, title, SIDE - 96), 48, y + row / 2 - 4);
       pen.fillStyle = SOFT;
       pen.font = `400 20px ${type.mono}`;
-      pen.fillText(kind, 48, y + 71);
-      areas.push({ x: 0, y, width: SIDE, height: ROW, name });
+      pen.fillText(kind, 48, y + row / 2 + 25);
+      areas.push({ x: 0, y, width: SIDE, height: row, name });
     });
     pen.fillStyle = SOFT;
     pen.font = `400 20px ${type.mono}`;

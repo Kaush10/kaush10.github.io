@@ -31,6 +31,11 @@ const api = createServer(async (req, res) => {
   res.writeHead(result.status, Object.fromEntries(result.headers)).end(Buffer.from(await result.arrayBuffer()));
 });
 
+/** The projects that start locked. */
+const closed = [
+  ["cyberworlds", "Cyberworlds", "Locked while rebuilding in Unreal Engine 5."],
+  ["fuhdev", "Fuh You Dev Tycoon", "Locked until Dev looks up from his phone."],
+];
 const desktop = { width: 1440, height: 900 };
 const mobile = { width: 390, height: 844 };
 // Another checkout's dev server may hold localhost over IPv6. This one is served over IPv4.
@@ -89,21 +94,23 @@ try {
   await capture(admin, "world");
   console.log("Cold World locked with zero model requests.");
 
-  // Before anything has been saved, Cyberworlds is locked. Not hearing from the Worker doesn't open it.
+  // Before anything has been saved, these are locked. Not hearing from the Worker doesn't open them.
   const reader = await fresh();
   const article = reader.locator(".article-header");
-  const note = reader.getByText("Locked while rebuilding in Unreal Engine 5.", { exact: true });
-  await reader.goto(origin + "/projects/cyberworlds/");
-  await note.waitFor();
-  assert.equal(await article.count(), 0);
-  await capture(reader, "cyberworlds");
-  await reader.route("**/locks", route => route.abort(), { times: 1 });
-  await reader.reload();
-  await button(reader, "Retry").waitFor();
-  assert.equal(await article.count(), 0);
-  await button(reader, "Retry").click();
-  await note.waitFor();
-  console.log("Cold Cyberworlds locked with its own note, and stayed locked with the Worker out of reach.");
+  for (const [slug, title, reason] of closed) {
+    const note = reader.getByText(reason, { exact: true });
+    await reader.goto(`${origin}/projects/${slug}/`);
+    await note.waitFor();
+    assert.equal(await article.count(), 0);
+    await capture(reader, slug);
+    await reader.route("**/locks", route => route.abort(), { times: 1 });
+    await reader.reload();
+    await button(reader, "Retry").waitFor();
+    assert.equal(await article.count(), 0);
+    await button(reader, "Retry").click();
+    await note.waitFor();
+    console.log(`Cold ${title} locked with its own note, and stayed locked with the Worker out of reach.`);
+  }
   await admin.goto(origin + "/admin/");
   await admin.getByLabel("Admin passphrase").waitFor();
   assert.equal(await button(admin, "Sign in with Passkey").count(), 0);
@@ -132,7 +139,12 @@ try {
   await visitor.close();
   console.log("Fresh-context passkey unlocked World in place and resumed the Console.");
 
-  const toggle = checked => admin.getByRole("switch", { name: "Lock World", checked });
+  const page = (title, checked) => admin.getByRole("switch", { name: "Lock " + title, checked });
+  for (const [, title] of closed) await page(title, true).waitFor();
+  await page(closed.at(-1)[1], true).evaluate(el => el.scrollIntoView({ block: "center" }));
+  await capture(admin, "route-locks");
+
+  const toggle = checked => page("World", checked);
   await toggle(true).click();
   await toggle(false).waitFor();
   const guest = await fresh();
@@ -159,19 +171,20 @@ try {
   ]);
   await locked.getByRole("heading", { name: "Links", exact: true }).waitFor();
   console.log("World opened and re-locked. With locks blocked, World made zero GLB requests, Retry worked and Links opened.");
-  const cyberworlds = checked => admin.getByRole("switch", { name: "Lock Cyberworlds", checked });
-  await reader.reload();
-  await gate(reader);
-  await cyberworlds(true).click();
-  await admin.getByText("Cyberworlds is public.", { exact: true }).waitFor();
-  await reader.reload();
-  await article.waitFor();
-  await cyberworlds(false).click();
-  await admin.getByText("Cyberworlds is locked.", { exact: true }).waitFor();
-  await reader.reload();
-  await gate(reader);
+  for (const [slug, title] of closed) {
+    await reader.goto(`${origin}/projects/${slug}/`);
+    await gate(reader);
+    await page(title, true).click();
+    await admin.getByText(title + " is public.", { exact: true }).waitFor();
+    await reader.reload();
+    await article.waitFor();
+    await page(title, false).click();
+    await admin.getByText(title + " is locked.", { exact: true }).waitFor();
+    await reader.reload();
+    await gate(reader);
+    console.log(`Saving World's lock left ${title} locked. The Console opened it to visitors and locked it again.`);
+  }
   await reader.close();
-  console.log("Saving World's lock left Cyberworlds locked. The Console opened it to visitors and locked it again.");
   await admin.getByRole("switch", { name: "Lock Corp", exact: true }).click();
   await admin.getByLabel("Corp lock note").fill("Revising the case study.");
   await admin.locator(".route").filter({ hasText: "/projects/corp/" }).getByText("Save", { exact: true }).click();

@@ -61,18 +61,22 @@ export function send(path: string, token?: string, body?: unknown, method = "POS
 
 /**
  * Until a lock has been saved, the Worker only repeats the defaults it was deployed with.
- * The ones in this build are newer, so they win. From then on the saved locks decide.
+ * The ones in this build are newer, so they win. From then on the saved locks decide,
+ * and the defaults only stand in for pages that the Worker doesn't know yet.
  */
 function current<T extends RouteLocks>(locks: T): T {
-  return locks.updatedAt ? locks : { ...locks, routes: { ...locks.routes, ...lockedByDefault } };
+  const { updatedAt, routes } = locks;
+  return { ...locks, routes: updatedAt ? { ...lockedByDefault, ...routes } : { ...routes, ...lockedByDefault } };
 }
 export const readLocks = async (): Promise<Locks> => current(await request("/locks"));
 export const readAdminLocks = async (token: string): Promise<RouteLocks> => current(await request("/admin/locks", token));
 
 export async function saveLock(token: string, route: string, lock: Lock): Promise<RouteLocks> {
   // The first save stores every route as the Worker knows it, so it has to bring this build's defaults.
-  const { updatedAt } = await request("/admin/locks", token);
-  return send("/admin/locks", token, { routes: { ...(!updatedAt && lockedByDefault), [route]: lock } }, "PUT");
+  // The Worker refuses a save that names a page it doesn't know, so those are left out.
+  const { updatedAt, routes } = await request("/admin/locks", token);
+  const defaults = updatedAt ? [] : Object.entries(lockedByDefault).filter(([key]) => key in routes);
+  return send("/admin/locks", token, { routes: { ...Object.fromEntries(defaults), [route]: lock } }, "PUT");
 }
 
 export async function verifySession(token: string): Promise<SessionInfo> {

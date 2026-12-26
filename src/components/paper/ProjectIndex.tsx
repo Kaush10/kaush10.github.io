@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import type { Category, Project } from "@/content/projects";
 import { CategoryMenu } from "./CategoryMenu";
@@ -10,7 +10,7 @@ import { moveFocus } from "./keyboard";
 import { ProjectCover, useWarmImages } from "./LiveStages";
 import { EASE } from "./motion";
 
-type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "draft"> & { slug: string };
+type Entry = Pick<Project, "title" | "category" | "year" | "role" | "summary" | "draft"> & { slug: string };
 type Filter = "All" | Category;
 
 const filters: Filter[] = ["All", "Products", "Apps & Tools", "Web & Client", "Experiments"];
@@ -20,7 +20,7 @@ const SETTLE_MS = 60;
 
 const fits = (category: Category, filter: Filter) => filter === "All" || category === filter;
 /** A picture is all the way in by now, and what is under it can go. */
-const COVERED_MS = 320;
+const COVERED_MS = 700;
 
 /** The pictures that are up, latest last, and how high each one was laid when it last went up. */
 type Pile = { up: string[]; height: Record<string, number> };
@@ -132,10 +132,10 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
         className="specimens"
         data-start={edges.start}
         data-end={edges.end}
-        style={{ gridTemplateRows: `repeat(${visible.length}, max-content) 1fr` }}
+        style={{ "--rows": visible.length } as CSSProperties}
         onKeyDown={(event) => moveFocus(event, `${LISTED} .specimen-label`, "y")}
       >
-        {entries.map(({ slug, title, category, year, summary, draft }, index) => (
+        {entries.map(({ slug, title, category, year, role, summary, draft }, index) => (
           <li
             key={slug}
             aria-hidden={!fits(category, listed)}
@@ -180,9 +180,13 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
             </a>
             <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} style={{ zIndex: pile.height[slug] }}>
               {draft ? <DraftCover /> : (
-                <ProjectCover slug={slug} active={playing === slug} first={index === 0} />
+                <ProjectCover slug={slug} active={playing === slug} first={index === 0} stage />
               )}
-              <span className="specimen-caption">{summary}</span>
+              <span className="specimen-caption">
+                <span className="caption-note">{pad(index + 1)}</span>
+                <span>{summary}</span>
+                <span className="caption-note">{role}</span>
+              </span>
             </a>
           </li>
         ))}

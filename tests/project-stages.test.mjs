@@ -7,7 +7,7 @@ import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
 const out = resolve(import.meta.dirname, "../out");
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "fuhdev"];
 const copy = Object.fromEntries(slugs.map(slug =>
   [slug, JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/content/projects/${slug}/copy.json`), "utf8"))]));
 
@@ -204,11 +204,11 @@ describe("Wirt Dash preview", { concurrency: 2 }, () => {
   });
 });
 
-for (const slug of ["nightline-90", "cyberworlds"]) {
-  test(`${slug} opens the game and source from a five-screen article`, async t => {
+for (const [slug, screens] of [["nightline-90", 5], ["cyberworlds", 5], ["fuhdev", 4]]) {
+  test(`${slug} opens the game and source from a ${screens}-screen article`, async t => {
     const page = await open(t, `/projects/${slug}/`);
     const article = page.locator("article");
-    assert.equal(await article.locator(".plate img").count(), 5);
+    assert.equal(await article.locator(".plate img").count(), screens);
     for (const [name, href] of [
       [`Play ${copy[slug].title}`, `https://kaushrajesh.com/${slug}/`],
       ["Source", `https://github.com/Kaush10/${slug}`],
@@ -254,7 +254,7 @@ describe("Project index", { concurrency: 2 }, () => {
     await page.keyboard.press("Enter");
     await rowsShown(page, 1);
     assert.ok(await focused(page.getByRole("button", { name: "Category: Products" })));
-    assert.match(await page.getByRole("status").innerText(), new RegExp(`01 / 0${slugs.length}`));
+    assert.match(await page.getByRole("status").innerText(), new RegExp(`01 / ${slugs.length}`));
     // The menu is one tab stop, between the rooms and the rows.
     await page.keyboard.press("Tab");
     assert.ok(await focused(page.locator(".specimens li[aria-hidden=false] .specimen-label").first()));
@@ -275,24 +275,24 @@ describe("Project index", { concurrency: 2 }, () => {
     const page = await open(t, "/projects/");
     const list = page.locator(".specimens");
     const preview = page.locator('li[data-active="true"] .specimen-preview');
-    const fades = (above, below) => page.waitForFunction(want => {
-      const style = getComputedStyle(document.querySelector(".specimens"));
-      return want === style.getPropertyValue("--above") + style.getPropertyValue("--below");
-    }, above + below);
+    const fades = (above, below) => page.waitForFunction(want =>
+      want === ["::before", "::after"].map(end => getComputedStyle(document.querySelector(".projects"), end).opacity).join(), `${above},${below}`);
 
     await entered(page);
-    await fades("0px", "72px");
-    const at = await box(preview);
-    assert.ok(at[1] > 0 && at[1] + at[3] <= 900, `the picture and its caption are cut off: ${at}`);
+    await fades(0, 1);
+    // The stage is the whole right side: 12px in from the top, the right and the bottom.
+    const stage = [634, 12, 794, 876];
+    assert.deepEqual(await box(preview), stage);
 
     await page.locator(".specimen-label").nth(2).hover();
     await page.mouse.wheel(0, 160);
     await page.waitForFunction(() => document.querySelector(".specimens").scrollTop > 100);
-    await fades("72px", "72px");
-    assert.deepEqual((await box(preview)).slice(0, 2), at.slice(0, 2));
+    await fades(1, 1);
+    assert.deepEqual(await box(preview), stage);
 
     await page.mouse.wheel(0, 2000);
-    await fades("72px", "0px");
+    await fades(1, 0);
+    assert.deepEqual(await box(preview), stage);
     const last = await box(page.locator(".specimen-label").last());
     assert.ok(last[1] + last[3] <= 900, `the last row ends at ${last[1] + last[3]}`);
     // Turned on past the end, the wheel doesn't start on the page.
@@ -301,7 +301,47 @@ describe("Project index", { concurrency: 2 }, () => {
     assert.deepEqual(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight - innerHeight]), [0, 0]);
 
     await list.evaluate(el => { el.scrollTop = 0; });
-    await fades("0px", "72px");
+    await fades(0, 1);
+    // The list turns from the stage as well.
+    await page.mouse.move(1000, 450);
+    await page.mouse.wheel(0, 160);
+    await fades(1, 1);
+  });
+
+  test("the caption stays inside the stage at every desktop width", async t => {
+    const page = await open(t, "/projects/", { reduced: true });
+    for (const [width, height] of [[900, 640], [1199, 700], [1200, 700], [1280, 520], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      assert.deepEqual(await page.locator(".specimen-preview").evaluateAll(stages => stages.flatMap(stage => {
+        const edge = stage.getBoundingClientRect();
+        return [...stage.querySelectorAll(".specimen-caption > *")].filter(words => words.checkVisibility()).flatMap(words => {
+          const { top, right, bottom } = words.getBoundingClientRect();
+          return top >= edge.bottom - 100 && right <= edge.right && bottom <= edge.bottom ? [] : [words.textContent];
+        });
+      })), [], `${width}×${height}`);
+    }
+  });
+
+  for (const reduced of [false, true]) test(`the next picture is ${reduced ? "simply there with reduced motion" : "drawn up over the last one"}`, async t => {
+    const page = await open(t, "/projects/", { reduced });
+    await entered(page);
+    await page.evaluate(() => {
+      const cover = document.querySelector('[href="/projects/thorddd/"] .project-cover');
+      window.clips = [];
+      const tick = () => {
+        const clip = getComputedStyle(cover).clipPath;
+        if (clip !== window.clips.at(-1)) window.clips.push(clip);
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    await page.locator('.specimen-label[href="/projects/thorddd/"]').hover();
+    await page.waitForFunction(() => window.clips.at(-1) === "inset(0px)");
+    const clips = await page.evaluate(() => window.clips);
+    assert.equal(clips[0], "inset(100% 0px 0px)");
+    if (reduced) return assert.equal(clips.length, 2, clips.join());
+    const tops = clips.slice(0, -1).map(clip => parseFloat(clip.slice(6)));
+    assert.ok(tops.length > 5 && tops.every((top, i) => !i || top < tops[i - 1]), clips.join());
   });
 
   test("a phone gets the page's own scroll, with every picture in the list", async t => {
@@ -312,8 +352,8 @@ describe("Project index", { concurrency: 2 }, () => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility({ opacityProperty: true })).length), slugs.length);
     await pick(page, "Experiments");
-    await rowsShown(page, 4);
-    assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility()).length), 4);
+    await rowsShown(page, 5);
+    assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility()).length), 5);
   });
 
   test("changing category moves neither the heading nor the picture, on any frame", async t => {
@@ -331,7 +371,7 @@ describe("Project index", { concurrency: 2 }, () => {
       };
       tick();
     });
-    for (const [name, count] of [["Products", 1], ["Experiments", 4], ["All", slugs.length]]) {
+    for (const [name, count] of [["Products", 1], ["Experiments", 5], ["All", slugs.length]]) {
       await pick(page, name);
       await rowsShown(page, count);
       await page.waitForTimeout(500);
@@ -345,7 +385,7 @@ describe("Project index", { concurrency: 2 }, () => {
       window.bare = 0;
       const tick = () => {
         const covers = [...document.querySelectorAll(".specimens .project-cover")];
-        if (!covers.some(el => Number(getComputedStyle(el).opacity) === 1)) window.bare++;
+        if (!covers.some(el => el.checkVisibility({ visibilityProperty: true }) && getComputedStyle(el).clipPath === "inset(0px)")) window.bare++;
         requestAnimationFrame(tick);
       };
       tick();
@@ -357,9 +397,8 @@ describe("Project index", { concurrency: 2 }, () => {
       await page.waitForTimeout(i % 2 ? 20 : 90);
     }
     await page.waitForFunction(() => document.querySelector('li[data-active="true"] a').getAttribute("href") === "/projects/ridu-station/");
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => document.querySelectorAll('.specimen-preview[data-up="true"]').length === 1);
     assert.equal(await page.evaluate(() => window.bare), 0);
-    assert.equal(await page.locator('.specimen-preview[data-up="true"]').count(), 1);
   });
 
   test("arrow keys walk the rows and the cover follows focus after the pointer leaves", async t => {
@@ -488,7 +527,7 @@ describe("Touch targets", { concurrency: 2 }, () => {
 });
 
 test("using a stage and the inspector leaves the article's words alone", async t => {
-  for (const slug of ["ridu-station", "wirt-dash", "vinskal", "nightline-90", "cyberworlds"]) {
+  for (const slug of ["ridu-station", "wirt-dash", "vinskal", "nightline-90", "cyberworlds", "fuhdev"]) {
     const page = await open(t, `/projects/${slug}/`);
     const prose = () => page.locator(".article-header, .article-lead, .chapter-copy, figcaption").allTextContents();
     const words = await prose();

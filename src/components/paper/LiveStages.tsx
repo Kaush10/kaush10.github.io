@@ -4,6 +4,11 @@ import Image from "next/image";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { togglePlayback, useViewportVideo } from "./motion";
 
+/** These have no film. Their plates carry real screens instead. */
+const STILLS = ["thorddd", "fuhdev"];
+/** Where a film's subject sits, for a frame that crops its sides. The rest are centered. */
+const FOCUS: Record<string, string> = { vinskal: "14% 50%", "wirt-dash": "36% 50%" };
+
 function Film({ slug, active }: { slug: string; active: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -44,6 +49,7 @@ function Film({ slug, active }: { slug: string; active: boolean }) {
     <video
       ref={ref}
       className="absolute -inset-px size-[calc(100%+2px)] max-w-none object-cover opacity-0 motion-safe:transition-opacity motion-safe:duration-300 motion-safe:data-[playing=true]:opacity-100"
+      style={{ objectPosition: FOCUS[slug] }}
       muted loop playsInline preload="metadata"
       aria-hidden
       data-playing={active && playing}
@@ -61,12 +67,18 @@ export function useWarmImages(root: RefObject<HTMLElement | null>) {
   }, [root]);
 }
 
-/** `first` is the one that shows on arrival. The rest load right behind it, whether or not they are on screen. */
-export function ProjectCover({ slug, active, first = false }: { slug: string; active: boolean; first?: boolean }) {
+/**
+ * `first` is the one that shows on arrival. The rest load right behind it, whether or not they are on screen.
+ * `stage` swaps the print for its taller plate wherever paper.css sets the stage.
+ */
+export function ProjectCover({ slug, active, first = false, stage = false }: { slug: string; active: boolean; first?: boolean; stage?: boolean }) {
   return (
     <span className="project-cover relative block aspect-[850/548] overflow-hidden bg-[#e4e0d5]">
-      <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" className="h-auto w-full" loading="eager" decoding="async" fetchPriority={first ? "high" : "low"} unoptimized />
-      {slug !== "thorddd" && <Film slug={slug} active={active} />}
+      <picture>
+        {stage && <source media="(min-width: 900px) and (hover: hover)" srcSet={`/prints/${slug}-stage.webp`} />}
+        <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" className="h-auto w-full" loading="eager" decoding="async" fetchPriority={first ? "high" : "low"} unoptimized />
+      </picture>
+      {!STILLS.includes(slug) && <Film slug={slug} active={active} />}
     </span>
   );
 }

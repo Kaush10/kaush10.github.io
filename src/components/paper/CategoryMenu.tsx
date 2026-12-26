@@ -79,7 +79,7 @@ export function CategoryMenu<T extends string>({ options, value, onPick }: {
             }}
           >
             {option}
-            <span aria-hidden>{String(count).padStart(2, "0")}</span>
+            <span aria-hidden>{count}</span>
           </button>
         ))}
       </div>
