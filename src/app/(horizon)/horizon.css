@@ -338,10 +338,11 @@ body:has(.acts) {
   display: block;
   border-radius: 6px;
 }
-/* The stages from /work/, on cards. What is on them keeps its share of the card. */
-.preview-link .project-cover {
-  --inset: 3cqw;
+.preview-card {
+  position: relative;
+  display: block;
   aspect-ratio: 850 / 548;
+  overflow: clip;
   border-radius: 6px;
   /* The light hangs above, so each card catches it on top and drops a warm shadow. */
   box-shadow:
@@ -349,13 +350,31 @@ body:has(.acts) {
     0 14px 26px -14px rgb(60 26 10 / 0.42);
   transition: box-shadow 0.5s var(--ease), translate 0.5s var(--ease);
 }
-.preview-link:is(:hover, :focus-visible) .project-cover {
+.preview-print {
+  width: 100%;
+  height: 100%;
+}
+/* The stage from /work/, over the print while the card is active. What is on it keeps its share of the card. */
+.preview-link .project-cover {
+  --inset: 3cqw;
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  opacity: 0;
+}
+.preview-card[data-active="true"] .project-cover {
+  opacity: 1;
+}
+.preview-link:is(:hover, :focus-visible) .preview-card {
   box-shadow:
     0 1px 2px rgb(60 26 10 / 0.16),
     0 26px 36px -18px rgb(60 26 10 / 0.5);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .preview-link:is(:hover, :focus-visible) .project-cover {
+  .preview-link .project-cover {
+    transition: opacity 0.4s var(--ease);
+  }
+  .preview-link:is(:hover, :focus-visible) .preview-card {
     translate: 0 -5px;
   }
   .preview-link:is(:hover, :focus-visible) .preview-caption :last-child {
@@ -383,7 +402,7 @@ body:has(.acts) {
 .preview-link .stage-scene::after {
   background: url("/stages/light/night.webp") bottom / 100% 34% no-repeat;
 }
-/* The wordmark names a stage at rest, and the caption while it is pointed at. */
+/* The wordmark on the print names it at rest, and the caption while it is pointed at. */
 .preview-caption {
   display: flex;
   align-items: baseline;

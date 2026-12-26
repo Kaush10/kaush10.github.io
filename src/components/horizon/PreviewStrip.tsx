@@ -1,16 +1,22 @@
+import Image from "next/image";
 import { useWarmImages } from "@/components/paper/LiveStages";
 import { ProjectStage } from "@/components/paper/ProjectStage";
+import { useCanHover } from "@/components/room/MorphLink";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import { useRef, useState } from "react";
 import type { Preview } from "@/content/previews";
 
+/** Every card rests on its print. Its stage from /work/ fades in over it, and plays, while the card is pointed at or has keyboard focus. */
 export function PreviewStrip({ previews }: { previews: Preview[] }) {
   const list = useRef<HTMLUListElement>(null);
   const edges = useScrollEdges(list, "x", previews.length);
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
+  const playing = hovered ?? focused;
+  // The stages come in after the first paint, and never where nothing can point at them.
+  const canHover = useCanHover();
 
-  useWarmImages(list);
+  useWarmImages(list, canHover);
 
   function advance(direction: number) {
     const [first, next] = list.current!.children;
@@ -43,7 +49,10 @@ export function PreviewStrip({ previews }: { previews: Preview[] }) {
               }}
               onBlur={() => setFocused(undefined)}
             >
-              <ProjectStage slug={slug} title={title} active={slug === (hovered ?? focused)} sizes="(orientation: portrait) 74vw, 36vw" />
+              <span className="preview-card" data-active={slug === playing}>
+                <Image className="preview-print" src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading="eager" decoding="async" fetchPriority="low" unoptimized />
+                {canHover && <ProjectStage slug={slug} title={title} active={slug === playing} sizes="(orientation: portrait) 74vw, 36vw" />}
+              </span>
               <span className="preview-caption">
                 <span>{title}</span> <span aria-hidden>→</span>
               </span>

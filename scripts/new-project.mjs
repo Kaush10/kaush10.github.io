@@ -115,7 +115,11 @@ export function runNewProjectCli(
     log(`Created src/content/projects/${slug}/index.ts
 1. In src/content/projects/index.ts import a name from "./${slug}" and register it under "${slug}".
 2. Run npm run dev and open /work/${slug}/. Fill the fields and import WebPs for the hero and frames.
-3. Remove draft: true to publish, then run npm run build.`);
+   Every picture is a full, prepared screenshot of the app or device viewport. Never crop to a sliver to hide something.
+3. Draw scripts/prints/${slug}.svg, add it to scripts/render-prints.mjs and render public/prints/${slug}.webp.
+   The home page shows this print at rest and plays the stage on hover or focus.
+4. Make the /work/ stage in public/stages/. docs/showcase-assets.md has the steps.
+5. Remove draft: true to publish, then run npm run build and npm test. A project without both a print and a stage fails.`);
     return 0;
   } catch (error) {
     if (error?.code === "EEXIST" || error?.code === "EUSAGE") {

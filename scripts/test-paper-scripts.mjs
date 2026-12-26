@@ -83,6 +83,9 @@ describe("new-project.mjs", () => {
     assert.equal(errors.length, 0);
     assert.equal(logs.length, 1);
     assert.match(logs[0], /Created src\/content\/projects\/paper-kit\/index\.ts/);
+    assert.match(logs[0], /public\/prints\/paper-kit\.webp/);
+    assert.match(logs[0], /public\/stages\//);
+    assert.match(logs[0], /full, prepared screenshot/);
 
     const indexPath = join(root, "paper-kit", "index.ts");
     assert.equal(existsSync(indexPath), true);

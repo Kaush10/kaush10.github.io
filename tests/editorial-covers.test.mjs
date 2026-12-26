@@ -1,6 +1,6 @@
 // Exercise the production export made by npm run build.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
@@ -93,14 +93,74 @@ test("the Experiments category keeps project numbers and plays game previews fro
   assert.deepEqual(secondStills(requests), []);
 });
 
+/** How much of each card's stage shows over its print. */
+const stagesUp = page => page.locator(".preview-link .project-cover").evaluateAll(stages => stages.map(stage => getComputedStyle(stage).opacity));
+const only = slug => slugs.map(other => (other === slug ? "1" : "0"));
+
+test("every published project has a print for the strip and a stage for the index", async t => {
+  const published = readdirSync(resolve(out, "work"), { withFileTypes: true })
+    .filter(entry => entry.isDirectory() && existsSync(resolve(out, "work", entry.name, "index.html"))).map(entry => entry.name);
+  assert.ok(published.length >= slugs.length);
+  const page = await open(t, "/links/");
+  for (const slug of published) {
+    assert.ok(existsSync(resolve(import.meta.dirname, `../scripts/prints/${slug}.svg`)), `scripts/prints/${slug}.svg`);
+    assert.ok(existsSync(resolve(out, `stages/${slug}.webp`)), `stages/${slug}.webp`);
+    assert.ok(existsSync(resolve(out, `prints/${slug}.webp`)), `prints/${slug}.webp`);
+    assert.deepEqual(await page.evaluate(async src => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }, `/prints/${slug}.webp`), [1700, 1096], slug);
+  }
+});
+
+test("a card rests on its print, and its stage plays only while pointed at or focused", async t => {
+  const page = await open(t, "/");
+  const links = page.locator(".preview-link");
+  const prints = links.locator(".preview-print");
+  await page.evaluate(() => {
+    window.shift = 0;
+    new PerformanceObserver(list => { for (const { value } of list.getEntries()) window.shift += value; }).observe({ type: "layout-shift", buffered: true });
+    scrollTo(0, document.body.scrollHeight);
+  });
+  const rest = async () => {
+    await page.waitForFunction(() => [...document.querySelectorAll(".preview-link .project-cover")].every(stage => getComputedStyle(stage).opacity === "0"));
+    assert.deepEqual(await prints.evaluateAll(images => images.map(img => img.checkVisibility({ opacityProperty: true }) && img.getAttribute("src"))),
+      slugs.map(slug => `/prints/${slug}.webp`));
+    assert.ok(await links.locator("video").evaluateAll(films => films.every(film => film.paused)));
+  };
+  // The act itself fades in on arrival.
+  await page.waitForFunction(() => document.querySelector(".preview-print").checkVisibility({ opacityProperty: true }) && getComputedStyle(document.querySelector(".act-three")).opacity === "1");
+  await rest();
+  for (const slug of ["vinskal", "corp", "thorddd", "kslop"]) {
+    const link = page.locator(`.preview-link[href="/work/${slug}/"]`);
+    await link.hover();
+    if (slug === "thorddd") await page.waitForFunction(a => getComputedStyle(a.querySelector(".project-cover")).opacity === "1", await link.elementHandle());
+    else await checkPlayback(link.locator("video"), stageFilm(slug));
+    await page.waitForTimeout(450);
+    assert.deepEqual(await stagesUp(page), only(slug), slug);
+    await page.mouse.move(1, 1);
+    await rest();
+  }
+  await links.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await checkPlayback(links.nth(1).locator("video"), "/stages/corp.mp4");
+  await page.waitForTimeout(450);
+  assert.deepEqual(await stagesUp(page), only("corp"));
+  await links.nth(1).blur();
+  await rest();
+  assert.equal(await page.evaluate(() => window.shift), 0);
+});
+
 test("the strip keeps keyboard navigation and stops playback on a motion preference change", async t => {
   const requests = [];
   const page = await open(t, "/", {}, requests);
   const links = page.locator(".preview-link");
-  // The same stages as on the index.
+  // The same stages as on the index, over the prints.
   assert.deepEqual(await links.locator(still).evaluateAll(images => images.map(img => img.getAttribute("src"))),
     slugs.map(slug => `/stages/${slug}.webp`));
-  // Every stage is in while the strip is still two acts away.
+  // Every print and stage is in while the strip is still two acts away.
   assert.equal(await page.evaluate(() => scrollY), 0);
   assert.ok(await links.locator("img").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
@@ -118,7 +178,6 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
 
 for (const [name, options] of Object.entries({
   desktop: { viewport: { width: 1440, height: 900 } }, narrow: { viewport: { width: 1000, height: 780 } },
-  "iPad": { viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true }, iPhone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
 })) {
   test(`every device stands whole on its card in the strip, with its film on the screen: ${name}`, async t => {
     const page = await open(t, "/", options);
@@ -136,13 +195,26 @@ for (const [name, options] of Object.entries({
   });
 }
 
-test("a reduced-motion visit shows every stage still in the strip", async t => {
+for (const [name, viewport] of Object.entries({ iPad: { width: 834, height: 1194 }, iPhone: { width: 390, height: 844 } })) {
+  test(`a touch screen gets the prints, and no stage or film: ${name}`, async t => {
+    const requests = [];
+    const page = await open(t, "/", { viewport, hasTouch: true, isMobile: true }, requests);
+    const prints = await page.locator(".preview-print").evaluateAll(images => images.map(img => {
+      const { width, height } = img.getBoundingClientRect();
+      return { src: img.getAttribute("src"), ratio: width / height };
+    }));
+    assert.deepEqual(prints.map(({ src }) => src), slugs.map(slug => `/prints/${slug}.webp`));
+    assert.ok(prints.every(({ ratio }) => Math.abs(ratio - 850 / 548) < 0.02), JSON.stringify(prints));
+    assert.deepEqual(requests.filter(path => path.startsWith("/stages/") || path.endsWith(".mp4")), []);
+  });
+}
+
+test("a reduced-motion visit shows a still stage over the print at once, and no film", async t => {
   const requests = [];
   const page = await open(t, "/", { reducedMotion: "reduce" }, requests);
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await page.locator(".preview-link").first().hover();
-  const opacity = await page.locator(".previews li").evaluateAll(items => items.map(item => getComputedStyle(item).opacity));
-  assert.deepEqual(opacity, slugs.map(() => "1"));
+  assert.deepEqual(await stagesUp(page), only("vinskal"));
   assert.equal(await page.locator(".previews video[src]").count(), 0);
   assert.deepEqual(requests.filter(path => path.endsWith(".mp4")), []);
   assert.deepEqual(secondStills(requests), []);

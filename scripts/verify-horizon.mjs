@@ -251,6 +251,17 @@ async function checkRooms(page, size) {
     problems.push(`${size} ${path} missing active room`);
 }
 
+/** With nothing pointed at, every card in the strip shows its print, with no stage over it and no film running. */
+async function checkRest(page, label) {
+  const wrong = await page.locator(".preview-link").evaluateAll((cards) => cards.filter((card) => {
+    const print = card.querySelector(".preview-print");
+    const stage = card.querySelector(".project-cover");
+    const film = card.querySelector("video");
+    return !print.checkVisibility({ opacityProperty: true }) || !print.naturalWidth || (stage && getComputedStyle(stage).opacity !== "0") || (film && !film.paused);
+  }).map((card) => card.getAttribute("href")));
+  if (wrong.length) problems.push(`${label}: ${wrong.join(", ")} should show only a print`);
+}
+
 async function checkProjects(page, size) {
   const label = `${size} /work/`;
   await checkRooms(page, size);
@@ -306,8 +317,9 @@ async function checkInspector(page, size, images) {
   const label = `${size} inspector`;
   const dialog = page.getByRole("dialog", { name: "Vinskal screens" });
   const triggers = page.locator('main button[aria-haspopup="dialog"]');
+  const end = images.length - 1;
   async function checkFrame(i) {
-    await dialog.getByText(`0${i + 1} / 04`, { exact: true }).waitFor();
+    await dialog.getByText(`0${i + 1} / 0${images.length}`, { exact: true }).waitFor();
     const src = await dialog.locator("img").evaluate(async (img) => { await img.decode(); return img.currentSrc; });
     if (src !== await images[i].evaluate((img) => img.currentSrc)) problems.push(`${label} wrong image at ${i + 1}`);
   }
@@ -328,13 +340,13 @@ async function checkInspector(page, size, images) {
 
   await triggers.last().click();
   const scroll = await page.evaluate(() => scrollY);
-  await checkFrame(3);
+  await checkFrame(end);
   await page.keyboard.press("ArrowLeft");
-  await checkFrame(2);
+  await checkFrame(end - 1);
   const next = dialog.getByRole("button", { name: "Next screen" });
   if (size === "mobile") await next.tap();
   else await next.click();
-  await checkFrame(3);
+  await checkFrame(end);
   await dialog.getByRole("button", { name: "1:1" }).click();
   if (!await dialog.locator("img").evaluate((el) => el.clientWidth === el.naturalWidth)) problems.push(`${label} zoom failed`);
   await dialog.getByRole("button", { name: "Fit" }).click();
@@ -345,7 +357,7 @@ async function checkInspector(page, size, images) {
   await dialog.waitFor({ state: "hidden" });
   if (!await triggers.last().evaluate((el, y) => document.activeElement === el && scrollY === y, scroll))
     problems.push(`${label} lost focus or scroll position`);
-  console.log(`${label} four screens, arrows, 1:1, fit, Escape, outside click and focus return`);
+  console.log(`${label} ${images.length} screens, arrows, 1:1, fit, Escape, outside click and focus return`);
 }
 
 async function checkVinskal(page, size) {
@@ -364,7 +376,7 @@ async function checkVinskal(page, size) {
     problems.push(`${label} incorrect specs: ${specs}`);
   const captions = await page.locator("figcaption").all();
   const images = await page.locator("main img").all();
-  if (captions.length !== 3 || images.length !== 4) problems.push(`${label} expected a hero and three captioned screens`);
+  if (images.length < 2 || captions.length !== images.length - 1) problems.push(`${label} expected a hero and captioned screens, got ${images.length} images and ${captions.length} captions`);
   for (const caption of captions) {
     if (await caption.evaluate((el) => el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) + 1))
       problems.push(`${label} caption wraps: ${await caption.innerText()}`);
@@ -452,10 +464,15 @@ async function checkGestures(browser, origin, touch) {
   await arrive(page, 1, `${label}: End`);
   const row = page.locator(".previews");
   const card = row.locator(`a[href="${VINSKAL}"]`);
+  await checkRest(page, `${label}: strip at rest`);
   if (touch) await swipe(-190, 5);
   else {
     await card.hover();
-    await page.waitForFunction((v) => !v.paused && getComputedStyle(v).opacity === "1", await card.locator("video").elementHandle());
+    await page.waitForFunction((a) => [a.querySelector(".project-cover"), a.querySelector("video")].every((el) => getComputedStyle(el).opacity === "1") && !a.querySelector("video").paused, await card.elementHandle());
+    await page.mouse.move(2, 2);
+    await page.waitForFunction((a) => getComputedStyle(a.querySelector(".project-cover")).opacity === "0", await card.elementHandle());
+    await checkRest(page, `${label}: strip after the pointer left`);
+    await card.hover();
     await page.mouse.wheel(350, 0);
   }
   await page.waitForFunction((el) => el.scrollLeft > 10, await row.elementHandle());
@@ -699,7 +716,7 @@ async function checkFit(browser, origin) {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
         const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         const text = { 1: "h1 > span", 2: ".act-two :is(h2, a) > span", 3: ".act-three-footer :is(h2 > span, p, a)" }[act];
-        const apart = { 1: ["h1", ".scroll-cue"], 2: [".act-two h2", ".act-two ul"], 3: [".project-cover", ".act-three-footer"] }[act];
+        const apart = { 1: ["h1", ".scroll-cue"], 2: [".act-two h2", ".act-two ul"], 3: [".preview-card", ".act-three-footer"] }[act];
         const found = [...document.querySelectorAll(text)].flatMap((el) => {
           const range = document.createRange();
           range.selectNodeContents(el);

@@ -55,11 +55,11 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
   );
 }
 
-/** Decodes every picture inside as soon as it arrives, so none is still blank the first time it is shown. */
-export function useWarmImages(root: RefObject<HTMLElement | null>) {
+/** Decodes every picture inside as soon as it arrives, so none is still blank the first time it is shown. `content` is anything that changes when more of them come in. */
+export function useWarmImages(root: RefObject<HTMLElement | null>, content?: unknown) {
   useEffect(() => {
     for (const image of root.current!.querySelectorAll("img")) image.decode().catch(() => {});
-  }, [root]);
+  }, [root, content]);
 }
 
 export function GameStage() {
