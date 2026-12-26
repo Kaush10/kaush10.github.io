@@ -20,3 +20,5 @@ body:not(.ph) .nw-seatgrid { grid-template-columns: repeat(auto-fit, minmax(216p
 .demo-proposal > div { padding: 1.25rem 1.5rem 1.75rem; }
 /* The phone rule for .k-compacted lets the chat column squash it to 44px, and the notes spill over the next turn. */
 .k-compacted { flex: none; }
+/* A letter with a long line of code widens its column past the edge of the mail room. */
+.ca-msgs { grid-template-columns: minmax(0, 1fr); }
