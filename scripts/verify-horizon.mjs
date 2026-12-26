@@ -251,6 +251,17 @@ async function checkRooms(page, size) {
     problems.push(`${size} ${path} missing active room`);
 }
 
+/** With nothing pointed at, every card in the strip shows its print, with no stage over it and no film running. */
+async function checkRest(page, label) {
+  const wrong = await page.locator(".preview-link").evaluateAll((cards) => cards.filter((card) => {
+    const print = card.querySelector(".preview-print");
+    const stage = card.querySelector(".project-cover");
+    const film = card.querySelector("video");
+    return !print.checkVisibility({ opacityProperty: true }) || !print.naturalWidth || (stage && getComputedStyle(stage).opacity !== "0") || (film && !film.paused);
+  }).map((card) => card.getAttribute("href")));
+  if (wrong.length) problems.push(`${label}: ${wrong.join(", ")} should show only a print`);
+}
+
 async function checkProjects(page, size) {
   const label = `${size} /work/`;
   await checkRooms(page, size);
@@ -452,10 +463,15 @@ async function checkGestures(browser, origin, touch) {
   await arrive(page, 1, `${label}: End`);
   const row = page.locator(".previews");
   const card = row.locator(`a[href="${VINSKAL}"]`);
+  await checkRest(page, `${label}: strip at rest`);
   if (touch) await swipe(-190, 5);
   else {
     await card.hover();
-    await page.waitForFunction((v) => !v.paused && getComputedStyle(v).opacity === "1", await card.locator("video").elementHandle());
+    await page.waitForFunction((a) => [a.querySelector(".project-cover"), a.querySelector("video")].every((el) => getComputedStyle(el).opacity === "1") && !a.querySelector("video").paused, await card.elementHandle());
+    await page.mouse.move(2, 2);
+    await page.waitForFunction((a) => getComputedStyle(a.querySelector(".project-cover")).opacity === "0", await card.elementHandle());
+    await checkRest(page, `${label}: strip after the pointer left`);
+    await card.hover();
     await page.mouse.wheel(350, 0);
   }
   await page.waitForFunction((el) => el.scrollLeft > 10, await row.elementHandle());
@@ -699,7 +715,7 @@ async function checkFit(browser, origin) {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
         const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
         const text = { 1: "h1 > span", 2: ".act-two :is(h2, a) > span", 3: ".act-three-footer :is(h2 > span, p, a)" }[act];
-        const apart = { 1: ["h1", ".scroll-cue"], 2: [".act-two h2", ".act-two ul"], 3: [".project-cover", ".act-three-footer"] }[act];
+        const apart = { 1: ["h1", ".scroll-cue"], 2: [".act-two h2", ".act-two ul"], 3: [".preview-card", ".act-three-footer"] }[act];
         const found = [...document.querySelectorAll(text)].flatMap((el) => {
           const range = document.createRange();
           range.selectNodeContents(el);

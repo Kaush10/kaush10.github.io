@@ -38,7 +38,7 @@ function getFineHoverServerSnapshot() {
   return false;
 }
 
-function useCanHover() {
+export function useCanHover() {
   return useSyncExternalStore(
     subscribeFineHover,
     getFineHoverSnapshot,
