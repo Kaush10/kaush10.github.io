@@ -29,14 +29,18 @@ function withCookie(value, id = "", ttl = 0) {
 
 const sessionKey = (secret, id) => createHmac("sha256", secret).update(id).digest("base64url");
 
+/** Each change names only the settings it changes. The rest stay as they were saved. */
 function updateLocks(current, routes) {
   if (!routes || typeof routes !== "object" || Array.isArray(routes) || !Object.keys(routes).length) return;
   const next = { ...current.routes };
   for (const [key, value] of Object.entries(routes)) {
-    if (!Object.hasOwn(next, key) || typeof value?.locked !== "boolean") return;
-    const { locked, note = "" } = value;
-    if (typeof note !== "string" || note.trim().length > 160) return;
-    next[key] = { locked, note: note.trim() };
+    if (!Object.hasOwn(next, key) || !value || typeof value !== "object" || !Object.keys(value).length) return;
+    const saved = next[key];
+    if (Object.entries(value).some(([name, setting]) => !Object.hasOwn(saved, name) || typeof setting !== typeof saved[name])) return;
+    const route = { ...saved, ...value };
+    route.note = route.note.trim();
+    if (route.note.length > 160) return;
+    next[key] = route;
   }
   return { updatedAt: new Date().toISOString(), routes: next };
 }

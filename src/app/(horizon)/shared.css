@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "../../components/paper/stage.css";
 @source "./";
 @source "../../components/horizon";
 @source "../../components/ScrollRail.tsx";

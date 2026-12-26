@@ -1,6 +1,6 @@
 ---
 name: project-showcase
-description: Create or refresh a portfolio project's home thumbnail, 3D device or cinematic still, looping film and project page. Use when adding an app, game or hardware project to this site.
+description: Create or refresh a portfolio project's 3D device or cinematic still, looping film and project page. Use when adding an app, game or hardware project to this site.
 ---
 
 # Build a project preview
@@ -32,7 +32,7 @@ Set `slug` to the project's lowercase slug. Run only the steps for the selected 
 
 1. For a new project run `npm run project:new "$slug"`. Register the draft in display
    order. Add the case study, imported hero, frame captions, alt text and verified links.
-2. Register the shots, rig or scene, light, mark and home drawing per the playbook.
+2. Register the shots, rig or scene, light and mark per the playbook.
    Reuse the nearest composition. Keep the frame and quicklinks in CSS.
 3. For web, run `node scripts/shoot-stages.mjs "$slug" --look` and inspect each image.
    For interactions use a timed demo or a recorded cut. Reject continuous scrolling.
@@ -42,8 +42,7 @@ Set `slug` to the project's lowercase slug. Run only the steps for the selected 
 5. For a device, inspect `node scripts/render-stages.mjs "$slug" --draft` output.
    Run `node scripts/render-stages.mjs "$slug"` for the final device or scene.
    Keep the generated projection with its render. Never tune the matrix by hand.
-6. Run `node --experimental-strip-types --no-warnings scripts/render-prints.mjs "$slug"`.
-   Supply the separate home preview or declare a still. Check the landscape crop.
+6. Check the homepage card, which draws the same stage in landscape. It needs no files.
 7. Update verifier and test lists, counts and playback expectations. Remove the draft
    flag locally only when the three placements have their assets.
 

@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test workers/site-admin/test.mjs tests/*.test.mjs",
     "project:new": "node scripts/new-project.mjs",
     "scene:pull": "node scripts/pull-hero-scene.mjs",
     "verify:horizon": "node --experimental-strip-types --no-warnings scripts/verify-horizon.mjs",

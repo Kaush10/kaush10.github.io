@@ -1,5 +1,5 @@
 // Build with NEXT_PUBLIC_SITE_ADMIN_API_URL=https://api.site.test:8793 and
-// NEXT_PUBLIC_SPOTIFY_API_URL=https://api.site.test:8792. All three hosts stay in Playwright.
+// NEXT_PUBLIC_SPOTIFY_API_URL=https://api.site.test:8792. Every host stays in Playwright.
 import { resolveStaticPath } from "./verify-world.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
@@ -31,6 +31,8 @@ export function serve(page, env) {
         id: "list" + i, name, description: "", trackCount: 24 + i, spotifyUrl: "https://open.spotify.com/playlist/list" + i, coverUrl: null,
       })),
     } });
+    // The Console asks whether the games and their API are up. GitHub Pages lets any site ask.
+    if (/(^|\.)kaushrajesh\.com$/.test(url.hostname)) return route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, body: "" });
     return route.abort();
   });
 }

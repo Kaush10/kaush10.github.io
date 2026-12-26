@@ -1,13 +1,13 @@
-// The lock gate, the Site Console and the hidden way in, on four screens.
+// The lock gate, the Site Console, what it does to the public lists, and the hidden way in, on four screens.
 // See site-admin-harness.mjs for the build variables.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { admin as origin, authenticator, localWorker, serve } from "./site-admin-harness.mjs";
+import { admin as origin, authenticator, localWorker, serve, site } from "./site-admin-harness.mjs";
 import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens` or `entrance` runs only that half. */
-const half = process.argv[3];
+/** `screens`, `entrance` or `visibility` runs only that part. */
+const part = process.argv[3];
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -26,6 +26,12 @@ async function open(env, screen = "desktop", { helpers = true, scale = 2 } = {})
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on("pageerror", error => errors.push(screen + ": " + error.message));
+  // Asking who is signed in answers 401 when nobody is, and the browser logs that by itself. The entrance's
+  // shader comes from a CDN this run never reaches.
+  page.on("console", message => {
+    if (message.type() === "error" && !/status of 401|Unicorn Studio/.test(message.text()) && !/unicorn/.test(message.location().url))
+      errors.push(screen + ": " + message.text());
+  });
   if (!helpers) await page.addInitScript(() => {
     delete PublicKeyCredential.parseCreationOptionsFromJSON;
     delete PublicKeyCredential.parseRequestOptionsFromJSON;
@@ -38,6 +44,9 @@ async function open(env, screen = "desktop", { helpers = true, scale = 2 } = {})
     page, cdp, button,
     async shoot(name) {
       await page.evaluate(() => document.fonts.ready);
+      // Nothing is taken halfway through its fade.
+      await page.waitForFunction(() => document.getAnimations().every(({ effect, playState }) =>
+        playState !== "running" || effect.getComputedTiming().endTime === Infinity));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${name} overflows on ${screen}`);
       await page.screenshot({ path: join(shots, `${name}-${screen}@2x.png`) });
     },
@@ -145,9 +154,16 @@ async function withPasskeys(screen) {
   await go("Access & Passkeys");
   await page.getByText("This session", { exact: true }).waitFor();
   await shoot("access");
-  await page.getByRole("heading", { name: "Route locks" }).scrollIntoViewIfNeeded();
-  await page.getByRole("switch", { name: "Lock World" }).evaluate(el => el.scrollIntoView({ block: "center" }));
-  await shoot("route-locks");
+  await go("Pages");
+  await shoot("pages");
+  await page.evaluate(() => { location.hash = "pages/fuhdev"; });
+  await page.locator(".route:focus").getByText("Private", { exact: true }).first().waitFor();
+  await shoot("pages-fuhdev");
+  await page.keyboard.press("Control+k");
+  await shoot("palette");
+  await page.keyboard.type("fuh");
+  await shoot("palette-fuhdev");
+  await page.keyboard.press("Escape");
   await go("Articles");
   await page.getByLabel("Summary").fill("A workspace for daily priorities.");
   await page.evaluate(() => scrollTo(0, 0));
@@ -276,7 +292,7 @@ async function entrance(screen) {
 async function lightAbout() {
   const { page, shoot, signIn, go, button, close } = await open(localWorker());
   await signIn();
-  await go("Access & Passkeys");
+  await go("Pages");
   await page.getByRole("switch", { name: "Lock About" }).click();
   await page.getByText("About is locked.", { exact: true }).waitFor();
   await button("Sign out").click();
@@ -288,14 +304,186 @@ async function lightAbout() {
   await close();
 }
 
+/** What the Console changes shows on the public lists without a build, and a hidden page never shows on its way out. */
+async function visibility() {
+  const env = localWorker();
+  const console_ = await open(env);
+  const visitor = await open(env, "desktop", { scale: 1 });
+  const { page } = console_;
+  const { page: guest } = visitor;
+  const link = slug => guest.locator(`:is(.preview-link, .specimen-label)[href="/projects/${slug}/"]`);
+  await guest.addInitScript(() => {
+    window.flashes = 0;
+    window.shift = 0;
+    new MutationObserver(() => { if (document.querySelector('a[href="/projects/fuhdev/"]')) window.flashes++; }).observe(document, { childList: true, subtree: true });
+    new PerformanceObserver(list => { for (const entry of list.getEntries()) window.shift += entry.value; }).observe({ type: "layout-shift", buffered: true });
+  });
+  // Held back, then answered. The front page starts from the defaults, and the index waits behind its gate.
+  const listed = list => guest.locator(list).evaluateAll(links => links.map(link => link.getAttribute("href")));
+  for (const [path, list, early] of [["/", ".preview-link", 10], ["/projects/", ".specimen-label", 0]]) {
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await guest.route("**/locks", async route => { await held; await route.fallback(); }, { times: 1 });
+    const html = await (await guest.goto(site + path, { waitUntil: "load" })).text();
+    assert.ok(!html.includes('href="/projects/fuhdev/"'), `${path} is exported with a link to Fuh You Dev Tycoon`);
+    await wait(400);
+    assert.equal((await listed(list)).length, early, path);
+    const answered = guest.waitForResponse("**/locks");
+    release();
+    await answered;
+    await guest.locator(list).nth(9).waitFor();
+    await wait(300);
+    const after = await listed(list);
+    assert.ok(after.length === 10 && after.includes("/projects/kslop/") && !after.includes("/projects/fuhdev/"), path);
+    assert.equal(await guest.evaluate(() => window.flashes), 0, path);
+    if (early) assert.equal(await guest.evaluate(() => window.shift), 0, path);
+  }
+  const counter = () => guest.getByRole("status").innerText();
+  assert.match(await counter(), /^10 \/ 10/);
+
+  await console_.signIn();
+  const dot = page.locator('#console-nav [title="Unsaved changes"]');
+  /** The Console says it is saved, and the public page hears about it when it is looked at again. */
+  const told = async text => {
+    await page.getByRole("status").getByText(text, { exact: true }).waitFor();
+    const answered = guest.waitForResponse("**/locks");
+    await guest.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await answered;
+  };
+  const toggle = (name, checked) => page.getByRole("switch", { name, exact: true, checked });
+
+  // From the keyboard alone: to the page's row, by any part of its name.
+  await page.keyboard.press("Meta+k");
+  await page.keyboard.type("dev tyc");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.id === "pages/fuhdev");
+  assert.equal(await page.evaluate(() => location.hash), "#pages/fuhdev");
+  await page.keyboard.press("Meta+k");
+  await page.keyboard.press("Meta+k");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement.id === "pages/fuhdev");
+
+  await toggle("Show Fuh You Dev Tycoon in Projects", false).click();
+  await told("Fuh You Dev Tycoon shows in Projects.");
+  await link("fuhdev").waitFor();
+  assert.match(await counter(), /^11 \/ 11/);
+  await link("fuhdev").hover();
+  await guest.locator('li[data-active="true"] .specimen-label[href="/projects/fuhdev/"]').waitFor();
+  // The one on the stage goes, and the stage moves on to one that is still listed.
+  await page.locator(".route", { hasText: "/projects/fuhdev/" }).getByRole("button", { name: "Private", exact: true }).click();
+  await told("Fuh You Dev Tycoon is private.");
+  await link("fuhdev").waitFor({ state: "detached" });
+  await guest.locator('li[data-active="true"] .specimen-label[href="/projects/vinskal/"]').waitFor();
+  assert.match(await counter(), /^10 \/ 10/);
+
+  // Two of two in a category go, so the category goes with them.
+  const products = page.getByRole("group", { name: "Vinskal preset" }).getByRole("button", { name: "Unlisted", exact: true });
+  await products.click();
+  await told("Vinskal is unlisted.");
+  await page.keyboard.press("Meta+k");
+  await page.keyboard.type("kslop private");
+  await page.keyboard.press("Enter");
+  await told("kslop is private.");
+  await guest.locator(".specimen-label").nth(7).waitFor();
+  await guest.waitForFunction(() => document.querySelectorAll(".specimen-label").length === 8);
+  assert.deepEqual(await guest.locator(".specimen-number").allInnerTexts(), Array.from({ length: 8 }, (_, i) => "0" + (i + 1)));
+  await guest.getByRole("button", { name: /^Category: / }).click();
+  assert.equal(await guest.getByRole("menuitemradio", { name: "Products", exact: true }).count(), 0);
+  await guest.keyboard.press("Escape");
+
+  // Rooms leave the nav, there and on the front page.
+  await toggle("Show World in Nav", true).click();
+  await told("World is hidden from Nav.");
+  await guest.locator('.paper-nav a[href="/world/"]').waitFor({ state: "detached" });
+  await guest.goto(site + "/");
+  await guest.waitForFunction(() => document.querySelectorAll(".preview-link").length === 8 && !document.querySelector('header a[href="/world/"]'));
+
+  // A refused change is taken back.
+  await page.route("**/admin/locks", route => route.abort(), { times: 1 });
+  await toggle("Show Corp in Landing", true).click();
+  await page.getByText(/Couldn’t reach the Worker/).waitFor();
+  await toggle("Show Corp in Landing", true).waitFor();
+  assert.deepEqual(errors.splice(0), ["desktop: Failed to load resource: net::ERR_FAILED"]);
+  // The filter keeps a row that stops matching until it is asked again.
+  await page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^Hidden/ }).click();
+  await page.waitForFunction(() => location.hash === "#pages" && document.querySelectorAll(".route").length === 4);
+  await page.getByRole("button", { name: "Reset visibility to defaults" }).click();
+  await console_.button("Confirm reset").click();
+  await told("Every page is back to its defaults.");
+  assert.equal(await page.locator(".route").count(), 4);
+  await guest.waitForFunction(() => document.querySelectorAll(".preview-link").length === 10 && document.querySelector('header a[href="/world/"]'));
+  assert.equal(await link("fuhdev").count(), 0);
+
+  // A draft marks its workspace, warns before the tab goes, and ⌘S saves it.
+  await console_.go("Articles");
+  assert.equal(await dot.count(), 0);
+  await page.getByLabel("Summary").fill("A workspace for daily priorities.");
+  await dot.waitFor();
+  await page.getByText(/^1 of \d+ fields edited$/).waitFor();
+  const warned = page.waitForEvent("dialog");
+  const reload = page.reload().catch(() => { /* Stayed. */ });
+  const dialog = await warned;
+  assert.equal(dialog.type(), "beforeunload");
+  await dialog.dismiss();
+  await reload;
+  await page.keyboard.press("Meta+s");
+  await page.getByText("Saved. Live within a minute.").waitFor();
+  await dot.waitFor({ state: "detached" });
+  await page.getByRole("group", { name: "Unsaved changes" }).waitFor({ state: "detached" });
+  await page.getByLabel("Summary").fill("Never mind.");
+  await console_.button("Discard").click();
+  await console_.button("Confirm discard").click();
+  await page.getByRole("group", { name: "Unsaved changes" }).waitFor({ state: "detached" });
+  assert.equal(await page.getByLabel("Summary").inputValue(), "A workspace for daily priorities.");
+  assert.equal(await dot.count(), 0);
+  await visitor.close();
+  await console_.close();
+}
+
+/** The public pages, as the Console's defaults leave them. */
+async function publicPages(screen) {
+  const { page, shoot, close } = await open(localWorker(), screen);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const { touch } = screens[screen];
+  await page.goto(site + "/", { waitUntil: "networkidle" });
+  await shoot("home");
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await wait(1500);
+  await shoot("home-strip");
+  for (const slug of touch ? ["kslop"] : ["vinskal", "corp", "ridu-station", "kslop"]) {
+    const card = page.locator(`.preview-link[href="/projects/${slug}/"]`);
+    await card.evaluate(el => el.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" }));
+    await wait(400);
+    if (!touch) {
+      await card.hover();
+      await page.waitForFunction(slug => {
+        const film = document.querySelector(`.preview-link[href="/projects/${slug}/"] video`);
+        return film.currentTime > 0.6 && getComputedStyle(film).opacity === "1";
+      }, slug);
+      assert.equal(await page.locator('video[data-playing="true"]').count(), 1);
+    }
+    await shoot("home-strip-" + slug);
+  }
+  await page.goto(site + "/projects/", { waitUntil: "networkidle" });
+  await shoot("projects");
+  if (touch) await page.locator('li:has([href="/projects/kslop/"])').evaluate(el => el.scrollIntoView({ block: "center" }));
+  else await page.locator('.specimen-label[href="/projects/kslop/"]').hover();
+  await wait(1800);
+  await shoot("projects-kslop");
+  await close();
+}
+
 const each = check => Promise.all(Object.keys(screens).map(check));
 try {
   await Promise.all([
-    half !== "entrance" && Promise.all([each(withoutPasskeys), each(withPasskeys), lightAbout()]).then(() => {
+    (!part || part === "screens") && Promise.all([each(withoutPasskeys), each(withPasskeys), each(publicPages), lightAbout()]).then(() => {
       console.log("Without the browser's JSON helpers, one press registered a passkey and it signed in.");
       console.log("Both gate states, sign-in, every workspace and the quick sheet fit on four screens.");
     }),
-    half !== "screens" && each(entrance).then(() => {
+    (!part || part === "visibility") && visibility().then(() => {
+      console.log("Fuh You Dev Tycoon never showed on / or /projects/, with the Worker held back or not. Switches, presets, ⌘K, drafts and ⌘S work, and the public lists follow.");
+    }),
+    (!part || part === "entrance") && each(entrance).then(() => {
       console.log("The hold, five taps and the shortcut open the way in from every page. Taps, drags and holds elsewhere don't.");
     }),
   ]);

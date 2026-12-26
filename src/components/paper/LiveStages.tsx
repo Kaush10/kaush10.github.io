@@ -1,11 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { togglePlayback, useViewportVideo } from "./motion";
-
-/** These have no film. */
-const STILLS = ["thorddd", "fuhdev"];
 
 /** Fills the frame around it. `focus` is where the subject sits, for a frame that crops the sides. */
 export function Film({ src, active, focus }: { src: string; active: boolean; focus?: string }) {
@@ -20,7 +16,7 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
     function sync() {
       if (visible && motion.matches && !document.hidden) {
         if (!video.src) video.src = src;
-        void video.play().catch(() => { /* The print stays visible if playback is blocked. */ });
+        void video.play().catch(() => { /* The still stays visible if playback is blocked. */ });
       } else {
         video.pause();
         if (!motion.matches && video.src) {
@@ -64,15 +60,6 @@ export function useWarmImages(root: RefObject<HTMLElement | null>) {
   useEffect(() => {
     for (const image of root.current!.querySelectorAll("img")) image.decode().catch(() => {});
   }, [root]);
-}
-
-export function ProjectCover({ slug, active }: { slug: string; active: boolean }) {
-  return (
-    <span className="project-cover relative block aspect-[850/548] overflow-hidden bg-[#e4e0d5]">
-      <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" className="h-auto w-full" loading="eager" decoding="async" fetchPriority="low" unoptimized />
-      {!STILLS.includes(slug) && <Film src={`/previews/${slug}.mp4`} active={active} focus={slug === "wirt-dash" ? "36% 50%" : undefined} />}
-    </span>
-  );
 }
 
 export function GameStage() {

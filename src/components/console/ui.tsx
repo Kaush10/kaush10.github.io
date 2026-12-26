@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { Icon } from "./icons";
 import styles from "./console.module.css";
 
 export type Tone = "green" | "amber" | "red" | "off";
@@ -48,6 +49,28 @@ export function ConfirmButton({ confirm, action, children, ...props }: ButtonPro
   return <Button variant="danger" {...props} data-armed={armed || undefined} onBlur={() => arm(false)}
     onClick={() => arm(true)}
     action={armed ? () => { arm(false); return action(); } : undefined}>{armed ? confirm : children}</Button>;
+}
+
+const COPIED_MS = 1600;
+
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return <Button square variant="ghost" aria-label={copied ? "Copied" : label} title={label}
+    onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true))}><Icon name={copied ? "check" : "copy"} /></Button>;
+}
+
+/** A row of pills, for a filter or a preset. Pressing one takes effect at once. */
+export function Choices({ label, children }: { label: string; children: ReactNode }) {
+  return <div role="group" aria-label={label} className={styles.choices}>{children}</div>;
+}
+
+export function Choice({ pressed, ...props }: ComponentProps<"button"> & { pressed: boolean }) {
+  return <button {...props} type="button" aria-pressed={pressed} className={styles.choice} />;
 }
 
 export function Input({ className, ...props }: ComponentProps<"input">) {

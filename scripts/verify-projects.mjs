@@ -5,8 +5,10 @@ import { resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "fuhdev"];
-const routes = ["/", "/projects/", ...slugs.map(slug => `/projects/${slug}/`), "/projects/corp/demo/", "/links/"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+/** This one has an article, and is in no list until the Console says otherwise. */
+const articles = [...slugs, "fuhdev"];
+const routes = ["/", "/projects/", ...articles.map(slug => `/projects/${slug}/`), "/projects/corp/demo/", "/links/"];
 const shots = resolve(import.meta.dirname, "../.verify-shots");
 mkdirSync(shots, { recursive: true });
 const server = await serve(resolve(import.meta.dirname, "../out"));
@@ -57,6 +59,7 @@ async function verify(mobile) {
     }
     await page.waitForTimeout(800);
     for (const frame of page.frames()) await checkFrame(frame);
+    if (["home", "projects", "links"].includes(name)) assert.equal(await page.locator('a[href="/projects/fuhdev/"]').count(), 0, `${path} lists Fuh You Dev Tycoon`);
     await shot();
     if (name === "home") {
       assert.equal(await page.locator(".preview-link").count(), slugs.length);
@@ -65,13 +68,13 @@ async function verify(mobile) {
       await shot("-strip");
     }
     if (name === "projects") {
-      for (const [category, count] of [["Products", 1], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 5], ["All", slugs.length]]) {
+      for (const [category, count] of [["Products", 2], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 4], ["All", slugs.length]]) {
         await page.getByRole("button", { name: /^Category: / }).click();
         await page.getByRole("menuitemradio", { name: category, exact: true }).click();
         await page.waitForFunction(count => document.querySelectorAll(".specimens li[aria-hidden=false]").length === count, count);
       }
     }
-    if (slugs.includes(name)) {
+    if (articles.includes(name)) {
       assert.equal(await page.locator(".article-end a").count(), 2);
       await page.evaluate(async () => {
         for (const node of document.querySelectorAll(".plate,.chapter-copy")) {

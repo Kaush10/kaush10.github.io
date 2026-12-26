@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HomeMark } from "@/components/HomeMark";
-import { ROOMS } from "@/components/rooms";
+import { useRooms, useShown } from "@/components/useShown";
 import { createGameThemes } from "./artifacts/game-themes";
 import { clipsOf, useCatalog, type Disc, type Entry, type Game } from "./catalog";
 import { Action, CdRack, GameList, GamesWall, Label, NowPlaying, Playlists, Projects, Specs, type Music } from "./labels";
@@ -137,7 +137,7 @@ function Header({ ref, children }: { ref?: React.Ref<HTMLElement>; children?: Re
       <HomeMark className="back" />
       {children}
       <nav aria-label="Rooms">
-        {ROOMS.map(({ href, label }) => (
+        {useRooms().map(({ href, label }) => (
           <a key={href} href={href} aria-current={href === "/world/" ? "page" : undefined}>
             {label}
           </a>
@@ -461,7 +461,10 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
   );
 }
 
-export function World({ entries }: { entries: Entry[] }) {
+export function World({ entries: all }: { entries: Entry[] }) {
+  const shown = useShown("showInProjects");
+  // The room is built around these, so they stay as they were on the way in.
+  const [entries] = useState(() => all.filter(({ slug }) => shown(`project:${slug}`)));
   const deck = useMusic();
   const catalog = useCatalog();
   const [failedArt, setFailedArt] = useState<string | null>(null);

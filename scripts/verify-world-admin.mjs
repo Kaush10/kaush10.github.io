@@ -9,7 +9,7 @@ import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots";
 const origin = "http://localhost:3000";
-const env = memoryEnv();
+const env = memoryEnv({ ALLOW_LOCALHOST: "true" });
 const api = process.env.NEXT_PUBLIC_SITE_ADMIN_API_URL || "http://localhost:8791";
 const browser = await launchChrome(SOFTWARE_GL);
 const page = await browser.newPage({
@@ -126,8 +126,9 @@ try {
   await capture("article");
   await button("Save article").click();
   await saved();
-  // One press takes the override off the site. The text it held can be put back.
+  // Two presses take the override off the site. The text it held can be put back.
   await button("Reset to Default").click();
+  await button("Confirm reset").click();
   await saved();
   assert.equal(await page.getByLabel("Headline").inputValue(), "Corp");
   assert.equal((await read()).articles.corp, undefined);
@@ -146,7 +147,7 @@ try {
   await button("Save rack").click();
   await saved();
   assert.deepEqual((await read()).playlistsConfig, { pinned: ["list1"], hidden: ["list2"], order: ["list1", "list0", "list2"] });
-  await open("Access & Passkeys");
+  await open("Pages");
   await page.getByRole("switch", { name: "Lock World", checked: true }).click();
   await page.getByRole("switch", { name: "Lock World", checked: false }).waitFor();
   await button("Sign out").click();
