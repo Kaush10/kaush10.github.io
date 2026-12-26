@@ -85,8 +85,8 @@ test("the exported walkthrough loops, pauses on each chapter and keeps position 
   await button("Pause").waitFor();
   const video = host.locator("video");
   assert.deepEqual(await video.evaluate(v => [v.loop, v.muted, v.playsInline]), [true, true, true]);
-  for (const [name, start] of [["Today", 4.2], ["Top Drawer", 10.4], ["Agents", 19.6], ["Yixuan's discs", 26],
-    ["Remielle's discs", 37.5], ["Codex", 46.4], ["Bangboos", 49.3], ["W-Engines", 52.8], ["Launch visor", 0]]) {
+  assert.equal(await host.locator(".ridu-chapters button").count(), 4);
+  for (const [name, start] of [["Yixuan's discs", 5], ["Remielle's discs", 10], ["W-Engines", 15], ["Top Drawer", 0]]) {
     await button(name).click();
     await page.waitForFunction(time => {
       const v = document.querySelector("#demo video");
@@ -114,7 +114,7 @@ test("without byte ranges, jumps share one local copy and Play starts at the lat
   await host.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await button("Pause").waitFor();
   await page.waitForFunction(() => document.querySelector("#demo video").currentTime > .5);
-  await button("Today").click();
+  await button("Yixuan's discs").click();
   // Every position the walkthrough shows while it runs, from the first jump on.
   await host.locator("video").evaluate(el => {
     window.shown = [];
@@ -132,10 +132,10 @@ test("without byte ranges, jumps share one local copy and Play starts at the lat
   settle(true);
   await page.waitForFunction(() => {
     const v = document.querySelector("#demo video");
-    return !v.paused && v.currentTime > 37.7;
+    return !v.paused && v.currentTime > 10.2;
   });
   await button("Pause").waitFor();
-  assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 37.5)), []);
+  assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 10)), []);
   assert.equal(copies.length, 1);
 });
 
@@ -163,10 +163,10 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   await host.evaluate(el => { el.requestFullscreen = undefined; el.scrollIntoView({ block: "center", behavior: "instant" }); });
   await page.waitForFunction(() => document.querySelector("#demo video").readyState >= 1);
   assert.equal(await host.locator("video").evaluate(v => v.paused), true);
-  await host.getByText("Top Drawer").tap();
+  await host.getByText("W-Engines").tap();
   await page.waitForFunction(() => {
     const video = document.querySelector("#demo video");
-    return video.paused && Math.abs(video.currentTime - 10.4) < .05 && video.readyState >= 2 && !video.seeking;
+    return video.paused && Math.abs(video.currentTime - 15) < .05 && video.readyState >= 2 && !video.seeking;
   });
   await host.getByText("Expand ↗").tap();
   await host.getByText("Exit fullscreen").waitFor();
@@ -174,7 +174,7 @@ test("mobile reduced motion keeps the poster still and supports chapters without
   assert.ok(await host.evaluate(el => el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight + 1));
   await page.keyboard.press("Escape");
   await host.getByText("Expand ↗").waitFor();
-  assert.ok(await host.locator("video").evaluate(v => Math.abs(v.currentTime - 10.4) < .05));
+  assert.ok(await host.locator("video").evaluate(v => Math.abs(v.currentTime - 15) < .05));
   assert.equal(await page.locator("article > header").evaluate(el => el.inert), false);
 });
 
@@ -193,17 +193,20 @@ test("Wirt Dash gallery clips play inline, keep their posters and stop for reduc
 });
 
 test("all exported articles match their editable copy and frame order, and unwritten ones leave the prose out", () => {
-  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash", "fuhdev"]) {
+  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "nightline-90", "kslop", "cyberworlds", "wirt-dash", "fuhdev"]) {
     const copy = JSON.parse(readFileSync(new URL(`../src/content/projects/${slug}/copy.json`, import.meta.url)));
-    const html = readFileSync(new URL(`../out/work/${slug}/index.html`, import.meta.url), "utf8")
-      .match(/<article.*<\/article>/s)[0].replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&quot;", '"');
+    const page = readFileSync(new URL(`../out/work/${slug}/index.html`, import.meta.url), "utf8")
+      .replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&quot;", '"');
+    assert.ok(page.includes(`name="description" content="${copy.summary}"`), slug);
+    const html = page.match(/<article.*<\/article>/s)[0].replace(/<[^>]+>/g, "");
     const { unwritten } = routeDefaults("project:" + slug);
-    const prose = [copy.lead, ...[...copy.frames, ...(copy.closing ? [copy.closing] : [])].flatMap(f => [f.heading, ...f.paragraphs])];
+    const lead = copy.lead.split("\n\n");
+    const prose = [...lead, ...[...copy.frames, ...(copy.closing ? [copy.closing] : [])].flatMap(f => [f.heading, ...f.paragraphs])].filter(Boolean);
     if (unwritten) for (const text of prose) assert.ok(!html.includes(text), `${slug}: ${text}`);
     let at = 0;
-    for (const text of [copy.title, copy.summary, copy.lead, ...copy.frames.flatMap(f => [f.heading, ...f.paragraphs, f.caption]),
-      ...(copy.closing ? [copy.closing.heading, ...copy.closing.paragraphs] : [])].filter(text => !unwritten || !prose.includes(text))) {
-      at = html.indexOf(text, at);
+    for (const text of [copy.title, ...(copy.closing?.heading === "" ? [] : [copy.summary]), ...lead, ...copy.frames.flatMap(f => [f.heading, ...f.paragraphs, f.caption]),
+      ...(copy.closing ? [copy.closing.heading, ...copy.closing.paragraphs] : [])].filter(text => text && (!unwritten || !prose.includes(text)))) {
+      at = html.indexOf(text.replaceAll("`", "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"), at);
       assert.ok(at >= 0, `${slug}: ${text}`);
     }
   }

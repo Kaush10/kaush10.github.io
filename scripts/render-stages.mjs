@@ -46,7 +46,7 @@ const shades = {
 const WHITE = ["vinskal", "thock-co"];
 /** What is on a second screen, next to the one with the film. */
 const WALKTHROUGH = join(root, "public/previews/ridu-iphone-walkthrough.mp4");
-const REMIELLE = 38.4;
+const REMIELLE = 10;
 
 const args = process.argv.slice(2);
 const draft = args.includes("--draft");

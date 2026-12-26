@@ -622,9 +622,9 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
   transform-origin: left;
   z-index: 4;
 }
+.plate.portrait, .plate.portrait + figcaption { max-width: 360px; margin-inline: auto; }
+.chapter-copy:has(h2) { display: grid; gap: 24px; }
 .chapter-copy {
-  display: grid;
-  gap: 24px;
   margin: clamp(56px, 8vw, 116px) auto clamp(36px, 5vw, 72px);
   font-size: clamp(16px, 1.4vw, 18px);
   line-height: 1.65;
@@ -656,7 +656,8 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
 .article-end a:hover small { color: var(--ink); text-decoration: underline; }
 @media (min-width: 800px) {
   .article-header { grid-template-columns: 55% 1fr; }
-  .chapter-copy { grid-template-columns: 34% 56%; justify-content: space-between; width: 90%; }
+  .chapter-copy:has(h2) { grid-template-columns: 34% 56%; justify-content: space-between; width: 90%; }
+  .chapter-copy:not(:has(h2)) { max-width: 65ch; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .chapter-copy.revealed { animation: lift .65s var(--paper-ease) both; }

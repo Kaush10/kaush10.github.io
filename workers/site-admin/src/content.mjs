@@ -61,9 +61,11 @@ function rack(value) {
   }) && !value.pinned.some(id => value.hidden.includes(id));
 }
 
-function section(value, frame) {
+function section(value, base) {
+  const frame = "caption" in base;
   return only(value, frame ? ["heading", "caption", "paragraphs"] : ["heading", "paragraphs"])
-    && text(value.heading, 300) && (!frame || text(value.caption, 1000))
+    && (text(value.heading, 300) || (base.heading === "" && value.heading === ""))
+    && (!frame || text(value.caption, 1000))
     && Array.isArray(value.paragraphs) && value.paragraphs.length > 0 && value.paragraphs.every(p => text(p, 5000));
 }
 
@@ -75,6 +77,6 @@ export function valid(key, value) {
   return base && (value === null || (only(value, Object.keys(base))
     && text(value.title, 200) && text(value.summary, 1500) && text(value.lead, 5000)
     && Array.isArray(value.frames) && value.frames.length === base.frames.length
-    && value.frames.every(frame => section(frame, true))
-    && (!base.closing || section(value.closing, false))));
+    && value.frames.every((frame, i) => section(frame, base.frames[i]))
+    && (!base.closing || section(value.closing, base.closing))));
 }

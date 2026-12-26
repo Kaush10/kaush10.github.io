@@ -54,7 +54,7 @@ const films = {
 };
 
 /** From and to, in seconds of the walkthrough: Yixuan's discs, a Codex page, Today. Remielle's discs are on the phone behind. */
-const RIDU = [[25.6, 29.4], [55.4, 59.2], [8.9, 12.6]];
+const RIDU = [[5, 8.8], [15, 18.8], [0, 3.7]];
 
 /**
  * What the browser saves is a JPEG. Without the exact way from its colours to a film's, players crush the blacks.

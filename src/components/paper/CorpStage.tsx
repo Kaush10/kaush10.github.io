@@ -39,12 +39,12 @@ function WorkspacePoster() {
       className="group block overflow-hidden rounded-xl bg-[#0a0b0c] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
     >
       <Image
-        src="/prints/corp-alt.webp"
+        src="/stages/corp.webp"
         alt=""
         unoptimized
         loading="eager"
-        width={1700}
-        height={1096}
+        width={2000}
+        height={1700}
         className="mx-auto h-auto w-full max-w-[720px] motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-[1.025]"
       />
       <span className="flex items-center justify-between gap-3 border-t border-white/15 px-4 py-4 sm:px-7 sm:py-5">

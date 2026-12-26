@@ -1,31 +1,21 @@
 {
   "title": "Vinskal",
   "summary": "I'm the founding product designer and frontend architect at Vinskal, turning a messy job search into one Package per role.",
-  "lead": "Most job searches fall apart across ten browser tabs, three resume files, and a spreadsheet you stop updating after week one. At Vinskal, I designed the frontend around one core object, a Package for each role that keeps your resume, cover letter, employer questions, and contact details together from discovery through interview prep.",
+  "lead": "I design and build Vinskal's front end. I put the resume, cover letter, and employer questions for one job together in a Package so you can review what you're sending. These jobs and letters are samples.",
   "frames": [
     {
-      "heading": "Studio and provenance",
-      "caption": "Career Vault history beside a tailored draft.",
+      "heading": "",
+      "caption": "The Cover letter tab is selected. The Material panel reads 3 of 4 on.",
       "paragraphs": [
-        "The flow starts in Jobs, where match scores break down why a role fits, and you batch roles into the Tailor Dock instead of starting from scratch each time. Opening a Package in Studio puts your Career Vault right next to the draft so you can toggle which real projects feed the letter.",
-        "Every span in the cover letter tracks its provenance: verbatim lines from your vault, tailored phrasing, or direct edits you wrote yourself. The same clarity applies to your resume, so you always know whether a Package carries your Base Resume, a tailored pass, or your own revision."
-      ]
-    },
-    {
-      "heading": "Four doors to send",
-      "caption": "Each Package shows what is ready to send.",
-      "paragraphs": [
-        "In Applications, every Package checks four explicit readiness doors before anything goes out: resume, cover letter, pre-read employer form questions, and contact details. When an employer site gates its questions behind a login or multi-step form, the card says so plainly instead of pretending it knows.",
-        "Clicking Review and send runs an automated fill plan with Run Replay. If a posting asks a new question mid-run, the run pauses right there and hands control back to you so nothing gets submitted blindly."
-      ]
-    },
-    {
-      "heading": "Shared timeline and prep",
-      "caption": "Applications and replies share a timeline.",
-      "paragraphs": [
-        "Once a Package is sent, the timeline plots the submission date and every inbox reply on the same track. Any role that writes back climbs to Needs you so a live interview thread never gets buried under newer applications.",
-        "Because every submitted document and answer stays tied to that Package, Interview prep pulls directly from what you actually sent that company. I architect the frontend in React and TypeScript, design flows in Paper, and run strict automated checks so our team can ship across the app without regressions."
+        "Each card says what's still missing. One here is at 3 of 4 ready because a form field is still waiting for an answer.",
+        "On a Mac, Cmd+K opens the command palette. In the job swipe queue, I check scroll timing and distance so leftover trackpad motion after your fingers lift doesn't trigger extra swipes."
       ]
     }
-  ]
+  ],
+  "closing": {
+    "heading": "",
+    "paragraphs": [
+      "When I edit a cover letter, my saved experience sits beside the draft in the Material panel, where I can switch any item off without leaving the page."
+    ]
+  }
 }

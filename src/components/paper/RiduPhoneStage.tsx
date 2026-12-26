@@ -1,24 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import visor from "@/content/projects/ridu-station/visor.webp";
+import topDrawer from "@/content/projects/ridu-station/screen-top-drawer.webp";
 import { moveFocus } from "./keyboard";
 import { togglePlayback, useViewportVideo } from "./motion";
 import "./ridu-stage.css";
 
 const walkthrough = "/previews/ridu-iphone-walkthrough.mp4";
 const chapters = [
-  [0, "Launch visor"],
-  [4.2, "Today"],
-  [10.4, "Top Drawer"],
-  [19.6, "Agents"],
-  [26, "Yixuan's discs"],
-  [37.5, "Remielle's discs"],
-  [46.4, "Codex"],
-  [49.3, "Bangboos"],
-  [52.8, "W-Engines"],
+  [0, "Top Drawer"],
+  [5, "Yixuan's discs"],
+  [10, "Remielle's discs"],
+  [15, "W-Engines"],
 ] as const;
-const duration = 59.4;
+const duration = 20;
 
 function timestamp(seconds: number) {
   return `0:${String(Math.floor(seconds)).padStart(2, "0")}`;
@@ -188,7 +183,7 @@ export function RiduPhoneStage() {
       <div className="ridu-theater">
         <div className="ridu-phone" aria-busy={loading && !failed}>
           <button onClick={toggle} aria-label={playing ? "Pause walkthrough" : "Play walkthrough"}>
-            <video ref={player} muted loop playsInline preload="metadata" poster={visor.src}
+            <video ref={player} muted loop playsInline preload="metadata" poster={topDrawer.src}
               src={walkthrough}
               onLoadedData={() => setLoading(false)} onSeeked={() => setLoading(false)}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setSource("failed")} />
