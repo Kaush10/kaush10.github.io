@@ -1,0 +1,37 @@
+/* A long press on the way home belongs to the entrance, not to iOS's link preview or its drag. */
+a[href="/"] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  touch-action: manipulation;
+}
+body:has(.entrance-ring) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Shown only once a press has clearly become a hold. White on difference reads on paper and on black. */
+.entrance-ring {
+  position: fixed;
+  z-index: 300;
+  width: 72px;
+  height: 72px;
+  translate: -50% -50%;
+  rotate: -90deg;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  opacity: 0;
+  animation: entrance-appear 0.15s linear 0.35s forwards;
+}
+.entrance-ring circle:first-child { opacity: 0.25; }
+.entrance-ring circle:last-child {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: entrance-draw 0.55s linear 0.35s forwards;
+}
+@keyframes entrance-appear { to { opacity: 1; } }
+@keyframes entrance-draw { to { stroke-dashoffset: 0; } }

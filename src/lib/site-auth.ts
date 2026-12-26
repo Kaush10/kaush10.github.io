@@ -1,10 +1,32 @@
+import { lockedByDefault } from "@/content/locks.mjs";
 import { siteApi } from "./world-data";
 
 const passkey = "site.passkey";
 const passphrase = "world.studio";
 export type Lock = { locked: boolean; note: string };
-export type Locks = { routes: Record<string, Lock>; hasPasskeys: boolean };
+export type RouteLocks = { updatedAt: string | null; routes: Record<string, Lock> };
+export type Locks = RouteLocks & { hasPasskeys: boolean };
 export type Device = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
+export type SessionInfo = { authenticated: true; method: "secret" | "passkey"; credentialId?: string; expiresAt?: string };
+
+/** The page a lock covers, and the lock that covers a page. */
+export const lockPath = (route: string) => "/" + route.replace("project:", "projects/") + "/";
+export function lockRoute(path: string) {
+  const [room, slug, ...rest] = path.split("/").filter(Boolean);
+  if (rest.length || (slug && room !== "projects")) return;
+  return slug ? "project:" + slug : room;
+}
+
+/** The Console has its own root layout, so getting there is always a page load. */
+// eslint-disable-next-line @next/next/no-location-assign-relative-destination
+export const openConsole = () => location.assign("/admin/");
+
+/** `fetch` rejects with a TypeError when the Worker can't be reached, and a DOMException when it times out. */
+export const unreachable = (error: unknown) => error instanceof TypeError || error instanceof DOMException;
+export function explain(error: unknown) {
+  if (unreachable(error)) return "Couldn’t reach the Worker. Check your connection and try again.";
+  return error instanceof Error ? error.message : "Request failed.";
+}
 
 export function savedToken(): string | undefined {
   try {
@@ -37,7 +59,23 @@ export function send(path: string, token?: string, body?: unknown, method = "POS
   return request(path, token, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
-export async function verifySession(token: string) {
+/**
+ * Until a lock has been saved, the Worker only repeats the defaults it was deployed with.
+ * The ones in this build are newer, so they win. From then on the saved locks decide.
+ */
+function current<T extends RouteLocks>(locks: T): T {
+  return locks.updatedAt ? locks : { ...locks, routes: { ...locks.routes, ...lockedByDefault } };
+}
+export const readLocks = async (): Promise<Locks> => current(await request("/locks"));
+export const readAdminLocks = async (token: string): Promise<RouteLocks> => current(await request("/admin/locks", token));
+
+export async function saveLock(token: string, route: string, lock: Lock): Promise<RouteLocks> {
+  // The first save stores every route as the Worker knows it, so it has to bring this build's defaults.
+  const { updatedAt } = await request("/admin/locks", token);
+  return send("/admin/locks", token, { routes: { ...(!updatedAt && lockedByDefault), [route]: lock } }, "PUT");
+}
+
+export async function verifySession(token: string): Promise<SessionInfo> {
   const session = await request("/auth/session", token);
   if (session.authenticated !== true) throw new Error("Sign in again.");
   return session;
@@ -59,23 +97,80 @@ export async function signIn(token?: string) {
   return result.token as string;
 }
 
+/** A name for the device in hand, to start a new passkey's label from. */
+export function deviceLabel() {
+  const { userAgent, maxTouchPoints } = navigator;
+  // An iPad asks for desktop sites as a Mac. No Mac has a touchscreen.
+  if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return "iPad";
+  // Android names Linux too, so it is asked about first.
+  return ["iPhone", "Android", "Windows", "Linux"].find(name => userAgent.includes(name)) ?? "Mac";
+}
+
+function toBytes(value: string) {
+  return Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), char => char.charCodeAt(0));
+}
+
+function toBase64url(buffer: ArrayBuffer) {
+  const binary = Array.from(new Uint8Array(buffer), byte => String.fromCharCode(byte)).join("");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+const descriptors = (list?: PublicKeyCredentialDescriptorJSON[]) =>
+  list?.map(({ id, transports }) => ({ type: "public-key", id: toBytes(id), transports }) as PublicKeyCredentialDescriptor);
+
+// Older Safari has passkeys without these JSON helpers.
+function creationOptions(json: PublicKeyCredentialCreationOptionsJSON): PublicKeyCredentialCreationOptions {
+  if (typeof PublicKeyCredential.parseCreationOptionsFromJSON === "function") return PublicKeyCredential.parseCreationOptionsFromJSON(json);
+  return {
+    ...json, challenge: toBytes(json.challenge), user: { ...json.user, id: toBytes(json.user.id) },
+    excludeCredentials: descriptors(json.excludeCredentials),
+  } as PublicKeyCredentialCreationOptions;
+}
+
+function requestOptions(json: PublicKeyCredentialRequestOptionsJSON): PublicKeyCredentialRequestOptions {
+  if (typeof PublicKeyCredential.parseRequestOptionsFromJSON === "function") return PublicKeyCredential.parseRequestOptionsFromJSON(json);
+  return {
+    ...json, challenge: toBytes(json.challenge), allowCredentials: descriptors(json.allowCredentials),
+  } as PublicKeyCredentialRequestOptions;
+}
+
+function serialize(credential: PublicKeyCredential) {
+  if (typeof credential.toJSON === "function") return credential.toJSON();
+  const { id, rawId, type } = credential;
+  const response = credential.response as AuthenticatorAttestationResponse & AuthenticatorAssertionResponse;
+  const clientDataJSON = toBase64url(response.clientDataJSON);
+  return {
+    id, rawId: toBase64url(rawId), type, clientExtensionResults: credential.getClientExtensionResults(),
+    response: response.attestationObject ? {
+      clientDataJSON, attestationObject: toBase64url(response.attestationObject), transports: response.getTransports?.() ?? [],
+    } : {
+      clientDataJSON, authenticatorData: toBase64url(response.authenticatorData), signature: toBase64url(response.signature),
+      userHandle: response.userHandle ? toBase64url(response.userHandle) : undefined,
+    },
+  };
+}
+
+const refusals: Record<string, string> = {
+  NotAllowedError: "Passkey request cancelled or timed out.",
+  InvalidStateError: "This device already has a passkey for this site.",
+};
+
 export async function ceremony(token?: string, label?: string) {
-  if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON) {
+  if (!window.PublicKeyCredential) {
     throw new Error("Use a recent browser with passkey support or sign in with your passphrase.");
   }
   const path = token ? "/admin/passkeys/register/" : "/auth/passkey/";
   const options = await send(path + "options", token);
   if (options.hasPasskeys === false) throw new Error("Use your admin passphrase to connect your first passkey.");
+  let credential;
   try {
-    const credential = token
-      ? await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) })
-      : await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
-    if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey selected.");
-    return send(path + "verify", token, { ...credential.toJSON(), label });
+    credential = token
+      ? await navigator.credentials.create({ publicKey: creationOptions(options) })
+      : await navigator.credentials.get({ publicKey: requestOptions(options) });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "NotAllowedError") {
-      throw new Error("Passkey request cancelled or timed out.");
-    }
+    if (error instanceof DOMException) throw new Error(refusals[error.name] ?? error.message);
     throw error;
   }
+  if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey selected.");
+  return send(path + "verify", token, { ...serialize(credential), label });
 }

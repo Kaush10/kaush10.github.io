@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { fontVariables } from "@/app/fonts";
 import { Crossing } from "@/components/Crossing";
+import { SecretAdminEntrance } from "@/components/auth/SecretAdminEntrance";
 import "./shared.css";
 import "./horizon.css";
 import "./about/room.css";
@@ -24,6 +25,7 @@ export default function HorizonLayout({ children }: { children: React.ReactNode 
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning className={`${fontVariables} antialiased`}>
       <body>
         <Crossing>{children}</Crossing>
+        <SecretAdminEntrance />
       </body>
     </html>
   );

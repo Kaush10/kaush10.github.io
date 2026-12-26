@@ -1,156 +1,220 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { HomeMark } from "@/components/HomeMark";
+import { AuthCard, AuthFrame, type AuthState } from "@/components/auth/AuthCard";
+import { Icon } from "@/components/console/icons";
+import { Button, cx, Status } from "@/components/console/ui";
+import {
+  clearSession, explain, readAdminLocks, request, savedToken, send, signIn, unreachable, verifySession, type Device, type RouteLocks, type SessionInfo,
+} from "@/lib/site-auth";
 import { siteApi, type WorldContent } from "@/lib/world-data";
-import { clearSession, request, savedToken, send, signIn, type Device, type Locks } from "@/lib/site-auth";
 import { Access } from "./Access";
-import { GameEditor } from "./GameEditor";
 import { ArticleEditor } from "./ArticleEditor";
+import { GameEditor } from "./GameEditor";
+import { Overview } from "./Overview";
 import { RackEditor } from "./RackEditor";
 
-const sections = ["Games", "Articles", "CD rack", "Access & Locks"] as const;
-type Session = { token: string; content: WorldContent };
+const views = {
+  overview: { title: "Overview", icon: "overview" },
+  access: { title: "Access & Passkeys", icon: "key" },
+  articles: { title: "Articles", icon: "article" },
+  games: { title: "World Games", icon: "games", group: "World & Media" },
+  rack: { title: "CD Rack", icon: "disc" },
+} as const;
+type View = keyof typeof views;
 
+export type Session = { token: string; auth: SessionInfo; content: WorldContent; devices: Device[]; locks: RouteLocks };
 export type Actions = {
-  save(key: string, data: unknown): Promise<boolean>;
-  upload(file: File, accept: (url: string) => void): void;
-  publish(): void;
+  /** Reports what the task returns, or why it failed. Resolves to whether it worked. */
+  run(task: () => Promise<string>): Promise<boolean>;
+  update(patch: (current: Session) => Partial<Session>): void;
+  /** Saves one content record. `null` goes back to the copy in the repository. */
+  save(key: string, data: unknown, apply: (content: WorldContent) => WorldContent): Promise<boolean>;
+  signOut(): void;
 };
+export type Health = { online: boolean; ms?: number };
+type Toast = { text: string; failed: boolean };
+
+const TOAST_MS = 5000;
+
+function subscribe(change: () => void) {
+  window.addEventListener("hashchange", change);
+  return () => window.removeEventListener("hashchange", change);
+}
+
+function useView(): View {
+  const hash = useSyncExternalStore(subscribe, () => location.hash.slice(1), () => "");
+  return hash in views ? hash as View : "overview";
+}
+
+async function load(token: string): Promise<Session> {
+  const [auth, content, { passkeys }, locks] = await Promise.all([
+    verifySession(token), request("/admin/content", token), request("/admin/passkeys", token), readAdminLocks(token),
+  ]);
+  return { token, auth, content, devices: passkeys, locks };
+}
+
+/** Picks a saved session up again, or finds out how to sign in. */
+async function resume(): Promise<Session | AuthState> {
+  const token = savedToken();
+  try {
+    if (token) return await load(token);
+  } catch {
+    // Still saved means the Worker never answered. Otherwise it turned the session away.
+    if (savedToken()) return "offline";
+  }
+  try {
+    return { hasPasskeys: (await request("/locks")).hasPasskeys };
+  } catch {
+    return "offline";
+  }
+}
 
 export function Studio() {
+  const [auth, setAuth] = useState<AuthState>("checking");
   const [session, setSession] = useState<Session>();
-  const [section, select] = useState<typeof sections[number]>("Games");
-  const [access, setAccess] = useState<{ devices: Device[]; routes: Locks["routes"] }>();
-  const [busy, setBusy] = useState(false);
-  const [message, report] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [status, setStatus] = useState(siteApi ? "Signed out" : "Worker offline");
+  const [health, setHealth] = useState<Health>({ online: true });
+  const [toast, setToast] = useState<Toast>();
 
-  async function run(task: () => Promise<string>) {
-    setBusy(true);
-    setFailed(false);
-    report("Working…");
-    try {
-      report(await task());
-      if (savedToken()) setStatus("Worker connected");
-      return true;
-    } catch (error) {
-      if (session && !savedToken()) signOut();
-      if (error instanceof TypeError || error instanceof DOMException) setStatus("Worker offline");
-      setFailed(true);
-      report(error instanceof Error ? error.message : "Request failed.");
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function connect(secret?: string, resume = false) {
-    void run(async () => {
-      const token = resume && secret ? secret : await signIn(secret);
-      const content = await request("/admin/content", token);
-      setSession({ token, content });
-      return "";
-    });
-  }
-
-  const resume = useEffectEvent((token: string) => connect(token, true));
   useEffect(() => {
-    if (!siteApi) return;
-    const frame = requestAnimationFrame(() => {
-      const saved = savedToken();
-      if (saved) resume(saved);
+    if (!siteApi || session || auth !== "checking") return;
+    let active = true;
+    resume().then(result => {
+      if (!active) return;
+      if (typeof result === "object" && "token" in result) setSession(result);
+      else setAuth(result);
     });
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    return () => { active = false; };
+  }, [auth, session]);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    connect(String(new FormData(event.currentTarget).get("token")).trim());
-  }
+  useEffect(() => {
+    if (!toast || toast.failed) return;
+    const timer = setTimeout(() => setToast(undefined), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   function signOut() {
     clearSession();
-    select("Games");
-    setAccess(undefined);
     setSession(undefined);
-    setStatus("Signed out");
-    report("");
+    setAuth("checking");
+    setToast(undefined);
   }
 
-  return (
-    <main>
-      <header>
-        <strong><i className="logo" aria-hidden />World Studio</strong>
-        <span className={status === "Worker connected" ? "online" : ""}>{status}</span>
-        {session && <button disabled={busy} onClick={signOut}>Sign out</button>}
-      </header>
-      <div role="status" className={failed ? "failure" : ""}>{message}</div>
-      {!session ? (
-        <form className="login" onSubmit={submit}>
-          <div className="grooves" aria-hidden><i /></div>
-          <small>Kaush Rajesh / Admin</small>
-          <h1>World Studio</h1>
-          {siteApi ? <>
-            <button type="button" className="primary" disabled={busy} onClick={() => connect()}>Sign in with passkey</button>
-            <label>Admin passphrase<input name="token" type="password" required autoComplete="current-password" /></label>
-            <button disabled={busy}>Sign in →</button>
-            <p>Use your passphrase for setup or recovery. It stays in this tab until you sign out or close it.</p>
-          </> : <p>Set NEXT_PUBLIC_SITE_ADMIN_API_URL and rebuild to connect the studio.</p>}
-        </form>
-      ) : <>
-        <nav aria-label="Editors">
-          {sections.map(name => <button key={name} aria-pressed={section === name} disabled={busy}
-            onClick={() => {
-              if (name !== "Access & Locks") {
-                select(name);
-                setAccess(undefined);
-                report("");
-                return;
-              }
-              void run(async () => {
-                const [{ passkeys }, { routes }] = await Promise.all([
-                  request("/admin/passkeys", session.token), request("/admin/locks", session.token),
-                ]);
-                setAccess({ devices: passkeys, routes });
-                select(name);
-                return "";
-              });
-            }}>{name}</button>)}
-        </nav>
-        <fieldset disabled={busy}>
-          <Editors session={session} section={section} run={run} />
-          {access && <Access {...access} token={session.token} run={run} signOut={signOut} />}
-        </fieldset>
-      </>}
-    </main>
-  );
-}
+  async function run(task: () => Promise<string>) {
+    try {
+      setToast({ text: await task(), failed: false });
+      setHealth(current => current.online ? current : { online: true });
+      return true;
+    } catch (error) {
+      if (session && !savedToken()) signOut();
+      if (unreachable(error)) setHealth({ online: false });
+      setToast({ text: explain(error), failed: true });
+      return false;
+    }
+  }
 
-function Editors({ session: { token, content }, section, run }: {
-  session: Session;
-  section: typeof sections[number];
-  run(task: () => Promise<string>): Promise<boolean>;
-}) {
+  function update(patch: (current: Session) => Partial<Session>) {
+    setSession(current => current && { ...current, ...patch(current) });
+  }
+
   const actions: Actions = {
-    save: (key, data) => run(async () => {
-      await send("/admin/" + key, token, data, "PUT");
-      return "Saved to Cloudflare KV.";
-    }),
-    upload: (file, accept) => run(async () => {
-      if (file.size > 5 * 1024 * 1024) throw new Error("Choose a file up to 5 MiB.");
-      const { url } = await request("/admin/media/" + crypto.randomUUID(), token, { method: "PUT", body: file });
-      accept(url);
-      return "Uploaded. Save the library to keep this clip or cover.";
-    }),
-    publish: () => run(async () => {
-      const { configured } = await send("/admin/publish", token);
-      return configured ? "GitHub Pages build requested." : "Publishing is not configured. KV saves still go live.";
+    run, update, signOut,
+    save: (key, data, apply) => run(async () => {
+      const { updatedAt } = await send("/admin/" + key, session!.token, data, "PUT");
+      update(({ content }) => ({ content: { ...apply(content), updatedAt } }));
+      return "Saved. Live within a minute.";
     }),
   };
+
   return <>
-    <section hidden={section !== "Games"}><GameEditor initial={content.games} actions={actions} /></section>
-    <section hidden={section !== "Articles"}><ArticleEditor initial={content.articles} actions={actions} /></section>
-    <section hidden={section !== "CD rack"}><RackEditor initial={content.playlistsConfig} actions={actions} /></section>
+    {!siteApi ? <AuthFrame path="/admin" title="Site Console" tone="off" status="Not connected"
+      note="This build has no Worker. Set NEXT_PUBLIC_SITE_ADMIN_API_URL and rebuild." />
+      : !session ? <AuthCard path="/admin" title="Site Console" note="Locks, passkeys and content for kaushrajesh.com."
+        state={auth} verb="Sign in" retry={() => setAuth("checking")}
+        signIn={async secret => setSession(await load(await signIn(secret)))} />
+      : <Console session={session} actions={actions} health={health} check={setHealth} />}
+    <div className="toast" role="status">{toast && <div data-failed={toast.failed || undefined}>
+      <Status tone={toast.failed ? "red" : "green"}>{toast.text}</Status>
+      <Button square variant="ghost" aria-label="Dismiss" onClick={() => setToast(undefined)}><Icon name="close" /></Button>
+    </div>}</div>
   </>;
+}
+
+function Console({ session, actions, health, check }: { session: Session; actions: Actions; health: Health; check(health: Health): void }) {
+  const view = useView();
+  const { auth, content, devices, locks } = session;
+
+  const ping = useEffectEvent(async () => {
+    const start = performance.now();
+    try {
+      await request("/locks");
+      check({ online: true, ms: Math.round(performance.now() - start) });
+    } catch {
+      check({ online: false });
+    }
+  });
+  useEffect(() => {
+    void ping();
+    const events = new AbortController();
+    const { signal } = events;
+    window.addEventListener("online", () => ping(), { signal });
+    window.addEventListener("offline", () => ping(), { signal });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) void ping(); }, { signal });
+    return () => events.abort();
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [view]);
+
+  // Overview says when all is well. Everywhere else only needs to know when it isn't.
+  const offline = !health.online && <Status tone="red">Offline</Status>;
+  return <div className="console">
+    <div className="topbar">
+      <Button square variant="ghost" aria-label="Menu" popoverTarget="console-nav"><Icon name="menu" /></Button>
+      <strong>Site Console</strong>
+      {offline}
+    </div>
+    <aside id="console-nav" popover="auto">
+      <HomeMark className="brand"><span>Site Console<small>kaushrajesh.com</small></span></HomeMark>
+      <nav aria-label="Console">
+        {Object.entries(views).map(([id, item]) => <div key={id}>
+          {"group" in item && <small>{item.group}</small>}
+          <a href={"#" + id} aria-current={view === id ? "page" : undefined}
+            onClick={() => document.getElementById("console-nav")!.hidePopover()}>
+            <Icon name={item.icon} />{item.title}
+            {id === "access" && !devices.length && <i className="todo" title="No passkey yet" />}
+          </a>
+        </div>)}
+      </nav>
+      <div className="account">
+        {offline}
+        <p>{auth.method === "passkey" ? "Signed in with a passkey" : "Signed in with the passphrase"}</p>
+        <Button onClick={actions.signOut}>Sign out</Button>
+      </div>
+    </aside>
+    <main>
+      {/* All five stay mounted, so moving around never drops an unsaved draft. */}
+      <Pane id="overview" view={view} note="What is live on kaushrajesh.com right now.">
+        <Overview session={session} actions={actions} health={health} />
+      </Pane>
+      <Pane id="access" view={view} note="Who can sign in, and which pages are locked.">
+        <Access session={session} actions={actions} />
+      </Pane>
+      <Pane id="articles" view={view} note="Saved text replaces the repository copy on the live site.">
+        <ArticleEditor saved={content.articles} routes={locks.routes} actions={actions} />
+      </Pane>
+      <Pane id="games" view={view} note="The games wall in World.">
+        <GameEditor initial={content.games} token={session.token} actions={actions} />
+      </Pane>
+      <Pane id="rack" view={view} note="Public Spotify playlists on the listening table.">
+        <RackEditor initial={content.playlistsConfig} actions={actions} />
+      </Pane>
+    </main>
+  </div>;
+}
+
+function Pane({ id, view, note, children }: { id: View; view: View; note: string; children: React.ReactNode }) {
+  return <section className={cx("pane", id)} hidden={view !== id}>
+    <div className="heading"><h1>{views[id].title}</h1><p>{note}</p></div>
+    {children}
+  </section>;
 }

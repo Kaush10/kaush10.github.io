@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
+import { Button, type Tone } from "@/components/console/ui";
 import { AdminBar } from "./AdminBar";
 import { articleSurface } from "./article";
 import {
@@ -56,10 +57,11 @@ function ArticleSession({ slug, token, lock, reset }: Props & { reset: () => voi
   }, [slug, token]);
 
   if (!slug || !session) return (
-    <AdminBar slug={slug} lock={lock} status={!slug ? "Open a project to edit" : error ? "Unavailable" : "Loading…"} message={error}>
+    <AdminBar slug={slug} lock={lock} tone={error ? "red" : "off"}
+      status={!slug ? "Open a project to edit" : error ? "Unavailable" : "Loading…"} message={error}>
       {error && slug && <>
-        <button onClick={() => location.reload()}>Retry</button>
-        <button onClick={reset}>Reset Draft</button>
+        <Button onClick={() => location.reload()}>Retry</Button>
+        <Button onClick={reset}>Reset Draft</Button>
       </>}
     </AdminBar>
   );
@@ -127,6 +129,7 @@ function Editor({ slug, token, lock, reset, surface, base, draft, signal }: Requ
   }
 
   const status = busy ? "Publishing…" : dirty ? "Unsaved changes" : saved ? "Local Draft Saved" : commit ? "Committed" : "Editing";
+  const tone: Tone = error || conflict || containsToken ? "red" : dirty || saved ? "amber" : "green";
   const message = containsToken ? "Remove the token from the article." : error || (conflict ? "GitHub changed. Copy your edits before resetting to the latest version."
     : commit ? <>
       <a href={github + "/commit/" + commit} target="_blank" rel="noreferrer">{commit.slice(0, 7)}</a>
@@ -135,10 +138,10 @@ function Editor({ slug, token, lock, reset, surface, base, draft, signal }: Requ
     </> : !original.sha ? "Using page text. Publishing creates copy.json. Live updates require the copy migration." : null);
 
   return (
-    <AdminBar slug={slug} status={status} message={message} lock={() => { if (dirty) save(); lock(); }}>
-      <button disabled={busy || (!saved && !changed && !conflict)} onClick={reset}>Reset Draft</button>
-      <button disabled={busy || containsToken || !dirty} onClick={save}>Save Draft</button>
-      <button className="admin-primary" disabled={busy || containsToken || conflict || !changed} onClick={publish}>Publish Live →</button>
+    <AdminBar slug={slug} status={status} tone={tone} message={message} lock={() => { if (dirty) save(); lock(); }}>
+      <Button variant="ghost" disabled={busy || (!saved && !changed && !conflict)} onClick={reset}>Reset Draft</Button>
+      <Button disabled={busy || containsToken || !dirty} onClick={save}>Save Draft</Button>
+      <Button variant="primary" disabled={busy || containsToken || conflict || !changed} onClick={publish}>Publish Live →</Button>
     </AdminBar>
   );
 }

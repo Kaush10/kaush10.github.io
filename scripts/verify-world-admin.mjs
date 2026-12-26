@@ -23,7 +23,12 @@ const capture = async name => {
   await page.screenshot({ path: join(shots, name + "@2x.png"), timeout: 60000 });
 };
 const button = name => page.getByRole("button", { name, exact: true });
-const saved = () => page.getByText("Saved to Cloudflare KV.", { exact: true }).waitFor();
+const open = view => page.getByRole("navigation", { name: "Console" }).getByRole("link", { name: view }).click();
+/** Saved, and the notice put away so the next save's is its own. */
+const saved = async () => {
+  await page.getByText("Saved. Live within a minute.", { exact: true }).waitFor();
+  await button("Dismiss").click();
+};
 let playing = false;
 let cover;
 
@@ -54,12 +59,12 @@ await page.route("**/*", async route => {
 try {
   await page.goto(origin + "/admin/");
   await page.getByLabel("Admin passphrase").waitFor();
-  await button("Sign in with passkey").waitFor();
   await capture("login");
   await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
-  await button("Sign in →").click();
-  await page.getByText("Worker connected").waitFor();
+  await button("Sign in").click();
+  await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor();
   assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await open("World Games");
   await button("Move Fortnite up").click();
   await page.getByLabel("#1").selectOption("hollow-knight");
   await page.getByLabel("#2").selectOption("zenless-zone-zero");
@@ -106,14 +111,14 @@ try {
     ["Hollow Knight", "Zenless Zone Zero", "Fortnite"]);
   assert.ok(games[1].audioSrc && games[1].coverUrl);
   await page.reload();
-  await page.getByText("Worker connected").waitFor();
-  await button("DL Deadlock").click();
+  await page.getByRole("heading", { level: 1, name: "World Games" }).waitFor();
+  await page.getByRole("button", { name: /^DL Deadlock/ }).click();
   await capture("games");
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await capture("mobile");
   await page.setViewportSize({ width: 1360, height: 960 });
-  await button("Articles").click();
+  await open("Articles");
   await page.getByLabel("Headline").fill("Corp Studio");
   await page.getByLabel("Summary").fill("A workspace for daily priorities.");
   await page.getByLabel("Section 1 paragraph 1").fill("A revised first paragraph.");
@@ -121,11 +126,19 @@ try {
   await capture("article");
   await button("Save article").click();
   await saved();
-  await button("Publish").click();
-  await page.getByText(/Publishing is not configured/).waitFor();
-  await button("Reset to default").click();
+  // One press takes the override off the site. The text it held can be put back.
+  await button("Reset to Default").click();
+  await saved();
   assert.equal(await page.getByLabel("Headline").inputValue(), "Corp");
-  await button("CD rack").click();
+  assert.equal((await read()).articles.corp, undefined);
+  await button("Undo reset").click();
+  await button("Save article").click();
+  await saved();
+  assert.equal((await read()).articles.corp.title, "Corp Studio");
+  await open("Overview");
+  await button("Trigger Site Publish").click();
+  await page.getByText(/Publishing is not configured/).waitFor();
+  await open("CD Rack");
   await button("Move After hours up").click();
   await button("Pin").first().click();
   await button("Visible").last().click();
@@ -133,7 +146,7 @@ try {
   await button("Save rack").click();
   await saved();
   assert.deepEqual((await read()).playlistsConfig, { pinned: ["list1"], hidden: ["list2"], order: ["list1", "list0", "list2"] });
-  await button("Access & Locks").click();
+  await open("Access & Passkeys");
   await page.getByRole("switch", { name: "Lock World", checked: true }).click();
   await page.getByRole("switch", { name: "Lock World", checked: false }).waitFor();
   await button("Sign out").click();

@@ -1,12 +1,10 @@
 import games from "../../../src/content/games.json" with { type: "json" };
 import { articles } from "../../../src/content/article-copy.mjs";
+import { lockedByDefault } from "../../../src/content/locks.mjs";
 
 const slugs = Object.keys(articles);
-const defaults = {
-  world: { locked: true, note: "Locked while under renovation." },
-  ...Object.fromEntries(["projects", "about", "links", ...slugs.map(slug => "project:" + slug)]
-    .map(key => [key, { locked: false, note: "" }])),
-};
+const defaults = Object.fromEntries(["world", "projects", "about", "links", ...slugs.map(slug => "project:" + slug)]
+  .map(route => [route, lockedByDefault[route] ?? { locked: false, note: "" }]));
 
 export function locks(record) {
   const routes = Object.fromEntries(Object.entries(defaults).map(([route, fallback]) =>
