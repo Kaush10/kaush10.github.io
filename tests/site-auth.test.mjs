@@ -114,17 +114,20 @@ test("locks and pages name each other, and pages without a lock have none", () =
 const open = { locked: false, note: "" };
 const world = { locked: true, note: "Locked while under renovation." };
 const cyberworlds = { locked: true, note: "Locked while rebuilding in Unreal Engine 5." };
-/** What a Worker deployed before Cyberworlds was locked says, until someone saves a lock. */
+const fuhdev = { locked: true, note: "Locked until Dev looks up from his phone." };
+/** What a Worker deployed before Cyberworlds was locked and Fuh You Dev Tycoon was added says, until someone saves a lock. */
 const older = { updatedAt: null, routes: { world, links: open, "project:cyberworlds": open } };
 
-test("Cyberworlds is locked before the Worker knows it, and a saved unlock is respected", async () => {
+test("new locks hold before the Worker knows them, and a saved unlock is respected", async () => {
   const before = await browser({ locks: older }).api.readLocks();
-  assert.deepEqual(before.routes, { world, links: open, "project:cyberworlds": cyberworlds });
+  assert.deepEqual(before.routes, { world, links: open, "project:cyberworlds": cyberworlds, "project:fuhdev": fuhdev });
   const saved = { ...older, updatedAt: "2026-12-25T00:00:00.000Z" };
-  assert.deepEqual((await browser({ locks: saved }).api.readLocks()).routes["project:cyberworlds"], open);
+  assert.deepEqual((await browser({ locks: saved }).api.readLocks()).routes, { ...older.routes, "project:fuhdev": fuhdev });
+  const known = { ...saved, routes: { ...older.routes, "project:fuhdev": open } };
+  assert.deepEqual((await browser({ locks: known }).api.readLocks()).routes["project:fuhdev"], open);
 });
 
-test("the first save brings the new defaults along, and later ones only their own page", async () => {
+test("the first save brings along the new defaults the Worker will take, and later ones only their own page", async () => {
   const put = async (locks, route, lock) => {
     const { api, seen } = browser({ locks });
     await api.saveLock("test-only", route, lock);

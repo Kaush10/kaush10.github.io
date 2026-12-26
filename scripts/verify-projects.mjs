@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "fuhdev"];
 const routes = ["/", "/projects/", ...slugs.map(slug => `/projects/${slug}/`), "/projects/corp/demo/", "/links/"];
 const shots = resolve(import.meta.dirname, "../.verify-shots");
 mkdirSync(shots, { recursive: true });
@@ -65,7 +65,7 @@ async function verify(mobile) {
       await shot("-strip");
     }
     if (name === "projects") {
-      for (const [category, count] of [["Products", 1], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 4], ["All", slugs.length]]) {
+      for (const [category, count] of [["Products", 1], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 5], ["All", slugs.length]]) {
         await page.getByRole("button", { name: /^Category: / }).click();
         await page.getByRole("menuitemradio", { name: category, exact: true }).click();
         await page.waitForFunction(count => document.querySelectorAll(".specimens li[aria-hidden=false]").length === count, count);

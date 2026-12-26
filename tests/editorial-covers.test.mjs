@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "fuhdev"];
 const out = resolve(import.meta.dirname, "../out");
 let browser, server;
 before(async () => {
@@ -51,9 +51,9 @@ test("2× jackets on the index play only the selected film", async t => {
     const cover = covers.nth(i);
     const img = cover.locator("img");
     assert.equal(await img.getAttribute("src"), `/prints/${slug}.webp`);
-    assert.deepEqual(await img.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1700, 1096]);
+    assert.deepEqual(await img.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1760, 1696]);
     await page.locator(".specimen-label").nth(i).hover();
-    if (slug === "thorddd") {
+    if (["thorddd", "fuhdev"].includes(slug)) {
       assert.equal(await cover.locator("video").count(), 0);
       continue;
     }
@@ -76,7 +76,7 @@ test("the Experiments category keeps project numbers and plays game previews fro
   await page.getByRole("button", { name: "Category: All" }).press("ArrowDown");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 4);
+  await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 5);
   assert.equal(await listed.locator(".specimen-number").first().textContent(), "02");
   await page.keyboard.press("Tab");
   await checkPlayback(covers.first().locator("video"), "corp");
