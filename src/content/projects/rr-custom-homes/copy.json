@@ -1,13 +1,21 @@
 {
   "title": "R&R Custom Homes",
   "summary": "Custom website, Sanity gallery, Shortlist drawer, and printable Project Brief Builder for an Oklahoma home builder.",
-  "lead": "I designed and built the site for R&R Custom Homes so buyers can compare kitchens across houses, then walk through the rest of one home. The Gallery and Neighborhood views read from the same catalog, so the builder uploads and tags each photo once.",
-  "frames": [],
+  "lead": "This is the website for R&R Custom Homes, a home builder in the Oklahoma City area. Before you hire someone to build your house, you want to see the houses they've already built, and then you need an easy way to start the conversation. I designed and built the site around those two moments.",
+  "frames": [
+    {
+      "heading": "",
+      "caption": "A project on one page, ready to print.",
+      "paragraphs": [
+        "I built the gallery to work the way people actually look at houses. You can go through every kitchen they've built, find one you love, then step into that house and see the rest of it. The builder tags each photo once with its room and its home. Both views read from the same catalog, so there's never a second copy to keep up to date.",
+        "I also built the project brief. Some buyers show up with land and full plans. Others have a budget and strong feelings about a pantry. Either way, you mark what you know, leave the rest open and end up with one page you can print, copy or send with your inquiry. It never shows a price, because that's the builder's conversation to have."
+      ]
+    }
+  ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "Sold listings leave the public page entirely. For finished homes in the gallery, I show the city and neighborhood, never the street address, because someone lives there now. The shortlist holds three homes by saving only their links, so prices stay current and any sold home drops off.",
-      "Some buyers arrive with land and architectural plans, while others only know their budget and which rooms matter. I built a one-page brief where they can mark what they know, leave the rest open, and print it before calling the builder."
+      "Some of the most important work is what the site leaves out. The shortlist holds three homes and saves only their links, so prices stay current and a sold home drops off by itself. Finished homes show the neighborhood and city, and their street addresses never reach the page. Somebody lives there now."
     ]
   }
 }

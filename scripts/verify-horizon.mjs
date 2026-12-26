@@ -365,15 +365,10 @@ async function checkVinskal(page, size) {
   const label = `${size} ${VINSKAL}`;
   const header = page.locator("main header");
   if (await header.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
-  if (!/Founding Product Designer & Frontend Architect\s*\/\s*2026 to present/.test(await header.innerText()))
-    problems.push(`${label} incorrect role or year`);
   const demo = header.getByRole("link", { name: "Try the demo", exact: true });
   if (!await demo.isVisible() || await demo.getAttribute("href") !== "https://vinskal.com/#/demo")
     problems.push(`${label} missing or incorrect demo link`);
 
-  const specs = await page.locator("dl dd").allTextContents();
-  if (specs.join("|") !== "Founding Product Designer & Frontend Architect|Product design, front-end architecture, Package system, and Studio|2026 to present")
-    problems.push(`${label} incorrect specs: ${specs}`);
   const captions = await page.locator("figcaption").all();
   const images = await page.locator("main img").all();
   if (images.length < 2 || captions.length !== images.length - 1) problems.push(`${label} expected a hero and captioned screens, got ${images.length} images and ${captions.length} captions`);
@@ -381,6 +376,7 @@ async function checkVinskal(page, size) {
     if (await caption.evaluate((el) => el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) + 1))
       problems.push(`${label} caption wraps: ${await caption.innerText()}`);
   }
+  let light = 0;
   for (const image of images) {
     await image.scrollIntoViewIfNeeded();
     const screen = await image.evaluate(async (img) => {
@@ -396,8 +392,10 @@ async function checkVinskal(page, size) {
         dark: (r + g + b) / 3 < 90,
       };
     });
-    if (!screen.loaded || !screen.inspectable || !screen.dark || !screen.src.endsWith(".webp")) problems.push(`${label} invalid screen: ${JSON.stringify(screen)}`);
+    light += !screen.dark;
+    if (!screen.loaded || !screen.inspectable || !screen.src.endsWith(".webp")) problems.push(`${label} invalid screen: ${JSON.stringify(screen)}`);
   }
+  if (!light || light === images.length) problems.push(`${label} should show both themes, got ${light} light of ${images.length}`);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(800);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -405,7 +403,7 @@ async function checkVinskal(page, size) {
   await page.screenshot({ path: join(AUDIT, `vinskal-${size}.png`) });
   await page.screenshot({ path: join(AUDIT, `vinskal-${size}-full.png`), fullPage: true });
   await checkInspector(page, size, images);
-  console.log(`${label} header, links, specs, ${images.length} dark screens at 2x, ${captions.length} captions, overflow ${overflow}px`);
+  console.log(`${label} header, links, ${images.length} screens at 2x (${light} light), ${captions.length} captions, overflow ${overflow}px`);
 }
 
 const FLICK = [2, 8, 20, 45, 65, 54, 42, 36, 33, 28, 25, 18, 13, 9, 6, 5, 4, 3, 2, 2];
@@ -891,12 +889,9 @@ async function checkRoomPages(browser, origin, size, horizon) {
     const dead = hrefs.filter((h) => RETIRED.includes(h));
     if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
     if (route === "links") {
-      for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"]) {
-        if (!hrefs.includes(`/work/${slug}/`)) problems.push(`/links/ missing ${slug}`);
-      }
-      for (const href of ["https://vinskal.com/#/demo", "/work/corp/demo/", "https://kaushrajesh.com/ThorDDD/", "https://kaushrajesh.com/cyberworlds/", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
-        if (!hrefs.includes(href)) problems.push(`/links/ missing ${href}`);
-      }
+      const lists = await page.locator("main section").evaluateAll((sections) => sections.map((el) => [...el.querySelectorAll("a")].map((a) => a.getAttribute("href"))));
+      const expected = [["/work/"], ["https://www.linkedin.com/in/kaushrajesh", "https://github.com/Kaush10", "https://x.com/kaushreverse", "/Kaushal_Rajesh_Resume.pdf", "https://steamcommunity.com/id/kaushreverse/"]];
+      if (JSON.stringify(lists) !== JSON.stringify(expected)) problems.push(`/links/ lists: ${JSON.stringify(lists)}`);
     }
     if (route === "about") {
       if (await page.locator("html").getAttribute("data-theme") !== "dark") problems.push("/about/ should open in the dark theme");
@@ -937,7 +932,8 @@ async function checkAboutHero(browser, origin) {
   if (darkStats.grain > 0.5) problems.push(`/about/ hero is grainy: ${darkStats.grain.toFixed(2)} levels between neighbouring pixels`);
 }
 
-// /about/'s entry, frame by frame from navigation.
+// /about/'s entry, frame by frame from navigation. The frame, the title and the text come first,
+// so this looks at the band above the title, where only the scene draws.
 async function checkAboutEntry(browser, origin) {
   const entry = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const t0 = Date.now();
@@ -946,11 +942,11 @@ async function checkAboutEntry(browser, origin) {
   for (const at of [40, 120, 600, 1200, 1800, 2600, 4000]) {
     await entry.waitForTimeout(Math.max(0, at - (Date.now() - t0)));
     const file = `about-entry-${String(at).padStart(4, "0")}ms.png`;
-    await entry.screenshot({ path: join(SHOTS, file) });
+    await entry.screenshot({ path: join(SHOTS, file), clip: { x: 120, y: 100, width: 1200, height: 300 } });
     const st = await imageStats(browser, join(SHOTS, file));
     const entered = await entry.evaluate(() => "entered" in document.documentElement.dataset);
     entryLog.push(`${at}ms mean ${st.mean.toFixed(1)} lit>40: ${(st.lit * 100).toFixed(1)}%${entered ? " entered" : ""}`);
-    if (!entered && st.mean > 1) problems.push(`/about/ entry: before the scene is ready the page should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
+    if (!entered && st.mean > 1) problems.push(`/about/ entry: before the scene is ready its band should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
   }
   console.log(`about entry: ${entryLog.join(" | ")}`);
   await entry.close();

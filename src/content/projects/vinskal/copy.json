@@ -1,21 +1,34 @@
 {
   "title": "Vinskal",
   "summary": "I'm the founding product designer and frontend architect at Vinskal, turning a messy job search into one Package per role.",
-  "lead": "I design and build Vinskal's front end. I put the resume, cover letter, and employer questions for one job together in a Package so you can review what you're sending. These jobs and letters are samples.",
+  "lead": "Vinskal is a workspace for people looking for a job. It finds roles that fit what you've done, drafts a resume and cover letter for each one, and helps you get the application out the door. I was running my own job hunt from a spreadsheet, with one column that just said \"ghosted?\", and I wanted the spreadsheet to start doing some of the work.",
   "frames": [
     {
       "heading": "",
-      "caption": "The Cover letter tab is selected. The Material panel reads 3 of 4 on.",
+      "caption": "Search for a job in plain words.",
       "paragraphs": [
-        "Each card says what's still missing. One here is at 3 of 4 ready because a form field is still waiting for an answer.",
-        "On a Mac, Cmd+K opens the command palette. In the job swipe queue, I check scroll timing and distance so leftover trackpad motion after your fingers lift doesn't trigger extra swipes."
+        "I design and build the whole front end. You can search for a job in a plain sentence, or use Swipe to pass or save one at a time. Swipe passed every test I had, then one flick on my own MacBook threw away three cards. A trackpad keeps scrolling after your fingers leave it, so I recorded mine and found the tiny pause that comes before a real swipe. Now the deck waits for that pause."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Your experience, right beside the page.",
+      "paragraphs": [
+        "Every role you go after gets its own Package, so the resume, the letter and the form answers stay together. Studio is where you work on the writing. Everything you've done sits next to the page, and each line has its own switch, so you pick what this employer sees. Words Vinskal wrote keep a dotted underline until you edit them. It's your name at the top, so you should always know which words are yours."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "The home page in light mode.",
+      "paragraphs": [
+        "My first light mode was dark mode with the lights on, and it looked like it. I started over and drew it as its own theme, with shadows doing the job that glow does in the dark. I liked the result enough that it's now the first thing you see when you open the app."
       ]
     }
   ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "When I edit a cover letter, my saved experience sits beside the draft in the Material panel, where I can switch any item off without leaving the page."
+      "Nothing goes to an employer until you say yes, so you need to know when Vinskal is waiting on you. I gave it a small dot-matrix face for that. It's pink while it works, amber when it needs an answer, and asleep when there's nothing to do."
     ]
   }
 }

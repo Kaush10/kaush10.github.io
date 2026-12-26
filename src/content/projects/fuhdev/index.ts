@@ -20,6 +20,6 @@ export const fuhdev = {
   frames: [
     { ...copy.frames[0], image: shout, alt: "Dev leans into the camera and shouts Yo! Go back to middle school! while the six friends behind him cry laughing." },
     { ...copy.frames[1], image: seat, alt: "The bus cut open from the side at night. Sound waves fill the cabin from the front seats while Dev, in the back, says I am a seat." },
-    { ...copy.frames[2], image: clapback, alt: "Dev and one of the kids square up in the rain outside a pixelated McDonald’s as Dev’s words, Go back to middle school!, fly across the street." },
+    { ...copy.frames[2], image: clapback, alt: "Dev and one of the kids square up in the rain outside a pixelated McDonald's as Dev's words, Go back to middle school!, fly across the street." },
   ],
 } satisfies PublishedProject;

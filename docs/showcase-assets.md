@@ -140,6 +140,11 @@ and `"field-notes": fieldNotes,` in `projects` at the intended display position.
 - Import full-screen WebPs at twice display width. A `PublishedProject` requires
   `hero` with `image` and `alt`. Each item in `frames` also needs `heading`, `paragraphs`
   and `caption`. Both screen types allow `video`. Omit `demo` for a standard gallery.
+- Write it the way Kaush would tell a friend, in 180 to 320 words. The first paragraph says what the
+  project is and why it exists. The rest each take one thing Kaush designed or built and say why it mattered.
+  Don't narrate what a screenshot shows or explain that its data is made up. Captions fit one line on a phone.
+- Leave `closing.heading` empty for this short layout. Every section still needs a paragraph,
+  or the Site Console refuses to save the article.
 - Run `npm run dev` to inspect `/work/<slug>/`. A draft gets `DraftCover` in the index.
   `src/content/previews.ts` excludes drafts even in development.
 

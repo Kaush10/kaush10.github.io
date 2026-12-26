@@ -114,7 +114,7 @@ async function verify(mobile) {
       await button("Pause").click();
     }
     if (name === "thorddd") {
-      assert.equal(await page.locator("article .plate img").count(), 1);
+      assert.equal(await page.locator("article .plate img").count(), 2);
       assert.equal(await page.locator("article video, article iframe, #demo").count(), 0);
       assert.ok(await page.locator('article a[href="https://github.com/Kaush10/ThorDDD"]').isVisible());
     }
@@ -132,9 +132,9 @@ async function verify(mobile) {
     }
     if (name === "vinskal") {
       await page.locator(".plate").first().click();
-      await page.getByRole("dialog").getByText("01 / 02").waitFor();
+      await page.getByRole("dialog").getByText("01 / 04").waitFor();
       await page.keyboard.press("ArrowRight");
-      await page.getByRole("dialog").getByText("02 / 02").waitFor();
+      await page.getByRole("dialog").getByText("02 / 04").waitFor();
       await page.waitForTimeout(400);
       await shot("-inspector");
       await page.keyboard.press("Escape");

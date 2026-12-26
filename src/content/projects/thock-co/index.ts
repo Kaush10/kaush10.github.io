@@ -1,5 +1,6 @@
 import type { PublishedProject } from "..";
-import bauerLite from "./bauer-lite.webp";
+import neoErgo from "./neo-ergo.webp";
+import azoth from "./azoth.webp";
 import analyzer from "./analyzer.webp";
 import copy from "./copy.json";
 
@@ -14,8 +15,9 @@ export const thockCo = {
     { label: "Visit the studio", href: "https://thockco.com" },
     { label: "Source", href: "https://github.com/Kaush10/thock-co" },
   ],
-  hero: { image: bauerLite, alt: "Close-up of the left half of the Bauer Lite custom mechanical keyboard in dark lighting." },
+  hero: { image: neoErgo, alt: "The finished Neo Ergo keyboard." },
   frames: [
-    { ...copy.frames[0], image: analyzer, alt: copy.frames[0].caption },
+    { ...copy.frames[0], image: azoth, alt: "A keyboard on the bench, partway through assembly." },
+    { ...copy.frames[1], image: analyzer, alt: "The sound comparison on thockco.com, with a typing clip matched against six boards." },
   ],
 } satisfies PublishedProject;

@@ -1,20 +1,27 @@
 {
   "title": "Thock & Co.",
   "summary": "Custom mechanical keyboards I build, tune, and photograph, paired with an interactive acoustic web studio at thockco.com.",
-  "lead": "Before I photograph a keyboard I built, I type a few sentences and tap the space bar on the left, middle, and right to check for rattle. If a stabilizer ticks, the keycaps come right back off. Thock & Co. puts photos of all six boards above a 3D keyboard that types along with you.",
+  "lead": "Thock & Co. is my keyboard hobby with a website around it. I started building custom mechanical keyboards when I was 17, and I got hooked on how much a few small parts can change the sound and feel. The site has photos of the six boards I've built, and a way to hear how they compare with yours.",
   "frames": [
     {
       "heading": "",
-      "caption": "The browser compares a recorded keyboard with six synthesized boards. Azoth Dev is the closest match.",
+      "caption": "Halfway through a build.",
       "paragraphs": [
-        "I wanted you to compare your own board with mine in the browser. Drop in a typing clip and the page reads up to 20 seconds, using the quietest fifth to estimate room noise before looking for keystrokes. Nothing is uploaded."
+        "Most of the work in a keyboard is hidden once it's closed. I try foam or tape in the case, tune the stabilizers, then type a few sentences and tap the space bar on the left, middle and right. If anything rattles, the keycaps come right back off. Every board is a new puzzle, and I photograph each one when it's done."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Compare your own keyboard with mine.",
+      "paragraphs": [
+        "Sound is hard to put into words, so I built a tool for it. Record or drop in a short clip of your own board, and the page finds each key press and compares its pitch, its decay and its overall tone with my six. It uses the quietest part of the clip to work out how noisy your room is, so a fan in the background doesn't count against you. The whole thing runs in your browser and your clip is never uploaded. I synthesized the profiles for my boards, so think of the closest match as a good guess."
       ]
     }
   ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "I synthesized all six reference sounds and yours is a recording, so it's a rough match."
+      "There's also a 3D keyboard on the home page. You write me a message on it, and each key you press goes down on the screen. A plain contact form would have been easier, but it's a keyboard site."
     ]
   }
 }

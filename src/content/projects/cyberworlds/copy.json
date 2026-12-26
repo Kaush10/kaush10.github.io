@@ -23,7 +23,7 @@
       "heading": "Seven realms on one line",
       "caption": "The Realm Atlas, with two of The Glass Meridian's three relays awake.",
       "paragraphs": [
-        "The Atlas lays out all seven realms, from The Glass Meridian to The Quiet Continuum. Each world you wake opens the next gate and leaves a memory in the Codex. You can return to any world you’ve opened or play it again from the beginning.",
+        "The Atlas lays out all seven realms, from The Glass Meridian to The Quiet Continuum. Each world you wake opens the next gate and leaves a memory in the Codex. You can return to any world you've opened or play it again from the beginning.",
         "Each realm is written as data in src/realms: ground, sea, monuments, relays, currents, thermals, light, and score. The simulation, the renderer, and the audio all read that same description."
       ]
     },

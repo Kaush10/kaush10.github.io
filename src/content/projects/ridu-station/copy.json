@@ -1,20 +1,28 @@
 {
   "title": "Ridu Station",
   "summary": "A native iPhone and Apple Watch tracker for Zenless Zone Zero built in SwiftUI.",
-  "lead": "I built Ridu Station because I kept opening Zenless Zone Zero just to check when my Battery Charge would fill. Swipe down on Today and it shows 182 of 240, full at 3:29 PM. These are demo numbers.",
+  "lead": "Ridu Station is a free iPhone and Apple Watch app for people who play Zenless Zone Zero. The game gives you Battery Charge that refills through the day, and I kept opening the whole thing just to see if mine was full. Now I can check that, my characters and their gear in a few seconds.",
   "frames": [
     {
       "heading": "",
-      "caption": "Yixuan's slot 4 Yunkui Tales disc has an SSS grade and 48% CRIT DMG.",
+      "caption": "Every Drive Disc, graded.",
       "paragraphs": [
-        "A bare SSS grade never tells you what to farm next. I can tap Yixuan's slot 4 disc to see which rolls earned that grade, with useful CRIT Rate bars in green and two flat HP rolls in gray. A small dot marks the weakest slot, which is slot 5 on this Yixuan."
+        "I didn't want it to feel like a settings page, so I drew my own controls in SwiftUI. There's CRT glass, brushed metal type and a battery that looks like a real part. The piece I'm proudest of is the Top Drawer. You drag it down from the top of the screen and it catches at three heights, with a small tap in your hand at each one. A short drag answers the quick question and a longer one shows the rest.",
+        "I also built the gear grading. Each character wears six Drive Discs with random stats, and a letter grade on its own never told me what to do next. Ridu Station shows which rolls help that character, which ones were wasted, and which disc is the weakest. That's the one to go replace."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Look anything up without an account.",
+      "paragraphs": [
+        "The Codex is the part you can use without signing in. It has all 106 W-Engines and 32 disc sets, so you can look something up without digging through a wiki."
       ]
     }
   ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "There's no Ridu Station server. Your iPhone keeps session cookies in its Keychain and sends them only to HoYoLAB and HoYoverse. You can look up all 106 W-Engines and 32 disc sets in the Codex without signing in at all."
+      "There's no server of mine in the middle. If you link your account, the session stays in your iPhone's Keychain and only goes to HoYoLAB and HoYoverse, the company behind the game. I never see it, and the code is open if you want to check."
     ]
   }
 }

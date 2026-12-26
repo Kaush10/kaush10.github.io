@@ -1,20 +1,27 @@
 {
   "title": "NIGHTLINE 90",
   "summary": "A night drive through Chicago in the rain. The closer you pass other cars, the more points you earn.",
-  "lead": "I built Nightline 90 as a rainy night drive on a 40 km loop of made-up Chicago expressway through eight districts. Duck into Lower Wacker and the roof shelters the car from the storm while the wipers finish their stroke and park.",
+  "lead": "Nightline 90 is a driving game about weaving through traffic in the rain, late at night, on a made-up version of Chicago's expressways. It runs in your browser. The closer you pass other cars, the more you score, so the safe way to drive is also the boring one.",
   "frames": [
     {
       "heading": "",
-      "caption": "Nightline 90 chase camera following the car under the lit Lower Wacker tunnel.",
+      "caption": "Under the roof on Lower Wacker.",
       "paragraphs": [
-        "Threading two cars is the move to learn. Pass one, then another on the opposite side in under 0.9 seconds, with both gaps totaling under 3.96 meters. Drift away from one and you're closer to the other, so I score the whole gap. Before chain bonuses, it pays more than twice the boost of a single close pass and three times the repair."
+        "I laid the road out as one 40 km loop through eight districts, from O'Hare to the Loop to the lakefront. Lower Wacker is the stretch I care about most. The rain cuts out when you get under the roof, and the wipers finish their stroke and park. You can stay on the open upper deck instead, but the tunnel pays half again as many points."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Lake Shore, back out in the open.",
+      "paragraphs": [
+        "I built the scoring around a move I call threading. Pass one car, then another on the opposite side in under 0.9 seconds, and the game adds up both gaps. Drifting away from the first car only puts you closer to the second, so there's no safe side to hug. You just have to be good. Keep a chain going and it multiplies your points up to eight times."
       ]
     }
   ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "At Wacker, you pick the tunnel or the open upper deck. Taking the tunnel is worth half again as many points until the roads rejoin."
+      "The car and the traffic move at a fixed 120 steps a second, however fast your screen is. When a pass is that tight, a slow laptop shouldn't get to change the rules. I also added a cockpit camera and a photo mode, because after all that work on the skyline I wanted a reason to stop and look at it."
     ]
   }
 }
