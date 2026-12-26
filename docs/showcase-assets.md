@@ -1,10 +1,10 @@
 # Project assets for kaushrajesh.com
 
-One published slug appears in three places. Prepare all three before removing `draft: true`.
+One published slug appears in three places. The first two share one stage. Prepare both sets of files before removing `draft: true`.
 
 | Route | What the visitor sees | Files to ship |
 | --- | --- | --- |
-| `/` | Illustrated print, then a preview on hover or keyboard focus | `public/prints/<slug>.webp` and, for motion, `public/previews/<slug>.mp4` |
+| `/` | The stage from `/projects/` on a landscape card, with its film on hover or keyboard focus | Nothing of its own |
 | `/projects/` | A device with a projected film, a full-bleed scene or a still | `public/stages/` and device placement in `src/components/paper/stages.json` |
 | `/projects/<slug>/` | A case study with an accessible hero and captioned frames | `src/content/projects/<slug>/` |
 
@@ -12,12 +12,13 @@ One published slug appears in three places. Prepare all three before removing `d
 
 `src/app/(horizon)/page.tsx` feeds `listPreviews()` to `HorizonShell`.
 The rim rises under the name, crosses into eclipse, then hangs above the work strip.
-Follow the light in `src/components/horizon/horizon-optics.ts` for new prints.
+Follow the light in `src/components/horizon/horizon-optics.ts` for new light plates.
 White heat fades through amber and rose on one side, steel blue into night on the other.
 Keep the glow behind the subject. Leave the type and the screen clear.
 
 Use warm paper `#EEEEEA` and obsidian `#0B0C0E` as art direction.
 For exact CSS, `src/app/(horizon)/horizon.css` uses `--bone: #eeeeea` and `--midnight: #090810`.
+`src/components/paper/stage.css` holds what the two rooms' stages share, and
 `src/app/(paper)/paper.css` pairs `--paper: #eeeeea` with `--ink: #141413`.
 Set project names in EB Garamond and row numbers, categories and years in Geist Mono.
 Keep the category selector beside the title as text with a chevron.
@@ -61,7 +62,7 @@ for procedural Blender rigs. Screen proportions and transparent render sizes dif
 
 For Ridu, allow only Today, sanitized Agents Drive Discs and Codex.
 Never show Pulls, Endgame or a UID, even during a transition or on the rear phone.
-Inspect the home preview, stills, source files destined for publication and every cut.
+Inspect the stills, source files destined for publication and every cut.
 Recheck timestamps whenever the recording changes.
 
 ## Direct the film
@@ -76,9 +77,9 @@ A second shot can reveal an entry animation, a tab change or a menu opening.
 Reject continuous scrolling. Use a short eased move only when it reveals the result.
 
 `scripts/shoot-stages.mjs` currently supports web scenes with `url`, `ready`, `seconds`
-and optional `scroll: [start, end]`. It opens twice and waits 1.2s before capture.
+and optional `scroll: [start, end]` and `press: { second: key }`. It opens twice and waits 1.2s before capture.
 For timed interactions or an entrance that would finish during warmup, use a rehearsed
-recording via `cuts` or a demo that starts on cue. Do not assume the script clicks or types.
+recording via `cuts` or a demo that starts on cue. `press` sends single keys. The script does not click or type.
 
 - Capture web at 1200×750 CSS pixels, 4/3 device scale. Playwright advances its clock
   one frame at a time at 60 fps. Preserve native framing for recorded devices.
@@ -184,27 +185,20 @@ The optional `film` holds `width`, `ratio`, `radius`, `perspective`, `x`, `y` an
 `turn` values. `lay()` builds the CSS `matrix3d` from the camera projection.
 Fix misalignment in the camera or screen geometry and regenerate.
 
-### 4. Make the home thumbnail
+### 4. Check the home card
 
-Draw the product in `scripts/prints/<slug>.svg`. Add a `covers` entry in strip order
-in `scripts/render-prints.mjs`. Set `drawing` to width, right offset and top offset.
-Use `mark` for a PNG width or `text` for a title. Check the light against adjacent prints.
-
-```sh
-node --experimental-strip-types --no-warnings scripts/render-prints.mjs "$slug"
-```
-
-The 1700×1096 print fills an 850×548 slot. Export a landscape loop separately to
-`public/previews/<slug>.mp4`. Check the center crop before reusing a 16:10 web film.
-Compose portrait footage on a landscape canvas. For a static print, skip the loop
-and add the slug to `STILLS` in `LiveStages.tsx`.
+The homepage strip draws the same stage on an 850×548 card, sized by the card's own width in
+`src/app/(horizon)/horizon.css`. A device keeps its whole outline inside the frame, above the mark.
+Look at the card at rest and with its film running. Fix the render or the shared stage rules
+rather than adding a picture for the strip. Placement on `/` and `/projects/` is a switch in the
+Site Console, with its defaults in `src/content/locks.mjs`.
 
 ### 5. Verify the export and open the PR
 
 Remove `draft: true` locally. Update the ordered `slugs` lists in `scripts/verify-stages.mjs`,
 `scripts/verify-projects.mjs`, `tests/editorial-covers.test.mjs` and `tests/project-stages.test.mjs`.
 Check category counts, first-row playback and film paths. The stage verifier treats
-the first six entries as devices. Update that selection and `stills` for the new lineup.
+the first six entries and kslop as devices. Update that selection and `stills` for the new lineup.
 
 ```sh
 npm run lint
@@ -236,6 +230,6 @@ These changes would reduce the manual steps to one command per slug.
    Validate once at CLI entry. Derive device and still lists for rendering and verification.
    Keep publication order and `stageTone` in the project registry.
 2. Add a per-scene action hook to `shoot-stages.mjs` after warmup. Schedule search,
-   tab and menu actions by frame number. Keep the first and last 30 frames still.
-3. Add one slug command to run capture, device or scene render, print and export checks.
+   tab and menu actions by frame number, beyond the single keys `press` sends. Keep the first and last 30 frames still.
+3. Add one slug command to run capture, device or scene render and export checks.
    Fail on missing outputs, mismatched color tags or stale screen geometry before publication.
