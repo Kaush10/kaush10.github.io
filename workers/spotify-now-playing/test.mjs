@@ -594,6 +594,10 @@ test("returns only owned public playlists across pages and caches per origin and
   });
   const path = "/playlists";
   assert.equal((await query("https://other.example", { path })).status, 403);
+  const admin = "https://admin.kaushrajesh.com";
+  const adminResponse = await query(admin, { path });
+  assert.equal(adminResponse.status, 200);
+  assert.equal(adminResponse.headers.get("Access-Control-Allow-Origin"), admin);
   const res = await query(origin, { path });
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), origin);
   assert.deepEqual(await res.json(), { playlists: [{

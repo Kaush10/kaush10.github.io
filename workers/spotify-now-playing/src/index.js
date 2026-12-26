@@ -1,4 +1,8 @@
-const origins = new Set(["https://kaushrajesh.com", "http://localhost:3000"]);
+const origins = new Set([
+  "https://kaushrajesh.com",
+  "https://admin.kaushrajesh.com",
+  "http://localhost:3000",
+]);
 const TOKEN_REFRESH_BUFFER_MS = 60_000;
 const DEFAULT_TOKEN_TTL_SECONDS = 3600;
 const EDGE_CACHE_SECONDS = 15;
