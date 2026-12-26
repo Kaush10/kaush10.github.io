@@ -1,22 +1,36 @@
-import { useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
+import { Badge, Button, Card, ConfirmButton, Field, Input, Select, Status, Textarea } from "@/components/console/ui";
+import { request } from "@/lib/site-auth";
 import { mergeGamesWithOverrides, type Game } from "@/lib/world-data";
+import { bringIntoView, moveItem, Order } from "./Order";
 import type { Actions } from "./Studio";
-import { moveItem, Order } from "./Order";
 
 const ranks = [1, 2, 3] as const;
 const fields = [["title", "Title", 120], ["platform", "Platform", 40], ["status", "Status", 60], ["mark", "Mark", 3]] as const;
+const media = [
+  { key: "coverUrl", label: "Cover art", accept: "image/webp,image/png,image/jpeg", note: "WebP, PNG or JPEG, up to 5 MiB" },
+  { key: "audioSrc", label: "Hover audio", accept: "audio/mpeg,audio/ogg,audio/webm,audio/mp4", note: "MP3, OGG, WebM or MP4, up to 5 MiB" },
+] as const;
 
-export function GameEditor({ initial, actions }: { initial: Game[]; actions: Actions }) {
+const Mark = ({ game }: { game: Game }) => <b className="mark" style={{ "--ink": game.ink } as CSSProperties}>{game.mark}</b>;
+
+export function GameEditor({ initial, token, actions }: { initial: Game[]; token: string; actions: Actions }) {
   const [games, update] = useState(() => mergeGamesWithOverrides(initial));
+  const [saved, setSaved] = useState(games);
   const [selected, select] = useState(games[0].id);
+  const [uploading, setUploading] = useState<string>();
+  const editor = useRef<HTMLElement>(null);
   const game = games.find(g => g.id === selected)!;
   const duplicate = new Set(games.map(g => g.mark)).size !== games.length;
   const missing = ranks.some(rank => !games.some(g => g.featuredRank === rank));
   const incomplete = games.find(g => !g.note.trim() || fields.some(([key]) => !g[key].trim()));
+  const problem = missing ? "Fill every featured slot" : duplicate ? "Use a different mark for each game"
+    : incomplete && `Complete all fields for ${incomplete.title || "the new game"}`;
+  const dirty = JSON.stringify(games) !== JSON.stringify(saved);
 
   function edit(patch: Partial<Game>) {
-    update(games.map(g => g.id === selected ? { ...g, ...patch } : g));
+    update(current => current.map(g => g.id === selected ? { ...g, ...patch } : g));
   }
 
   function add() {
@@ -26,10 +40,10 @@ export function GameEditor({ initial, actions }: { initial: Game[]; actions: Act
       note: "", order: games.length, featuredRank: null,
     }]);
     select(id);
+    bringIntoView(editor);
   }
 
-  function remove() {
-    if (!confirm("Remove this game from the library?")) return;
+  async function remove() {
     const remaining = games.filter(g => g.id !== selected);
     update(remaining);
     select(remaining[0].id);
@@ -41,60 +55,72 @@ export function GameEditor({ initial, actions }: { initial: Game[]; actions: Act
       : g.featuredRank === rank ? { ...g, featuredRank: previous } : g));
   }
 
-  function upload(key: "coverUrl" | "audioSrc", file?: File) {
-    if (file) actions.upload(file, url => edit({ [key]: url }));
+  async function upload(key: "coverUrl" | "audioSrc", file?: File) {
+    if (!file) return;
+    setUploading(key);
+    await actions.run(async () => {
+      if (file.size > 5 * 1024 * 1024) throw new Error("Choose a file up to 5 MiB.");
+      const { url } = await request("/admin/media/" + crypto.randomUUID(), token, { method: "PUT", body: file });
+      edit({ [key]: url });
+      return "Uploaded. Save the games to keep it.";
+    });
+    setUploading(undefined);
+  }
+
+  async function save() {
+    const next = games.map((g, order) => ({ ...g, order }));
+    if (!await actions.save("games", next, content => ({ ...content, games: next }))) return;
+    update(next);
+    setSaved(next);
   }
 
   return <>
-    <div className="heading">
-      <h1>Game library</h1>
-      <button className="primary" disabled={missing || duplicate || !!incomplete}
-        onClick={() => actions.save("games", games.map((g, order) => ({ ...g, order })))}>Save games</button>
+    <div className="bar">
+      <Status tone={problem ? "red" : dirty ? "amber" : "green"} role={problem ? "alert" : undefined}>
+        {problem || (dirty ? "Unsaved changes" : "Up to date")}
+      </Status>
+      <Button onClick={add}>Add game</Button>
+      <Button variant="primary" disabled={!!problem || !dirty} action={save}>Save games</Button>
     </div>
-    {(missing || duplicate || incomplete) && <p role="alert">
-      {missing ? "Fill every Top 3 slot." : duplicate ? "Use a different mark for each game." : `Complete all fields for ${incomplete?.title || "the new game"}.`}
-    </p>}
-    <div className="ranks">
-      <small>Top 3</small>
-      {ranks.map(rank => <label key={rank}>#{rank}
-        <select value={games.find(g => g.featuredRank === rank)?.id ?? ""} onChange={e => feature(rank, e.target.value)}>
-          <option value="" disabled>Choose a game</option>
-          {games.map(g => <option value={g.id} key={g.id}>{g.title || "Untitled"}</option>)}
-        </select>
-      </label>)}
-    </div>
-    <div className="columns">
-      <aside>
-        <div className="bar"><small>All games / {games.length}</small><button onClick={add}>+ Add game</button></div>
-        {games.map((g, i) => <div className="row" key={g.id}>
-          <button aria-pressed={selected === g.id} onClick={() => select(g.id)}>
-            <b style={{ backgroundColor: g.ink }}>{g.mark}</b>{g.title || "Untitled"}
+    <Card title="Featured" note="The three covers at the front of the wall.">
+      <div className="ranks">
+        {ranks.map(rank => <Field key={rank} label={"#" + rank}>
+          <Select value={games.find(g => g.featuredRank === rank)?.id ?? ""} onChange={event => feature(rank, event.target.value)}>
+            <option value="" disabled>Choose a game</option>
+            {games.map(g => <option value={g.id} key={g.id}>{g.title || "Untitled"}</option>)}
+          </Select>
+        </Field>)}
+      </div>
+    </Card>
+    <div className="split">
+      <Card title="All games" aside={<Badge>{games.length}</Badge>}>
+        <ul>{games.map((g, i) => <li className="entry" key={g.id}>
+          <button className="item" aria-pressed={selected === g.id} onClick={() => { select(g.id); bringIntoView(editor); }}>
+            <Mark game={g} /><span>{g.title || "Untitled"}</span>{g.featuredRank && <Badge>#{g.featuredRank}</Badge>}
           </button>
           <Order name={g.title} index={i} count={games.length} move={to => update(moveItem(games, i, to))} />
+        </li>)}</ul>
+      </Card>
+      <Card ref={editor} key={selected} title={game.title || "New game"}
+        aside={<ConfirmButton confirm="Confirm delete" disabled={games.length <= 3} action={remove}>Delete game</ConfirmButton>}>
+        <div className="details">
+          {fields.map(([key, label, max]) => <Field key={key} label={label}>
+            <Input maxLength={max} value={game[key]} onChange={event => edit({ [key]: event.target.value })} />
+          </Field>)}
+          <Field label="Ink"><Input type="color" value={game.ink} onChange={event => edit({ ink: event.target.value })} /></Field>
+          <Field label="Note" className="full">
+            <Textarea rows={2} maxLength={500} value={game.note} onChange={event => edit({ note: event.target.value })} />
+          </Field>
+        </div>
+        {media.map(({ key, label, accept, note }) => <div className="media" key={key}>
+          {key === "coverUrl" && (game.coverUrl ? <Image unoptimized width={48} height={58} src={game.coverUrl} alt="Game cover" /> : <Mark game={game} />)}
+          <Field label={label}>
+            <input type="file" accept={accept} disabled={!!uploading} onChange={event => upload(key, event.target.files?.[0])} />
+            <small>{uploading === key ? "Uploading…" : note}</small>
+          </Field>
+          {key === "audioSrc" && game.audioSrc && <audio controls src={game.audioSrc} />}
         </div>)}
-      </aside>
-      <article key={selected}>
-        <div className="bar"><small>Game details</small>
-          <button className="danger" disabled={games.length <= 3} onClick={remove}>Delete game</button>
-        </div>
-        <div className="fields">
-          {fields.map(([key, label, max]) => <label key={key}>{label}
-            <input maxLength={max} value={game[key]} onChange={e => edit({ [key]: e.target.value })} />
-          </label>)}
-          <label>Ink<input type="color" value={game.ink} onChange={e => edit({ ink: e.target.value })} /></label>
-        </div>
-        <label>Note<textarea rows={2} maxLength={500} value={game.note} onChange={e => edit({ note: e.target.value })} /></label>
-        <div className="media">
-          <div>
-            {game.coverUrl ? <Image unoptimized width={80} height={96} src={game.coverUrl} alt="Game cover" />
-              : <b style={{ backgroundColor: game.ink }}>{game.mark}</b>}
-            <label>Cover art<input type="file" accept="image/webp,image/png,image/jpeg" onChange={e => upload("coverUrl", e.target.files?.[0])} /></label>
-          </div>
-          <label>Hover audio<input type="file" accept="audio/mpeg,audio/ogg,audio/webm,audio/mp4" onChange={e => upload("audioSrc", e.target.files?.[0])} />
-            {game.audioSrc && <audio controls src={game.audioSrc} />}</label>
-        </div>
-        <p>WebP, PNG or JPEG · MP3, OGG, WebM or MP4 · 5 MiB per file</p>
-      </article>
+      </Card>
     </div>
   </>;
 }

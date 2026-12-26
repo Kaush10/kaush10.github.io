@@ -270,20 +270,22 @@ test("enrollment and assertion bind the browser, relying party, user verificatio
   assert.equal((await query("/auth/session", { auth: "Bearer " + session.token })).status, 401);
 });
 
-test("locks default to World only, validate known pages and merge individual updates", async () => {
+test("locks default to World and Cyberworlds, validate known pages and merge individual updates", async () => {
   const { query, put } = fixture();
   const read = () => query("/locks", { auth: null, origin: null });
   const initial = await read();
   assert.equal(initial.headers.get("Cache-Control"), "no-store");
   const { routes } = await initial.json();
-  assert.deepEqual(Object.keys(routes).filter(key => routes[key].locked), ["world"]);
+  assert.deepEqual(Object.keys(routes).filter(key => routes[key].locked), ["world", "project:cyberworlds"]);
+  assert.equal(routes["project:cyberworlds"].note, "Locked while rebuilding in Unreal Engine 5.");
   const save = routes => put("locks", { routes });
   for (const bad of [{ "project:missing": { locked: true } }, { world: { locked: 1 } }, { links: { locked: true, note: "x".repeat(161) } }]) {
     assert.equal((await save(bad)).status, 400);
   }
   assert.equal((await save({ "project:corp": { locked: true, note: "  Draft  " } })).status, 200);
-  await save({ world: { locked: false } });
+  await save({ world: { locked: false }, "project:cyberworlds": { locked: false } });
   const saved = await (await read()).json();
   assert.equal(saved.routes.world.locked, false);
+  assert.equal(saved.routes["project:cyberworlds"].locked, false);
   assert.deepEqual(saved.routes["project:corp"], { locked: true, note: "Draft" });
 });

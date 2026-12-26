@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { Icon } from "@/components/console/icons";
+import { Button, cx, Field, Input, scope } from "@/components/console/ui";
 import { repository } from "./github-publish";
 
 type Props = {
@@ -19,25 +21,22 @@ export default function AdminUnlockModal({ unlock, close, checking, error }: Pro
   }, []);
 
   return (
-    <dialog ref={dialog} className="admin-modal" aria-labelledby="unlock-title" onCancel={close}>
+    <dialog ref={dialog} className={cx(scope, "admin-modal")} aria-labelledby="unlock-title" onCancel={close}>
       <form onSubmit={event => {
         event.preventDefault();
         const field = input.current!;
         if (!checking && field.value.trim()) unlock(field.value.trim());
         field.value = "";
       }}>
-        <small>Kaush Rajesh / Article editor</small>
-        <h2 id="unlock-title">Admin unlock</h2>
-        <p>Use a fine-grained GitHub token for <strong>{repository}</strong> only, with read and write access to Contents.</p>
-        <label>
-          Personal access token
-          <input ref={input} type="password" autoComplete="off" required disabled={checking} />
-        </label>
+        <span className="admin-glyph"><Icon name="lock" /></span>
+        <h2 id="unlock-title">Unlock the article editor</h2>
+        <p>Use a fine-grained GitHub token for <code>{repository}</code> only, with read and write access to Contents.</p>
+        <Field label="Personal access token"><Input ref={input} type="password" autoComplete="off" required disabled={checking} /></Field>
         <p>Saved in this browser until you lock. Only unlock on a trusted device.</p>
         {error && <p role="alert">{error}</p>}
-        <div>
-          <button type="button" onClick={close}>Cancel</button>
-          <button className="admin-primary" disabled={checking}>{checking ? "Verifying…" : "Unlock editor →"}</button>
+        <div className="admin-actions">
+          <Button variant="ghost" onClick={close}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={checking}>{checking ? "Verifying…" : "Unlock editor →"}</Button>
         </div>
       </form>
     </dialog>

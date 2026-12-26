@@ -68,13 +68,15 @@ async function capture(page, screen) {
 }
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
-const gate = page => button(page, "Unlock with passkey").waitFor();
-async function coldVisit() {
+const open = (page, view) => page.getByRole("navigation", { name: "Console" }).getByRole("link", { name: view }).click();
+/** The gate leads with the passkey once there is one, and with the passphrase until then. */
+const gate = page => button(page, "Unlock with Passkey").waitFor();
+async function coldVisit(ready = gate) {
   const page = await fresh();
   let models = 0;
   page.on("request", req => { if (req.url().includes("/world/models/")) models++; });
   await page.goto(origin + "/world/");
-  await gate(page);
+  await ready(page);
   assert.equal(await page.locator("canvas").count(), 0);
   assert.equal(models, 0);
   return page;
@@ -82,35 +84,53 @@ async function coldVisit() {
 
 try {
   await Promise.all([once(site.listen(3000, "127.0.0.1"), "listening"), once(api.listen(8793, "127.0.0.1"), "listening")]);
-  const admin = await coldVisit();
+  const admin = await coldVisit(page => page.getByText("No passkey registered yet", { exact: false }).waitFor());
+  assert.equal(await button(admin, "Unlock with Passkey").count(), 0);
   await capture(admin, "world");
   console.log("Cold World locked with zero model requests.");
+
+  // Before anything has been saved, Cyberworlds is locked. Not hearing from the Worker doesn't open it.
+  const reader = await fresh();
+  const article = reader.locator(".article-header");
+  const note = reader.getByText("Locked while rebuilding in Unreal Engine 5.", { exact: true });
+  await reader.goto(origin + "/projects/cyberworlds/");
+  await note.waitFor();
+  assert.equal(await article.count(), 0);
+  await capture(reader, "cyberworlds");
+  await reader.route("**/locks", route => route.abort(), { times: 1 });
+  await reader.reload();
+  await button(reader, "Retry").waitFor();
+  assert.equal(await article.count(), 0);
+  await button(reader, "Retry").click();
+  await note.waitFor();
+  console.log("Cold Cyberworlds locked with its own note, and stayed locked with the Worker out of reach.");
   await admin.goto(origin + "/admin/");
-  await button(admin, "Sign in with passkey").waitFor();
+  await admin.getByLabel("Admin passphrase").waitFor();
+  assert.equal(await button(admin, "Sign in with Passkey").count(), 0);
   await capture(admin, "login");
   const readDevice = await authenticator(admin);
   await admin.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
-  await button(admin, "Sign in →").click();
-  await button(admin, "Access & Locks").click();
+  await button(admin, "Sign in").click();
+  await open(admin, "Access & Passkeys");
   await admin.getByLabel("Device name").fill("Test Device");
-  await button(admin, "Connect passkey").click();
+  await button(admin, "Register Passkey").click();
   await admin.getByText("Test Device", { exact: true }).waitFor();
   await button(admin, "Sign out").click();
   assert.equal(await admin.evaluate(() => sessionStorage.length + localStorage.length), 0);
-  await button(admin, "Sign in with passkey").click();
-  await button(admin, "Access & Locks").click();
+  await button(admin, "Sign in with Passkey").click();
+  await open(admin, "Access & Passkeys");
   await admin.getByText("Test Device", { exact: true }).waitFor();
   await capture(admin, "access");
-  console.log("Passphrase enrollment, sign-out and passkey-only Studio sign-in passed.");
+  console.log("Passphrase enrollment, sign-out and passkey-only Console sign-in passed.");
 
   const visitor = await coldVisit();
   await authenticator(visitor, await readDevice());
-  await button(visitor, "Unlock with passkey").click();
+  await button(visitor, "Unlock with Passkey").click();
   await settled(visitor, "overview");
   await visitor.goto(origin + "/admin/");
   await button(visitor, "Sign out").waitFor();
   await visitor.close();
-  console.log("Fresh-context passkey unlocked World in place and resumed Studio.");
+  console.log("Fresh-context passkey unlocked World in place and resumed the Console.");
 
   const toggle = checked => admin.getByRole("switch", { name: "Lock World", checked });
   await toggle(true).click();
@@ -139,10 +159,23 @@ try {
   ]);
   await locked.getByRole("heading", { name: "Links", exact: true }).waitFor();
   console.log("World opened and re-locked. With locks blocked, World made zero GLB requests, Retry worked and Links opened.");
+  const cyberworlds = checked => admin.getByRole("switch", { name: "Lock Cyberworlds", checked });
+  await reader.reload();
+  await gate(reader);
+  await cyberworlds(true).click();
+  await admin.getByText("Cyberworlds is public.", { exact: true }).waitFor();
+  await reader.reload();
+  await article.waitFor();
+  await cyberworlds(false).click();
+  await admin.getByText("Cyberworlds is locked.", { exact: true }).waitFor();
+  await reader.reload();
+  await gate(reader);
+  await reader.close();
+  console.log("Saving World's lock left Cyberworlds locked. The Console opened it to visitors and locked it again.");
   await admin.getByRole("switch", { name: "Lock Corp", exact: true }).click();
   await admin.getByLabel("Corp lock note").fill("Revising the case study.");
   await admin.locator(".route").filter({ hasText: "/projects/corp/" }).getByText("Save", { exact: true }).click();
-  await admin.getByText("Route saved.", { exact: true }).waitFor();
+  await admin.locator(".route").filter({ hasText: "/projects/corp/" }).getByText("Saved", { exact: true }).waitFor();
   await locked.goto(origin + "/projects/corp/");
   await locked.getByText("Revising the case study.").waitFor();
   await locked.getByText("Use admin passphrase").click();

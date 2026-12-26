@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import ts from "typescript";
+import { lockedByDefault } from "../src/content/locks.mjs";
+
+const source = readFileSync(new URL("../src/lib/site-auth.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+});
+
+const bytes = (...values) => Uint8Array.from(values).buffer;
+const plain = view => Array.from(new Uint8Array(view.buffer ?? view));
+
+/** The module as a browser without the WebAuthn JSON helpers runs it. */
+function browser({ options, credential, locks, userAgent = "", maxTouchPoints = 0 } = {}) {
+  const seen = { posts: [] };
+  class PublicKeyCredential {
+    getClientExtensionResults() { return {}; }
+  }
+  const answer = async ({ publicKey }) => {
+    seen.publicKey = publicKey;
+    if (credential instanceof Error) throw credential;
+    return Object.assign(new PublicKeyCredential(), credential);
+  };
+  const navigator = { userAgent, maxTouchPoints, credentials: { create: answer, get: answer } };
+  const fetch = async (url, init) => {
+    const body = init.body && JSON.parse(init.body);
+    seen.posts.push([url, body]);
+    return Response.json(url.endsWith("/locks") ? locks : url.endsWith("/options") ? options : { passkeys: [] });
+  };
+  const api = {};
+  new Function("exports", "require", "window", "navigator", "PublicKeyCredential", "fetch", outputText)(
+    api, id => id.endsWith("locks.mjs") ? { lockedByDefault } : { siteApi: "https://worker.example" }, { PublicKeyCredential }, navigator, PublicKeyCredential, fetch);
+  return { api, seen };
+}
+
+test("registration decodes base64url options and encodes the attestation without the JSON helpers", async () => {
+  const { api, seen } = browser({
+    // "-_-_" is only valid in the URL-safe alphabet. "_w" has its padding dropped.
+    options: {
+      challenge: "-_-_", rp: { id: "kaushrajesh.com" }, user: { id: "_w", name: "kaush", displayName: "Kaush Rajesh" },
+      excludeCredentials: [{ type: "public-key", id: "AQID", transports: ["internal"] }],
+    },
+    credential: {
+      id: "_-8", rawId: bytes(255, 239), type: "public-key",
+      response: { clientDataJSON: bytes(251, 255, 191), attestationObject: bytes(255), getTransports: () => ["internal", "hybrid"] },
+    },
+  });
+  await api.ceremony("token", "iPad");
+  assert.deepEqual(plain(seen.publicKey.challenge), [251, 255, 191]);
+  assert.deepEqual(plain(seen.publicKey.user.id), [255]);
+  assert.equal(seen.publicKey.user.displayName, "Kaush Rajesh");
+  assert.deepEqual(plain(seen.publicKey.excludeCredentials[0].id), [1, 2, 3]);
+  assert.deepEqual(seen.publicKey.excludeCredentials[0].transports, ["internal"]);
+  assert.deepEqual(seen.posts[1], ["https://worker.example/admin/passkeys/register/verify", {
+    id: "_-8", rawId: "_-8", type: "public-key", clientExtensionResults: {}, label: "iPad",
+    response: { clientDataJSON: "-_-_", attestationObject: "_w", transports: ["internal", "hybrid"] },
+  }]);
+});
+
+test("sign-in decodes the allowed credentials and encodes the assertion, with or without a user handle", async () => {
+  for (const [userHandle, encoded] of [[bytes(1, 2, 3), "AQID"], [null, undefined]]) {
+    const { api, seen } = browser({
+      options: { challenge: "AQID", rpId: "kaushrajesh.com", userVerification: "required", allowCredentials: [{ type: "public-key", id: "_-8" }] },
+      credential: {
+        id: "_-8", rawId: bytes(255, 239), type: "public-key",
+        response: { clientDataJSON: bytes(1), authenticatorData: bytes(255, 255), signature: bytes(48, 1), userHandle },
+      },
+    });
+    await api.ceremony();
+    assert.deepEqual(plain(seen.publicKey.challenge), [1, 2, 3]);
+    assert.deepEqual(plain(seen.publicKey.allowCredentials[0].id), [255, 239]);
+    assert.equal(seen.publicKey.userVerification, "required");
+    const [url, body] = seen.posts[1];
+    assert.equal(url, "https://worker.example/auth/passkey/verify");
+    assert.equal(body.response.userHandle, encoded);
+    assert.equal(body.response.authenticatorData, "__8");
+    assert.equal(body.response.signature, "MAE");
+  }
+});
+
+test("refusals say what happened, and nothing is sent to verify", async () => {
+  const cases = [["NotAllowedError", /cancelled or timed out/], ["InvalidStateError", /already has a passkey/], ["SecurityError", /^Error: Bad domain$/]];
+  for (const [name, message] of cases) {
+    const { api, seen } = browser({ options: { challenge: "AQID", user: { id: "AQID" } }, credential: new DOMException("Bad domain", name) });
+    await assert.rejects(api.ceremony("token"), message);
+    assert.equal(seen.posts.length, 1);
+  }
+  const empty = browser({ options: { hasPasskeys: false } });
+  await assert.rejects(empty.api.ceremony(), /connect your first passkey/);
+});
+
+test("a new passkey is named after its device, and an iPad posing as a Mac is still an iPad", () => {
+  const safari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+  for (const [userAgent, maxTouchPoints, label] of [
+    [safari, 5, "iPad"], [safari, 0, "Mac"],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", 5, "iPhone"],
+    ["Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X) AppleWebKit/605.1.15", 5, "iPad"],
+    ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", 0, "Windows"],
+    ["Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36", 5, "Android"],
+  ]) assert.equal(browser({ userAgent, maxTouchPoints }).api.deviceLabel(), label);
+});
+
+test("locks and pages name each other, and pages without a lock have none", () => {
+  const { api } = browser();
+  for (const [route, path] of [["world", "/world/"], ["projects", "/projects/"], ["project:corp", "/projects/corp/"]]) {
+    assert.equal(api.lockPath(route), path);
+    assert.equal(api.lockRoute(path), route);
+  }
+  for (const path of ["/", "/projects/corp/demo/", "/about/more/"]) assert.equal(api.lockRoute(path), undefined);
+});
+
+const open = { locked: false, note: "" };
+const world = { locked: true, note: "Locked while under renovation." };
+const cyberworlds = { locked: true, note: "Locked while rebuilding in Unreal Engine 5." };
+/** What a Worker deployed before Cyberworlds was locked says, until someone saves a lock. */
+const older = { updatedAt: null, routes: { world, links: open, "project:cyberworlds": open } };
+
+test("Cyberworlds is locked before the Worker knows it, and a saved unlock is respected", async () => {
+  const before = await browser({ locks: older }).api.readLocks();
+  assert.deepEqual(before.routes, { world, links: open, "project:cyberworlds": cyberworlds });
+  const saved = { ...older, updatedAt: "2026-12-25T00:00:00.000Z" };
+  assert.deepEqual((await browser({ locks: saved }).api.readLocks()).routes["project:cyberworlds"], open);
+});
+
+test("the first save brings the new defaults along, and later ones only their own page", async () => {
+  const put = async (locks, route, lock) => {
+    const { api, seen } = browser({ locks });
+    await api.saveLock("test-only", route, lock);
+    return seen.posts.at(-1);
+  };
+  const url = "https://worker.example/admin/locks";
+  assert.deepEqual(await put(older, "links", world), [url, { routes: { world, "project:cyberworlds": cyberworlds, links: world } }]);
+  assert.deepEqual(await put(older, "project:cyberworlds", open), [url, { routes: { world, "project:cyberworlds": open } }]);
+  assert.deepEqual(await put({ ...older, updatedAt: "2026-12-25T00:00:00.000Z" }, "links", world), [url, { routes: { links: world } }]);
+});

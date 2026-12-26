@@ -1,5 +1,6 @@
 import type { Viewport } from "next";
 import { fontVariables } from "@/app/fonts";
+import { SecretAdminEntrance } from "@/components/auth/SecretAdminEntrance";
 import "./world.css";
 
 export const viewport: Viewport = {
@@ -11,7 +12,7 @@ export const viewport: Viewport = {
 export default function WorldLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={fontVariables}>
-      <body>{children}</body>
+      <body>{children}<SecretAdminEntrance /></body>
     </html>
   );
 }

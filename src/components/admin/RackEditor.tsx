@@ -1,13 +1,16 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/console/icons";
+import { Badge, Button, Card, Status } from "@/components/console/ui";
 import { fetchPublicPlaylists, type Playlist, type Rack } from "@/lib/world-data";
-import type { Actions } from "./Studio";
 import { moveItem, Order } from "./Order";
+import type { Actions } from "./Studio";
 
 export function RackEditor({ initial, actions }: { initial: Rack; actions: Actions }) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [notice, setNotice] = useState("Loading Spotify…");
+  const [notice, setNotice] = useState("Loading playlists from Spotify…");
   const [rack, update] = useState(initial);
+  const [saved, setSaved] = useState(initial);
 
   useEffect(() => {
     fetchPublicPlaylists().then(lists => {
@@ -18,6 +21,7 @@ export function RackEditor({ initial, actions }: { initial: Rack; actions: Actio
 
   const byId = new Map(playlists.map(p => [p.id, p]));
   const order = [...new Set([...rack.order, ...byId.keys()])].filter(id => byId.has(id));
+  const dirty = JSON.stringify(rack) !== JSON.stringify(saved);
 
   function toggle(id: string, key: "pinned" | "hidden") {
     const other = key === "pinned" ? "hidden" : "pinned";
@@ -28,26 +32,31 @@ export function RackEditor({ initial, actions }: { initial: Rack; actions: Actio
     });
   }
 
+  async function save() {
+    const next = { order, hidden: order.filter(id => rack.hidden.includes(id)), pinned: order.filter(id => rack.pinned.includes(id)) };
+    if (!await actions.save("playlists", next, content => ({ ...content, playlistsConfig: next }))) return;
+    update(next);
+    setSaved(next);
+  }
+
   return <>
-    <div className="heading">
-      <h1>Spotify CD rack</h1>
-      <button className="primary" disabled={!order.length} onClick={() => actions.save("playlists", {
-        order, hidden: order.filter(id => rack.hidden.includes(id)), pinned: order.filter(id => rack.pinned.includes(id)),
-      })}>Save rack</button>
+    <div className="bar">
+      <Status tone={dirty ? "amber" : "green"}>{dirty ? "Unsaved changes" : "Up to date"}</Status>
+      <Button variant="primary" disabled={!order.length || !dirty} action={save}>Save rack</Button>
     </div>
-    {notice ? <p>{notice}</p> : <article>
-      <div className="bar"><small>Public playlists / {order.length}</small><p>Pin for the front row</p></div>
-      {order.map((id, i) => {
+    <Card title="Playlists" note="Pinned ones stand in the front row." aside={<Badge>{order.length}</Badge>}>
+      {notice ? <p className="empty">{notice}</p> : <ul>{order.map((id, i) => {
         const playlist = byId.get(id)!;
+        const pinned = rack.pinned.includes(id);
         const hidden = rack.hidden.includes(id);
-        return <div className="row playlist" key={id}>
-          {playlist.coverUrl ? <Image unoptimized width={64} height={64} src={playlist.coverUrl} alt="" /> : <b>♫</b>}
-          <a href={playlist.spotifyUrl} target="_blank" rel="noreferrer">{playlist.name} ↗<p>{playlist.trackCount} tracks</p></a>
-          <button aria-pressed={rack.pinned.includes(id)} onClick={() => toggle(id, "pinned")}>{rack.pinned.includes(id) ? "Pinned" : "Pin"}</button>
-          <button aria-pressed={!hidden} onClick={() => toggle(id, "hidden")}>{hidden ? "Hidden" : "Visible"}</button>
+        return <li className="playlist" key={id} data-hidden={hidden || undefined}>
+          {playlist.coverUrl ? <Image unoptimized width={44} height={44} src={playlist.coverUrl} alt="" /> : <b className="mark"><Icon name="disc" /></b>}
+          <a href={playlist.spotifyUrl} target="_blank" rel="noreferrer"><strong>{playlist.name}</strong><code>{playlist.trackCount} tracks</code></a>
+          <Button aria-pressed={pinned} onClick={() => toggle(id, "pinned")}>{pinned ? "Pinned" : "Pin"}</Button>
+          <Button aria-pressed={!hidden} onClick={() => toggle(id, "hidden")}>{hidden ? "Hidden" : "Visible"}</Button>
           <Order name={playlist.name} index={i} count={order.length} move={to => update({ ...rack, order: moveItem(order, i, to) })} />
-        </div>;
-      })}
-    </article>}
+        </li>;
+      })}</ul>}
+    </Card>
   </>;
 }

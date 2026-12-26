@@ -1,0 +1,91 @@
+"use client";
+
+import { useEffect, useState, useTransition, type ComponentProps, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+import styles from "./console.module.css";
+
+export type Tone = "green" | "amber" | "red" | "off";
+export const cx = (...names: (string | undefined)[]) => names.filter(Boolean).join(" ");
+export const scope = styles.scope;
+
+type Look = { variant?: "primary" | "ghost" | "danger"; square?: boolean };
+const look = ({ variant, square }: Look) => ({ "data-variant": variant, "data-square": square || undefined });
+
+type ButtonProps = ComponentProps<"button"> & Look & {
+  /** Runs on press, and shows as pending until it settles. */
+  action?: () => Promise<unknown>;
+};
+
+/** A submit button also shows as pending while its form's action runs. */
+export function Button({ variant, square, action, type = "button", onClick, className, children, ...props }: ButtonProps) {
+  const [acting, start] = useTransition();
+  const { pending: submitting } = useFormStatus();
+  const pending = acting || (type === "submit" && submitting);
+  return <button {...props} {...look({ variant, square })} type={type} className={cx(styles.button, className)}
+    // Still focusable while pending, so the keyboard doesn't lose its place.
+    aria-disabled={pending || undefined} data-pending={pending || undefined}
+    onClick={event => {
+      if (pending) event.preventDefault();
+      else if (action) start(async () => { await action(); });
+      else onClick?.(event);
+    }}><span>{children}</span></button>;
+}
+
+export function ButtonLink({ variant, square, className, children, ...props }: ComponentProps<"a"> & Look) {
+  return <a {...props} {...look({ variant, square })} className={cx(styles.button, className)}><span>{children}</span></a>;
+}
+
+const DISARM_MS = 4000;
+
+/** Asks once more, in place. It disarms by itself when left alone. */
+export function ConfirmButton({ confirm, action, children, ...props }: ButtonProps & { confirm: string; action: () => Promise<unknown> }) {
+  const [armed, arm] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(() => arm(false), DISARM_MS);
+    return () => clearTimeout(timer);
+  }, [armed]);
+  return <Button variant="danger" {...props} data-armed={armed || undefined} onBlur={() => arm(false)}
+    onClick={() => arm(true)}
+    action={armed ? () => { arm(false); return action(); } : undefined}>{armed ? confirm : children}</Button>;
+}
+
+export function Input({ className, ...props }: ComponentProps<"input">) {
+  return <input {...props} className={cx(styles.input, className)} />;
+}
+
+export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
+  return <textarea {...props} className={cx(styles.input, className)} />;
+}
+
+export function Select({ className, ...props }: ComponentProps<"select">) {
+  return <select {...props} className={cx(styles.input, className)} />;
+}
+
+export function Field({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
+  return <label className={cx(styles.field, className)}><span>{label}</span>{children}</label>;
+}
+
+export function Status({ tone, children, ...props }: ComponentProps<"span"> & { tone: Tone }) {
+  return <span {...props} className={cx(styles.status, props.className)}><i className={styles.dot} data-tone={tone} aria-hidden />{children}</span>;
+}
+
+export function Badge({ children }: { children: ReactNode }) {
+  return <span className={styles.badge}>{children}</span>;
+}
+
+export function Switch({ checked, label, onChange }: { checked: boolean; label: string; onChange(): void }) {
+  return <button type="button" role="switch" className={styles.switch} aria-checked={checked} aria-label={label} onClick={onChange} />;
+}
+
+export function Card({ title, note, aside, children, ...props }: Omit<ComponentProps<"section">, "title"> & {
+  title: ReactNode; note?: ReactNode; aside?: ReactNode;
+}) {
+  return <section {...props} className={cx(styles.card, props.className)}>
+    <div className={styles.cardHead}>
+      <div><h2>{title}</h2>{note && <p>{note}</p>}</div>
+      {aside && <div>{aside}</div>}
+    </div>
+    {children}
+  </section>;
+}

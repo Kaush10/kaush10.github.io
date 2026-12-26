@@ -1,64 +1,125 @@
-.checking { display: grid; min-height: 100svh; place-items: center; font: 13px var(--font-geist-mono), monospace; }
+/* A page that is probably public says nothing for the first moments. */
+.checking {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  font: 13px var(--font-geist-mono), monospace;
+  animation: appear 0.2s 0.5s both;
+}
+@keyframes appear { from { opacity: 0; } }
+
 .screen {
+  --w: min(400px, 100% - 32px);
+  --guide: rgb(255 255 255 / 0.07);
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
   justify-items: center;
-  align-items: safe center;
-  overflow: auto;
-  padding: max(82px, 12svh) 24px 48px;
-  color: #f4eff9;
-  background: radial-gradient(ellipse at 50% 46%, #261f35, transparent 52%), #0b0a11;
-  font: 15px/1.5 var(--font-geist-sans), sans-serif;
-  text-align: center;
-  color-scheme: dark;
+  align-items: start;
+  overflow: hidden auto;
+  /* Pinned from the top, so opening the passphrase only ever grows it downward. */
+  padding-block: max(96px, 50svh - 190px) 64px;
+  background: var(--c-bg);
 }
+/* /about/'s light mode inverts the document. Inverting back keeps this dark. */
+:global(html[data-theme="light"]) .screen { filter: invert(1) hue-rotate(180deg); }
+.screen::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  width: var(--w);
+  margin-inline: auto;
+  border-inline: 1px solid var(--guide);
+  pointer-events: none;
+}
+/* Where the paper pages keep it. */
 .screen .home {
   position: absolute;
-  left: clamp(22px, 4vw, 64px);
-  top: max(22px, env(safe-area-inset-top));
+  top: max(clamp(16px, 2vw, 28px), env(safe-area-inset-top));
+  left: max(clamp(16px, 2.85vw, 48px), env(safe-area-inset-left));
 }
-.door {
+/* This screen is already inverted back, so the face needs no help of its own. */
+:global(html[data-theme="light"]) .screen .home img { filter: none; }
+
+/* The card sits where the guides cross, and each crossing is marked. */
+.card {
+  --plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 0v11M0 5.5h11' stroke='%23777'/%3E%3C/svg%3E");
   position: relative;
-  width: min(100%, 400px);
-  min-height: 480px;
-  padding: 100px clamp(24px, 5vw, 56px) 48px;
-  background: linear-gradient(#221c30, #110f19 94%);
-  border: 1px solid #c7b2ee42;
-  border-radius: 220px 220px 4px 4px;
-  box-shadow: 0 0 0 9px #100e1880, 0 0 0 10px #ccb4f41c, 0 0 0 20px #100e1840, 0 0 0 21px #ccb4f410;
+  width: var(--w);
+  padding: 24px 24px 0;
+  background: var(--c-surface);
+  border: 1px solid var(--c-line);
 }
-.door svg { display: block; margin: auto; color: #d6befd; }
-.door h1 {
-  font: 400 clamp(50px, 6vw, 80px)/1 var(--font-eb-garamond), serif;
-  letter-spacing: -.045em;
-  margin: 22px -14px 12px;
+.card::before {
+  content: "";
+  position: absolute;
+  inset: -1px -50vw;
+  border-block: 1px solid var(--guide);
+  pointer-events: none;
+}
+.card::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  background: var(--plus) 0 0, var(--plus) 100% 0, var(--plus) 0 100%, var(--plus) 100% 100%;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.head { display: flex; align-items: center; justify-content: space-between; }
+.glyph { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-raised); }
+.path {
+  overflow: hidden;
+  max-width: 260px;
+  padding: 3px 8px;
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+  color: var(--c-soft);
+  font: 400 12px/1.5 var(--c-mono);
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card h1 {
+  margin-top: 22px;
+  font: 600 22px/1.25 var(--font-geist-sans), sans-serif;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
-.door p { color: #c1bacd; margin: 0; overflow-wrap: anywhere; }
-.door button, .door input {
-  border: none;
-  font: 550 15px var(--font-geist-sans), sans-serif;
-  color: #191222;
-  background: #decaff;
-  border-radius: 9px;
-  padding: 14px;
-  width: 100%;
-  margin-top: 36px;
+.note { margin-top: 6px; color: var(--c-soft); overflow-wrap: anywhere; text-wrap: pretty; }
+/* Tall enough for either way in, so nothing moves when the check comes back. */
+.body { min-height: calc(var(--c-control) + 94px); padding: 22px 0 18px; }
+.wide { width: 100%; }
+.waiting { display: block; height: var(--c-control); border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-raised); }
+.form { display: flex; gap: 8px; }
+.setup { margin-top: 14px; color: var(--c-faint); font-size: 13px; text-wrap: pretty; }
+.setup a { white-space: nowrap; color: var(--c-text); text-decoration: underline; text-decoration-color: var(--c-line-strong); text-underline-offset: 3px; }
+.card summary {
+  width: fit-content;
+  padding: 12px 0;
+  color: var(--c-soft);
+  font-size: 13px;
   cursor: pointer;
+  list-style: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: color 0.15s;
 }
-.door button:hover { background: #eee2ff; }
-.door button:disabled { opacity: .6; cursor: wait; }
-.door summary { font-size: 13px; color: #bfb5ce; padding: 16px 0; cursor: pointer; list-style: none; }
-.door summary::-webkit-details-marker { display: none; }
-.door summary:hover { color: white; }
-.door form { display: flex; gap: 8px; }
-.door input { background: #090810; border: 1px solid #61566e; color: white; cursor: text; min-width: 0; margin: 0; font-size: 16px; }
-.door form button { margin: 0; width: auto; }
-.door [role=alert] { margin-top: 16px; color: #ffc6c1; font-size: 14px; }
-.screen :focus-visible { outline: 2px solid #decaff; outline-offset: 3px; }
-@media (max-width: 520px) {
-  .screen { padding-inline: 36px; }
-  .door { min-height: 430px; padding-top: 84px; }
+.card summary::-webkit-details-marker { display: none; }
+.card summary::after { content: "+"; margin-left: 8px; color: var(--c-faint); font-family: var(--c-mono); }
+.card details[open] summary::after { content: "–"; }
+.foot {
+  display: flex;
+  align-items: center;
+  min-height: 57px;
+  margin-inline: -24px;
+  padding: 8px 24px;
+  border-top: 1px solid var(--c-line);
+}
+.foot > span { white-space: normal; }
+@media (max-width: 440px) {
+  .body { min-height: calc(var(--c-control) + 114px); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .card summary:hover { color: var(--c-text); }
 }

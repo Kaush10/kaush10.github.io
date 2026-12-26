@@ -1,4 +1,4 @@
-# World Studio
+# Site Console
 
 The static site reads public content from one Worker backed by Workers KV. One SQLite-backed Durable Object coordinates access for the single account. The Workers Free plan needs no card, D1 or R2. [KV free limits](https://developers.cloudflare.com/kv/platform/limits/) include 1 GB of storage, 100,000 reads per day, 1,000 writes per day and one write per second to the same key. Saves replace one record at a time. Wait for a save before editing the same record in another tab.
 
@@ -9,11 +9,11 @@ The static site reads public content from one Worker backed by Workers KV. One S
 3. Optionally set the Worker secret `GITHUB_PUBLISH_TOKEN` to a fine-grained token with Actions write access for this repository. Publish dispatches `deploy.yml` on `main`. It never writes repository files. Without the secret the response is `{"configured":false}`.
 4. Deploy the Worker from this directory before rebuilding Pages. Set the GitHub Actions repository variables `NEXT_PUBLIC_SITE_ADMIN_API_URL` and `NEXT_PUBLIC_SPOTIFY_API_URL` to the two HTTPS Worker roots. Rebuild Pages and open `/admin/`. Never put a token in a public variable.
 
-Sign in once with the admin passphrase. Under **Access & Locks**, choose **Connect passkey**. The passphrase stays in session storage for recovery. Passkey sign-in saves a signed seven-day session in local storage for both Studio and the site. Revoking a credential invalidates its sessions. Signing out all devices ends passkey sessions and leaves the recovery secret valid.
+Sign in once with the admin passphrase. Under **Access & Passkeys**, choose **Register Passkey**. After that every locked page and the Console offer the passkey first. The passphrase stays in session storage for recovery. Passkey sign-in saves a signed seven-day session in local storage for both the Console and the site. Revoking a credential invalidates its sessions. Signing out all devices ends passkey sessions and leaves the recovery secret valid.
 
-World starts locked. Other routes start public. If the configured Worker cannot confirm access, World shows Retry and the other routes open, even if previously locked in Studio. Locks control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
+World and Cyberworlds start locked, as listed in `src/content/locks.mjs`. Other routes start public. Until a lock has been saved, the site uses the list it was built with, so a new default works before the Worker is redeployed. After that the saved locks decide. If the configured Worker cannot confirm access, the routes on that list show Retry and the others open, even if previously locked in the Console. Locks control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
 
-The coordinator serializes verification, remembers spent challenges until expiry, and keeps current credentials, epoch and route settings in durable storage alongside the KV records. Change these through Studio. Direct edits in KV will not update an existing coordinator. Use the uncached `/locks` endpoint for access decisions.
+The coordinator serializes verification, remembers spent challenges until expiry, and keeps current credentials, epoch and route settings in durable storage alongside the KV records. Change these through the Console. Direct edits in KV will not update an existing coordinator. Use the uncached `/locks` endpoint for access decisions.
 
 ## API
 
@@ -46,4 +46,6 @@ All saved content and uploaded files are public. Uploads use fresh keys. Replaci
 
 From the repository root run `node --test workers/site-admin/test.mjs`. For a local Worker use `npx wrangler dev --local --config workers/site-admin/wrangler.toml` and an ignored `.dev.vars` beside the config.
 
-For the browser checks, build with `NEXT_PUBLIC_SITE_ADMIN_API_URL=http://localhost:8793` and `NEXT_PUBLIC_SPOTIFY_API_URL=http://localhost:8792`. Keep those variables set for the checks. Run `node scripts/verify-passkey-locks.mjs` with Chrome installed. It serves the export and Worker on loopback ports 3000 and 8793 and uses a virtual authenticator. Run `node scripts/verify-world-admin.mjs` for the editor and media flows with intercepted requests. Both accept an optional screenshot directory.
+For the browser checks, build with `NEXT_PUBLIC_SITE_ADMIN_API_URL=http://localhost:8793` and `NEXT_PUBLIC_SPOTIFY_API_URL=http://localhost:8792`. Keep those variables set for the checks. Run `node scripts/verify-passkey-locks.mjs` with Chrome installed. It serves the export and Worker on loopback ports 3000 and 8793 and uses a virtual authenticator. Run `node scripts/verify-world-admin.mjs` for the editor and media flows with intercepted requests. Run `node scripts/verify-site-console.mjs` for the lock gate, sign-in, every Console screen and the hidden way in on desktop, iPad and iPhone sizes. Add `screens` or `entrance` after the directory to run half of it. All three accept an optional screenshot directory.
+
+On any public page, hold the face at the top left for just under a second, tap it five times within two seconds, or press Cmd or Ctrl+Shift+period. Signed out, that opens `/admin/`. Signed in, it opens a quick sheet with that page's lock.

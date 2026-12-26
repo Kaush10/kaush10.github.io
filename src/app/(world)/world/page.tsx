@@ -32,5 +32,5 @@ const entries: Entry[] = [
 ];
 
 export default function WorldPage() {
-  return <PasskeyLockGate route="world" defaultLocked><World entries={entries} /></PasskeyLockGate>;
+  return <PasskeyLockGate route="world"><World entries={entries} /></PasskeyLockGate>;
 }
