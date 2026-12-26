@@ -7,6 +7,7 @@
   --ink: #141413;
   --ink-soft: #8a8984;
   --rule: rgb(20 20 19 / 0.12);
+  --paper-ease: cubic-bezier(.22, 1, .36, 1);
 }
 
 @theme inline {
@@ -46,13 +47,13 @@ body {
   color: var(--paper);
 }
 
-.paper-nav a {
+.paper-nav li a {
   position: relative;
   padding-block: 15px;
   margin-block: -15px;
 }
 
-.paper-nav a::after,
+.paper-nav li a::after,
 .paper-rule::before,
 .paper-rule::after {
   content: "";
@@ -63,14 +64,14 @@ body {
   transform-origin: left;
 }
 
-.paper-nav a::after {
+.paper-nav li a::after {
   top: auto;
   bottom: 10px;
   background: currentColor;
   transform: scaleX(0);
 }
 
-.paper-nav a:is([aria-current], :focus-visible)::after {
+.paper-nav li a:is([aria-current], :focus-visible)::after {
   transform: scaleX(1);
 }
 
@@ -78,11 +79,6 @@ body {
   mask-image: linear-gradient(#000 96%, transparent);
   padding-bottom: .25em;
   margin-bottom: -.25em;
-}
-
-.specimens {
-  margin-top: 26px;
-  overflow-wrap: anywhere;
 }
 
 .paper-title > span {
@@ -106,68 +102,14 @@ body {
   transform: translateX(5px);
 }
 
-.specimen-label {
-  display: grid;
-  grid-template-columns: 2.4rem 1fr auto;
-  align-items: baseline;
-  row-gap: 6px;
-  padding-block: 18px;
-}
-
-.specimen-preview {
-  display: block;
-  overflow: hidden;
-}
-
-.specimen-label:focus-visible, .plate:focus-visible {
+.plate:focus-visible {
   outline: 1px solid currentColor;
   outline-offset: 5px;
 }
 
-@media (max-width: 799px), (hover: none) {
-  .specimen-label::after { display: none; }
-  .specimens li + li { margin-top: 48px; }
-}
-
-@media (min-width: 800px) and (hover: hover) {
-  .specimens {
-    display: grid;
-    grid-template-columns: 35% 60%;
-    justify-content: space-between;
-    align-items: start;
-  }
-
-  .specimens li { display: contents; }
-  .specimen-label { grid-column: 1; }
-  .specimens li:not(:last-child) .specimen-label::after { display: none; }
-
-  .specimen-preview {
-    position: sticky;
-    top: 24px;
-    grid-column: 2;
-    grid-row: 1 / -1;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  [data-active="true"] .specimen-preview {
-    opacity: 1;
-    pointer-events: auto;
-    z-index: 1;
-  }
-
-  [data-active="false"] .specimen-label {
-    color: #686862;
-  }
-
-  .specimens li:hover :not(:focus-visible) > .paper-arrow {
-    transform: translateX(6px);
-  }
-}
-
 @media (hover: hover) {
   .plate:hover { border-color: var(--ink); }
-  .paper-nav a:hover::after { transform: scaleX(1); }
+  .paper-nav li a:hover::after { transform: scaleX(1); }
   .paper-links:has(a:hover) a:not(:hover, :focus-visible) { opacity: .38; }
   .paper-links a:hover .paper-arrow { transform: translateX(5px); }
   .paper-links a:hover span span { transform: translate(2px, -2px); }
@@ -176,9 +118,7 @@ body {
 .paper-links:has(:focus-visible) a:not(:focus-visible) { opacity: .38; }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root { --paper-ease: cubic-bezier(.22, 1, .36, 1); }
-
-  .paper-nav a::after,
+  .paper-nav li a::after,
   .paper-arrow,
   .paper-links a span span {
     transition: transform .4s var(--paper-ease);
@@ -196,20 +136,10 @@ body {
 
   .paper-rule::after { --rule-delay: 180ms; }
 
-  .plate.revealed img, .specimen-preview .project-cover { animation: aperture .6s var(--paper-ease) both; }
-  .specimen-label { animation: lift .55s var(--paper-ease) backwards; transition: color .25s; }
+  .plate.revealed img { animation: aperture .6s var(--paper-ease) both; }
 
   .paper-links li { animation: lift .6s var(--paper-ease) both; }
   .paper-links a { transition: opacity .25s; }
-
-  .specimen-preview {
-    transition: opacity .32s var(--paper-ease), transform .6s var(--paper-ease);
-  }
-
-  @media (min-width: 800px) and (hover: hover) {
-    [data-active="false"] .specimen-preview { transform: translateY(8px); }
-    .specimens li:is(:hover, :focus-within) .specimen-preview { transform: translateY(-4px); }
-  }
 }
 
 @keyframes lift {
@@ -229,33 +159,245 @@ body {
   to { clip-path: inset(0); transform: scale(1); opacity: 1; }
 }
 
-.project-filters {
+/* ---- The index ---------------------------------------------------------
+ * A title, the category beside it, and the list. With room and a pointer, the
+ * page is one fixed frame: the list scrolls inside it, and the picture of the
+ * row being pointed at stays put on the right. Anywhere else the rows are
+ * cards, picture and all, and the page scrolls. */
+.projects { padding-block: clamp(28px, 5vh, 72px) 64px; }
+
+.projects-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: clamp(26px, 4vh, 52px);
+  align-items: baseline;
+  column-gap: clamp(18px, 2.2vw, 36px);
 }
-.project-filters button {
-  isolation: isolate;
+.projects-head h1 {
+  font-size: min(23vw, 7rem);
+  line-height: .95;
+  letter-spacing: -.045em;
+}
+@media (max-width: 699px) {
+  .projects-head h1 { flex-basis: 100%; margin-bottom: -.12em; }
+}
+.projects-count {
+  margin-left: auto;
+  font: 12px/1 var(--font-geist-mono), monospace;
+}
+
+.category {
   position: relative;
-  cursor: pointer;
-  min-width: 45px;
-  min-height: 45px;
-  padding: 10px clamp(10px, 1.3vw, 18px);
-  font-size: 13px;
-  border-radius: 99px;
-  box-shadow: inset 0 0 0 1px var(--rule);
+  z-index: 3;
+  font-size: clamp(22px, 2.3vw, 34px);
 }
-.project-filters button:hover { box-shadow: inset 0 0 0 1px currentColor; }
-.project-filters button[aria-pressed=true] { color: var(--paper); }
-.project-filters button:focus-visible, .film-stage a:focus-visible, .article-header a:focus-visible {
+.category-trigger {
+  display: flex;
+  align-items: center;
+  gap: .34em;
+  min-height: 48px;
+  margin-inline: -10px;
+  padding-inline: 10px;
+  font-family: var(--font-eb-garamond), serif;
+  line-height: 1;
+  letter-spacing: -.025em;
+  white-space: nowrap;
+  color: #686862;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.category-trigger svg { width: .62em; height: .62em; margin-top: .16em; }
+.category-trigger:is(:hover, [aria-expanded=true]) { color: var(--ink); }
+.category-trigger[aria-expanded=true] svg { rotate: -180deg; }
+.category-trigger:focus-visible, .film-stage a:focus-visible, .article-header a:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
-.filter-ink { position: absolute; inset: 0; z-index: -1; background: var(--ink); border-radius: 99px; }
+.category-trigger { border-radius: 8px; }
+.category-trigger[data-pressed] { outline: none; }
+
+.category-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -10px;
+  width: 232px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #f7f6f2;
+  box-shadow: 0 0 0 1px rgb(20 20 19 / .08), 0 2px 6px rgb(20 20 19 / .05), 0 22px 44px -18px rgb(20 20 19 / .28);
+  transform-origin: 24px 0;
+}
+.category-menu[data-open=false] {
+  visibility: hidden;
+  opacity: 0;
+}
+.category-menu button {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 10px 12px;
+  border-radius: 7px;
+  font: 14px/1 var(--font-geist-sans), sans-serif;
+  letter-spacing: -.01em;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.category-menu button::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  scale: 0;
+}
+.category-menu button[aria-checked=true]::before { scale: 1; }
+.category-menu button:focus { background: rgb(20 20 19 / .07); }
+.category-menu button > span { font: 11px/1 var(--font-geist-mono), monospace; color: #686862; }
+
+.specimens {
+  display: grid;
+  margin-top: clamp(18px, 3.2vh, 34px);
+  overflow-wrap: anywhere;
+}
+.specimen-label {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr auto;
+  align-items: baseline;
+  row-gap: 6px;
+  padding-block: 18px;
+}
+.specimen-label:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+.specimen-number { font: 12px/1.5 var(--font-geist-mono), monospace; color: #555550; }
+.specimen-title { font: clamp(26px, 2.65vw, 40px)/1 var(--font-eb-garamond), serif; letter-spacing: -.035em; }
+.specimen-arrow { font-size: 20px; }
+.specimen-meta { grid-column: 2 / -1; font: 11px/1.5 var(--font-geist-mono), monospace; color: #555550; }
+.specimen-preview { display: block; min-width: 0; }
+.specimen-caption {
+  display: block;
+  max-width: 45ch;
+  margin-top: 16px;
+  line-height: 1.375;
+  letter-spacing: -.025em;
+  text-wrap: pretty;
+}
+
+@media (max-width: 899px), (hover: none) {
+  /* The rows are made for the list. As cards they come one or two across, in the order they are numbered. */
+  .specimens {
+    grid-template: none / minmax(0, 1fr) !important;
+    gap: 48px 32px;
+  }
+  .specimens li[aria-hidden=true], .specimen-label::after { display: none; }
+}
+@media (min-width: 700px) and (max-width: 899px), (min-width: 700px) and (hover: none) {
+  .specimens { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+@media (min-width: 900px) and (hover: hover) {
+  .projects-head h1 { font-size: min(8vw, 14vh, 8rem); }
+
+  .specimens {
+    grid-template-columns: 35% 60%;
+    justify-content: space-between;
+    align-items: start;
+  }
+  .specimens li { display: contents; }
+  /* A row that is filtered out leaves its picture behind, to be faded over. */
+  .specimens li[aria-hidden=true] .specimen-label { display: none; }
+  .specimen-label { grid-column: 1; }
+  .specimens li:has(~ li[aria-hidden=false]) .specimen-label::after { display: none; }
+
+  /* All the pictures share one place. The one asked for last fades in over the
+     ones already up, which wait until it covers them (see Pile in
+     ProjectIndex), so the paper never shows through between two. */
+  .specimen-preview {
+    position: sticky;
+    top: 24px;
+    grid-column: 2;
+    grid-row: 1 / -1;
+    justify-self: end;
+    width: 100%;
+    pointer-events: none;
+  }
+  .specimen-preview[data-up=false] > :first-child, [data-active=false] .specimen-caption { opacity: 0; }
+  [data-active=true] .specimen-preview { pointer-events: auto; }
+
+  .specimen-label > * { color: #686862; }
+  .specimen-arrow { opacity: .55; }
+  .specimens li:is([data-active=true], :hover) .specimen-label > *, .specimen-label:focus-visible > * { color: var(--ink); opacity: 1; }
+}
+
+/* One frame, no page to scroll. */
+@media (min-width: 900px) and (min-height: 540px) and (hover: hover) {
+  .paper-page:has(> .projects) { height: 100dvh; }
+  .projects {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    padding-block: clamp(20px, 4vh, 56px) 0;
+  }
+  .specimens {
+    --fade: 72px;
+    --above: var(--fade);
+    --below: var(--fade);
+    container-type: size;
+    align-content: start;
+    padding-bottom: 28px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: var(--fade);
+    scrollbar-width: none;
+    /* The rows dissolve at both ends, unless there is nothing past them. The picture never does. */
+    mask:
+      linear-gradient(#000 0 0) 100% 0 / 63% 100% no-repeat,
+      linear-gradient(transparent, #000 var(--above) calc(100% - var(--below)), transparent) 0 0 / 38% 100% no-repeat;
+  }
+  .specimens::-webkit-scrollbar { display: none; }
+  .specimens[data-start=true] { --above: 0px; }
+  .specimens[data-end=true] { --below: 0px; }
+  /* As large as the frame allows with room for three lines under it. */
+  .specimen-preview {
+    top: 0;
+    width: min(100%, (100cqh - 5.75rem) * 850 / 548);
+  }
+}
+@property --above { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --below { syntax: "<length>"; inherits: false; initial-value: 0px; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .project-filters button { transition: color .2s, box-shadow .25s; }
+  .category-trigger { transition: color .22s; }
+  .category-trigger svg { transition: rotate .32s var(--paper-ease); }
+  .category-menu { transition: opacity .18s var(--paper-ease), scale .18s var(--paper-ease), translate .18s var(--paper-ease); }
+  /* Out faster than in, and out of reach once it is gone. */
+  .category-menu[data-open=false] {
+    scale: .96;
+    translate: 0 -6px;
+    transition: opacity .12s ease-out, scale .12s ease-out, translate .12s ease-out, visibility 0s .12s;
+  }
+  .category-menu button { transition: background-color .12s; }
+
+  .specimen-label { animation: lift .55s var(--paper-ease) backwards; }
+  .specimen-preview { animation: lift .6s var(--paper-ease) .08s backwards; }
+
+  @media (min-width: 900px) and (hover: hover) {
+    .specimens { transition: --above .25s ease-out, --below .25s ease-out; }
+    .specimen-label > * { transition: color .22s, opacity .22s, translate .5s var(--paper-ease); }
+    .specimens li:hover .specimen-label > :is(.specimen-title, .specimen-meta), .specimen-label:focus-visible > :is(.specimen-title, .specimen-meta) { translate: 10px; }
+    .specimens li:hover .specimen-arrow, .specimen-label:focus-visible .specimen-arrow { translate: 4px; }
+    .specimen-arrow { translate: -4px; }
+
+    .specimen-preview > :first-child { transition: opacity .26s ease-out; }
+    .specimen-preview img { scale: 1.045; transition: scale 0s .34s; }
+    [data-active=true] .specimen-preview img { scale: 1; transition: scale .8s var(--paper-ease); }
+    .specimen-caption { translate: 0 5px; transition: opacity .1s ease-out, translate 0s .1s; }
+    [data-active=true] .specimen-caption { translate: none; transition: opacity .28s ease-out .09s, translate .45s var(--paper-ease) .09s; }
+  }
 }
 
 html:has(.inspector[open]) { overflow: hidden; }
@@ -348,19 +490,17 @@ html:has(.inspector[open]) { overflow: hidden; }
   gap: 24px;
   padding-block: clamp(40px, 5vw, 76px);
 }
-/* On a case study the way back to the index takes the home link's corner of the nav. */
+/* On a case study the way back to the index sits beside the way home, and leaves the nav. */
 .article-header a[href="/projects/"] {
   position: absolute;
-  left: clamp(16px, 2.85vw, 48px);
+  left: calc(clamp(16px, 2.85vw, 48px) + 44px);
   top: clamp(16px, 2vw, 28px);
-  padding-block: 15px;
-  margin: -15px 0;
+  padding-block: 12px;
+  margin: -6px 0;
   font-size: 13px;
   line-height: 1.5;
 }
-.paper-nav:has(+ main .article-header) { justify-content: flex-end; gap: 8px; }
-.paper-nav:has(+ main .article-header) :is(li:first-child, .home-arrow) { display: none; }
-.paper-nav:has(+ main .article-header) > a { font: inherit; letter-spacing: inherit; text-transform: none; }
+.paper-nav:has(+ main .article-header) :is(li:first-child, li:nth-child(2) > span) { display: none; }
 /* One link per destination: the stage below, or the first button, already goes there. */
 article:has(#demo) .article-header a:is([href="/projects/corp/demo/"], [href="/wirt-dash/"]),
 .article-header a[href="https://vinskal.com/#/demo"] ~ a[href="https://vinskal.com"],

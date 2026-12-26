@@ -1,19 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { resolveStaticPath } from "./verify-world.mjs";
 import { SOFTWARE_GL, settled } from "./world/capture.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
+import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots";
 const origin = "http://localhost:3000";
 const env = memoryEnv();
 const api = process.env.NEXT_PUBLIC_SITE_ADMIN_API_URL || "http://localhost:8791";
-const browser = await chromium.launch({
-  headless: true, windowsHide: true, channel: "chrome", args: SOFTWARE_GL,
-});
+const browser = await launchChrome(SOFTWARE_GL);
 const page = await browser.newPage({
   viewport: { width: 1360, height: 960 }, deviceScaleFactor: 2, reducedMotion: "reduce",
 });

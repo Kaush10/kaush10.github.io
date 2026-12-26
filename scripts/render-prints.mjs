@@ -8,8 +8,8 @@
 // other side: into its blue edge, then away from it. Needs Chrome or CHROME_PATH.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "playwright-core";
 import { HANGING_BODY, HANGING_PLUME } from "../src/components/horizon/horizon-optics.ts";
+import { launchChrome } from "./launch-chrome.mjs";
 
 const WIDTH = 425;
 const HEIGHT = 274;
@@ -69,10 +69,7 @@ for (const slug of selected) {
   if (!covers.some((entry) => entry.slug === slug)) throw new Error(`Unknown cover: ${slug}`);
 }
 
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }),
-  args: ["--disable-gpu"],
-});
+const browser = await launchChrome(["--disable-gpu"]);
 try {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 4 });
   for (const [index, entry] of covers.entries()) {

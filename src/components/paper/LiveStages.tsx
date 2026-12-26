@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { togglePlayback, useViewportVideo } from "./motion";
 
 function Film({ slug, active }: { slug: string; active: boolean }) {
@@ -43,7 +43,7 @@ function Film({ slug, active }: { slug: string; active: boolean }) {
   return (
     <video
       ref={ref}
-      className="absolute inset-0 size-full object-cover opacity-0 motion-safe:transition-opacity motion-safe:duration-300 motion-safe:data-[playing=true]:opacity-100"
+      className="absolute -inset-px size-[calc(100%+2px)] max-w-none object-cover opacity-0 motion-safe:transition-opacity motion-safe:duration-300 motion-safe:data-[playing=true]:opacity-100"
       muted loop playsInline preload="metadata"
       aria-hidden
       data-playing={active && playing}
@@ -54,10 +54,18 @@ function Film({ slug, active }: { slug: string; active: boolean }) {
   );
 }
 
-export function ProjectCover({ slug, active, eager }: { slug: string; active: boolean; eager: boolean }) {
+/** Decodes every picture inside as soon as it arrives, so none is still blank the first time it is shown. */
+export function useWarmImages(root: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    for (const image of root.current!.querySelectorAll("img")) image.decode().catch(() => {});
+  }, [root]);
+}
+
+/** `first` is the one that shows on arrival. The rest load right behind it, whether or not they are on screen. */
+export function ProjectCover({ slug, active, first = false }: { slug: string; active: boolean; first?: boolean }) {
   return (
     <span className="project-cover relative block aspect-[850/548] overflow-hidden bg-[#e4e0d5]">
-      <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" className="h-auto w-full" loading={eager ? "eager" : "lazy"} unoptimized />
+      <Image src={`/prints/${slug}.webp`} width={850} height={548} alt="" className="h-auto w-full" loading="eager" decoding="async" fetchPriority={first ? "high" : "low"} unoptimized />
       {slug !== "thorddd" && <Film slug={slug} active={active} />}
     </span>
   );

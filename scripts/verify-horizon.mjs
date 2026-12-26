@@ -10,10 +10,10 @@
 // the centre and edge colour columns side by side.
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium } from "playwright-core";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "out");
@@ -25,7 +25,6 @@ const RETIRED = ["/room/", "/notes/", "/work/"];
 // Act 2's index, in order.
 const ACT2_INDEX = [["01", "About & Resume", "/about/"], ["02", "World", "/world/"]];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
-const CHROME = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
 
 const problems = [];
 function watch(page, label) {
@@ -51,15 +50,15 @@ const places = (page) =>
     };
   });
 
-/** Waits for the scroll and the picture to be at p together, and still. Nothing here is timed, so a slow machine only takes longer. */
-async function arrive(page, p, label, within = 0.001) {
+/** Waits for the picture to be at p, and still, and the scroll with it unless it is `held`. Nothing here is timed, so a slow machine only takes longer. */
+async function arrive(page, p, label, { within = 0.001, held = false } = {}) {
   const deadline = Date.now() + 8000;
   let at;
   let before;
   do {
     before = at;
     at = await places(page);
-    const there = Math.abs(at.scroll - p) < within && Math.abs(at.picture - p) < within;
+    const there = (held || Math.abs(at.scroll - p) < within) && Math.abs(at.picture - p) < within;
     if (there && Math.abs(at.picture - before?.picture) < 1e-5) return true;
     // At least a frame apart, or a busy machine's stall would look like rest.
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 30))));
@@ -78,6 +77,12 @@ async function park(page, p) {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
+/** The pill's box never changes. It is shaped by what is clipped off it. */
+const shape = (clipPath) => {
+  const [y, x] = clipPath.match(/[\d.]+(?=px)/g).map(Number);
+  return { width: 12 - 2 * x, height: 13 - 2 * y };
+};
+
 /** Every frame of the picture's path and the pill's shape while something moves it. */
 async function filmed(page, act) {
   await page.evaluate(() => {
@@ -86,8 +91,8 @@ async function filmed(page, act) {
     window.film = [];
     const tick = () => {
       const r = rail.getBoundingClientRect();
-      const { top, width, height } = pill.getBoundingClientRect();
-      window.film?.push({ picture: (top + height / 2 - r.top) / r.height, width, height });
+      const { top, height } = pill.getBoundingClientRect();
+      window.film?.push({ picture: (top + height / 2 - r.top) / r.height, clipPath: getComputedStyle(pill).clipPath });
       if (window.film) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -256,12 +261,16 @@ async function checkProjects(page, size) {
   if (size === "desktop") {
     await page.locator("header nav a").last().focus();
     await page.keyboard.press("Tab");
-    const filters = page.getByRole("group", { name: "Filter projects" });
-    if (!await filters.locator('button[aria-pressed=true]:focus').count()) problems.push(`${label} keyboard skips filters`);
-    await page.keyboard.press("ArrowRight");
-    if (!await filters.getByRole("button", { name: "Products", pressed: true }).count()) problems.push(`${label} keyboard filter`);
+    if (!await page.locator('button[aria-haspopup="menu"]:focus').count()) problems.push(`${label} keyboard skips the categories`);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("p");
+    await page.screenshot({ path: join(AUDIT, "projects-desktop-menu.png") });
+    await page.keyboard.press("Enter");
+    if (!await page.getByRole("button", { name: "Category: Products" }).count()) problems.push(`${label} keyboard category`);
+    await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Home");
-    await filters.getByRole("button").last().focus();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.querySelector("main li[aria-hidden=true]"));
     await page.keyboard.press("Tab");
     if (!await page.locator("main li a:focus").count()) problems.push(`${label} keyboard skips entries`);
     await page.locator("main li a:focus").blur();
@@ -269,7 +278,7 @@ async function checkProjects(page, size) {
     await entry.getByText("Vinskal", { exact: true }).hover();
     await page.mouse.move(0, 0);
     await page.waitForTimeout(650);
-    if (!await preview.evaluate((img) => getComputedStyle(img.closest("a")).opacity === "1"))
+    if (await entry.getAttribute("data-active") !== "true" || !await preview.evaluate((img) => getComputedStyle(img.closest(".project-cover")).opacity === "1"))
       problems.push(`${label} hovering the title did not select Vinskal`);
   }
   await preview.evaluate((img) => img.decode());
@@ -425,7 +434,7 @@ async function checkGestures(browser, origin, touch) {
       const path = film.map(({ picture }) => (picture - from) * way);
       if (Math.max(...path) > 0.505) problems.push(`${label}: ${name} from ${from} overshot to ${from + way * Math.max(...path)}`);
       if (path.some((p, i) => i && p < path[i - 1] - 0.002)) problems.push(`${label}: ${name} from ${from} backed up on its way`);
-      const tallest = film.reduce((a, b) => (b.height > a.height ? b : a));
+      const tallest = film.map(({ clipPath }) => shape(clipPath)).reduce((a, b) => (b.height > a.height ? b : a));
       if (tallest.height < 8 || tallest.width > 9) problems.push(`${label}: the pill did not stretch on ${name}: ${tallest.width}x${tallest.height}`);
     }
     // The gesture's own scrolling is over, so this is where it stays.
@@ -433,8 +442,8 @@ async function checkGestures(browser, origin, touch) {
     await arrive(page, to, `${label}: after ${name}`);
     const shown = await page.evaluate(() => ["h1", '[data-act="2"]', '[data-act="3"]'].map((act) => Number(getComputedStyle(document.querySelector(act)).opacity)));
     if (shown.join() !== [0, 0.5, 1].map((act) => Number(act === to)).join()) problems.push(`${label}: wrong act showing after ${name}: ${shown}`);
-    const pill = await page.locator("[data-rail-thumb]").evaluate((el) => [el.offsetWidth, el.offsetHeight]);
-    if (pill.join() !== "12,3") problems.push(`${label}: the pill rests at ${pill.join("x")}, not 12x3`);
+    const { width, height } = shape(await page.locator("[data-rail-thumb]").evaluate((el) => getComputedStyle(el).clipPath));
+    if (width !== 12 || height !== 3) problems.push(`${label}: the pill rests at ${width}x${height}, not 12x3`);
     from = to;
   }
 
@@ -549,10 +558,10 @@ async function checkPhone(browser, origin) {
   await finger("touchStart", 480);
   await drag(460, 420, 360, 300);
   await page.waitForTimeout(100);
-  const held = (await places(page)).scroll;
+  const held = (await places(page)).picture;
   await page.waitForTimeout(400);
-  const still = (await places(page)).scroll;
-  if (Math.abs(still - held) > 0.002) problems.push(`phone: the page moved from ${held} to ${still} under a finger at rest`);
+  const still = (await places(page)).picture;
+  if (Math.abs(still - held) > 0.002) problems.push(`phone: the picture moved from ${held} to ${still} under a finger at rest`);
   await finger("touchEnd");
   await arrive(page, 0.5, "phone: let go after resting");
 
@@ -613,7 +622,7 @@ async function checkPhone(browser, origin) {
 
 /** No page shows a scrollbar, and every page still scrolls. Chrome hides them all when headless unless told not to. */
 async function checkScrollbars(origin) {
-  const bars = await chromium.launch({ ...CHROME, ignoreDefaultArgs: ["--hide-scrollbars"] });
+  const bars = await launchChrome([], { ignoreDefaultArgs: ["--hide-scrollbars"] });
   const thickness = (el) => [el.offsetWidth - el.clientWidth, el.offsetHeight - el.clientHeight];
   await Promise.all(ROUTES.map(async (route) => {
     const page = await bars.newPage(DESKTOP);
@@ -736,7 +745,7 @@ async function checkScrub(browser, origin, touch) {
   /** Moves in small steps, and waits for the picture to be under the pointer. */
   const scrubTo = async (from, p, dx) => {
     for (let i = 1; i <= 8; i++) await move(yAt(from + ((p - from) * i) / 8), dx);
-    await arrive(page, p, `${label}: held at ${p}`, 0.004);
+    await arrive(page, p, `${label}: held at ${p}`, { within: 0.004, held: true });
   };
 
   // By the pill, from each act, and off the pill, which comes to the pointer. A mouse may wander off the rail.
@@ -781,7 +790,7 @@ async function checkCrossing(browser, origin, size) {
   watch(page, label);
   await page.goto(origin, { waitUntil: "networkidle" });
   await page.evaluate(() => { window.sameDocument = true; });
-  const about = page.getByRole("heading", { level: 1, name: "about", exact: true });
+  const about = page.getByRole("heading", { level: 1, name: "About & Resume", exact: true });
   /** Shoots until the next room is up. The top edge, clear of both rooms' marks, may change between light and dark once, or from a light room into the dark and out. */
   const watched = async (name, go, there, most = 1) => {
     const files = [];
@@ -818,10 +827,10 @@ async function checkCrossing(browser, origin, size) {
       await page.waitForFunction(() => getComputedStyle(document.documentElement).filter === "invert(1) hue-rotate(180deg)");
       await page.waitForTimeout(800);
     }
-    await watched(`about-to-home-${act}`, () => page.getByRole("link", { name: "← horizon" }).click(), isHome, act === 3 ? 2 : 1);
+    await watched(`about-to-home-${act}`, () => page.getByRole("link", { name: "Home" }).click(), isHome, act === 3 ? 2 : 1);
     await arrive(page, 0, `${label}: home again`);
     const look = await outside();
-    if (look !== `none||rgb(238, 238, 234)|Kaush Rajesh|${act === 3 ? "light" : ""}`) problems.push(`${label}: / kept something of /about/: ${look}`);
+    if (look !== `none||rgb(9, 8, 16)|Kaush Rajesh|${act === 3 ? "light" : ""}`) problems.push(`${label}: / kept something of /about/: ${look}`);
   }
 
   // Back and forward cross too. The light lamp is still on in there, and the horizon is where it was left.
@@ -874,7 +883,7 @@ async function checkRoomPages(browser, origin, size, horizon) {
     }
     if (route === "about") {
       if (await page.locator("html").getAttribute("data-theme") !== "dark") problems.push("/about/ should open in the dark theme");
-      if (await page.locator("h1").allInnerTexts().then((h) => h.join().toLowerCase()) !== "about") problems.push("/about/ should have one heading, about");
+      if (await page.locator("h1").allInnerTexts().then((h) => h.join()) !== "About & Resume") problems.push("/about/ should have one heading, About & Resume");
       await checkFrame(page, size);
     }
     console.log(`${size} /${route}/: ${hrefs.length} links`);
@@ -903,7 +912,7 @@ async function checkAboutHero(browser, origin) {
   const zoom = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   await zoom.goto(`${origin}/about/`, { waitUntil: "networkidle" });
   await zoom.waitForTimeout(3000);
-  await zoom.screenshot({ path: join(SHOTS, "about-zoom-dark.png"), clip: { x: 90, y: 690, width: 360, height: 200 } });
+  await zoom.screenshot({ path: join(SHOTS, "about-zoom-dark.png"), clip: { x: 900, y: 490, width: 360, height: 60 } });
   await zoom.screenshot({ path: join(SHOTS, "about-zoom-wireframe.png"), clip: { x: 420, y: 237, width: 400, height: 240 } });
   await zoom.close();
   const darkStats = await imageStats(browser, join(SHOTS, "about-zoom-dark.png"));
@@ -955,12 +964,12 @@ async function checkReducedMotion(browser, origin) {
   // Crossing is a plain cut, and the frame is already drawn.
   await still.evaluate(() => { window.sameDocument = true; });
   await still.locator('[data-act="2"] a[href="/about/"]').click();
-  await still.locator(".frame-rule h1").waitFor();
+  await still.locator(".hero-title").waitFor();
   const drawn = await still.evaluate(() => ({
     same: window.sameDocument,
     entry: document.getAnimations().filter((a) => /chrome-in|rail-trace/.test(a.animationName ?? "")).length,
     rule: getComputedStyle(document.querySelector(".frame-line")).scale,
-    label: getComputedStyle(document.querySelector(".frame-rule h1")).opacity,
+    label: getComputedStyle(document.querySelector(".hero-title")).opacity,
   }));
   if (JSON.stringify(drawn) !== '{"same":true,"entry":0,"rule":"1","label":"1"}') problems.push(`reduced motion: /about/ enters ${JSON.stringify(drawn)}`);
   await still.goto(origin + "/projects/", { waitUntil: "networkidle" });
@@ -979,7 +988,7 @@ async function checkReducedMotion(browser, origin) {
 
 // No WebGL at all: the same light in CSS, bone and orange to midnight and back.
 async function checkNoWebgl(origin) {
-  const noGl = await chromium.launch({ ...CHROME, args: ["--disable-3d-apis"] });
+  const noGl = await launchChrome(["--disable-3d-apis"]);
   const flat = await noGl.newPage({ viewport: { width: 1440, height: 900 } });
   flat.on("pageerror", (err) => problems.push(`no-webgl / pageerror: ${err.message}`));
   await flat.goto(`${origin}/`, { waitUntil: "networkidle" });
@@ -1007,7 +1016,7 @@ mkdirSync(AUDIT, { recursive: true });
 const ship = (from, to) => copyFileSync(join(SHOTS, from), join(AUDIT, to));
 for (const route of RETIRED) if (existsSync(join(OUT, route))) problems.push(`out${route} is exported but ${route} is retired`);
 for (const route of ROUTES) if (!existsSync(join(OUT, route, "index.html"))) problems.push(`out${route}index.html missing`);
-const browser = await chromium.launch({ ...CHROME, args: ["--use-angle=default", "--ignore-gpu-blocklist"] });
+const browser = await launchChrome(["--use-angle=default", "--ignore-gpu-blocklist"]);
 
 try {
   const desktop = await browser.newPage(DESKTOP);

@@ -1,0 +1,50 @@
+/* A 32px face (or `--face`) in a 44px target. The margin takes the extra back, so the face
+   itself sits on the page's edge and on the nav's line. What comes after on the
+   page mustn't cover the part of the target that hangs over it. */
+.mark {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 44px;
+  margin: -6px;
+  padding: 6px;
+  border-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+.mark:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -1px;
+}
+.mark img {
+  width: var(--face, 32px);
+  height: auto;
+  max-width: none;
+  -webkit-user-drag: none;
+}
+/* The room's light mode inverts the page. The face keeps its own colours. */
+:global(html[data-theme="light"]) .mark img {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark img {
+    transform-origin: 50% 85%;
+    transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mark:focus-visible img {
+    transform: rotate(-7deg) scale(1.08);
+  }
+  @media (hover: hover) {
+    .mark:hover img {
+      transform: rotate(-7deg) scale(1.08);
+    }
+  }
+  .mark:active img {
+    transform: scale(0.94);
+    transition-duration: 0.14s;
+  }
+}

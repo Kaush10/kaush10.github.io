@@ -4,11 +4,11 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
-import { chromium } from "playwright-core";
 import { resolveStaticPath } from "./verify-world.mjs";
 import { SOFTWARE_GL, settled } from "./world/capture.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
+import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots/passkeys";
 const origin = "http://localhost:3000";
@@ -34,7 +34,7 @@ const api = createServer(async (req, res) => {
 const desktop = { width: 1440, height: 900 };
 const mobile = { width: 390, height: 844 };
 // Another checkout's dev server may hold localhost over IPv6. This one is served over IPv4.
-const browser = await chromium.launch({ channel: "chrome", headless: true, windowsHide: true, args: [...SOFTWARE_GL, "--host-resolver-rules=MAP localhost 127.0.0.1"] });
+const browser = await launchChrome([...SOFTWARE_GL, "--host-resolver-rules=MAP localhost 127.0.0.1"]);
 const errors = [];
 async function fresh() {
   const page = await browser.newPage({ viewport: desktop, deviceScaleFactor: 2, reducedMotion: "reduce" });
@@ -158,7 +158,7 @@ try {
     await crossing.evaluate(() => { window.sameDocument = true; });
     await crossing.locator('header a[href="/about/"]').click();
   };
-  const about = crossing.getByRole("heading", { level: 1, name: "about", exact: true });
+  const about = crossing.getByRole("heading", { level: 1, name: "About & Resume", exact: true });
   const scene = crossing.locator(".hero-scene");
   await cross();
   await about.waitFor();
@@ -177,7 +177,7 @@ try {
   await button(crossing, "Unlock").click();
   await scene.waitFor({ state: "attached" });
   assert.equal(await crossing.evaluate(() => window.sameDocument), true);
-  await crossing.getByRole("link", { name: "← horizon" }).click();
+  await crossing.getByRole("link", { name: "Home" }).click();
   await crossing.locator(".acts").waitFor();
   assert.equal(await crossing.evaluate(() => window.sameDocument), true);
   console.log("About opens from the horizon in one document, locks there and on a hard load, and unlocks in place.");

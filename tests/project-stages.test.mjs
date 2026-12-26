@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { chromium } from "playwright-core";
+import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
 const out = resolve(import.meta.dirname, "../out");
@@ -13,7 +13,7 @@ const copy = Object.fromEntries(slugs.map(slug =>
 
 let browser, server;
 before(async () => {
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+  browser = await launchChrome();
   server = await serve(out);
 });
 after(async () => {
@@ -221,19 +221,145 @@ for (const slug of ["nightline-90", "cyberworlds"]) {
 }
 
 describe("Project index", { concurrency: 2 }, () => {
-  test("filters are one tab stop and leave browser shortcuts alone", async t => {
+  const trigger = page => page.getByRole("button", { name: /^Category: / });
+  const box = locator => locator.evaluate(el => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
+  const rowsShown = (page, count) => page.waitForFunction(count => document.querySelectorAll(".specimens li[aria-hidden=false]").length === count, count);
+  const entered = page => page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
+  async function pick(page, name) {
+    await trigger(page).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
+  }
+
+  test("the category menu works from the keyboard and leaves browser shortcuts alone", async t => {
     const page = await open(t, "/projects/");
-    const filters = page.getByRole("group", { name: "Filter projects" }).getByRole("button");
-    await filters.first().press("ArrowRight");
-    assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");
-    assert.equal(await page.getByRole("status").innerText().then(text => text.includes(`1 of ${slugs.length} projects`)), true);
-    assert.equal(await filters.nth(1).evaluate(el => el.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true, cancelable: true }))), true);
-    assert.equal(await filters.nth(1).getAttribute("aria-pressed"), "true");
+    const item = name => page.getByRole("menuitemradio", { name, exact: true });
+    await trigger(page).press("ArrowDown");
+    assert.equal(await trigger(page).getAttribute("aria-expanded"), "true");
+    assert.ok(await focused(item("All")));
+    await page.keyboard.press("ArrowDown");
+    assert.ok(await focused(item("Products")));
+    await page.keyboard.press("e");
+    assert.ok(await focused(item("Experiments")));
+    assert.equal(await item("Experiments").evaluate(el => el.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }))), true);
+    assert.ok(await focused(item("Experiments")));
+
+    await page.keyboard.press("Escape");
+    assert.equal(await trigger(page).getAttribute("aria-expanded"), "false");
+    assert.ok(await focused(trigger(page)));
+    assert.equal(await trigger(page).innerText().then(text => text.includes("All")), true);
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("p");
+    await page.keyboard.press("Enter");
+    await rowsShown(page, 1);
+    assert.ok(await focused(page.getByRole("button", { name: "Category: Products" })));
+    assert.match(await page.getByRole("status").innerText(), new RegExp(`01 / 0${slugs.length}`));
+    // The menu is one tab stop, between the rooms and the rows.
     await page.keyboard.press("Tab");
-    assert.ok(await focused(page.locator(".specimen-label").first()));
+    assert.ok(await focused(page.locator(".specimens li[aria-hidden=false] .specimen-label").first()));
     await page.keyboard.press("Shift+Tab");
-    assert.ok(await focused(filters.nth(1)));
+    assert.ok(await focused(trigger(page)));
+  });
+
+  test("a press outside closes the menu, and the category stays", async t => {
+    const page = await open(t, "/projects/");
+    await trigger(page).click();
+    await page.getByRole("menuitemradio", { name: "All", exact: true }).waitFor();
+    await page.mouse.click(700, 890);
+    await page.getByRole("menu").waitFor({ state: "hidden" });
+    await rowsShown(page, slugs.length);
+  });
+
+  test("on a wide screen the page stays put while the list scrolls inside it, fading only where there is more", async t => {
+    const page = await open(t, "/projects/");
+    const list = page.locator(".specimens");
+    const preview = page.locator('li[data-active="true"] .specimen-preview');
+    const fades = (above, below) => page.waitForFunction(want => {
+      const style = getComputedStyle(document.querySelector(".specimens"));
+      return want === style.getPropertyValue("--above") + style.getPropertyValue("--below");
+    }, above + below);
+
+    await entered(page);
+    await fades("0px", "72px");
+    const at = await box(preview);
+    assert.ok(at[1] > 0 && at[1] + at[3] <= 900, `the picture and its caption are cut off: ${at}`);
+
+    await page.locator(".specimen-label").nth(2).hover();
+    await page.mouse.wheel(0, 160);
+    await page.waitForFunction(() => document.querySelector(".specimens").scrollTop > 100);
+    await fades("72px", "72px");
+    assert.deepEqual((await box(preview)).slice(0, 2), at.slice(0, 2));
+
+    await page.mouse.wheel(0, 2000);
+    await fades("72px", "0px");
+    const last = await box(page.locator(".specimen-label").last());
+    assert.ok(last[1] + last[3] <= 900, `the last row ends at ${last[1] + last[3]}`);
+    // Turned on past the end, the wheel doesn't start on the page.
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(300);
+    assert.deepEqual(await page.evaluate(() => [scrollY, document.documentElement.scrollHeight - innerHeight]), [0, 0]);
+
+    await list.evaluate(el => { el.scrollTop = 0; });
+    await fades("0px", "72px");
+  });
+
+  test("a phone gets the page's own scroll, with every picture in the list", async t => {
+    const page = await open(t, "/projects/", { mobile: true });
+    await entered(page);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > 2 * innerHeight));
+    assert.equal(await page.locator(".specimens").evaluate(el => getComputedStyle(el).overflowY), "visible");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility({ opacityProperty: true })).length), slugs.length);
+    await pick(page, "Experiments");
+    await rowsShown(page, 4);
+    assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility()).length), 4);
+  });
+
+  test("changing category moves neither the heading nor the picture, on any frame", async t => {
+    const page = await open(t, "/projects/");
+    await entered(page);
+    await page.evaluate(() => {
+      const places = new Set();
+      window.places = places;
+      const tick = () => {
+        places.add([".projects-head h1", ".category-trigger", ".specimens", 'li[data-active="true"] .project-cover'].map(selector => {
+          const { x, y, height } = document.querySelector(selector).getBoundingClientRect();
+          return [x, y, height].map(Math.round);
+        }).join(" "));
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    for (const [name, count] of [["Products", 1], ["Experiments", 4], ["All", slugs.length]]) {
+      await pick(page, name);
+      await rowsShown(page, count);
+      await page.waitForTimeout(500);
+    }
+    assert.equal(await page.evaluate(() => window.places.size), 1, await page.evaluate(() => [...window.places].join("\n")));
+  });
+
+  test("sweeping down the list never shows paper through the picture, and ends on the last row pointed at", async t => {
+    const page = await open(t, "/projects/");
+    await page.evaluate(() => {
+      window.bare = 0;
+      const tick = () => {
+        const covers = [...document.querySelectorAll(".specimens .project-cover")];
+        if (!covers.some(el => Number(getComputedStyle(el).opacity) === 1)) window.bare++;
+        requestAnimationFrame(tick);
+      };
+      tick();
+    });
+    const rows = page.locator(".specimen-label");
+    for (const i of [0, 1, 2, 3, 4, 3, 1, 4, 2]) {
+      const [x, y, , height] = await box(rows.nth(i));
+      await page.mouse.move(x + 60, y + height / 2);
+      await page.waitForTimeout(i % 2 ? 20 : 90);
+    }
+    await page.waitForFunction(() => document.querySelector('li[data-active="true"] a').getAttribute("href") === "/projects/ridu-station/");
+    await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(() => window.bare), 0);
+    assert.equal(await page.locator('.specimen-preview[data-up="true"]').count(), 1);
   });
 
   test("arrow keys walk the rows and the cover follows focus after the pointer leaves", async t => {
@@ -245,7 +371,7 @@ describe("Project index", { concurrency: 2 }, () => {
     assert.ok(await focused(rows.nth(2)));
     assert.equal(await shown.getAttribute("href"), "/projects/ridu-station/");
     await rows.nth(4).hover();
-    assert.equal(await shown.getAttribute("href"), "/projects/rr-custom-homes/");
+    await page.waitForFunction(() => document.querySelector('.specimens li[data-active="true"] a').getAttribute("href") === "/projects/rr-custom-homes/");
     await page.mouse.move(2, 2);
     await page.waitForFunction(() => document.querySelector('.specimens li[data-active="true"] a').getAttribute("href") === "/projects/ridu-station/");
     await page.waitForFunction(() => document.querySelectorAll('.specimens video[data-playing="true"]').length === 1);
@@ -254,14 +380,15 @@ describe("Project index", { concurrency: 2 }, () => {
     assert.ok(await focused(rows.first()));
   });
 
-  test("every filter shows Kaush's titles and summaries unchanged", async t => {
+  test("every category shows Kaush's titles and summaries unchanged", async t => {
     const page = await open(t, "/projects/", { reduced: true });
     const seen = [];
     for (const name of ["Products", "Apps & Tools", "Web & Client", "Experiments"]) {
-      await page.getByRole("button", { name, exact: true }).click();
-      for (const row of await page.locator(".specimens li").all()) {
+      await pick(page, name);
+      await page.waitForFunction(name => [...document.querySelectorAll(".specimens li")].every(li => (li.ariaHidden === "false") === (li.dataset.category === name)), name);
+      for (const row of await page.locator(".specimens li[aria-hidden=false]").all()) {
         const slug = (await row.locator(".specimen-label").getAttribute("href")).split("/")[2];
-        const text = await row.innerText();
+        const text = await row.textContent();
         assert.ok(text.includes(copy[slug].title) && text.includes(copy[slug].summary), slug);
         seen.push(slug);
       }
@@ -347,7 +474,7 @@ describe("Touch targets", { concurrency: 2 }, () => {
   for (const mobile of [false, true]) test(`index, stage and header controls take a 44px touch at ${mobile ? 390 : 1440}`, async t => {
     for (const path of ["/projects/", ...slugs.map(slug => `/projects/${slug}/`)]) {
       const page = await open(t, path, { mobile, reduced: true });
-      const small = await page.locator(".project-filters button, .film-stage :is(a, button), .ridu-player :is(button, input), .article-header a")
+      const small = await page.locator(".category-trigger, header > a[aria-label='Home'], .film-stage :is(a, button), .ridu-player :is(button, input), .article-header a")
         .evaluateAll(controls => controls.filter(el => el.checkVisibility()).flatMap(el => {
           el.scrollIntoView({ block: "center", behavior: "instant" });
           const { left, top, width, height } = el.getBoundingClientRect();

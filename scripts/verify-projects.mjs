@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium } from "playwright-core";
+import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
 const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
@@ -11,7 +11,7 @@ const shots = resolve(import.meta.dirname, "../.verify-shots");
 mkdirSync(shots, { recursive: true });
 const server = await serve(resolve(import.meta.dirname, "../out"));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+const browser = await launchChrome();
 const errors = [];
 
 async function checkFrame(frame) {
@@ -66,8 +66,9 @@ async function verify(mobile) {
     }
     if (name === "projects") {
       for (const [category, count] of [["Products", 1], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 4], ["All", slugs.length]]) {
-        await button(category).click();
-        assert.equal(await page.locator(".specimens li").count(), count);
+        await page.getByRole("button", { name: /^Category: / }).click();
+        await page.getByRole("menuitemradio", { name: category, exact: true }).click();
+        await page.waitForFunction(count => document.querySelectorAll(".specimens li[aria-hidden=false]").length === count, count);
       }
     }
     if (slugs.includes(name)) {

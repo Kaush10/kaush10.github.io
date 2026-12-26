@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { launchChrome } from "../launch-chrome.mjs";
 
 export const SOFTWARE_GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
 export const NO_GL = ["--disable-3d-apis"];
@@ -14,15 +15,6 @@ export function isMain(metaUrl) {
   if (!process.argv[1]) return false;
   const [entry, file] = [resolve(process.argv[1]), fileURLToPath(metaUrl)];
   return process.platform === "win32" ? entry.toLowerCase() === file.toLowerCase() : entry === file;
-}
-
-export async function launchChrome(args) {
-  const { chromium } = await import("playwright-core");
-  return chromium.launch({
-    headless: true,
-    ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }),
-    args,
-  });
 }
 
 /** Context options for a viewport. A phone on its side is still a phone. */

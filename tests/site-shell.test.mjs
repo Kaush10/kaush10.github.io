@@ -1,0 +1,229 @@
+// What the rooms share, in the export made by npm run build: the icons, the face
+// that leads home, the horizon under a hard hand, and /about/ above the fold.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { launchChrome } from "../scripts/launch-chrome.mjs";
+import { serve } from "../scripts/serve-export.mjs";
+
+const NEXT_DEFAULT_ICON = "2b8ad2d33455a8f736fc3a8ebf8f0bdea8848ad4c0db48a2833bd0f9cd775932";
+const DESKTOP = { viewport: { width: 1440, height: 900 } };
+const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+
+let browser, server, origin;
+before(async () => {
+  browser = await launchChrome();
+  server = await serve(resolve(import.meta.dirname, "../out"));
+  origin = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+async function open(t, path, options = DESKTOP) {
+  const page = await browser.newPage(options);
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => message.type() === "error" && errors.push(message.text()));
+  t.after(async () => {
+    await page.close();
+    assert.deepEqual(errors, []);
+  });
+  await page.goto(origin + path, { waitUntil: "networkidle" });
+  return page;
+}
+
+/** Waits for the rail's pill to be at a place along it, 0..1. */
+const pillAt = (page, place) => page.waitForFunction(place => {
+  const [r, p] = ["[data-scroll-rail]", "[data-rail-thumb]"].map(selector => document.querySelector(selector).getBoundingClientRect());
+  return Math.abs((p.top + p.height / 2 - r.top) / r.height - place) < .01;
+}, place);
+
+describe("Icons", () => {
+  test("the favicon is the face, at 16, 32 and 48px", async () => {
+    const icon = Buffer.from(await (await fetch(origin + "/favicon.ico")).arrayBuffer());
+    assert.notEqual(createHash("sha256").update(icon).digest("hex"), NEXT_DEFAULT_ICON);
+    assert.deepEqual(Array.from({ length: icon.readUInt16LE(4) }, (_, i) => icon[6 + 16 * i]), [16, 32, 48]);
+  });
+
+  for (const path of ["/", "/projects/", "/about/", "/links/", "/world/", "/wirt-dash/", "/company-demo/", "/projects/corp/", "/projects/corp/demo/"]) {
+    test(`${path} names icons that load`, async () => {
+      const html = await (await fetch(origin + path)).text();
+      const hrefs = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*? href="([^"]+)"/g)].map(([, href]) => href);
+      assert.ok(hrefs.length, "no icon");
+      for (const href of hrefs) {
+        const response = await fetch(new URL(href, origin + path));
+        assert.equal(response.status, 200, href);
+        assert.match(response.headers.get("content-type"), /^image\//, href);
+        assert.ok((await response.arrayBuffer()).byteLength > 500, href);
+      }
+    });
+  }
+});
+
+describe("The way home", { concurrency: 3 }, () => {
+  for (const options of [DESKTOP, PHONE]) for (const path of ["/projects/", "/links/", "/world/", "/about/", "/projects/vinskal/"]) {
+    test(`${path} has the face in its top left corner at ${options.viewport.width}`, async t => {
+      const page = await open(t, path, options);
+      const home = page.getByRole("link", { name: "Home", exact: true });
+      const face = await home.locator("img").evaluate(img => {
+        const { left, top, width, height } = img.getBoundingClientRect();
+        return { left, top, width: Math.round(width), height: Math.round(height), sharp: img.naturalWidth >= 3 * width };
+      });
+      assert.deepEqual([face.width, face.height, face.sharp], [32, 32, true]);
+      assert.ok(face.left >= 14 && face.left < 80 && face.top >= 6 && face.top < 60, JSON.stringify(face));
+      assert.equal(await page.getByText("← horizon").count(), 0);
+      await home.click();
+      await page.waitForURL(origin + "/");
+    });
+  }
+
+  test("on the horizon the face joins the name once act 1's heading has set, and leads back up", async t => {
+    const page = await open(t, "/");
+    const home = page.locator('header a[aria-label="Home"]');
+    assert.equal(await home.isVisible(), false);
+    await page.keyboard.press("PageDown");
+    await home.waitFor();
+    assert.match(await home.innerText(), /kaush rajesh/);
+    await home.click();
+    await page.waitForFunction(() => scrollY === 0);
+  });
+});
+
+describe("The horizon under a hard hand", { concurrency: 3 }, () => {
+  const hard = [4, 20, 60, 110, 160, 190, 180, 165, 150, 136, 122, 110, 98, 88, 79, 70, 62, 55, 48, 42, 37, 32, 28, 24, 20, 17, 14, 11, 9, 7, 5, 4, 3, 2, 1, 1];
+  const spin = (notches, px) => Array(notches).fill(px);
+
+  /**
+   * Turns the wheel, and checks that it stopped at act 2 or let it be seen. A busy
+   * machine can stretch one push into two, so tests/horizon-scroll.test.mjs counts those, on its own clock.
+   */
+  async function turn(t, start, deltas) {
+    const page = await open(t, "/");
+    await page.mouse.move(700, 450);
+    for (let act = 1; act < start; act++) await page.keyboard.press("PageDown");
+    await page.waitForFunction(act => Math.abs(scrollY - (act - 1) * innerHeight * 1.5) < 1, start);
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => {
+      const act2 = document.querySelector('[data-act="2"]');
+      window.up = 0;
+      let last = performance.now();
+      const tick = (now) => {
+        if (Number(getComputedStyle(act2).opacity) === 1) window.up += now - last;
+        last = now;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    for (const px of deltas) await page.mouse.wheel(0, px);
+    await page.waitForTimeout(1800);
+    const { act, up } = await page.evaluate(() => ({ act: scrollY / (innerHeight * 1.5) + 1, up: window.up }));
+    assert.ok([1, 2, 3].includes(act), `it rests at ${act}`);
+    assert.ok(up > 150, `act 2 was up for ${up}ms`);
+    return act;
+  }
+
+  test("a flick three times as hard doesn't skip act 2, down or up", async t => {
+    assert.ok(await turn(t, 1, hard.map(px => px * 3)) >= 2);
+    assert.ok(await turn(t, 3, hard.map(px => px * -3)) <= 2);
+  });
+  test("a wheel left spinning shows act 2 on its way to act 3", async t => {
+    assert.equal(await turn(t, 1, spin(45, 120)), 3);
+  });
+  test("a wheel turned back at the end goes back, by act 2", async t => {
+    assert.ok(await turn(t, 3, [...spin(12, 240), ...spin(8, -120)]) <= 2);
+  });
+
+  test("two quick swipes on a phone show act 2 on their way to act 3", async t => {
+    const page = await open(t, "/", PHONE);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: 250, y }] });
+    const act2 = page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-act="2"]')).opacity) === 1, null, { polling: "raf" });
+    for (let i = 0; i < 2; i++) {
+      await touch("touchStart", 700);
+      for (const y of [600, 400, 200]) await touch("touchMove", y);
+      await touch("touchEnd");
+    }
+    await act2;
+    await page.waitForFunction(() => scrollY === 2 * innerHeight);
+  });
+});
+
+describe("/about/", { concurrency: 3 }, () => {
+  for (const [width, height] of [[1440, 900], [1194, 834], [390, 844]]) for (const theme of ["dark", "light"]) {
+    test(`shows its heading, the date and the bio's first lines above the fold at ${width}x${height}, ${theme}`, async t => {
+      const page = await open(t, "/about/", { viewport: { width, height } });
+      if (theme === "light") await page.getByRole("button", { name: "Switch to light mode" }).click();
+      const { bottoms, hero, lines } = await page.evaluate(() => {
+        const bottom = el => el.getBoundingClientRect().bottom;
+        const bio = document.querySelector("#about .font-serif p");
+        return {
+          hero: document.querySelector(".hero").offsetHeight / innerHeight,
+          bottoms: [document.querySelector("h1"), [...document.querySelectorAll("p")].find(p => p.textContent.startsWith("LAST UPDATED"))].map(bottom),
+          lines: (innerHeight - bio.getBoundingClientRect().top) / parseFloat(getComputedStyle(bio).lineHeight),
+        };
+      });
+      assert.ok(hero >= .54 && hero <= .68, `the hero takes ${hero} of the screen`);
+      assert.ok(bottoms.every(bottom => bottom < height), `${bottoms}`);
+      assert.ok(lines >= 2, `${lines} lines of the bio show`);
+      assert.equal(await page.getByText("↓").count(), 0);
+    });
+  }
+
+  for (const options of [DESKTOP, PHONE]) test(`the rail follows the page and takes it anywhere at ${options.viewport.width}`, async t => {
+    const page = await open(t, "/about/", options);
+    const rail = page.getByRole("navigation", { name: "Page" });
+    const near = place => pillAt(page, place);
+    const settled = top => page.waitForFunction(top => Math.abs(scrollY - (top ?? document.documentElement.scrollHeight - innerHeight)) < 2, top);
+    await near(0);
+
+    const archive = await page.locator("#archive-page").evaluate(el => el.getBoundingClientRect().top + scrollY);
+    const stop = name => rail.getByRole("button", { name, exact: true });
+    await (options.hasTouch ? stop("Archive").tap() : stop("Archive").click());
+    await settled(archive);
+    await near(2 / 3);
+    await stop("Resume").press("Enter");
+    await settled();
+    await near(1);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await near(0);
+
+    // It keeps to the margin: nothing in the sheet, nor its frame, runs under it.
+    const [edge, from, to] = await page.evaluate(() => {
+      const [frame, rail] = [".frame-rails > span:last-child", "[data-scroll-rail]"].map(selector => document.querySelector(selector).getBoundingClientRect());
+      return [frame.right, rail.left, rail.right];
+    });
+    assert.ok(from >= edge - 1 && to <= options.viewport.width, `the rail runs ${from} to ${to}, the frame ends at ${edge}`);
+
+    if (options.hasTouch) return;
+    const { x, y, width, height } = await rail.boundingBox();
+    await page.mouse.move(x + width / 2, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(x + width / 2, y + (height * i) / 20);
+    await near(.5);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    await near(.5);
+  });
+});
+
+// A phone sends a tap's click some time after the finger lifts, and calls a short drag a tap.
+for (const path of ["/", "/about/"]) test(`a click that comes late after a drag on the rail of ${path} goes nowhere`, async t => {
+  const page = await open(t, path);
+  const rail = page.locator("[data-scroll-rail]");
+  const top = rail.getByRole("button").first();
+  const { x, y, width, height } = await rail.boundingBox();
+  await page.mouse.move(x + width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2, y + height, { steps: 10 });
+  await page.mouse.up();
+  await pillAt(page, 1);
+  await top.dispatchEvent("click", { detail: 1 });
+  await page.waitForTimeout(700);
+  await pillAt(page, 1);
+  await top.press("Enter");
+  await pillAt(page, 0);
+});

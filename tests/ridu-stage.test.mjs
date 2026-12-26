@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright-core";
+import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
 let browser, server;
 before(async () => {
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+  browser = await launchChrome();
   server = await serve(resolve(import.meta.dirname, "../out"));
 });
 after(async () => {

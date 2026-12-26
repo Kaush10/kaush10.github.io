@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright-core";
+import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
 const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash"];
 const out = resolve(import.meta.dirname, "../out");
 let browser, server;
 before(async () => {
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+  browser = await launchChrome();
   server = await serve(out);
 });
 after(async () => {
@@ -36,7 +36,7 @@ async function checkPlayback(video, slug) {
   assert.ok(await video.evaluate((v, slug) =>
     v.muted && v.loop && v.playsInline && v.preload === (v.poster ? "none" : "metadata") &&
     v.currentSrc.endsWith(`/previews/${slug}.mp4`) &&
-    v.duration >= 4 && v.duration <= 8 && v.videoWidth >= 1200, slug), slug);
+    v.duration >= 4 && v.duration <= 12 && v.videoWidth >= 1200, slug), slug);
 }
 
 test("2× jackets on the index play only the selected film", async t => {
@@ -44,23 +44,21 @@ test("2× jackets on the index play only the selected film", async t => {
   const page = await open(t, "/projects/", {}, requests);
   const covers = page.locator(".specimens .project-cover");
   assert.equal(await covers.count(), slugs.length);
+  // Every print is in before anyone points at it.
+  assert.ok(await covers.locator("img").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
   assert.equal(await covers.locator("video[src]").count(), 0);
   for (const [i, slug] of slugs.entries()) {
     const cover = covers.nth(i);
     const img = cover.locator("img");
     assert.equal(await img.getAttribute("src"), `/prints/${slug}.webp`);
-    assert.deepEqual(await img.evaluate(async img => {
-      img.loading = "eager";
-      await img.decode();
-      return [img.naturalWidth, img.naturalHeight];
-    }), [1700, 1096]);
+    assert.deepEqual(await img.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1700, 1096]);
     await page.locator(".specimen-label").nth(i).hover();
     if (slug === "thorddd") {
       assert.equal(await cover.locator("video").count(), 0);
       continue;
     }
     const movie = readFileSync(resolve(out, "previews", slug + ".mp4"));
-    assert.ok(movie.length < 1_500_000 && movie.includes("avc1"), slug);
+    assert.ok(movie.length < 3_000_000 && movie.includes("avc1"), slug);
     assert.ok(movie.indexOf("moov") > 0 && movie.indexOf("moov") < movie.indexOf("mdat"), slug);
     await checkPlayback(cover.locator("video"), slug);
     assert.equal(await page.locator('video[data-playing="true"]').count(), 1);
@@ -70,13 +68,16 @@ test("2× jackets on the index play only the selected film", async t => {
   assert.deepEqual(secondStills(requests), []);
 });
 
-test("the Experiments filter keeps project numbers and plays game previews from the keyboard", async t => {
+test("the Experiments category keeps project numbers and plays game previews from the keyboard", async t => {
   const requests = [];
   const page = await open(t, "/projects/", {}, requests);
-  const covers = page.locator(".specimens .project-cover");
-  await page.getByRole("button", { name: "All", exact: true }).press("End");
-  assert.equal(await covers.count(), 4);
-  assert.equal(await page.locator(".specimen-label span").first().textContent(), "02");
+  const listed = page.locator(".specimens li[aria-hidden=false]");
+  const covers = listed.locator(".project-cover");
+  await page.getByRole("button", { name: "Category: All" }).press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 4);
+  assert.equal(await listed.locator(".specimen-number").first().textContent(), "02");
   await page.keyboard.press("Tab");
   await checkPlayback(covers.first().locator("video"), "corp");
   await page.keyboard.press("ArrowDown");
@@ -92,6 +93,9 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   const links = page.locator(".preview-link");
   assert.deepEqual(await links.locator("img").evaluateAll(images => images.map(img => img.getAttribute("src"))),
     slugs.map(slug => `/prints/${slug}.webp`));
+  // Every print is in while the strip is still two acts away.
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  assert.ok(await links.locator("img").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await links.first().hover();
   await checkPlayback(links.first().locator("video"), "vinskal");

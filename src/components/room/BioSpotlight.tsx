@@ -4,8 +4,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { FrameRule } from "@/components/room/PageFrame";
 
-// The bio sits in the dark until you reach it. Then the dot on its header rule
-// (the same dot the hero has) warms up like a lamp and lights the page.
+// The bio's first lines show under the hero. The dot on its header rule (the
+// same dot the hero has) warms up like a lamp and lights them.
 //
 // The bio sits on a panel set into the frame, and the lamp on the rule above
 // lights it: a pool lands on the panel brightest near its top, closest to
@@ -95,15 +95,11 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
-    // On when most of the section is in view. It stays on as you read on
-    // down the page, and only goes off when you scroll back up into the hero
-    // (the section has dropped below the fold), so it replays from there.
+    // On as soon as its first lines are up, which is on arrival: they show
+    // under the hero. From then on it stays on.
     const visibility = new IntersectionObserver(
       ([entry]) => {
-        const lit = section.dataset.lit === "true";
-        const backInHero = entry.boundingClientRect.top > window.innerHeight * 0.5;
-        if (!lit && entry.intersectionRatio > 0.42) section.dataset.lit = "true";
-        else if (lit && entry.intersectionRatio < 0.1 && backInHero) delete section.dataset.lit;
+        if (entry.intersectionRatio > 0.2) section.dataset.lit = "true";
         active = entry.isIntersecting;
         if (active) {
           frame();
@@ -112,7 +108,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
           raf = 0;
         }
       },
-      { threshold: [0, 0.1, 0.42, 0.6] },
+      { threshold: [0, 0.2] },
     );
     visibility.observe(section);
 
@@ -133,14 +129,11 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // This page runs from its own header rule (--frame-top down) to the next
-  // section's (--frame-top into it), so its middle sits --frame-top below the
-  // section's. The extra top padding moves the content's centre there.
   return (
     <section
       ref={sectionRef}
       id="about"
-      className="spot relative flex min-h-[100svh] scroll-mt-0 flex-col items-center justify-center px-12 pt-[calc(8rem+2*var(--frame-top))] pb-32 md:px-6"
+      className="spot relative flex flex-col items-center px-12 pt-[calc(var(--frame-top)+4.25rem)] pb-32 md:px-6"
     >
       {/* The panel the bio sits on, set in from the frame; the light lands on it. */}
       <div aria-hidden className="recess pointer-events-none">

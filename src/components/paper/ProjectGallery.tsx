@@ -113,7 +113,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
           open(position, event.currentTarget);
         }}
       >
-        <Image src={image} alt={alt} unoptimized loading={position ? "lazy" : "eager"} className="h-auto w-full" />
+        <Image src={image} alt={alt} unoptimized loading="eager" decoding="async" fetchPriority={position ? "low" : "high"} className="h-auto w-full" />
       </motion.button>
     );
   }

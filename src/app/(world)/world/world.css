@@ -22,10 +22,7 @@ button { padding: 0; border: 0; border-radius: 0; background: none; font: inheri
 :focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 h1, h2 { font: 400 36px/1.05 var(--font-eb-garamond), serif; letter-spacing: -.012em; text-wrap: balance; }
 h3 { font-size: 15px; font-weight: 500; line-height: 1.35; }
-.eyebrow, .back {
-  font: 12px/1.4 var(--font-geist-mono), monospace;
-}
-.eyebrow { color: var(--soft); }
+.eyebrow { font: 12px/1.4 var(--font-geist-mono), monospace; color: var(--soft); }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* The room, and the panels in front of it. */
@@ -53,13 +50,12 @@ header { grid-row: 1; position: relative; display: flex; justify-content: space-
   padding: max(20px, env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right)) 0 max(var(--edge), env(safe-area-inset-left));
 }
 .studio :is(.back, .mood, header nav) { background: var(--stock); box-shadow: var(--card); pointer-events: auto; }
-.studio .back { justify-self: start; }
+.studio .back { justify-self: start; margin: 0; border-radius: 0; }
 .studio header nav { justify-self: end; }
 header nav, .mood { display: flex; padding: 0 8px; }
-header a, .mood button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; pointer-events: auto; }
+header nav a, .mood button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; pointer-events: auto; }
 .mood button { white-space: nowrap; }
-.back { padding: 0 16px; white-space: nowrap; }
-header a:hover, header a[aria-current], .mood button:hover, .mood [aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+header nav a:hover, header nav a[aria-current], .mood button:hover, .mood [aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
 
 /* One lit mark slides between the stops. */
 .rail {
@@ -227,7 +223,6 @@ article { position: relative; padding: 28px 28px 12px; }
 /* The same labels as a printed catalogue. */
 .directory { min-height: 100vh; padding: 20px max(var(--edge), 50vw - 520px) 64px; background: var(--stock); }
 .directory header { margin: 0 -10px; }
-.directory .back { padding: 0 10px; }
 .directory header nav { padding: 0; }
 .directory h1 { margin: clamp(40px, 9vh, 96px) 0 12px; font-size: clamp(46px, 8vw, 84px); }
 .note { margin-bottom: clamp(32px, 6vh, 64px); color: var(--soft); font-size: 15px; }
@@ -294,15 +289,13 @@ article { position: relative; padding: 28px 28px 12px; }
   .mood { grid-area: 2 / 2; }
   .studio header nav { justify-self: stretch; }
   header nav, .mood { justify-content: space-between; padding: 0 2px; }
-  header a, .mood button { padding: 0 8px; font-size: 13px; }
-  .back { padding: 0 12px; font-size: 11px; }
+  header nav a, .mood button { padding: 0 8px; font-size: 13px; }
   .plaque { place-self: end center; width: min(480px, calc(100% - 24px)); max-height: 38vh; max-height: 38dvh; margin: 0; }
   .rail { width: min(480px, calc(100% - 24px)); margin: 8px 12px max(12px, env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 345px) {
-  .studio .back { padding: 0 8px; }
-  .studio :is(header a, .mood button) { padding: 0 5px; }
+  .studio :is(header nav a, .mood button) { padding: 0 5px; }
 }
 
 /* A phone on its side: the plaque takes the right edge down to the bottom, the rail moves beside it. */

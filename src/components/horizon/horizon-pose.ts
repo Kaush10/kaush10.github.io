@@ -139,11 +139,10 @@ export const PAPER_INK = "#f0efe9";
 /**
  * How dark the screen is under some points, 0..1. Each point is [x, y] as
  * fractions of the viewport (x from the centre, -0.5..0.5; y from the top).
+ * `width` is the scene's, from frameWidth().
  */
-export function darknessAt(p: number, points: readonly (readonly [number, number])[]): number {
-  if (typeof window === "undefined") return 0;
+export function darknessAt(p: number, width: number, points: readonly (readonly [number, number])[]): number {
   const pose = poseAt(p);
-  const width = frameWidth(window.innerWidth / window.innerHeight);
   const inside = points.map(([x, y]) => Math.min(1, Math.max(0, (0.012 - litDistance(pose, x * width, y)) / 0.024)));
   return inside.reduce((a, b) => a + b, 0) / inside.length;
 }

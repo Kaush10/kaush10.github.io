@@ -1,19 +1,22 @@
 "use client";
 
-import { type MotionValue, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { type ComponentProps, useEffect, useRef } from "react";
+import { type MotionValue, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
+import { HomeMark } from "@/components/HomeMark";
+import { ScrollRail } from "@/components/ScrollRail";
 import { warmHero } from "@/components/room/UnicornHero";
 import { ROOMS } from "@/components/rooms";
 import type { Preview } from "@/content/previews";
-import { ActRail } from "./ActRail";
+import type { Act } from "./act-engine";
 import { useActScroll } from "./act-scroll";
 import { HorizonCanvas } from "./HorizonCanvas";
-import { ECLIPSE, INK, PAPER_INK, darknessAt } from "./horizon-pose";
+import { ECLIPSE, INK, NARROWEST, PAPER_INK, darknessAt, frameWidth, litDistance, poseAt } from "./horizon-pose";
 import { PreviewStrip } from "./PreviewStrip";
 
 const INK_SOFT = "#7f7e79";
 const ABOUT = "/about/";
+const STOPS = [{ label: "Act 1: Kaush Rajesh" }, { label: "Act 2: about and work" }, { label: "Act 3: elsewhere and links" }];
 
 /**
  * The entry: a 3-act scroll over one sticky stage. Act 1 is the horizon
@@ -26,6 +29,7 @@ export function HorizonShell({ previews }: { previews: Preview[] }) {
   // From /about/ the horizon opens in its own eclipse, and the words wait for the light.
   const fromDark = useCrossed() && !reduceMotion;
   const { progress, goTo, goDark } = useActScroll(trackRef, reduceMotion, fromDark);
+  const width = useFrameWidth();
   const presence = useMotionValue(fromDark ? 0 : 1);
   useEffect(() => {
     if (!fromDark) return;
@@ -55,18 +59,68 @@ export function HorizonShell({ previews }: { previews: Preview[] }) {
     <div ref={trackRef} className="acts">
       <div className="stage">
         <HorizonCanvas progress={progress} reduceMotion={reduceMotion} />
-        <Header progress={progress} presence={presence} leave={leave} />
+        <Header progress={progress} width={width} presence={presence} leave={leave} onHome={() => goTo(0)} />
         <ActOne progress={progress} />
         {/* Focus on a link in a hidden act brings that act into view. */}
         <ActTwo progress={progress} presence={presence} leave={leave} reduceMotion={reduceMotion} onFocusLink={() => goTo(1)} />
         <ActThree previews={previews} progress={progress} reduceMotion={reduceMotion} onFocusLink={() => goTo(2)} />
-        <ActRail progress={progress} presence={presence} reduceMotion={reduceMotion} onSeek={goTo} />
+        <Rail progress={progress} width={width} presence={presence} reduceMotion={reduceMotion} onSeek={(act) => goTo(act as Act)} />
       </div>
+      <StageEdges progress={progress} />
     </div>
   );
 }
 
+/** The scene's width in screen heights, measured when the screen changes. Asking on every frame would force a layout. */
+function useFrameWidth() {
+  const width = useMotionValue(NARROWEST);
+  useEffect(() => {
+    const measure = () => width.set(frameWidth(window.innerWidth / window.innerHeight));
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [width]);
+  return width;
+}
+
+/** Ink over the light, paper over the dark body, at some points of the screen. */
+function useInk(progress: MotionValue<number>, width: MotionValue<number>, points: readonly (readonly [number, number])[]) {
+  return useTransform(useTransform(() => darknessAt(progress.get(), width.get(), points)), [0, 1], [INK, PAPER_INK]);
+}
+
+const TONES = { bone: "#eeeeea", night: "#090810" };
+
+/** The colour of the scene where it meets the top (0) or the bottom (1) of the screen. */
+function useTone(progress: MotionValue<number>, y: 0 | 1) {
+  const toneAt = (p: number) => (litDistance(poseAt(p), 0, y) > 0 ? "bone" : "night");
+  const [tone, setTone] = useState<keyof typeof TONES>(() => toneAt(progress.get()));
+  useMotionValueEvent(progress, "change", (p) => setTone(toneAt(p)));
+  return tone;
+}
+
+/**
+ * Carries the scene past the screen's edges, into the browser's own bars. An
+ * iPhone colours each bar from what is fixed to that edge, but looks only once
+ * per element, so a new tone has to be a new strip (hence the keys). Older
+ * ones, and Android, read theme-color. What shows past the page on an
+ * overscroll is the page's own background, which horizon.css takes from here.
+ */
+function StageEdges({ progress }: Pick<ActProps, "progress">) {
+  const top = useTone(progress, 0);
+  const bottom = useTone(progress, 1);
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", TONES[top]);
+  }, [top]);
+  return (
+    <>
+      <div key={`top ${top}`} aria-hidden data-edge="top" data-tone={top} className="stage-edge" />
+      <div key={`bottom ${bottom}`} aria-hidden data-edge="bottom" data-tone={bottom} className="stage-edge" />
+    </>
+  );
+}
+
 type ActProps = { progress: MotionValue<number>; reduceMotion: boolean };
+type InkProps = { progress: MotionValue<number>; width: MotionValue<number> };
 /** `presence` is how much of the words shows, 0 while crossing to or from /about/. */
 type CrossingProps = { presence: MotionValue<number>; leave: () => Promise<void> };
 
@@ -77,17 +131,25 @@ function RoomLink({ href, leave, ...props }: ComponentProps<"a"> & { href: strin
     : <a {...props} href={href} />;
 }
 
-function Header({ progress, presence, leave }: Pick<ActProps, "progress"> & CrossingProps) {
-  const darkness = useTransform(progress, (p) => darknessAt(p, [[-0.42, 0.03], [0, 0.03], [0.42, 0.03]]));
-  const color = useTransform(darkness, [0, 1], [INK, PAPER_INK]);
-  // The name in the corner waits until act 1's heading (the same name) has set.
-  const nameOpacity = useTransform(progress, [0.36, 0.42], [0, 1]);
+const HEADER_POINTS = [[-0.42, 0.03], [0, 0.03], [0.42, 0.03]] as const;
+const RAIL_POINTS = [[0.48, 0.44], [0.48, 0.5], [0.48, 0.56]] as const;
+
+function Header({ progress, width, presence, leave, onHome }: InkProps & CrossingProps & { onHome: () => void }) {
+  const color = useInk(progress, width, HEADER_POINTS);
+  // The face and the name wait until act 1's heading (the same name) has set. In act 1 this is home.
+  const homeOpacity = useTransform(progress, [0.36, 0.42], [0, 1]);
+  const visibility = useTransform(homeOpacity, (o) => (o > 0 ? "visible" : "hidden"));
 
   return (
     <motion.header style={{ color, opacity: presence }} className="horizon-header">
-      <motion.span style={{ opacity: nameOpacity }} aria-hidden>
-        kaush rajesh
-      </motion.span>
+      <motion.div style={{ opacity: homeOpacity, visibility }}>
+        <HomeMark onClick={(e) => {
+          e.preventDefault();
+          onHome();
+        }}>
+          <span aria-hidden>kaush rajesh</span>
+        </HomeMark>
+      </motion.div>
       <nav aria-label="Rooms">
         {ROOMS.map((room) => (
           <RoomLink key={room.href} href={room.href} leave={leave}>
@@ -97,6 +159,11 @@ function Header({ progress, presence, leave }: Pick<ActProps, "progress"> & Cros
       </nav>
     </motion.header>
   );
+}
+
+function Rail({ progress, width, presence, ...props }: InkProps & Pick<CrossingProps, "presence"> & { reduceMotion: boolean; onSeek: (act: number) => void }) {
+  const color = useInk(progress, width, RAIL_POINTS);
+  return <ScrollRail {...props} aria-label="Acts" stops={STOPS} progress={progress} style={{ color, opacity: presence }} className="act-rail" />;
 }
 
 /**

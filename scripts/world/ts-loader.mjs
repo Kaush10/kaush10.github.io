@@ -29,6 +29,8 @@ export async function load(url, context, nextLoad) {
   if (kind === ".json" && !file.includes("node_modules")) {
     return { format: "module", source: `export default ${readFileSync(file, "utf8")};`, shortCircuit: true };
   }
+  // Class names don't matter to a test.
+  if (kind === ".css") return { format: "module", source: "export default {};", shortCircuit: true };
   if (kind !== ".ts" && kind !== ".tsx") return nextLoad(url, context);
   const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
     fileName: file,

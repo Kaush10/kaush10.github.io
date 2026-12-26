@@ -1,8 +1,8 @@
-// How a gesture becomes a place in the three acts. A wheel or trackpad scrolls
-// the browser and the picture follows on a spring. A finger, on the stage or on
-// the rail, moves the picture itself and the scroll follows. Either way this
-// decides which act the gesture is on its way to. It knows nothing of the DOM:
-// act-scroll.ts feeds it. Places are in acts, 0..2.
+// How a gesture becomes a place in the three acts. A wheel, a trackpad or a
+// finger moves the picture itself, and the browser's scroll is put in its place
+// once the gesture has landed. This decides which act that is: one push goes to
+// the next act at most, however hard, and no act is passed without being shown.
+// It knows nothing of the DOM: act-scroll.ts feeds it. Places are in acts, 0..2.
 
 export type Act = 0 | 1 | 2;
 export const LAST_ACT = 2;
@@ -18,14 +18,23 @@ const STOPPED_MS = 50;
 const COASTING = 0.5;
 /** Speeding up past twice the slowest coast, and by this much, is a new push. In px per ms. */
 const PUSH_MARGIN = 0.1;
-/** Speed is averaged over about this long. */
-const SPEED_MEMORY_MS = 30;
+/** Speed is averaged over about this long. A wheel's turns can reach the page in bunches, which over a shorter time look like pushes. */
+const FINGER_MEMORY_MS = 30;
+const WHEEL_MEMORY_MS = 70;
 const ARRIVED = 0.02;
-/** This near an act, it already counts as reached for a push as strong as this share of the one before. */
-const NEARLY = 0.15;
+/** An act on the way to another has been shown once the picture has been this near it for this long, in seconds. */
+const NEAR = 0.1;
+const SHOWN = 0.2;
+/**
+ * A push made while the picture is still on its way counts if it is as strong
+ * as this share of the one before, and either the act is this near or the push
+ * is this long. Shorter ones are the same hand, still turning.
+ */
 const STRONG = 0.4;
+const NEARLY = 0.15;
+const LONG_PX = 150;
 
-/** The spring's rate, in radians per second: tightest under a finger, tight under any other moving scroll, soft on the way in to an act. */
+/** The spring's rate, in radians per second: tightest under a finger, tight under a push, soft on the way in to an act. */
 const GRIP = 90;
 const FOLLOW = 20;
 const LAND = 7.5;
@@ -49,40 +58,56 @@ export function restingAct(from: number, to: number, decisive: number): Act {
 }
 
 type Pace = { speed: number; time: number };
-/** A finger's path in acts: the act it took hold of, where it last set out or turned back from, and how far it has got. */
-type Finger = Pace & { start: number; from: number; path: number; furthest: number };
+/**
+ * A wheel's push: its top speed, and once it coasts, the slowest it has got.
+ * `again` if it began with the picture already on its way to an act, and
+ * `length` is then how far it has gone, in px.
+ */
+type Push = Pace & { top: number; slowest: number | null; again: boolean; length: number };
+/**
+ * A finger's path in acts: the act it took hold of, where it last set out or
+ * turned back from, and how far it has got. It can move the picture between
+ * `back` and `on`: if it caught the picture on its way to an act, no further
+ * than that one, which would go by unseen.
+ */
+type Finger = Pace & { start: number; from: number; path: number; furthest: number; back: Act; on: Act };
 
 /** Takes a move into a running speed, in px per ms. */
-function track(pace: Pace, px: number, time: number) {
+function track(pace: Pace, px: number, time: number, memory: number) {
   const elapsed = Math.max(1, time - pace.time);
   pace.time = time;
-  pace.speed += (px / elapsed - pace.speed) * (1 - Math.exp(-elapsed / SPEED_MEMORY_MS));
+  pace.speed += (px / elapsed - pace.speed) * (1 - Math.exp(-elapsed / memory));
 }
 
 export class ActEngine {
   /** Where the picture is, and its speed in acts per second. */
   at: number;
   velocity = 0;
-  /** Where the picture is going: the scroll while it moves, then the act it is landing on. */
+  /** Where the picture is going: the push while it lasts, then the act it is landing on. */
   goal: number;
   landing: Act | null = null;
 
+  /** Asked for on the way to another act. The picture goes on to it once that one has been shown. */
+  private next: Act | null = null;
+  /** How long the picture has been near the act it is landing on, in seconds. */
+  private near = 0;
   private bouncing = false;
   private length: number;
-  private scroll: number;
-  /** How far the picture's path is ahead of the scroll, in px, until the scroll is next placed. */
-  private offset = 0;
-  /** Where the scroll set out from. */
+  /** Where the push set out from. */
   private from = 0;
   /** Nothing has landed yet, so a scroll made before this existed still counts from the top. */
   private fresh = true;
-  private gesture: (Pace & { top: number; slowest: number }) | null = null;
+  private push: Push | null = null;
   private finger: Finger | null = null;
 
   constructor(length: number, scroll: number) {
     this.length = length;
-    this.scroll = scroll;
     this.at = this.goal = clamp(scroll / length);
+  }
+
+  /** Where the browser's scroll belongs, in px, once a gesture is over. */
+  get scroll() {
+    return Math.round(this.goal * this.length);
   }
 
   /** How far the picture still is from the act it is landing on. */
@@ -94,153 +119,157 @@ export class ActEngine {
     return DECISIVE_PX / this.length;
   }
 
-  /** A wheel turned. The scrolls that follow belong to a gesture, until rest(). */
-  wheel(time: number) {
-    if (this.gesture) return;
-    this.gesture = { speed: 0, time, top: 0, slowest: 0 };
-    if (this.landing !== null && this.left > ARRIVED) return;
-    this.landing = null;
-    this.from = this.at;
+  /** A wheel turned by some px. Turns belong to one gesture until rest(). */
+  wheel(px: number, time: number) {
+    if (!px || this.finger) return;
+    if (!this.push) {
+      this.push = { speed: 0, time, top: 0, slowest: 0, again: false, length: 0 };
+      if (this.landing === null) this.from = this.goal;
+    }
+    const push = this.push;
+    const before = push.speed;
+    track(push, px, time, WHEEL_MEMORY_MS);
+    // Turned round, it is a push of its own, however hard the one before.
+    if (before * push.speed < 0) push.top = 0;
+    const speed = Math.abs(push.speed);
+
+    if (this.landing !== null) {
+      const way = this.landing - this.from;
+      const turned = push.speed * way < 0 && px * way < 0;
+      const arrived = this.left < ARRIVED;
+      if (push.slowest !== null) push.slowest = turned ? 0 : Math.min(push.slowest, speed);
+      else {
+        push.top = Math.max(push.top, speed);
+        if (speed < push.top * COASTING) push.slowest = speed;
+      }
+      // Coasting moves nothing: the picture knows where it is going. A bump in it isn't a push.
+      if (push.slowest !== null && speed >= 2 * push.slowest + PUSH_MARGIN && (turned || arrived || speed > push.top * STRONG)) {
+        Object.assign(push, { top: speed, slowest: null, again: true });
+      }
+      const pushing = push.slowest === null;
+      if (push.again) push.length += Math.abs(px);
+      const waiting = !arrived || this.next !== null;
+      if (!pushing || (waiting && !turned)) {
+        if (push.length >= LONG_PX || (push.again && pushing && this.left < NEARLY)) {
+          this.next = nextAct(this.landing, way || px);
+        }
+        return;
+      }
+      // Back at any time, from where the picture is. On only from an act that has been shown.
+      this.from = this.goal = turned ? this.at : this.landing;
+      this.landing = this.next = null;
+    }
+
+    push.top = Math.max(push.top, speed);
+    const [back, on] = [nextAct(this.from, -1), nextAct(this.from, 1)];
+    this.goal = Math.min(on, Math.max(back, this.goal + px / this.length));
+    // For a moment after turning round, the average still runs the old way.
+    const slowing = speed < push.top * COASTING && push.speed * px > 0;
+    const moved = Math.abs(this.goal - this.from) >= this.decisive;
+    if (this.goal !== this.from && (this.goal === on || this.goal === back)) this.land(this.goal as Act);
+    else if (slowing && moved) this.land(restingAct(this.from, this.goal, this.decisive));
+    if (this.landing !== null) Object.assign(push, { length: 0, slowest: slowing ? speed : null, again: false });
   }
 
   /** A finger took hold. The picture stays under it until release() or letGo(). */
   hold(time: number) {
-    const start = this.landing ?? this.at;
-    this.finger = { speed: 0, time, start, from: start, path: start, furthest: start };
+    const start = this.next ?? this.landing ?? this.at;
+    const owed = this.near < SHOWN ? this.landing : null;
+    const back = owed !== null && this.at > owed ? owed : 0;
+    const on = owed !== null && this.at < owed ? owed : LAST_ACT;
+    this.finger = { speed: 0, time, start, from: start, path: start, furthest: start, back, on };
     this.goal = this.at;
-    this.landing = null;
-    this.gesture = null;
-    this.offset = 0;
+    this.landing = this.next = this.push = null;
   }
 
-  /** The finger moved the page by some px, as a scroll would. Returns where the scroll belongs, in px. */
-  drag(px: number, time: number): number {
+  /** The finger moved the page by some px, as a scroll would. */
+  drag(px: number, time: number) {
     const f = this.finger!;
-    track(f, px, time);
-    this.goal = clamp(this.goal + px / this.length);
+    track(f, px, time, FINGER_MEMORY_MS);
+    this.goal = Math.min(f.on, Math.max(f.back, this.goal + px / this.length));
     f.path = clamp(f.path + px / this.length);
     const turned = (f.path - f.furthest) * (f.furthest - f.from) < 0;
     if (!turned || Math.abs(f.path - f.furthest) >= this.decisive) {
       if (turned) f.from = f.furthest;
       f.furthest = f.path;
     }
-    return this.sync();
   }
 
-  /** The finger is on the rail, at a place. Returns where the scroll belongs, in px. */
-  scrub(place: number): number {
+  /** The finger is on the rail, at a place. */
+  scrub(place: number) {
     this.goal = clamp(place);
-    return this.sync();
   }
 
-  /** The finger left the stage: on to the next act its way, never further, or back. Returns where the scroll belongs, in px. */
-  release(time: number): number {
-    const { start, from, path, speed, time: moved } = this.finger!;
+  /** The finger left the stage: on to the next act its way, never further, or back. */
+  release(time: number) {
+    const { start, from, path, speed, time: moved, back, on } = this.finger!;
     const way = Math.sign(path - from);
     const flicked = time - moved < STOPPED_MS && speed * way > FLICK;
     const enough = flicked ? FLICK_PX / this.length : this.decisive;
-    if ((path - from) * way < enough) this.land(Math.round(from) as Act);
     // Taken back, it returns to where it started. Taken back past that, it goes on.
-    else this.land(nextAct((path - start) * way < enough ? from : start, way));
-    return this.place();
+    const to = (path - from) * way < enough
+      ? Math.round(from) as Act
+      : nextAct((path - start) * way < enough ? from : start, way);
+    // A quick second swipe can ask for the act beyond. The one in between is shown first.
+    const first = Math.min(on, Math.max(back, to)) as Act;
+    this.land(first);
+    if (first !== to) this.next = to;
+    this.finger = null;
   }
 
-  /** The finger left the rail: the picture springs into the nearest act. Returns where the scroll belongs, in px. */
-  letGo(): number {
+  /** The finger left the rail: the picture springs into the nearest act. */
+  letGo() {
     this.land(Math.round(this.goal) as Act);
     this.bouncing = true;
-    return this.place();
+    this.finger = null;
   }
 
-  /** The browser scrolled to y. */
-  scrolled(y: number, time: number) {
-    const before = this.scroll;
-    if (y === before) return;
-    this.scroll = y;
+  /** The browser scrolled to y by itself: a scrollbar, or a wheel with less motion asked for. The picture follows exactly. */
+  scrolled(y: number) {
     if (this.finger) return;
-    const g = this.gesture;
-    if (!g) {
-      // The scrollbar or the browser itself: follow it exactly. It has no
-      // direction of its own, so it rests on the nearest act.
-      this.offset = 0;
-      this.landing = null;
-      this.goal = clamp(y / this.length);
-      if (!this.fresh) this.from = this.goal;
-      return;
-    }
-
-    track(g, y - before, time);
-    const speed = Math.abs(g.speed);
-
-    if (this.landing !== null) {
-      // Coasting moves the scroll, but the picture already knows where it is
-      // going. Only a new push moves it on: back at any time, further once it
-      // is there or nearly. A bump in the coasting is neither.
-      const turned = g.speed * (this.landing - this.from) < 0;
-      g.slowest = turned ? 0 : Math.min(g.slowest, speed);
-      const ready = turned || this.left < ARRIVED || (this.left < NEARLY && speed > g.top * STRONG);
-      if (!ready || speed < 2 * g.slowest + PUSH_MARGIN) return;
-      this.from = turned ? this.at : this.landing;
-      this.offset = this.from * this.length - before;
-      this.landing = null;
-      g.top = speed;
-    }
-    this.goal = clamp((y + this.offset) / this.length);
-    g.top = Math.max(g.top, speed);
-    if (speed < g.top * COASTING && Math.abs(this.goal - this.from) >= this.decisive) {
-      this.land(restingAct(this.from, this.goal, this.decisive));
-      g.slowest = speed;
-    }
+    this.landing = this.next = null;
+    this.goal = clamp(y / this.length);
+    // It has no direction of its own, so it rests on the nearest act.
+    if (!this.fresh) this.from = this.goal;
   }
 
   private land(act: Act) {
     this.landing = this.goal = act;
+    this.next = null;
     this.fresh = this.bouncing = false;
   }
 
-  /** The gesture went quiet. Returns where the scroll belongs, in px. */
-  rest(): number {
+  /** The gesture went quiet. */
+  rest() {
     if (this.landing === null) this.land(restingAct(this.from, this.goal, this.decisive));
-    return this.place();
+    this.push = null;
   }
 
-  /** Go to an act, or by a number of acts from where the picture is headed. Returns where the scroll belongs, in px. */
-  goTo(act: Act): number {
+  /** Go to an act, or by a number of acts from where the picture is headed. */
+  goTo(act: Act) {
     this.from = this.at;
     this.land(act);
-    return this.place();
+    this.push = this.finger = null;
   }
-  goBy(step: number): number {
-    const base = this.landing ?? nextAct(this.goal, step) - Math.sign(step);
-    return this.goTo(clamp(base + step) as Act);
+  goBy(step: number) {
+    const base = this.next ?? this.landing ?? nextAct(this.goal, step) - Math.sign(step);
+    this.goTo(clamp(base + step) as Act);
   }
 
-  /** The acts changed length. Returns where the scroll belongs to keep the same place, in px. */
-  resize(length: number): number {
+  /** The acts changed length. The picture keeps its place. */
+  resize(length: number) {
     this.length = length;
-    return this.place();
-  }
-
-  private place(): number {
-    this.gesture = this.finger = null;
-    this.offset = 0;
-    return this.sync();
-  }
-
-  private sync(): number {
-    this.scroll = Math.round(this.goal * this.length);
-    return this.scroll;
-  }
-
-  /** Where the browser really put the scroll, which it rounds to device pixels. Hearing of it later must not look like a new scroll. */
-  placed(y: number) {
-    this.scroll = y;
   }
 
   /** Moves the picture on by some seconds. Returns false once it is still. */
   step(seconds: number): boolean {
+    this.near = this.left < NEAR ? this.near + seconds : 0;
+    if (this.next !== null && this.left < ARRIVED && this.near >= SHOWN) {
+      this.from = this.landing!;
+      this.land(this.next);
+    }
     const away = this.at - this.goal;
-    if (Math.abs(away) < 1e-4 && Math.abs(this.velocity) < 1e-3) {
+    if (this.next === null && Math.abs(away) < 1e-4 && Math.abs(this.velocity) < 1e-3) {
       this.at = this.goal;
       this.velocity = 0;
       return false;

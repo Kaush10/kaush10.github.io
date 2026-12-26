@@ -7,7 +7,8 @@ import { createServer } from "node:http";
 import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { register } from "node:module";
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { NO_GL, SOFTWARE_GL, deviceFor, isMain, launchChrome, settled } from "./world/capture.mjs";
+import { launchChrome } from "./launch-chrome.mjs";
+import { NO_GL, SOFTWARE_GL, deviceFor, isMain, settled } from "./world/capture.mjs";
 
 const types = {
   ".html": "text/html",
@@ -314,7 +315,7 @@ async function zones(browser, { url, shots, errors }) {
     await arrived(page, "projects");
     const tabs = page.locator(".plaque .tabs button");
     const names = await tabs.allTextContents();
-    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "Cyberworlds", "About"]);
+    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "Cyberworlds", "NIGHTLINE 90", "About"]);
     for (const [i, name] of names.entries()) {
       await tabs.nth(i).click();
       assert.equal(await title.textContent(), name);
@@ -336,7 +337,7 @@ async function zones(browser, { url, shots, errors }) {
     await page.keyboard.press("ArrowDown");
     assert.equal(await title.textContent(), names[(names.indexOf(picked) + 1) % names.length]);
     await shoot(page, "projects");
-    console.log("zones: nine entries by tab, by key and on the monitor");
+    console.log("zones: ten entries by tab, by key and on the monitor");
 
     await page.keyboard.press("4");
     await arrived(page, "music");
