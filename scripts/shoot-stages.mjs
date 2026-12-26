@@ -35,7 +35,11 @@ const corp = "/company-demo/index.html#/apps/company";
 /**
  * `scroll` is how far the scene travels, in the page or in the first thing on it that scrolls. Without it nothing is
  * scrolled. `cues` are what a hand does in the scene: at which second, one of `hands` or "type", and on what. A cue
- * before second 0 is off camera.
+ * before second 0 is off camera. "skip" leaves out so many seconds, so a room that fades in from black is cut to when it is all there. `after` lets a live demo run on until its words are in it, and for so many seconds more.
+ * `rooms` are the ones a single take goes through. They are opened once beforehand, as nothing loads while the clock stands still.
+ *
+ * Never scroll a chat: its log keeps itself at the latest message and loads older ones at the top, so a scroll on every
+ * frame makes it jump, empty and fill again on camera.
  */
 const films = {
   // Nothing scrolls. Each scene is something done, with half a second at rest on either side of it.
@@ -57,9 +61,17 @@ const films = {
       cues: [[0.5, "click", "role=button[name=/Tailor/]"], [1.4, "click", "role=button[name=/Tailor/]"], [1.6, "click", "role=button[name=/^Résumé/]"]],
     },
   ],
+  // One take, so nothing has to load under a dissolve: Mara's work and what her helper found, the mail between
+  // agents, a release that waits for a yes, and the whole company.
   corp: [
-    { url: `${corp}/now`, ready: "Heartbeat", seconds: 3.4, scroll: [0, 260] },
-    { url: `${corp}/S59`, ready: "Mara Ellis", seconds: 3.4, scroll: [0, 0] },
+    {
+      url: `${corp}/S59`, ready: "Mara Ellis", rooms: ["S59/mail", "S65", "now", "S59"], after: ["Run the whole suite on the joined version", 2], seconds: 18.4,
+      cues: [[-2.8, "click", ".k-task-plan-head [data-plan-toggle] >> nth=0"], [-2.4, "click", "[data-subagent^=slow-pages] >> visible=true >> nth=-1"],
+        [-1.4, "click", ".k-chat-jump"], [-1, "show", ".k-subchat-said table"], [1.9, "click", ".k-subchat >> text=Worked 26s"], [2.7, "click", ".k-subchat >> text=Read src/pages.ts"],
+        [6.2, "go", "S59/mail"], [6.2, "skip", 0.6], [8.4, "click", "text=Where the place is lost after a reload"],
+        [10.6, "click", ".ca-row[data-id=S65]"], [10.6, "skip", 0.6], [10.6, "show", "text=What changes"],
+        [12.6, "click", "text=Approve"], [12.6, "skip", 0.6], [14.6, "click", ".ca-now"], [14.6, "skip", 0.6]],
+    },
   ],
   "rr-custom-homes": [
     { url: rnr, ready: "Our Craft.", seconds: 3.4, scroll: [0, 900] },
@@ -76,10 +88,27 @@ const films = {
   ],
 };
 
+/** Lets the page go on without filming it, until it is ready to be filmed. */
+async function hold(page, ready, what) {
+  for (let ran = 0; !(await ready()); ran += 16) {
+    if (ran > 5000) throw new Error(`Still waiting for ${what}`);
+    await page.clock.runFor(16);
+  }
+}
+
 const hands = {
   hover: (page, selector) => page.hover(selector),
   click: (page, selector) => page.click(selector),
   press: (page, key) => page.keyboard.press(key),
+  /** Corp's own router, for a room that takes more than one click. */
+  go: (page, path) => page.evaluate((to) => window.companyDemoLocation.assign(`/apps/company/${to}`), path),
+  show: async (page, selector) => {
+    const there = page.locator(selector).first();
+    await hold(page, () => there.isVisible(), selector);
+    await there.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    // A chat pulls back to its end unless it hears of the scroll, and it hears of it with the next frame
+    await picture(page);
+  },
 };
 
 /** From and to, in seconds of the walkthrough: Yixuan's discs, a Codex page, Today. Remielle's discs are on the phone behind. */
@@ -139,9 +168,23 @@ async function cut(slug, clips, way) {
   console.log(slug);
 }
 
+/** What Corp shows in place of a room or a chat that is not there yet. A frame with one of these in it is a flicker in the film. */
+const LOADING = "[data-app-loading], [data-loading], .demo-loading, .k-skeleton";
+
+/** A page at rest paints nothing, and Chrome waits a second or more for a frame to save. A pixel nobody can see keeps it painting. */
+async function picture(page) {
+  let taken = false;
+  const shot = page.screenshot({ type: "jpeg", quality: 95 }).finally(() => { taken = true; });
+  for (let on = 0; !taken; on ^= 1) await page.evaluate((on) => {
+    const pixel = document.getElementById("film-pixel") ?? document.documentElement.appendChild(Object.assign(document.createElement("i"), { id: "film-pixel" }));
+    pixel.style.cssText = `position:fixed;top:0;left:0;width:1px;height:1px;pointer-events:none;background:rgb(0 0 0/${on ? 0.4 : 0.8}%)`;
+  }, on);
+  return shot;
+}
+
 const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
-async function shoot(browser, origin, reel, { url, ready, seconds, scroll, cues = [] }) {
+async function shoot(browser, origin, reel, { url, ready, rooms = [], after, seconds, scroll, cues = [] }) {
   const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: SCALE, colorScheme: "dark", bypassCSP: true });
   const motion = await page.context().newCDPSession(page);
   await motion.send("Animation.enable");
@@ -171,26 +214,41 @@ async function shoot(browser, origin, reel, { url, ready, seconds, scroll, cues 
     return img.complete || bottom < 0 || top > 2 * innerHeight;
   }), null, { timeout: 30000 });
   await page.waitForTimeout(1200);
+  const loading = page.locator(LOADING).filter({ visible: true });
+  for (const room of rooms) {
+    await hands.go(page, room);
+    await page.waitForTimeout(400);
+    await loading.first().waitFor({ state: "hidden" });
+  }
+  const stop = async () => page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  if (after) {
+    await stop();
+    const [words, more] = after;
+    const there = page.getByText(words).first();
+    for (let minutes = 0; !(await there.isVisible()); minutes += 1 / 30) {
+      if (minutes > 10) throw new Error(`${reel}: "${words}" never came`);
+      await page.clock.fastForward(2000);
+    }
+    await page.clock.runFor(more * 1000);
+  }
   if (look) {
     await page.screenshot({ path: join(shots, `film-${reel}.png`) });
     return page.close();
   }
   const file = join(reels, `${reel}.mkv`);
   const film = ffmpeg(["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-", "-c", "copy", file]);
+  // When a cue fails, the clip is let go of and can be deleted
+  page.once("close", () => film.stdin.end());
+  // A <details> opens in a pseudo-element that getAnimations leaves out, so DevTools steps that one
+  const folds = new Map();
+  motion.on("Animation.animationStarted", ({ animation: { id, name, source } }) => {
+    if (/^(height|content-visibility)$/.test(name)) folds.set(id, { time: 0, end: source.duration });
+  });
   // The page's clock and its animations stand still, and take one step a frame together
   await motion.send("Animation.setPlaybackRate", { playbackRate: 0 });
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+  if (!after) await stop();
   const at = (frame) => Math.round(frame * 1000 / FPS);
-  for (let frame = -SETTLE; frame < Math.round(seconds * FPS); frame++) {
-    // The scene rests at both ends, under the dissolves.
-    const t = Math.min(1, Math.max(0, (frame / FPS - FADE) / (seconds - 2 * FADE)));
-    if (scroll) await scroller.evaluate((el, y) => { el.scrollTop = y; }, scroll[0] + (scroll[1] - scroll[0]) * ease(t));
-    for (const [second, hand, what] of cues) {
-      const since = frame - Math.round(second * FPS);
-      if (hand !== "type") { if (!since) await hands[hand](page, what); }
-      else if (since >= 0 && since % KEY === 0 && since / KEY < what.length) await page.keyboard.type(what[since / KEY]);
-    }
-    const step = at(frame + 1) - at(frame);
+  const pass = async (step) => {
     await page.clock.runFor(step);
     // Motion starts an animation by the page's clock, which is ahead of the browser's own, so what is yet to start starts now.
     // What runs on a scroll timeline goes by the scroll alone.
@@ -200,10 +258,29 @@ async function shoot(browser, origin, reel, { url, ready, seconds, scroll, cues 
         animation.currentTime = Math.max(0, animation.currentTime) + step * animation.playbackRate;
       }
     }, step);
+    for (const [id, fold] of folds) {
+      fold.time += step;
+      // One that was cut short is gone by now
+      await motion.send("Animation.seekAnimations", { animations: [id], currentTime: fold.time }).catch(() => {});
+      if (fold.time > fold.end) folds.delete(id);
+    }
+  };
+  for (let frame = -SETTLE; frame < Math.round(seconds * FPS); frame++) {
+    // The scene rests at both ends, under the dissolves.
+    const t = Math.min(1, Math.max(0, (frame / FPS - FADE) / (seconds - 2 * FADE)));
+    if (scroll) await scroller.evaluate((el, y) => { el.scrollTop = y; }, scroll[0] + (scroll[1] - scroll[0]) * ease(t));
+    for (const [second, hand, what] of cues) {
+      const since = frame - Math.round(second * FPS);
+      if (hand === "skip") { for (let i = 0; !since && i < what * FPS; i++) await pass(at(i + 1) - at(i)); }
+      else if (hand !== "type") { if (!since) await hands[hand](page, what); }
+      else if (since >= 0 && since % KEY === 0 && since / KEY < what.length) await page.keyboard.type(what[since / KEY]);
+    }
+    await pass(at(frame + 1) - at(frame));
     if (frame < 0) continue;
     // Chrome gets one frame of its own to paint the step. Without it a blurred panel is now and then caught half drawn.
     await page.waitForTimeout(25);
-    film.stdin.write(await page.screenshot({ type: "jpeg", quality: 95 }));
+    await hold(page, async () => !(await loading.count()), `${reel} to load at ${(frame / FPS).toFixed(2)} s`);
+    film.stdin.write(await picture(page));
   }
   film.stdin.end();
   await film.done;
@@ -224,5 +301,5 @@ try {
 } finally {
   await browser.close();
   server.close();
-  rmSync(reels, { recursive: true, force: true });
+  rmSync(reels, { recursive: true, force: true, maxRetries: 10 });
 }
