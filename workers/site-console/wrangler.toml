@@ -1,0 +1,9 @@
+# The Console on its own origin. Static files only, staged by scripts/deploy-console.mjs.
+name = "site-console"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "admin.kaushrajesh.com", custom_domain = true }]
+
+[assets]
+directory = "../../build/site-console"
