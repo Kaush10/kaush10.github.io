@@ -113,7 +113,8 @@ try {
   if (!draft) await shine();
   for (const slug of light ? [] : wanted) {
     if (slug === "thorddd") await thor();
-    else ffmpeg("-i", join(root, "assets/blender/screens", `${slug}.webp`), join(pictures, `${slug}.png`));
+    // The page laps the film over the edge of the screen, so the picture is cropped by the same amount. Without this the first frame jumps.
+    else ffmpeg("-i", join(root, "assets/blender/screens", `${slug}.webp`), "-vf", "format=rgb24,crop=iw/1.006:ih/1.006", join(pictures, `${slug}.png`));
     if (slug === "ridu-station") ffmpeg("-ss", String(REMIELLE), "-i", WALKTHROUGH, "-frames:v", "1", join(pictures, "ridu-remielle.png"));
   }
 

@@ -4,7 +4,7 @@
 
 My personal site opens on a horizon you page through, with many projects playing inside monitors and phones I rendered in Blender.
 
-![Rendered desktop monitor showing the Corp demo's Now view.](public/stages/corp.webp)
+![Rendered desktop monitor showing an agent's chat, tasks and test results in the Corp demo.](public/stages/corp.webp)
 
 ## How a project plays inside the monitor
 
