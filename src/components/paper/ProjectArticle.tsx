@@ -24,13 +24,14 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
   const unwritten = useUnwritten(slug);
   const { title, role, year, summary, links, specs, hero, frames, draft, demo, lead, closing, stageTone } = mergeArticleCopy(project, copy);
   const details = { Role: role, Scope: specs.scope, Year: year };
+  const short = !unwritten && closing?.heading === "";
 
   const back = <a className="article-back" href="/work/">← work</a>;
   const heading = <h1 className="paper-title font-serif"><span>{title}</span></h1>;
   const byline = (
     <p className="font-mono text-xs tracking-tight text-[#555550]">
       {draft && <span className="mr-3">[draft]</span>}
-      {role} {role && year && <span className="mx-2 text-ink-soft">/</span>} {year}
+      {!short && role && <>{role} {year && <span className="mx-2 text-ink-soft">/</span>}</>} {year}
     </p>
   );
   const outside = links.length > 0 && (
@@ -69,20 +70,20 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
           <div className="mt-6">{byline}</div>
         </div>
         <div className="grid max-w-[28rem] gap-5">
-          <p className="text-[clamp(18px,1.55vw,23px)] leading-[1.4] tracking-[-0.025em] text-balance">{summary}</p>
+          {!short && <p className="text-[clamp(18px,1.55vw,23px)] leading-[1.4] tracking-[-0.025em] text-balance">{summary}</p>}
           {outside}
         </div>
       </header>
       {stage}
       <ProjectGallery {...{ hero, frames, title, demo, lead, closing }}>
-        <dl className="mt-6 grid grid-cols-[1fr_auto] gap-4 py-6 sm:grid-cols-[1fr_2.5fr_1fr] max-sm:[&>div:nth-child(2)]:order-last max-sm:[&>div:nth-child(2)]:col-span-full">
+        {!short && <dl className="mt-6 grid grid-cols-[1fr_auto] gap-4 py-6 sm:grid-cols-[1fr_2.5fr_1fr] max-sm:[&>div:nth-child(2)]:order-last max-sm:[&>div:nth-child(2)]:col-span-full">
           {Object.entries(details).map(([label, value]) => (
             <div key={label}>
               <dt className="font-mono text-[10px] tracking-[0.16em] text-[#555550] uppercase">{label}</dt>
               <dd className="mt-2 text-[13px] leading-snug text-pretty sm:text-[15px]">{value}</dd>
             </div>
           ))}
-        </dl>
+        </dl>}
       </ProjectGallery>
     </article>
   );

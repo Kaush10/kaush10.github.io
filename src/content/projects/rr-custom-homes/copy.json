@@ -1,31 +1,13 @@
 {
   "title": "R&R Custom Homes",
   "summary": "Custom website, Sanity gallery, Shortlist drawer, and printable Project Brief Builder for an Oklahoma home builder.",
-  "lead": "People browsing custom homes usually bounce between two modes: walking through one house room by room, or comparing kitchens and living spaces across different builds. I designed and engineered the site around that workflow without asking the builder to maintain duplicate photo sets.",
-  "frames": [
-    {
-      "heading": "One photo tag, two views, and Shortlist",
-      "caption": "Filter completed homes by room or neighborhood from one Sanity schema.",
-      "paragraphs": [
-        "In Sanity Studio, the builder tags each photograph once with a room and a house, and the house record supplies the neighborhood. That single relationship powers both room filters and neighborhood tours, while a single checkbox promotes a photo to the homepage.",
-        "As visitors browse completed homes and available lots, they can save favorites into a persistent Shortlist drawer to compare options side by side instead of losing links across tabs."
-      ]
-    },
-    {
-      "heading": "One-page Project Brief Builder",
-      "caption": "The /brief builder turns rough preferences and shortlisted lots into a printable one-page sheet.",
-      "paragraphs": [
-        "Some prospective clients arrive with full blueprints and land. Others only know their rough square footage and favorite rooms. I built the Project Brief Builder at /brief so people can mark what they know, leave the rest open, and watch a clean one-page brief update live beside the form.",
-        "They can print or copy the sheet for themselves, or carry it straight into /contact, which prefills the inquiry form along with their Shortlist without auto-submitting anything until they review and send it through Resend."
-      ]
-    },
-    {
-      "heading": "Redesigned process and zero-CLS polish",
-      "caption": "Architectural elevation line drawings anchor each phase on the redesigned /process page.",
-      "paragraphs": [
-        "On /process, I paired custom architectural elevation drawings with each stage from discovery and budget planning through handover, giving visitors a concrete picture of how a build unfolds.",
-        "On the engineering side, I tightened image sizing, typography loading, and layout reservations across desktop and mobile to eliminate cumulative layout shift, verifying every route with automated Playwright checks."
-      ]
-    }
-  ]
+  "lead": "I designed and built the site for R&R Custom Homes so buyers can compare kitchens across houses, then walk through the rest of one home. The Gallery and Neighborhood views read from the same catalog, so the builder uploads and tags each photo once.",
+  "frames": [],
+  "closing": {
+    "heading": "",
+    "paragraphs": [
+      "Sold listings leave the public page entirely. For finished homes in the gallery, I show the city and neighborhood, never the street address, because someone lives there now. The shortlist holds three homes by saving only their links, so prices stay current and any sold home drops off.",
+      "Some buyers arrive with land and architectural plans, while others only know their budget and which rooms matter. I built a one-page brief where they can mark what they know, leave the rest open, and print it before calling the builder."
+    ]
+  }
 }

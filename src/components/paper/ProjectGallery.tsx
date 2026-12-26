@@ -12,6 +12,15 @@ type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "d
 const number = (n: number) => String(n).padStart(2, "0");
 const viewport = { once: true, amount: 0.08 };
 
+function inline(text: string) {
+  return text.split(/(`[^`]+`|\[[^\]]+\]\(\/work\/[a-z0-9/-]+\))/g).map((part, i) => {
+    if (i % 2 === 0) return part;
+    if (part.startsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
+    const [label, href] = part.slice(1, -1).split("](");
+    return <a key={i} className="underline" href={href}>{label}</a>;
+  });
+}
+
 function Clip({ video, image, alt }: ProductScreen) {
   const player = useRef<HTMLVideoElement>(null);
   useViewportVideo(player);
@@ -30,6 +39,7 @@ function panOffset(start: number, direction: number, visible: number, total: num
 export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwritten, children }: Props) {
   const { scrollYProgress } = useScroll();
   const screens = hero ? [{ ...hero, caption: title }, ...frames] : frames;
+  const leadFirst = demo || closing?.heading === "";
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const indexRef = useRef<number | null>(null);
@@ -106,7 +116,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
         type="button"
         aria-haspopup="dialog"
         aria-label={`Inspect ${title} screen ${position + 1}: ${alt}`}
-        className="plate block w-full cursor-zoom-in overflow-hidden border border-ink/20"
+        className={`plate block w-full cursor-zoom-in overflow-hidden ${image.height > image.width ? "portrait" : "border border-ink/20"}`}
         viewport={viewport}
         onViewportEnter={(entry) => entry?.target.classList.add("revealed")}
         onClick={(event) => {
@@ -136,26 +146,28 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
   const article = (
     <>
       <motion.div aria-hidden className="reading-line" style={{ scaleX: scrollYProgress }} />
-      {!demo && (hero ? plate(hero, 0) : <DraftCover />)}
-      <motion.div
+      {!leadFirst && (hero ? plate(hero, 0) : <DraftCover />)}
+      {children && <motion.div
         className="spec-strip paper-rule"
         viewport={viewport}
         onViewportEnter={(entry) => entry?.target.classList.add("revealed")}
       >
         {children}
-      </motion.div>
-      {lead && <p className="article-lead">{lead}</p>}
-      {demo && hero && plate(hero, 0)}
+      </motion.div>}
+      {lead?.split("\n\n").map((text, i) => (
+        <p key={i} className={i ? "chapter-copy" : "article-lead"}>{inline(text)}</p>
+      ))}
+      {leadFirst && hero && plate(hero, 0)}
       {[...frames, ...(closing ? [closing] : [])].map((section, i) => (
-        <section className="chapter" key={section.heading}>
+        <section className="chapter" key={i}>
           <motion.div
             className="chapter-copy"
             viewport={viewport}
             onViewportEnter={entry => entry?.target.classList.add("revealed")}
           >
-            <h2><span aria-hidden>{number(i + 1)} / </span>{section.heading}</h2>
+            {section.heading && <h2><span aria-hidden>{number(i + 1)} / </span>{section.heading}</h2>}
             <div className="space-y-5">
-              {section.paragraphs.map(text => <p key={text}>{text}</p>)}
+              {section.paragraphs.map(text => <p key={text}>{inline(text)}</p>)}
             </div>
           </motion.div>
           {frames[i] && (

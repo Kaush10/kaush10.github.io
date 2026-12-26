@@ -1,30 +1,20 @@
 {
   "title": "Ridu Station",
   "summary": "A native iPhone and Apple Watch tracker for Zenless Zone Zero built in SwiftUI.",
-  "lead": "I used to open Zenless Zone Zero just to check my Battery Charge and do cap math in my head. Now Ridu Station puts the exact time to full, HoYoLAB daily check-in, and Inter-Knot Pass tracking on Today right after the opening visor film clears.",
+  "lead": "I built Ridu Station because I kept opening Zenless Zone Zero just to check when my Battery Charge would fill. Swipe down on Today and it shows 182 of 240, full at 3:29 PM. These are demo numbers.",
   "frames": [
     {
-      "heading": "Top Drawer and Drive Disc builds",
-      "caption": "Six graded Drive Disc slots for Yixuan and Remielle, with set bonuses and effective substat rolls.",
+      "heading": "",
+      "caption": "Yixuan's slot 4 Yunkui Tales disc has an SSS grade and 48% CRIT DMG.",
       "paragraphs": [
-        "Most of the daily signal lives in a three-detent Top Drawer with a segmented LCD drum at the top of the phone. Pull down once for Battery status and rituals, and again for activity history. Today's main chart tracks the Inter-Knot Pass across 29 daily cycling tickets.",
-        "In Agents, the Drive Disc screen places all six graded slots around the equipped W-Engine above the active set bonuses. Yixuan runs four-piece Yunkui Tales with two-piece Branch & Blade Song, and Remielle runs four-piece Feathered Fate with two-piece Freedom Blues. Tap any disc to see its effective substat rolls and remaining headroom."
-      ]
-    },
-    {
-      "heading": "Actionable build grading",
-      "caption": "Codex shelves for W-Engines, Drive Discs, Bangboos, and Agents, with the Qingming Birdcage W-Engine detail.",
-      "paragraphs": [
-        "A bare SSS letter grade never tells you what to farm next. Under the score, Ridu Station isolates the weakest Drive Disc and flags where its substat rolls actually landed, like three wasted rolls into flat HP.",
-        "Next to character builds, the Codex keeps W-Engines, Drive Disc sets, Bangboos, and Agents in searchable shelves with your owned counts at the top. Open a W-Engine like Qingming Birdcage to check its base stats, which agent has it equipped, and its passive scaling from R1 to R5."
+        "A bare SSS grade never tells you what to farm next. I can tap Yixuan's slot 4 disc to see which rolls earned that grade, with useful CRIT Rate bars in green and two flat HP rolls in gray. A small dot marks the weakest slot, which is slot 5 on this Yixuan."
       ]
     }
   ],
   "closing": {
-    "heading": "Native on iPhone and Watch",
+    "heading": "",
     "paragraphs": [
-      "I built the app natively in SwiftUI, WidgetKit, and watchOS so everything stays local on device. Your HoYoLAB session never leaves the iPhone Keychain, and both widgets and the Apple Watch companion read the latest synced snapshot and timestamp.",
-      "Live Activities stay quiet until they matter. A Battery Charge Live Activity only appears during the final four hours before cap."
+      "There's no Ridu Station server. Your iPhone keeps session cookies in its Keychain and sends them only to HoYoLAB and HoYoverse. You can look up all 106 W-Engines and 32 disc sets in the Codex without signing in at all."
     ]
   }
 }

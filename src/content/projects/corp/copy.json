@@ -1,31 +1,14 @@
 {
   "title": "Corp",
   "summary": "A multi-agent workspace I built to run coding agents, track tickets, and stage verified releases.",
-  "lead": "When I built Corp, I was running multiple coding agents in parallel and kept losing track of which one was blocked on a decision. Now puts every agent seat, the recent Heartbeat, and the exact questions waiting on me on one screen.",
-  "frames": [
-    {
-      "heading": "Watching an agent debug",
-      "caption": "In the recorded demo, Mara adds a 120-entry notebook to reproduce a scroll bug.",
-      "paragraphs": [
-        "Instead of hiding agent work behind a spinner, every thread logs files read, edits made, helper spawns, and test failures in order. In this sample run, Mara reproduces a bug where reopening a long notebook jumps from entry 84 back to entry 1 because only the first 50 rows had loaded.",
-        "Keeping that trace readable meant I could step in when an assumption drifted, rather than reviewing a huge diff blind at the end."
-      ]
-    },
-    {
-      "heading": "Tickets and handoffs",
-      "caption": "Work pins blocked decisions above active agent builds.",
-      "paragraphs": [
-        "Agents lose context fast across handoffs unless the ticket carries the whole contract. Every item on the Work board stores the original ask, current owner, and verification receipts so a second agent can pick up cleanly.",
-        "The top of the board separates Needs you from Building, so quick product calls never stall behind long test runs."
-      ]
-    },
-    {
-      "heading": "Staged releases and where my workflow went",
-      "caption": "A candidate build runs 118 checks beside the version serving traffic.",
-      "paragraphs": [
-        "Passing unit tests is not the same as shipping cleanly. Releases stages each candidate build through build, tests, browser verification, restart, and live health checks right next to the commit currently serving traffic.",
-        "The interactive recorded show above runs the real Corp UI with a seeded 12-agent roster, so you can click through tabs, reply in threads, or answer a Needs you prompt. I have since migrated my agentic workflow into an agent + bot partner setup with OpenBot and T3 Code."
-      ]
-    }
-  ]
+  "lead": "I was running several coding agents at once and kept losing track of which one needed me. So I built Corp, one place where they pick up work and report back. Questions I need to answer sit above the jobs still running. This demo replays recorded work.",
+  "frames": [],
+  "closing": {
+    "heading": "",
+    "paragraphs": [
+      "Four versions broke between October 10 and October 14. In the third, 86% of 2,636 agent messages were about proving work to each other, and 18 finished requests never reached me. Over 2.5 days, agents made 1,065 edits to company paperwork and 299 to app screens.",
+      "I moved the routing into plain code and added a check for commands waiting for approval. After three minutes, Corp checks for one active run whose latest request is still waiting, checks once more before stopping it, and never says yes for me.",
+      "Even after the rebuild, my agents gave the Mail screen about 15 design passes. Open Releases in the [live demo](/work/corp/demo/) to see recorded work replayed with shorter waits."
+    ]
+  }
 }

@@ -69,23 +69,8 @@
   position: relative;
   flex: none;
   width: clamp(266px, 33svh, 350px);
-  padding: 9px;
-  border-radius: 16% / 7.6%;
-  background: #050505;
-  box-shadow: inset 0 0 0 1px #494846, 0 0 0 1px #aaa9a5, 0 0 0 3px #51514c,
-    0 2px 0 3px #090907, 0 12px 18px #0009, 8px 34px 55px #0007;
+  filter: drop-shadow(8px 34px 28px #0007);
 }
-.ridu-phone::after, .ridu-phone::before {
-  content: "";
-  position: absolute;
-  top: 28%;
-  right: -5px;
-  width: 2px;
-  height: 11%;
-  border-radius: 2px;
-  background: linear-gradient(#a9a8a3, #585956 80%, #282925);
-}
-.ridu-phone::before { left: -5px; top: 23%; height: 7%; box-shadow: 0 53px #6c6c69; }
 .ridu-phone button {
   display: block;
   width: 100%;
@@ -95,8 +80,7 @@
 }
 .ridu-phone video {
   width: 100%;
-  aspect-ratio: 920/2000;
-  object-fit: cover;
+  aspect-ratio: 786/1632;
 }
 .ridu-phone p {
   position: absolute;
@@ -165,7 +149,7 @@ html:has(.ridu-player[data-expanded=true]) { overflow: hidden; }
   .ridu-chapters {
     display: grid;
     width: min(100%, 420px);
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
   }
   .ridu-chapters button { padding: 4px; font-size: 13px; line-height: 1.2; justify-content: center; height: 44px; }
   .ridu-chapters span { display: none; }

@@ -112,10 +112,10 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
     const { page, at, chapters, slider } = await ridu(t, { reduced: true });
     assert.equal(await chapters.evaluateAll(items => items.filter(item => item.tabIndex === 0).length), 1);
     await chapters.first().press("ArrowDown");
-    await at(4.2);
+    await at(5);
     assert.ok(await focused(chapters.nth(1)));
     assert.equal(await chapters.nth(1).getAttribute("aria-current"), "step");
-    for (const [key, index, seconds] of [["End", 8, 52.8], ["ArrowDown", 0, 0], ["ArrowUp", 8, 52.8], ["Home", 0, 0]]) {
+    for (const [key, index, seconds] of [["End", 3, 15], ["ArrowDown", 0, 0], ["ArrowUp", 3, 15], ["Home", 0, 0]]) {
       await page.keyboard.press(key);
       await at(seconds);
       assert.ok(await focused(chapters.nth(index)), key);
@@ -128,8 +128,8 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
 
   test("the scrubber steps by a second, pages by chapter and plays from the space bar", async t => {
     const { page, at, slider } = await ridu(t, { reduced: true });
-    for (const [key, seconds] of [["ArrowRight", 1], ["ArrowUp", 2], ["ArrowLeft", 1], ["PageUp", 4.2], ["PageUp", 10.4],
-      ["PageDown", 4.2], ["End", 59.4], ["ArrowRight", 59.4], ["Home", 0], ["ArrowDown", 0]]) {
+    for (const [key, seconds] of [["ArrowRight", 1], ["ArrowUp", 2], ["ArrowLeft", 1], ["PageUp", 5], ["PageUp", 10],
+      ["PageDown", 5], ["End", 20], ["ArrowRight", 20], ["Home", 0], ["ArrowDown", 0]]) {
       await slider.press(key);
       await at(seconds);
       assert.equal(Number(await slider.inputValue()), seconds, key);
@@ -144,11 +144,11 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
     let deliver;
     const held = new Promise(done => { deliver = done; });
     const { page, stage, at, chapters } = await ridu(t, { reduced: true, copies: route => held.then(() => route.fallback()) });
-    await chapters.nth(5).click();
+    await chapters.nth(2).click();
     await stage.locator("[aria-busy=true]").waitFor();
     await stage.getByText("Loading").waitFor();
     deliver();
-    await at(37.5);
+    await at(10);
     await page.waitForFunction(() => !document.querySelector("#demo [aria-busy=true]"));
     assert.equal(await stage.getByText("Loading").count(), 0);
   });
@@ -157,18 +157,18 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
     let online = false;
     const { page, stage, chapters } = await ridu(t, { reduced: true, copies: route => online ? route.fallback() : route.abort() });
     const height = await stage.evaluate(el => el.offsetHeight);
-    await chapters.nth(5).press("Enter");
+    await chapters.nth(2).press("Enter");
     await stage.getByRole("alert").waitFor();
-    assert.ok(await focused(chapters.nth(5)));
+    assert.ok(await focused(chapters.nth(2)));
     assert.equal(await stage.evaluate(el => el.offsetHeight), height);
     online = true;
     await stage.getByRole("button", { name: "Retry", exact: true }).press("Enter");
     await page.waitForFunction(() => {
       const v = document.querySelector("#demo video");
-      return !v.paused && v.currentTime > 37.5;
+      return !v.paused && v.currentTime > 10;
     });
     assert.equal(await stage.getByRole("alert").count(), 0);
-    assert.equal(await chapters.nth(5).getAttribute("aria-current"), "step");
+    assert.equal(await chapters.nth(2).getAttribute("aria-current"), "step");
   });
 });
 
@@ -207,7 +207,7 @@ describe("Wirt Dash preview", { concurrency: 2 }, () => {
   });
 });
 
-for (const [slug, screens] of [["nightline-90", 5], ["cyberworlds", 5], ["fuhdev", 4]]) {
+for (const [slug, screens] of [["nightline-90", 2], ["cyberworlds", 5], ["fuhdev", 4]]) {
   test(`${slug} opens the game and source from a ${screens}-screen article`, async t => {
     const page = await open(t, `/work/${slug}/`);
     const article = page.locator("article");
@@ -449,8 +449,8 @@ describe("Project index", { concurrency: 2 }, () => {
 });
 
 describe("Inspector", { concurrency: 2 }, () => {
-  async function inspect(t, options) {
-    const page = await open(t, "/work/vinskal/", options);
+  async function inspect(t, options, slug = "vinskal") {
+    const page = await open(t, `/work/${slug}/`, options);
     const requests = [];
     page.on("request", request => requests.push(request.url()));
     await page.locator(".plate").first().click();
@@ -471,10 +471,10 @@ describe("Inspector", { concurrency: 2 }, () => {
       await touch("touchEnd");
     }
     await swipe(300, 120);
-    await page.waitForFunction(el => el.textContent === "02 / 04", await count.elementHandle());
+    await page.waitForFunction(el => el.textContent === "02 / 02", await count.elementHandle());
     // Chrome must not read this one as its own back gesture, nor lose the tap that follows.
     await swipe(100, 280);
-    await page.waitForFunction(el => el.textContent === "01 / 04", await count.elementHandle());
+    await page.waitForFunction(el => el.textContent === "01 / 02", await count.elementHandle());
     await dialog.getByRole("button", { name: "1:1" }).tap();
     const fit = dialog.getByRole("button", { name: "Fit" });
     await fit.waitFor();
@@ -489,14 +489,14 @@ describe("Inspector", { concurrency: 2 }, () => {
     await page.waitForFunction(() => visualViewport.scale > 1.5);
     await swipe(300, 120);
     await page.waitForTimeout(200);
-    assert.equal(await count.innerText(), "01 / 04");
+    assert.equal(await count.innerText(), "01 / 02");
     assert.ok(await dialog.evaluate(el => el.open));
   });
 
   test("the next screen loads before it is asked for and slides from its own side", async t => {
-    const { page, dialog } = await inspect(t);
+    const { page, dialog } = await inspect(t, {}, "cyberworlds");
     const next = await page.locator(".plate img").nth(1).evaluate(img => new URL(img.getAttribute("src"), location.href).href);
-    const last = await page.locator(".plate img").nth(3).evaluate(img => new URL(img.getAttribute("src"), location.href).href);
+    const last = await page.locator(".plate img").last().evaluate(img => new URL(img.getAttribute("src"), location.href).href);
     await page.waitForFunction(urls => urls.every(url => performance.getEntriesByName(url).length), [next, last]);
     const entry = () => dialog.locator(".inspector-view").evaluate(el => {
       const [slide] = el.getAnimations();
@@ -516,7 +516,7 @@ describe("Inspector", { concurrency: 2 }, () => {
   test("reduced motion changes screens without an animation", async t => {
     const { page, count } = await inspect(t, { reduced: true });
     await page.keyboard.press("ArrowRight");
-    assert.equal(await count.innerText(), "02 / 04");
+    assert.equal(await count.innerText(), "02 / 02");
     assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
   });
 });
@@ -543,10 +543,15 @@ test("using a stage and the inspector leaves the article's words alone", async t
     const page = await open(t, `/work/${slug}/`);
     const prose = () => page.locator(".article-header, .article-lead, .chapter-copy, figcaption").allTextContents();
     const words = await prose();
-    const { title, summary, lead, frames } = copy[slug];
+    const { title, summary, lead, frames, closing } = copy[slug];
     const written = !routeDefaults("project:" + slug).unwritten;
-    for (const text of [title, summary, ...frames.map(f => f.caption)]) assert.ok(words.join("\n").includes(text), text);
-    for (const text of [lead, ...frames.flatMap(f => [f.heading, ...f.paragraphs])]) assert.equal(words.join("\n").includes(text), written, text);
+    assert.equal(await page.locator('meta[name="description"]').getAttribute("content"), summary);
+    if (!written || closing?.heading !== "") assert.ok(words.join("\n").includes(summary), summary);
+    for (const text of [title, ...frames.map(f => f.caption)]) assert.ok(words.join("\n").includes(text), text);
+    const sections = closing ? [...frames, closing] : frames;
+    for (const text of [...lead.split("\n\n"), ...sections.flatMap(f => [f.heading, ...f.paragraphs])].filter(Boolean)) {
+      assert.equal(words.join("\n").includes(text), written, text);
+    }
     for (const button of await page.locator("#demo button").all()) await button.click();
     await page.keyboard.press("Escape");
     // The article stays inert until the stage has left fullscreen.
