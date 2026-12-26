@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
-import { chromium } from "playwright-core";
 import ts from "typescript";
+import { launchChrome } from "./launch-chrome.mjs";
 
 // Mount the component in a real dialog without building the site or loading project images.
 const source = readFileSync(new URL("../src/components/paper/ProjectGallery.tsx", import.meta.url), "utf8");
@@ -48,7 +48,7 @@ const runtime = `
 
 let browser;
 before(async () => {
-  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" });
+  browser = await launchChrome();
 });
 after(() => browser?.close());
 

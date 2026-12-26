@@ -131,16 +131,8 @@ describe("timeline-motion lightAt", () => {
 });
 
 describe("PageFrame FrameRule", () => {
-  const rule = (props) => renderToStaticMarkup(createElement(FrameRule, { index: "00", label: "about", ...props }));
-
-  it("makes the hero's label the page heading, readable by everyone", () => {
-    const [heading] = rule({ heading: true }).match(/<h1[^>]*>about<\/h1>/);
-    assert.doesNotMatch(heading, /aria-hidden/);
-  });
-
-  it("keeps every other rule decorative", () => {
-    const html = rule({});
-    assert.doesNotMatch(html, /<h1/);
+  it("is decorative", () => {
+    const html = renderToStaticMarkup(createElement(FrameRule, { index: "00", label: "about" }));
     assert.match(html, /<div aria-hidden="true"[^>]*>about<\/div>/);
   });
 });

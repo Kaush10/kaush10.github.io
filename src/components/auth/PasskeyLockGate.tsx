@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { HomeMark } from "@/components/HomeMark";
 import { request, savedToken, signIn, verifySession, type Locks } from "@/lib/site-auth";
 import { siteApi } from "@/lib/world-data";
 import styles from "./gate.module.css";
@@ -53,7 +54,7 @@ function Gate({ children, route, title, defaultLocked }: Props) {
   if (state === "checking" && !defaultLocked) return <div role="status" className={styles.checking}>Checking access…</div>;
 
   return <div className={styles.screen}>
-    <a href="/">← horizon</a>
+    <HomeMark className={styles.home} />
     <div className={styles.door}>
       <svg width="36" height="42" viewBox="0 0 36 42" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
         <path d="M9 18v-6a9 9 0 0 1 18 0v6" />

@@ -1,28 +1,15 @@
-import { ProjectCover } from "@/components/paper/LiveStages";
-import { useEffect, useRef, useState } from "react";
+import { ProjectCover, useWarmImages } from "@/components/paper/LiveStages";
+import { useScrollEdges } from "@/components/useScrollEdges";
+import { useRef, useState } from "react";
 import type { Preview } from "@/content/previews";
 
 export function PreviewStrip({ previews }: { previews: Preview[] }) {
   const list = useRef<HTMLUListElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: false });
+  const edges = useScrollEdges(list, "x");
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
 
-  useEffect(() => {
-    const row = list.current!;
-    const measure = () => {
-      const start = row.scrollLeft <= 1;
-      const end = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
-      setEdges((old) => (old.start === start && old.end === end ? old : { start, end }));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    row.addEventListener("scroll", measure);
-    return () => {
-      observer.disconnect();
-      row.removeEventListener("scroll", measure);
-    };
-  }, []);
+  useWarmImages(list);
 
   function advance(direction: number) {
     const [first, next] = list.current!.children;
@@ -55,7 +42,7 @@ export function PreviewStrip({ previews }: { previews: Preview[] }) {
               }}
               onBlur={() => setFocused(undefined)}
             >
-              <ProjectCover slug={slug} active={slug === (hovered ?? focused)} eager={false} />
+              <ProjectCover slug={slug} active={slug === (hovered ?? focused)} />
               <span className="preview-caption">
                 <span>{title}</span> <span aria-hidden>→</span>
               </span>

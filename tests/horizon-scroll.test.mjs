@@ -13,7 +13,15 @@ const { ActEngine } = await import(`data:text/javascript,${encodeURIComponent(ou
 
 const LENGTH = 1350;
 const QUIET_MS = 90;
-const CLOCKS = { steady: () => 16, uneven: (i) => [7, 31, 12, 48, 16, 9, 22][i % 7] };
+const CLOCKS = {
+  steady: () => 16,
+  uneven: (i) => [7, 31, 12, 48, 16, 9, 22][i % 7],
+  bunched: (i) => [1, 32, 1, 1, 46][i % 5],
+};
+
+// An act has been shown if the picture stayed this near it for this long.
+const SHOWN_FRAMES = 12;
+const shown = (path, act) => path.filter((at) => Math.abs(at - act) < 0.1).length;
 
 // One wheel delta per frame. Zero is a frame with no event.
 const flick = [2, 8, 20, 45, 65, 54, 42, 36, 33, 28, 25, 18, 13, 9, 6, 5, 4, 3, 2, 2];
@@ -24,7 +32,6 @@ const up = (deltas) => deltas.map((d) => -d);
 
 function visitor(act, clock) {
   const engine = new ActEngine(LENGTH, act * LENGTH);
-  let scroll = act * LENGTH;
   let time = 0;
   let lastEvent = -Infinity;
   let gesture = false;
@@ -37,16 +44,15 @@ function visitor(act, clock) {
         const elapsed = clock(i);
         time += elapsed;
         if (delta) {
-          engine.wheel(time);
+          engine.wheel(delta, time);
           gesture = true;
           lastEvent = time;
-          scroll = Math.min(2 * LENGTH, Math.max(0, scroll + delta));
-          engine.scrolled(scroll, time);
         } else if (gesture && time - lastEvent >= QUIET_MS) {
           gesture = false;
-          scroll = engine.rest();
+          engine.rest();
         }
-        engine.step(elapsed / 1000);
+        // As the page does, a slow frame is caught up over the next few.
+        engine.step(Math.min(1 / 30, elapsed / 1000));
         path.push(engine.at);
       });
       return this;
@@ -142,16 +148,15 @@ for (const [name, from, drag, to, stopped = 0] of swipes) {
   test(`${name} lands on act ${to + 1}`, () => {
     for (const [clock, tick] of Object.entries(CLOCKS)) {
       const engine = new ActEngine(PHONE, from * PHONE);
-      let y = from * PHONE;
       let time = 1000;
       engine.hold(time);
       drag.forEach((by, i) => {
-        y = Math.min(2 * PHONE, Math.max(0, y - by));
         time += Math.min(tick(i), 40);
-        assert.equal(engine.drag(-by, time), Math.round(y), "the scroll left the finger");
+        engine.drag(-by, time);
         engine.step(1 / 60);
       });
-      assert.equal(engine.release(time + stopped), to * PHONE, clock);
+      engine.release(time + stopped);
+      assert.equal(engine.scroll, to * PHONE, clock);
       while (engine.step(1 / 60));
       assert.equal(engine.at, to, clock);
     }
@@ -160,25 +165,97 @@ for (const [name, from, drag, to, stopped = 0] of swipes) {
 
 test("a second swipe before the first has landed goes on to the next act, from where the picture is", () => {
   const engine = new ActEngine(PHONE, 0);
-  const swipe = () => {
+  const swipe = (px) => {
     const before = engine.at;
     engine.hold(0);
     assert.equal(engine.goal, before, "the picture jumped to the finger");
-    engine.drag(200, 100);
+    engine.drag(px, 100);
     engine.step(1 / 60);
-    return engine.release(100);
+    engine.release(100);
   };
-  assert.equal(swipe(), PHONE);
+  swipe(200);
+  assert.equal(engine.scroll, PHONE);
   engine.step(1 / 60);
   assert.ok(engine.at < 0.5);
-  assert.equal(swipe(), 2 * PHONE);
+  swipe(700);
+  assert.ok(engine.at < 1.001, "the finger dragged the picture past an act it hadn't shown");
+  const path = [engine.at];
+  while (engine.step(1 / 60)) path.push(engine.at);
+  assert.equal(engine.at, 2);
+  assert.equal(engine.scroll, 2 * PHONE);
+  assert.ok(shown(path, 1) >= SHOWN_FRAMES, `act 2 showed for ${shown(path, 1)} frames`);
+});
+
+test("swipes on and back in quick turn each count once, however far the picture is behind", () => {
+  // How many frames each move of a swipe gets, on and back.
+  for (const frames of [[1, 1], [0, 2], [2, 0]]) {
+    for (const wait of [1, 2, 4, 8, 16, 40]) {
+      const engine = new ActEngine(PHONE, PHONE);
+      const run = (count) => { for (let i = 0; i < count; i++) engine.step(1 / 60); };
+      for (let i = 0; i < 10; i++) {
+        engine.hold(0);
+        for (const px of [200, 300]) {
+          engine.drag(i % 2 ? -px : px, 100);
+          run(frames[i % 2]);
+        }
+        engine.release(100);
+        run(wait);
+      }
+      run(300);
+      assert.equal(engine.at, 1, `${frames} frames a move, ${wait} between swipes`);
+    }
+  }
+});
+
+// However hard, long or often someone pushes, no act goes by unseen and none is lost.
+const slam = hard.map((d) => d * 3);
+const spin = (notches, px) => Array(notches).fill(px);
+const storms = [
+  ["a slam three times as hard", 0, slam, 1],
+  ["a slam back up", 2, up(slam), 1],
+  ["two slams back to back", 0, [...slam, ...slam], 2],
+  ["two slams back up", 2, up([...slam, ...slam]), 0],
+  ["six bursts, a breath apart", 0, Array(6).fill([...spin(6, 200), ...pause(130)]).flat(), 2],
+  ["a wheel left spinning", 0, spin(120, 120), 2],
+  ["a wheel left spinning back", 2, spin(120, -120), 0],
+  ["a slam, then a slam back", 0, [...slam, ...up(slam)], 0],
+  ["a slam against the end, then a flick back", 2, [...slam, ...up(flick)], 1],
+  ["a slam against the end, then a few notches back", 2, [...slam, 0, 0, ...spin(8, -120)], 1],
+];
+for (const [name, from, deltas, to] of storms) {
+  test(`${name} shows every act on its way to act ${to + 1}`, () => {
+    for (const [clock, tick] of Object.entries(CLOCKS)) {
+      const { engine, path } = visitor(from, tick).replay([...deltas, ...pause(3000)]);
+      assert.equal(engine.at, to, clock);
+      const jumps = path.slice(1).map((at, i) => Math.abs(at - path[i]));
+      assert.ok(Math.max(...jumps) < 0.2, `${clock}: jumped ${Math.max(...jumps)} acts in a frame`);
+      if (Math.abs(to - from) === 2) assert.ok(shown(path, 1) >= SHOWN_FRAMES, `${clock}: act 2 showed for ${shown(path, 1)} frames`);
+    }
+  });
+}
+
+test("no flurry of pushes and turns leaves the picture between two acts, or out of reach", () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    let n = seed;
+    const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    const storm = Array.from({ length: 200 }, () => (random() < 0.3 ? 0 : Math.round((random() - 0.5) * 900)));
+    const { engine } = visitor(seed % 3, CLOCKS.uneven).replay([...storm, ...pause(3000)]);
+    assert.ok([0, 1, 2].includes(engine.at), `storm ${seed} left it at ${engine.at}`);
+    const back = engine.at > 0 ? -1 : 1;
+    engine.wheel(back * 100, 1e6);
+    engine.rest();
+    while (engine.step(1 / 60));
+    assert.equal(engine.scroll, engine.at * LENGTH);
+    assert.ok([0, 1, 2].includes(engine.at));
+    assert.ok(engine.at === engine.landing, `storm ${seed} no longer answers`);
+  }
 });
 
 test("nothing the browser scrolls can move the picture out from under a finger", () => {
   const engine = new ActEngine(PHONE, 0);
   engine.hold(0);
   engine.drag(100, 16);
-  engine.scrolled(700, 20);
+  engine.scrolled(700);
   assert.equal(engine.goal, 100 / PHONE);
   engine.release(400);
   assert.equal(engine.landing, 1);
@@ -190,8 +267,9 @@ for (const shift of [-90, -40, 40, 90]) {
       const engine = new ActEngine(PHONE, 0);
       engine.goTo(act);
       while (engine.step(1 / 60));
-      engine.scrolled(Math.min(2 * PHONE, Math.max(0, act * PHONE + shift)), 1000);
-      assert.equal(engine.rest(), act * PHONE);
+      engine.scrolled(Math.min(2 * PHONE, Math.max(0, act * PHONE + shift)));
+      engine.rest();
+      assert.equal(engine.scroll, act * PHONE);
     }
   });
 }
@@ -213,12 +291,12 @@ for (const [place, to] of [[0.1, 0], [0.45, 0], [0.55, 1], [0.7, 1], [1.44, 1], 
     for (const from of [0, 1, 2]) {
       const engine = new ActEngine(LENGTH, from * LENGTH);
       engine.hold(0);
-      const scroll = engine.scrub(place);
+      engine.scrub(place);
       while (engine.step(1 / 60));
       const held = Math.min(2, Math.max(0, place));
       assert.equal(engine.at, held);
-      assert.equal(scroll, Math.round(held * LENGTH));
-      assert.equal(engine.letGo(), to * LENGTH);
+      engine.letGo();
+      assert.equal(engine.scroll, to * LENGTH);
       let past = 0;
       while (engine.step(1 / 60)) past = Math.max(past, (engine.at - to) * Math.sign(to - held));
       assert.equal(engine.at, to);
@@ -228,32 +306,25 @@ for (const [place, to] of [[0.1, 0], [0.45, 0], [0.55, 1], [0.7, 1], [1.44, 1], 
   });
 }
 
-test("a landing survives the browser rounding the scroll to device pixels", () => {
-  const engine = new ActEngine(LENGTH, 0);
-  const scroll = engine.goTo(1) + 0.4;
-  engine.placed(scroll);
-  engine.scrolled(scroll, 16);
-  assert.equal(engine.landing, 1);
-  while (engine.step(1 / 60));
-  assert.equal(engine.at, 1);
-});
-
 test("a scrollbar drag stays where it is left", () => {
   const engine = new ActEngine(LENGTH, 0);
-  engine.scrolled(0.3 * LENGTH, 0);
+  engine.scrolled(0.3 * LENGTH);
   while (engine.step(1 / 60));
   assert.equal(engine.at, 0.3);
 });
 
 for (const [px, to] of [[190, 1], [600, 1], [844, 1], [1000, 1], [1500, 2], [8, 0]]) {
   test(`a scroll to ${px}px before the page woke up lands on act ${to + 1}`, () => {
-    assert.equal(new ActEngine(844, px).rest(), to * 844);
+    const engine = new ActEngine(844, px);
+    engine.rest();
+    assert.equal(engine.scroll, to * 844);
   });
 }
 
 test("a resize keeps the place", () => {
   const engine = new ActEngine(LENGTH, LENGTH);
-  assert.equal(engine.resize(600), 600);
+  engine.resize(600);
+  assert.equal(engine.scroll, 600);
   assert.equal(engine.step(1 / 60), false);
 });
 
@@ -261,5 +332,6 @@ test("two quick key presses go two acts", () => {
   const engine = new ActEngine(LENGTH, 0);
   engine.goBy(1);
   engine.step(1 / 60);
-  assert.equal(engine.goBy(1), 2 * LENGTH);
+  engine.goBy(1);
+  assert.equal(engine.scroll, 2 * LENGTH);
 });

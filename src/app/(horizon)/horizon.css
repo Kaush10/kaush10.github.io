@@ -10,15 +10,15 @@
   --paper-ink: #f4f3ef;
   --paper-soft: #8e8d89;
   /* One margin for every edge. The act rail lives inside the right one, so
-     content can run right up to it. */
-  --m: clamp(20px, 2.85vw, 56px);
+     content can run right up to it. A phone on its side keeps clear of its
+     notch and corners. */
+  --m: max(clamp(20px, 2.85vw, 56px), env(safe-area-inset-left), env(safe-area-inset-right));
   /* The header sits in the band of night that hangs at the top of act 3. */
   --header: 6lvh;
   /* How far the scroll travels from one act to the next. A finger moves the
      scene one to one. A wheel gets more room, so an ordinary flick lands on
      the next act instead of flying past it. */
   --act: 100lvh;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (pointer: fine) {
   :root {
@@ -28,7 +28,13 @@
 
 html:has(.acts) {
   color-scheme: light;
+}
+/* What shows past the page is the scene's own colour at the bottom of the screen. */
+:is(html, body):has(.acts) {
   background: var(--bone);
+}
+:is(html, body):has([data-edge="bottom"][data-tone="night"]) {
+  background: var(--midnight);
 }
 
 /* No rubber-band at either end: on a Mac the overscroll bounce would drag the
@@ -38,7 +44,6 @@ html:has(.acts) {
 }
 
 body:has(.acts) {
-  background: var(--bone);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
 }
@@ -55,22 +60,56 @@ body:has(.acts) {
 
 .acts {
   position: relative;
-  height: calc(2 * var(--act) + 100dvh);
+  height: calc(2 * var(--act) + 100lvh);
 }
 /* The page moves the acts under a finger itself. A strip of its own scrolling
    has to be told again. */
-.acts[data-own-touch] :is(.stage, .previews) {
+.acts[data-own-touch] :is(.stage, .stage-edge, .previews) {
   touch-action: pan-x pinch-zoom;
 }
 /* Clipped, not hidden: focus must never scroll the stage itself.
-   The stage follows a phone's toolbar, but what is in it is measured in lvh
-   and svh, so nothing jumps or repaints when the toolbar slides away. Only
-   act 3's footer uses the room that frees. */
+   The stage is as tall as the screen without a phone's toolbar, so there is
+   always scene behind it as it slides away, and what is in the stage is
+   measured in lvh and svh, so nothing jumps. Only act 3's footer uses the room
+   that frees. */
 .stage {
   position: sticky;
   top: 0;
-  height: 100dvh;
+  height: 100lvh;
   overflow: clip;
+}
+
+/* For an iPhone's bars (see StageEdges). Any thinner, or behind the stage, and
+   Safari doesn't see it. */
+.stage-edge {
+  display: none;
+  position: fixed;
+  inset-inline: 0;
+  z-index: 4;
+  height: 8px;
+  background: var(--bone);
+}
+.stage-edge[data-tone="night"] {
+  background: var(--midnight);
+}
+.stage-edge[data-edge="top"] {
+  top: 0;
+}
+.stage-edge[data-edge="bottom"] {
+  bottom: 0;
+}
+@supports (-webkit-touch-callout: none) {
+  .stage-edge {
+    display: block;
+  }
+  /* In act 3 the sky over the rim is already blue. It comes out of the bar's night, not out from under it. */
+  .acts:has([data-edge="top"][data-tone="night"]) .horizon-header::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 30%;
+    z-index: -1;
+    background: linear-gradient(var(--midnight) 8px, transparent);
+  }
 }
 
 .horizon-light {
@@ -95,6 +134,8 @@ body:has(.acts) {
 }
 
 .horizon-header {
+  /* On a phone on its side the band of night is thinner than the face. */
+  --face: clamp(20px, calc(var(--header) - 3px), 32px);
   position: absolute;
   inset: 0 0 auto;
   z-index: 3;
@@ -107,28 +148,37 @@ body:has(.acts) {
   letter-spacing: -0.01em;
   white-space: nowrap;
 }
+.horizon-header > div {
+  /* The name goes first where there is no room for it beside the nav. */
+  display: flex;
+}
+@media (max-width: 429px) {
+  .horizon-header > div span {
+    display: none;
+  }
+}
 .horizon-header nav {
   --gap: min(10px, 2.6vw);
   display: flex;
   margin-right: calc(-1 * var(--gap));
 }
-.horizon-header a {
+.horizon-header nav a {
   position: relative;
   padding: 14px var(--gap);
   opacity: 0.72;
   transition: opacity 0.25s;
 }
-.horizon-header a + a::before {
+.horizon-header nav a + a::before {
   content: "·";
   position: absolute;
   left: 0;
   translate: -50%;
   opacity: 0.55;
 }
-.horizon-header a:is(:hover, :focus-visible) {
+.horizon-header nav a:is(:hover, :focus-visible) {
   opacity: 1;
 }
-.horizon-header a:focus-visible {
+.horizon-header nav a:focus-visible {
   outline-offset: -8px;
 }
 
@@ -145,38 +195,6 @@ body:has(.acts) {
   }
 }
 
-/* Below the rail, with light drawing down its hairline and draining out. */
-.scroll-cue {
-  position: absolute;
-  top: calc(100% + 26px);
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  translate: -50%;
-  font: 9px/1 var(--font-mono), monospace;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  writing-mode: vertical-rl;
-  pointer-events: none;
-}
-.scroll-cue::after {
-  content: "";
-  width: 1px;
-  height: 32px;
-  background: linear-gradient(currentColor, currentColor) top / 100% 0 no-repeat color-mix(in srgb, currentColor 36%, transparent);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .scroll-cue::after {
-    animation: horizon-cue 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-  }
-}
-@keyframes horizon-cue {
-  50% { background-position: top; background-size: 100% 100%; }
-  50.01% { background-position: bottom; background-size: 100% 100%; }
-  100% { background-position: bottom; background-size: 100% 0; }
-}
-
 /* One narrow column in the middle of the dark. */
 .act-two {
   position: absolute;
@@ -189,6 +207,7 @@ body:has(.acts) {
   gap: clamp(28px, 4.2svh, 44px);
   padding-inline: var(--m);
   pointer-events: none;
+  will-change: transform, opacity;
   color: var(--paper-ink);
 }
 .act-two .horizon-display {
@@ -276,9 +295,10 @@ body:has(.acts) {
 .act-three {
   position: absolute;
   z-index: 2;
-  inset: 42.5lvh 0 0;
+  inset: 42.5lvh 0 calc(100lvh - 100dvh);
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
+  will-change: transform, opacity;
   padding-bottom: max(var(--m), env(safe-area-inset-bottom));
 }
 
@@ -441,96 +461,9 @@ body:has(.acts) {
   background: #33302c;
 }
 
-/* The rail fills the right margin, so it can never cover content. */
 .act-rail {
-  position: absolute;
-  top: 50svh;
-  right: 0;
-  z-index: 3;
-  width: var(--m);
+  --rail: var(--m);
   height: clamp(88px, 13svh, 128px);
-  translate: 0 -50%;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-/* Somewhere to take hold: past both ends, and for a finger a little past the margin. */
-.act-rail::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -22px 0;
-}
-.act-rail::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 50%;
-  width: 1px;
-  translate: -50%;
-  background: currentColor;
-  opacity: 0.28;
-  transition: opacity 0.3s;
-}
-.act-rail button {
-  position: absolute;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 44px;
-  translate: 0 -50%;
-  cursor: pointer;
-}
-.act-rail button::before {
-  content: "";
-  width: 7px;
-  height: 1px;
-  background: currentColor;
-  opacity: 0.5;
-  transition: width 0.3s var(--ease), opacity 0.3s;
-}
-.act-rail button:is(:hover, :focus-visible)::before {
-  width: 15px;
-  opacity: 1;
-}
-.act-rail button:focus-visible {
-  outline-offset: -8px;
-}
-.act-pill {
-  position: absolute;
-  left: 50%;
-  pointer-events: none;
-}
-.act-rail[data-scrubbing],
-.act-rail[data-scrubbing] button {
-  cursor: grabbing;
-}
-.act-rail[data-scrubbing]::before {
-  opacity: 0.6;
-}
-.act-pill {
-  transition: scale 0.35s var(--ease);
-}
-.act-rail[data-scrubbing] .act-pill {
-  scale: 1.5;
-}
-@media (pointer: coarse) {
-  .act-rail::after,
-  .act-rail button {
-    left: -14px;
-  }
-  .act-rail button {
-    width: calc(100% + 14px);
-    padding-left: 14px;
-  }
-}
-.act-pill > span {
-  position: absolute;
-  display: block;
-  border-radius: 999px;
-  background: currentColor;
-  translate: -50% -50%;
 }
 
 @media (orientation: portrait) {

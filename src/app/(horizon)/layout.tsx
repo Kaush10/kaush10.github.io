@@ -13,6 +13,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#eeeeea",
   colorScheme: "light",
+  // The scene runs under a phone's notch and corners. What must stay clear of them says so with env().
+  viewportFit: "cover",
 };
 
 /** One document for `/` and `/about/`, so crossing between them never loads a page. */

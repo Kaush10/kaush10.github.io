@@ -14,13 +14,10 @@
   text-align: center;
   color-scheme: dark;
 }
-.screen a {
+.screen .home {
   position: absolute;
   left: clamp(22px, 4vw, 64px);
-  top: max(24px, env(safe-area-inset-top));
-  color: #bcb5ca;
-  font: 13px var(--font-geist-mono), monospace;
-  text-decoration: none;
+  top: max(22px, env(safe-area-inset-top));
 }
 .door {
   position: relative;
@@ -55,7 +52,7 @@
 .door button:disabled { opacity: .6; cursor: wait; }
 .door summary { font-size: 13px; color: #bfb5ce; padding: 16px 0; cursor: pointer; list-style: none; }
 .door summary::-webkit-details-marker { display: none; }
-.screen a:hover, .door summary:hover { color: white; }
+.door summary:hover { color: white; }
 .door form { display: flex; gap: 8px; }
 .door input { background: #090810; border: 1px solid #61566e; color: white; cursor: text; min-width: 0; margin: 0; font-size: 16px; }
 .door form button { margin: 0; width: auto; }

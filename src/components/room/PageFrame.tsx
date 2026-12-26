@@ -27,14 +27,11 @@ export function FrameRails() {
 export function FrameRule({
   index,
   label,
-  heading = false,
   position = "top",
   children,
 }: {
   index: string;
   label: string;
-  /** The label is the page's heading, rather than decoration. */
-  heading?: boolean;
   /** `top`: a header, 7.1% down the section. `bottom`: the closing rule, 7.1% up from its end. */
   position?: "top" | "bottom";
   children?: ReactNode;
@@ -42,7 +39,6 @@ export function FrameRule({
   const ref = useRef<HTMLDivElement>(null);
   const drawn = useInView(ref, { once: true });
   const place = position === "top" ? "top-[var(--frame-top)]" : "bottom-[var(--frame-top)]";
-  const Label = heading ? "h1" : "div";
 
   return (
     <div
@@ -54,9 +50,9 @@ export function FrameRule({
       <div aria-hidden className="frame-label left-3">
         {index}
       </div>
-      <Label aria-hidden={!heading || undefined} className="frame-label right-3">
+      <div aria-hidden className="frame-label right-3">
         {label}
-      </Label>
+      </div>
       {children && (
         <div aria-hidden className="frame-centre">
           {children}
@@ -66,18 +62,14 @@ export function FrameRule({
   );
 }
 
-/**
- * A dot for the centre of a rule. `lamp` is the hero's, which comes up with
- * the scene; `ring` is unlit; `solid` is the dim bookend to the hero's.
- */
-export function FrameDot({ variant }: { variant: "lamp" | "ring" | "solid" }) {
+/** A dot for the centre of a rule. `lamp` is the hero's, which comes up with the scene; `ring` is unlit. */
+export function FrameDot({ variant }: { variant: "lamp" | "ring" }) {
   return (
     <span
       className={`block rounded-full ${
         {
           lamp: "frame-lamp",
           ring: "size-[calc(var(--frame-dot)*0.42)] border border-white/25 bg-black",
-          solid: "size-[calc(var(--frame-dot)*0.42)] bg-[#5c5c60] shadow-[0_0_14px_rgb(255_255_255/0.12)]",
         }[variant]
       }`}
     />

@@ -9,10 +9,17 @@
 
   /* The page frame: rails 4.92% in from each side, a header rule 7.1% down
      each page. */
-  --frame-x: 4.92%;
+  --frame-x: max(4.92%, env(safe-area-inset-left), env(safe-area-inset-right));
   --frame-top: 7.1svh;
   --frame-line: rgb(255 255 255 / 0.17);
   --frame-dot: clamp(16px, 3.4svh, 36px);
+  /* The hero is a band, not a screen, so the bio's first lines show under it. */
+  --hero: 62svh;
+}
+@media (max-width: 767px) and (orientation: portrait) {
+  :root {
+    --hero: 56svh;
+  }
 }
 
 html:has(.room) {
@@ -56,17 +63,43 @@ html:has(.room) {
  * chrome settles in around it. Once the scene has painted its first frames
  * (UnicornHero sets data-ready, and data-entered on <html>), it blooms out of
  * the dark inside the frame. */
-/* The scene is lit across its upper half. Moved down, the light sits in the
-   middle of the frame. Its top edge fades, or it would show against the black. */
+.hero {
+  height: var(--hero);
+  min-height: 17rem;
+}
+/* The scene is drawn a screen tall, whatever the band, and lit across its upper
+   half. Moved a little, the light sits in the middle of the band. Its top edge
+   fades, or it would show against the black. */
 .hero-scene {
-  inset: var(--sink) 0 calc(-1 * var(--sink));
-  --sink: 13svh;
+  inset: var(--sink) 0 auto;
+  height: 100svh;
+  --sink: 4svh;
   mask-image: linear-gradient(to bottom, transparent, #000 16%);
   opacity: 0;
 }
 @media (orientation: portrait) {
   .hero-scene {
-    --sink: 19svh;
+    --sink: 0svh;
+  }
+}
+.hero-title {
+  position: absolute;
+  left: calc(var(--frame-x) + clamp(12px, 2vw, 32px));
+  bottom: 0;
+  color: #f4f3ef;
+  font-size: clamp(2.5rem, 4.65vw, 5.25rem);
+  animation: title-in 0.7s var(--ease) 0.2s both;
+}
+.hero-title > span {
+  display: inline;
+}
+.hero-title > span + span {
+  color: #8e8d89;
+}
+@keyframes title-in {
+  from {
+    opacity: 0;
+    translate: 0 0.3em;
   }
 }
 .hero-scene[data-ready] {
@@ -86,7 +119,7 @@ html:has(.room) {
   }
 }
 
-/* The link home, the lamp and the scroll cue, in that order, as the frame closes. */
+/* The face, then the lamp, as the frame closes. */
 .room-chrome {
   animation: chrome-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) var(--chrome-delay, 0.8s) both;
 }
@@ -198,17 +231,51 @@ html[data-entered] .frame-lamp {
   .frame-rule > * { scale: 1; opacity: 1; }
 }
 
-.scroll-arrow {
-  color: rgb(255 255 255 / 0.65);
+/* Four stops, so taller than the horizon's. It hangs in the frame's margin and
+   stays there as the page goes by. */
+.room-rail {
+  --rail: var(--frame-x);
+  position: fixed;
+  z-index: 50;
+  height: clamp(136px, 24svh, 216px);
+  color: #f4f3ef;
+  animation: hero-fade 0.6s ease-out 1.1s backwards;
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .scroll-arrow {
-    animation: scroll-cue 2.8s ease-in-out infinite;
+.room-rail button > span {
+  position: absolute;
+  right: calc(50% + 16px);
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.82);
+  font: 10px/1 var(--font-mono), monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 5px 0;
+  transition: opacity 0.2s ease-out, translate 0.35s var(--ease);
+  pointer-events: none;
+}
+.room-rail button:focus-visible > span {
+  opacity: 1;
+  translate: none;
+}
+@media (hover: hover) {
+  .room-rail button:hover > span {
+    opacity: 1;
+    translate: none;
   }
 }
-@keyframes scroll-cue {
-  50% { transform: translateY(4px); }
+
+/* The face again, small and sat on the closing rule. */
+.frame-boba {
+  width: 64px;
+  height: 64px;
+  max-width: none;
+  translate: 0 -50%;
+}
+html[data-theme="light"] .frame-boba {
+  filter: invert(1) hue-rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -216,6 +283,8 @@ html[data-entered] .frame-lamp {
     animation: hero-fade 0.6s ease-out both;
   }
   .room-chrome,
+  .room-rail,
+  .hero-title,
   .frame-rails > span::before {
     animation: none;
   }
@@ -621,7 +690,7 @@ html[data-entered] .frame-lamp {
     );
   }
   .spot {
-    padding: calc(var(--frame-top) + 6rem) calc(var(--frame-x) + 1.25rem) 4rem;
+    padding: calc(var(--frame-top) + 2.75rem) calc(var(--frame-x) + 1.25rem) 4rem;
   }
   #archive {
     padding-inline: calc(var(--frame-x) + 1rem);
@@ -714,5 +783,8 @@ html[data-theme="light"]:has(.room) {
   }
   .theme-lamp-hang.is-pulled * {
     animation: none;
+  }
+  .room-rail button > span {
+    transition: none;
   }
 }

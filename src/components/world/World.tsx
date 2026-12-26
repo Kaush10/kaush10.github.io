@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { HomeMark } from "@/components/HomeMark";
 import { ROOMS } from "@/components/rooms";
 import { createGameThemes } from "./artifacts/game-themes";
 import { clipsOf, useCatalog, type Disc, type Entry, type Game } from "./catalog";
@@ -133,9 +134,7 @@ function MoodSwitch({ mood, onPick }: { mood: Mood; onPick(mood: Mood): void }) 
 function Header({ ref, children }: { ref?: React.Ref<HTMLElement>; children?: React.ReactNode }) {
   return (
     <header ref={ref}>
-      <a className="back" href="/">
-        <span aria-hidden>←</span> {page.backToHorizon}
-      </a>
+      <HomeMark className="back" />
       {children}
       <nav aria-label="Rooms">
         {ROOMS.map(({ href, label }) => (

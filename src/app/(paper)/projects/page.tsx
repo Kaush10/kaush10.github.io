@@ -20,10 +20,7 @@ function ProjectsContent() {
 
   return (
     <PaperFrame current="/projects/">
-      <main className="pt-[clamp(60px,6vh,120px)] pb-16">
-        <h1 className="paper-title font-serif text-[clamp(4rem,8vw,9rem)] leading-[0.95] tracking-[-0.045em] max-md:text-[min(23vw,7rem)]">
-          <span>Projects</span>
-        </h1>
+      <main className="projects">
         <ProjectIndex entries={entries} />
       </main>
     </PaperFrame>

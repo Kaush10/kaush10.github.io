@@ -1,4 +1,6 @@
+import Image from "next/image";
 import { CrossingLink } from "@/components/Crossing";
+import { HomeMark } from "@/components/HomeMark";
 import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import { BioSpotlight } from "@/components/room/BioSpotlight";
 import { HeroOverlay } from "@/components/room/HeroOverlay";
@@ -11,6 +13,7 @@ import {
 } from "@/components/room/glyphs";
 import { MorphLink } from "@/components/room/MorphLink";
 import { FrameDot, FrameRails, FrameRule } from "@/components/room/PageFrame";
+import { RoomRail } from "@/components/room/RoomRail";
 import { SpatialTimeline } from "@/components/room/SpatialTimeline";
 import { UnicornHero } from "@/components/room/UnicornHero";
 
@@ -32,15 +35,8 @@ function RoomContent() {
     <main className="relative flex flex-1 flex-col bg-background">
       <FrameRails />
 
-      <section className="relative flex min-h-[100svh] flex-col items-center justify-center overflow-hidden bg-black select-none">
+      <section className="hero relative overflow-hidden bg-black select-none">
         <UnicornHero />
-
-        <CrossingLink
-          href="/"
-          className="room-chrome absolute top-[calc(env(safe-area-inset-top)+0.25rem)] left-[var(--frame-x)] z-10 flex min-h-11 items-center font-mono text-[11px] tracking-[0.16em] text-white/65 uppercase transition-colors hover:text-white"
-        >
-          ← horizon
-        </CrossingLink>
 
         <div
           aria-hidden
@@ -49,7 +45,15 @@ function RoomContent() {
 
         <HeroOverlay />
 
-        <FrameRule index="00" label="about" heading>
+        <div className="room-chrome absolute left-[var(--frame-x)] z-10 flex h-[max(44px,var(--frame-top))] items-center">
+          <HomeMark as={CrossingLink} />
+        </div>
+
+        <h1 className="hero-title horizon-display">
+          <span>About</span> <span>&amp; Resume</span>
+        </h1>
+
+        <FrameRule index="00" label="about">
           <FrameDot variant="lamp" />
         </FrameRule>
       </section>
@@ -112,23 +116,25 @@ function RoomContent() {
         </nav>
       </BioSpotlight>
 
-      <div className="relative pt-[calc(var(--frame-top)*1.5)]">
+      <div id="archive-page" className="relative pt-[calc(var(--frame-top)*1.5)]">
         <FrameRule index="02" label="archive">
           <FrameDot variant="ring" />
         </FrameRule>
         <SpatialTimeline resumeHref={RESUME_URL} />
       </div>
 
-      {/* The frame closes here, with a dim dot answering the hero's. */}
+      {/* The frame closes here, with the face from the corner, sat on the rule with its boba. */}
       <footer className="relative h-[13svh] md:h-[22svh]">
         <FrameRule
           index="end"
           label={`© ${new Date().getFullYear()}`}
           position="bottom"
         >
-          <FrameDot variant="solid" />
+          <Image src="/brand/boba.webp" alt="" width={64} height={64} unoptimized className="frame-boba" />
         </FrameRule>
       </footer>
+
+      <RoomRail />
     </main>
   );
 }

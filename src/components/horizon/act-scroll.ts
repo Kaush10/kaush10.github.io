@@ -8,22 +8,24 @@ const QUIET_MS = 90;
 const SLOP = 5;
 /** Taken hold of this near the pill, in px, the pill keeps its place under the finger. */
 const PILL_REACH = 22;
+/** A wheel that counts in lines counts three to a notch. This makes a notch the usual 100px. */
+const LINE_PX = 33;
 /** Coming from another room, the eclipse holds this long, while the veil over it lifts. */
 const HOLD_DARK_MS = 160;
 
 const KEYS: Record<string, number> = { ArrowDown: 1, PageDown: 1, " ": 1, End: LAST_ACT, ArrowUp: -1, PageUp: -1, Home: -LAST_ACT };
 
-/** A pointer that is down. `rail` is set if it came down there, and `offset` is then from the pointer to the pill, in px. */
-type Grip = { id: number; x: number; y: number; rail: HTMLElement | null; offset: number; state: "pressed" | "dragging" | "ignored" };
+/** A pointer that is down. If it came down on the rail, `top` and `height` are the rail's, and `offset` is from the pointer to the pill, in px. */
+type Rail = { element: HTMLElement; top: number; height: number; offset: number };
+type Grip = { id: number; x: number; y: number; rail: Rail | null; state: "pressed" | "dragging" | "ignored" };
 
 /**
- * Wires input to the engine. A wheel, trackpad or scrollbar scrolls the
- * browser, which is never held back. A finger is different: the momentum a
- * phone adds after it lifts can't be told from a new scroll, and slides its
- * toolbar about. So the page takes the finger's vertical moves itself (see
- * `data-own-touch` in horizon.css) and the browser keeps the sideways ones and
- * the pinch. The stage is sticky, so moving the scroll to match the picture
- * can't be seen.
+ * Wires input to the engine. Left to itself, the browser would scroll ahead of
+ * the picture on a hard wheel, and slide a phone's toolbar about under a
+ * finger. So the page takes the vertical moves of both (for a finger, see
+ * `data-own-touch` in horizon.css) and the browser keeps the sideways ones, the
+ * pinch and the scrollbar. The stage is sticky, so putting the scroll in its
+ * place after a gesture can't be seen. It never happens on every frame.
  *
  * `progress` runs 0..1 through all three acts. `fromDark` opens in the eclipse
  * and comes out of it to wherever the scroll is.
@@ -38,7 +40,9 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     // Both are in the same viewport units, so a phone's toolbar can't change this.
     const actLength = () => (track.offsetHeight - (track.firstElementChild as HTMLElement).offsetHeight) / LAST_ACT;
     let length = actLength();
-    const engine = new ActEngine(length, window.scrollY);
+    /** The scroll as last put or heard of. */
+    let known = window.scrollY;
+    const engine = new ActEngine(length, known);
     if (fromDark) engine.at = 1;
     const show = () => progress.set(engine.at / LAST_ACT);
     show();
@@ -48,9 +52,12 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     const tick = (now: number) => {
       // After a dropped frame, catch up over the next few instead of jumping. A
       // frame can also carry a time from just before the scroll that woke it.
+      const { landing } = engine;
       const moving = engine.step(Math.min(1 / 30, Math.max(0, now - last) / 1000));
       last = now;
       show();
+      // It went on to an act that was asked for on the way to this one.
+      if (engine.landing !== landing) place();
       frame = moving ? requestAnimationFrame(tick) : 0;
     };
     const wake = () => {
@@ -62,33 +69,38 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
         frame = requestAnimationFrame(tick);
       }
     };
-    const place = (top: number) => {
+    const place = () => {
+      const top = engine.scroll;
       // Already there, a scrollTo could still cut into a pinch or a moving toolbar.
       if (Math.abs(window.scrollY - top) >= 1) window.scrollTo({ top, behavior: "instant" });
-      engine.placed(window.scrollY);
+      // Read back, as the browser rounds it to device pixels. The scroll event it sends is then no news.
+      known = window.scrollY;
       wake();
     };
-    goTo.current = (act) => place(engine.goTo(act));
+    goTo.current = (act) => {
+      engine.goTo(act);
+      place();
+    };
 
     // Nobody drags a scrollbar on a phone, so any scroll there ends on an act.
     const phone = matchMedia("(pointer: coarse)");
     const viewport = window.visualViewport!;
     const zoomed = () => viewport.scale > 1.01;
     let grip: Grip | null = null;
-    let turning = false;
+    /** The last press was a drag. */
     let dragged = false;
     let arriving = fromDark;
     let quiet = 0;
     const cancelQuiet = () => {
       clearTimeout(quiet);
       quiet = 0;
-      turning = false;
     };
     const rest = () => {
       cancelQuiet();
       arriving = false;
-      engine.scrolled(window.scrollY, performance.now());
-      place(engine.rest());
+      if (window.scrollY !== known) engine.scrolled(window.scrollY);
+      engine.rest();
+      place();
     };
     const awaitQuiet = () => {
       clearTimeout(quiet);
@@ -102,25 +114,31 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
 
     const controller = new AbortController();
     const { signal } = controller;
-    window.addEventListener("scroll", (e) => {
-      if (arriving || grip?.state === "dragging") return;
-      if (phone.matches && !turning) {
+    window.addEventListener("scroll", () => {
+      if (arriving || grip?.state === "dragging" || window.scrollY === known) return;
+      if (phone.matches) {
         // A toolbar, a tap on the status bar, a swipe from before the page
         // woke up. The picture waits until it is over, then goes to its act.
         if (!zoomed()) awaitQuiet();
         return;
       }
-      engine.scrolled(window.scrollY, e.timeStamp);
+      known = window.scrollY;
+      engine.scrolled(known);
       if (quiet) awaitQuiet();
       wake();
     }, { signal, passive: true });
     if (!reduceMotion) {
       window.addEventListener("wheel", (e) => {
-        if (e.ctrlKey) return;
-        engine.wheel(e.timeStamp);
+        // Sideways is the strip's, and with ctrl held it is a pinch.
+        if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        if (e.cancelable) {
+          e.preventDefault();
+          if (arriving) rest();
+          engine.wheel(e.deltaY * [1, LINE_PX, length][e.deltaMode], e.timeStamp);
+          wake();
+        }
         awaitQuiet();
-        turning = true;
-      }, { signal, passive: true });
+      }, { signal, passive: false });
     }
 
     // Zoomed in, a finger moves around the page instead.
@@ -129,15 +147,14 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     viewport.addEventListener("resize", own, { signal });
 
     const press = (e: PointerEvent) => {
+      dragged = false;
       const rail = (e.target as Element).closest<HTMLElement>("[data-scroll-rail]");
       if (!e.isPrimary || e.button > 0 || !(rail || (e.pointerType === "touch" && !zoomed()))) return;
-      let offset = 0;
-      if (rail) {
-        const { top, height } = rail.getBoundingClientRect();
-        const toPill = top + (engine.at / LAST_ACT) * height - e.clientY;
-        if (Math.abs(toPill) < PILL_REACH) offset = toPill;
-      }
-      grip = { id: e.pointerId, x: e.clientX, y: e.clientY, rail, offset, state: "pressed" };
+      grip = { id: e.pointerId, x: e.clientX, y: e.clientY, rail: null, state: "pressed" };
+      if (!rail) return;
+      const { top, height } = rail.getBoundingClientRect();
+      const toPill = top + (engine.at / LAST_ACT) * height - e.clientY;
+      grip.rail = { element: rail, top, height, offset: Math.abs(toPill) < PILL_REACH ? toPill : 0 };
     };
     window.addEventListener("pointerdown", press, { signal });
     window.addEventListener("pointermove", (e) => {
@@ -153,41 +170,44 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
         if (grip.state === "ignored") return;
         if (quiet || arriving) rest();
         engine.hold(e.timeStamp);
-        rail?.setPointerCapture(e.pointerId);
-        rail?.toggleAttribute("data-scrubbing", true);
+        rail?.element.setPointerCapture(e.pointerId);
+        rail?.element.toggleAttribute("data-scrubbing", true);
       }
-      if (rail) {
-        const { top, height } = rail.getBoundingClientRect();
-        place(engine.scrub(((e.clientY + grip.offset - top) / height) * LAST_ACT));
-      } else place(engine.drag(grip.y - e.clientY, e.timeStamp));
+      if (rail) engine.scrub(((e.clientY + rail.offset - rail.top) / rail.height) * LAST_ACT);
+      else engine.drag(grip.y - e.clientY, e.timeStamp);
       grip.y = e.clientY;
+      wake();
     }, { signal });
     const lift = (e: PointerEvent) => {
       if (grip?.id !== e.pointerId) return;
       const { rail, state } = grip;
       grip = null;
       if (state !== "dragging") return;
-      rail?.toggleAttribute("data-scrubbing", false);
+      rail?.element.toggleAttribute("data-scrubbing", false);
       dragged = true;
-      setTimeout(() => { dragged = false; });
-      place(rail ? engine.letGo() : engine.release(e.timeStamp));
+      if (rail) engine.letGo();
+      else engine.release(e.timeStamp);
+      place();
     };
     window.addEventListener("pointerup", lift, { signal });
     window.addEventListener("pointercancel", lift, { signal });
-    // The click a mouse makes as it lifts from a drag must not also seek.
-    window.addEventListener("click", (e) => { if (dragged) e.stopPropagation(); }, { signal, capture: true });
+    // The click that can follow a drag, on a phone some time later, must not also seek. One from the keyboard has no detail.
+    window.addEventListener("click", (e) => { if (dragged && e.detail) e.stopPropagation(); }, { signal, capture: true });
 
     window.addEventListener("resize", () => {
       if (Math.abs(actLength() - length) < 1) return;
       length = actLength();
-      place(engine.resize(length));
+      engine.resize(length);
+      if (grip?.state !== "dragging") place();
     }, { signal });
     window.addEventListener("keydown", (e) => {
       const step = KEYS[e.key] * (e.shiftKey && e.key === " " ? -1 : 1);
       if (!step || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === " " && (e.target as Element).closest("button")) return;
       e.preventDefault();
-      if (!e.repeat) place(engine.goBy(step));
+      if (e.repeat) return;
+      engine.goBy(step);
+      place();
     }, { signal });
 
     // By then the router has put the scroll in its place.
@@ -197,8 +217,8 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
 
     // On the way out the picture goes dark and nothing else moves it. The scroll stays, for the way back.
     goDark.current = () => {
+      if (quiet) rest();
       controller.abort();
-      cancelQuiet();
       engine.goTo(1);
       wake();
     };

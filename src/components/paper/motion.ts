@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react";
 
+export const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 export const glide = { type: "spring", stiffness: 115, damping: 26, mass: 0.65 } as const;
 
 /** Autoplays a film in view, unless the visitor paused it or prefers reduced motion. */
