@@ -1,0 +1,31 @@
+{
+  "title": "kslop",
+  "summary": "One shelf for my web games, and one account that carries your saves between devices.",
+  "lead": "Pick a game and it opens in the browser. Sign in with Google and the save you made on a laptop is there when you open the game on a phone.",
+  "frames": [
+    {
+      "heading": "Know where you left off",
+      "caption": "The page for NIGHTLINE 90, with its save in the cloud.",
+      "paragraphs": [
+        "The light beside each game says where its save lives: on this device, in the cloud, or in both. Next to it is how far you got, such as 17 of 48 stars.",
+        "The arrow keys reach everything in the storefront, and so does a mouse or a finger. Farther down, each playable game lists its controls for keyboard, gamepad and touch."
+      ]
+    },
+    {
+      "heading": "Play first, sign in later",
+      "caption": "Every save, and what is inside it.",
+      "paragraphs": [
+        "Nothing asks you to sign in. Guests keep their saves in the browser, and a game keeps running if the connection drops.",
+        "Signing in sends up what is already there. From then on you can read, export or delete any save."
+      ]
+    },
+    {
+      "heading": "Two saves, one question",
+      "caption": "The question a game asks, in a preview you can try on the Saves page.",
+      "paragraphs": [
+        "Play the same game on two devices without a connection and both saves can move ahead. The game shows them side by side, with the progress and the time of each. Neither one is replaced until you choose.",
+        "Wirt Dash never needs to ask. It combines the records from both devices and keeps the faster time."
+      ]
+    }
+  ]
+}
