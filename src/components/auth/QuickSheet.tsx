@@ -71,7 +71,7 @@ function RouteLock({ route, lock, token, saved, fail }: {
     startTransition(async () => {
       flip(!locked);
       try {
-        saved((await saveLock(token, route, { ...lock, locked: !locked })).routes[route]);
+        saved((await saveLock(token, route, { locked: !locked })).routes[route]);
         fail("");
       } catch (failure) {
         fail(explain(failure));

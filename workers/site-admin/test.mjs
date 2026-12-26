@@ -371,7 +371,10 @@ test("locks default to World, Cyberworlds and Fuh You Dev Tycoon, validate known
   assert.equal(routes["project:cyberworlds"].note, "Locked while rebuilding in Unreal Engine 5.");
   assert.equal(routes["project:fuhdev"].note, "Locked until Dev looks up from his phone.");
   const save = routes => put("locks", { routes });
-  for (const bad of [{ "project:missing": { locked: true } }, { world: { locked: 1 } }, { links: { locked: true, note: "x".repeat(161) } }]) {
+  for (const bad of [
+    { "project:missing": { locked: true } }, { world: { locked: 1 } }, { links: { locked: true, note: "x".repeat(161) } }, { world: {} },
+    { "project:corp": { showOnHome: "no" } }, { "project:corp": { showInNav: false } }, { links: { showOnHome: false } }, { links: { owner: true } },
+  ]) {
     assert.equal((await save(bad)).status, 400);
   }
   assert.equal((await save({ "project:corp": { locked: true, note: "  Draft  " } })).status, 200);
@@ -379,5 +382,31 @@ test("locks default to World, Cyberworlds and Fuh You Dev Tycoon, validate known
   const saved = await (await read()).json();
   assert.equal(saved.routes.world.locked, false);
   assert.equal(saved.routes["project:cyberworlds"].locked, false);
-  assert.deepEqual(saved.routes["project:corp"], { locked: true, note: "Draft" });
+  assert.deepEqual(saved.routes["project:corp"], { locked: true, note: "Draft", showOnHome: true, showInProjects: true });
+});
+
+test("every page is listed by default except Fuh You Dev Tycoon, and a change to one setting leaves the others", async () => {
+  const { query, put } = fixture();
+  const read = async () => (await (await query("/locks", { auth: null, origin: null })).json()).routes;
+  const routes = await read();
+  assert.deepEqual(routes["project:fuhdev"], { locked: true, note: "Locked until Dev looks up from his phone.", showOnHome: false, showInProjects: false });
+  assert.deepEqual(routes["project:kslop"], { locked: false, note: "", showOnHome: true, showInProjects: true });
+  assert.deepEqual(routes.about, { locked: false, note: "", showInNav: true });
+  assert.deepEqual(Object.keys(routes).filter(key => Object.values(routes[key]).includes(false) && routes[key].locked), ["project:fuhdev"]);
+
+  assert.equal((await put("locks", { routes: { "project:fuhdev": { showInProjects: true }, about: { showInNav: false } } })).status, 200);
+  const changed = await read();
+  assert.deepEqual(changed["project:fuhdev"], { ...routes["project:fuhdev"], showInProjects: true });
+  assert.deepEqual(changed.about, { locked: false, note: "", showInNav: false });
+  assert.equal((await put("locks", { routes: { "project:fuhdev": { locked: false } } })).status, 200);
+  assert.deepEqual((await read())["project:fuhdev"], { ...changed["project:fuhdev"], locked: false });
+});
+
+test("locks saved before pages could be hidden keep their lock and take the new settings' defaults", async () => {
+  const env = memoryEnv();
+  await env.SITE_CONTENT.put("locks", JSON.stringify({ updatedAt: "2026-12-25T00:00:00.000Z",
+    routes: { about: { locked: true, note: "Soon" }, "project:fuhdev": { locked: false, note: "" } } }));
+  const { routes } = await (await worker.fetch(new Request("https://api.test/locks"), env)).json();
+  assert.deepEqual(routes.about, { locked: true, note: "Soon", showInNav: true });
+  assert.deepEqual(routes["project:fuhdev"], { locked: false, note: "", showOnHome: false, showInProjects: false });
 });

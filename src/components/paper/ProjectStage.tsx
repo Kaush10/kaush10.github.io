@@ -22,7 +22,7 @@ const scenes: Record<string, Scene> = {
 
 /** How much of the stage's width each wordmark takes. The rest are set in type. */
 const MARKS: Record<string, number> = {
-  vinskal: 22, "ridu-station": 28, "rr-custom-homes": 11, "thock-co": 26, cyberworlds: 28, "nightline-90": 25, "wirt-dash": 21, fuhdev: 20,
+  vinskal: 22, "ridu-station": 28, "rr-custom-homes": 11, "thock-co": 26, cyberworlds: 28, "nightline-90": 25, "wirt-dash": 21, kslop: 17, fuhdev: 20,
 };
 
 const share = (value: number) => `${(100 * value).toFixed(3)}cqw`;
@@ -44,7 +44,7 @@ function lay({ width, ratio, radius, perspective, x, y, turn }: Screen): CSSProp
 }
 
 /** `first` is the one that shows on arrival. The rest load right behind it, whether or not they are on screen. */
-export function ProjectStage({ slug, title, active, first }: { slug: string; title: string; active: boolean; first: boolean }) {
+export function ProjectStage({ slug, title, active, first, sizes }: { slug: string; title: string; active: boolean; first?: boolean; sizes: string }) {
   const device = devices[slug];
   const load = { loading: "eager", decoding: "async", fetchPriority: first ? "high" : "low", unoptimized: true } as const;
   const { film, focus } = scenes[slug] ?? {};
@@ -57,7 +57,7 @@ export function ProjectStage({ slug, title, active, first }: { slug: string; tit
       {device ? (
         <span className={`stage-device${AFLOAT.includes(slug) ? " stage-afloat" : ""}`} style={{ "--ratio": device.ratio, "--shift": device.shift } as CSSProperties}>
           <picture>
-            <source srcSet={`/stages/${slug}-1000.webp 1000w, /stages/${slug}.webp 2000w`} sizes="(min-width: 900px) and (hover: hover) 56vw, (min-width: 700px) 47vw, 93vw" />
+            <source srcSet={`/stages/${slug}-1000.webp 1000w, /stages/${slug}.webp 2000w`} sizes={sizes} />
             <Image {...load} alt="" src={`/stages/${slug}.webp`} width={2000} height={Math.round(2000 / device.ratio)} />
           </picture>
           {device.film && (

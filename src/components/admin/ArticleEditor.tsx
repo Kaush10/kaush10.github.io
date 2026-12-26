@@ -1,29 +1,40 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
-import { Badge, Button, ButtonLink, Card, Field, Status, Textarea } from "@/components/console/ui";
+import { Icon } from "@/components/console/icons";
+import { Badge, Button, ButtonLink, Card, ConfirmButton, Field, Status, Textarea } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock } from "@/lib/site-auth";
+import { standing } from "./format";
 import type { ArticleCopy } from "./github-publish";
-import { bringIntoView } from "./Order";
+import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
 
 const defaults: Record<string, ArticleCopy> = articles;
 const same = (a: ArticleCopy, b: ArticleCopy) => JSON.stringify(a) === JSON.stringify(b);
 
-type Props = { saved: Record<string, ArticleCopy>; routes: Record<string, Lock>; actions: Actions };
+/** Every field's text, in one order for both copies of an article. */
+const texts = ({ title, summary, lead, frames, closing }: ArticleCopy) => [title, summary, lead,
+  ...frames.flatMap(({ heading, caption, paragraphs }) => [heading, caption, ...paragraphs]), ...(closing ? [closing.heading, ...closing.paragraphs] : [])];
 
-export function ArticleEditor({ saved, routes, actions }: Props) {
-  const [slug, select] = useState(Object.keys(defaults)[0]);
+type Props = {
+  slug: string; saved: Record<string, ArticleCopy>; routes: Record<string, Lock>; actions: Actions; mark(dirty: boolean): void;
+};
+
+export function ArticleEditor({ slug, saved, routes, actions, mark }: Props) {
   const [drafts, setDrafts] = useState<Record<string, ArticleCopy | undefined>>({});
   /** What a reset took off the site, until the next one. */
   const [removed, setRemoved] = useState<{ slug: string; copy: ArticleCopy }>();
-  const editor = useRef<HTMLElement>(null);
 
   const base = defaults[slug];
   const override = saved[slug];
   // The site ignores an override that no longer has the article's sections.
-  const live = override?.frames.length === base.frames.length ? override : base;
+  const liveCopy = (id: string) => saved[id]?.frames.length === defaults[id].frames.length ? saved[id] : defaults[id];
+  const unsaved = (id: string) => !!drafts[id] && !same(drafts[id], liveCopy(id));
+  const live = liveCopy(slug);
   const draft = drafts[slug] ?? live;
-  const dirty = !same(draft, live);
+  const dirty = unsaved(slug);
+  useDirty(Object.keys(drafts).some(unsaved), mark);
+  const original = texts(base);
+  const edited = texts(draft).filter((text, i) => text !== original[i]).length;
   // A Worker deployed before this article was added would refuse it.
   const known = "project:" + slug in routes;
 
@@ -42,7 +53,8 @@ export function ArticleEditor({ saved, routes, actions }: Props) {
 
   async function save() {
     if (!await write(same(draft, base) ? null : draft)) return;
-    keep();
+    // What was typed while it saved is a draft of its own.
+    setDrafts(current => current[slug] === draft ? { ...current, [slug]: undefined } : current);
     setRemoved(undefined);
   }
 
@@ -52,57 +64,64 @@ export function ArticleEditor({ saved, routes, actions }: Props) {
     setRemoved(override && { slug, copy: override });
   }
 
-  function field(label: string, original: string, value: string, change: (copy: ArticleCopy, text: string) => void) {
-    const edited = value !== original;
+  function field(label: string, repo: string, value: string, change: (copy: ArticleCopy, text: string) => void) {
+    const changed = value !== repo;
     return <div className="copy" key={label}>
-      <Field label={<>{label}{edited && <Badge>Edited</Badge>}</>}>
+      <Field label={<>{label}{changed && <Badge>Edited</Badge>}</>}>
         <Textarea aria-label={label} rows={Math.max(1, Math.ceil(value.length / 80))} value={value} onChange={event => {
           const next = structuredClone(draft);
           change(next, event.target.value);
           keep(next);
         }} />
       </Field>
-      {edited && <p><span>Default</span>{original}</p>}
+      {changed && <p><span>Default</span>{repo}</p>}
     </div>;
   }
 
-  return <div className="split">
+  const visibility = known && standing("project:" + slug, routes["project:" + slug]);
+  return <><div className="split">
     <Card title="All articles" aside={<Badge>{Object.keys(defaults).length}</Badge>}>
       <ul>{Object.entries(defaults).map(([id, copy]) => <li key={id}>
-        <button className="item" aria-pressed={slug === id} onClick={() => { select(id); bringIntoView(editor); }}>
+        <button className="item" aria-pressed={slug === id} onClick={() => location.replace("#articles/" + id)}>
           <span>{copy.title}</span>
-          <Status tone={saved[id] ? "green" : "off"}>{saved[id] ? "Live Override" : "Repo Default"}</Status>
+          <Status tone={unsaved(id) ? "amber" : saved[id] ? "green" : "off"}>{unsaved(id) ? "Unsaved" : saved[id] ? "Live Override" : "Repo Default"}</Status>
         </button>
       </li>)}</ul>
     </Card>
-    <Card ref={editor} title={base.title} note={<code>{lockPath("project:" + slug)}</code>}
-      aside={<ButtonLink variant="ghost" href={publicPage("project:" + slug)} target="_blank" rel="noreferrer">View page</ButtonLink>}>
+    <Card id="article" title={base.title} note={<code>{lockPath("project:" + slug)}</code>}
+      aside={<>
+        {visibility && <a className="more" href={"#pages/" + slug} title="Change where it shows"><Status tone={visibility.tone}>{visibility.text}</Status></a>}
+        <ButtonLink variant="ghost" href={publicPage("project:" + slug)} target="_blank" rel="noreferrer">Open live page <Icon name="out" /></ButtonLink>
+      </>}>
       <div className="bar">
         <Status tone={!known ? "red" : dirty ? "amber" : override ? "green" : "off"}>
           {!known ? "The Worker needs a deploy to know this article" : dirty ? "Unsaved changes" : override ? "Live Override" : "Repo Default"}
         </Status>
+        {edited > 0 && <Badge>{edited} of {original.length} fields edited</Badge>}
         {removed?.slug === slug && !dirty && <Button variant="ghost" onClick={() => { keep(removed.copy); setRemoved(undefined); }}>Undo reset</Button>}
-        <Button disabled={!override && !dirty} action={reset}>Reset to Default</Button>
-        <Button variant="primary" disabled={!known || !dirty} action={save}>Save article</Button>
+        <ConfirmButton confirm="Confirm reset" disabled={!override && !dirty} action={reset}>Reset to Default</ConfirmButton>
       </div>
       <div className="copies">
         {field("Headline", base.title, draft.title, (copy, text) => copy.title = text)}
         {field("Summary", base.summary, draft.summary, (copy, text) => copy.summary = text)}
         {field("Lead", base.lead, draft.lead, (copy, text) => copy.lead = text)}
         {[...draft.frames, ...(draft.closing ? [draft.closing] : [])].map((section, i) => {
-          const original = base.frames[i] ?? base.closing!;
+          const repo = base.frames[i] ?? base.closing!;
           const name = draft.frames[i] ? "Section " + (i + 1) : "Closing";
           const part = (copy: ArticleCopy) => copy.frames[i] ?? copy.closing!;
           return <fieldset key={name}>
             <legend>{name}</legend>
-            {field(name + " heading", original.heading, section.heading, (copy, text) => part(copy).heading = text)}
+            {field(name + " heading", repo.heading, section.heading, (copy, text) => part(copy).heading = text)}
             {draft.frames[i] && field(name + " caption", base.frames[i].caption, draft.frames[i].caption,
               (copy, text) => copy.frames[i].caption = text)}
             {section.paragraphs.map((paragraph, j) =>
-              field(name + " paragraph " + (j + 1), original.paragraphs[j], paragraph, (copy, text) => part(copy).paragraphs[j] = text))}
+              field(name + " paragraph " + (j + 1), repo.paragraphs[j], paragraph, (copy, text) => part(copy).paragraphs[j] = text))}
           </fieldset>;
         })}
       </div>
     </Card>
-  </div>;
+  </div>
+  {dirty && <SaveBar verb="Save article" discard={keep} save={save}
+    problem={!known ? "Deploy the Worker before saving this article" : texts(draft).some(text => !text.trim()) && "Fill every field"} />}
+  </>;
 }
