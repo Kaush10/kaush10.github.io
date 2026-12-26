@@ -74,8 +74,15 @@ export function Badge({ children }: { children: ReactNode }) {
   return <span className={styles.badge}>{children}</span>;
 }
 
-export function Switch({ checked, label, onChange }: { checked: boolean; label: string; onChange(): void }) {
-  return <button type="button" role="switch" className={styles.switch} aria-checked={checked} aria-label={label} onClick={onChange} />;
+export function Switch({ checked, label, onChange, disabled, readOnly }: {
+  checked: boolean; label: string; onChange?(): void;
+  /** Can't be used right now. */
+  disabled?: boolean;
+  /** Shows the state, which is changed somewhere else. */
+  readOnly?: boolean;
+}) {
+  return <button type="button" role="switch" className={styles.switch} aria-checked={checked} aria-label={label}
+    disabled={disabled} aria-readonly={readOnly || undefined} onClick={readOnly ? undefined : onChange} />;
 }
 
 export function Card({ title, note, aside, children, ...props }: Omit<ComponentProps<"section">, "title"> & {

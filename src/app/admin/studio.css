@@ -218,7 +218,7 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
   #console-nav:not(:popover-open) { display: none; }
   #console-nav:popover-open { translate: 0; }
   @starting-style { #console-nav:popover-open { translate: -100%; } }
-  #console-nav::backdrop { background: rgb(0 0 0 / 0.6); }
+  #console-nav::backdrop { background: var(--c-scrim); }
   #console-nav nav a { min-height: 44px; }
   main { margin: 0 auto; padding-top: 28px; }
   .split { grid-template-columns: minmax(0, 1fr); }
