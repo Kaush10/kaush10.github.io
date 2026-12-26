@@ -1,12 +1,27 @@
 {
   "title": "kslop",
   "summary": "One shelf for my web games, and one account that carries your saves between devices.",
-  "lead": "I built kslop so the games on my site could share a store page and cloud saves. Guests save in the browser. What happens if you keep playing on two devices?\n\nEach game sends the version tag it last saw. If the cloud save differs from both that version and the incoming copy, the server rejects the write and sends back its save. In this Nightline 90 demo, I can keep 17 of 48 stars in the cloud or 14 on this device.",
-  "frames": [],
+  "lead": "kslop is a little shelf for the browser games I make, with one account that carries your saves between devices. My games used to live on separate pages, and the one on your laptop had no idea what you'd done on your phone. Now they share a front door and a cloud save.",
+  "frames": [
+    {
+      "heading": "",
+      "caption": "When two saves disagree, you choose.",
+      "paragraphs": [
+        "The part I cared about most was never losing your progress. The hard case is playing on two devices before they've had a chance to sync. Each save remembers the version it came from, so the server can tell when both copies have moved on. It won't overwrite either one. You see them next to each other, with when you played and how far you got, and you pick. If only one copy changed, that one wins and you never get asked."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "All your saves in one place.",
+      "paragraphs": [
+        "I kept the piece inside each game small, about 6 KB in one file. Games always run from the save in your browser, so they still play if my server is having a bad day. You can start as a guest and sign in later, and your progress comes with you. If the save on that device belongs to someone else, it asks before touching it."
+      ]
+    }
+  ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "Fuhdev sends all three rides and the active slot together. Nightline 90 syncs career progress and leaves settings and your best-run ghost on this device. Games can opt in to combining best times automatically, while importing another player's save asks first."
+      "Each game also decides what should travel. Fuhdev sends all of its save slots together. Nightline 90 sends your career and leaves your settings and best-run ghost where they are. Wirt Dash can combine your best times from both devices, which means there's nothing to ask."
     ]
   }
 }

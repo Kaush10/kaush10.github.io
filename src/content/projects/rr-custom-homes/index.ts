@@ -1,5 +1,6 @@
 import type { PublishedProject } from "..";
 import gallery from "./gallery.webp";
+import brief from "./brief.webp";
 import copy from "./copy.json";
 
 export const rrCustomHomes = {
@@ -12,6 +13,8 @@ export const rrCustomHomes = {
   links: [
     { label: "Visit the site", href: "https://www.rnrcustomhomes.com" },
   ],
-  hero: { image: gallery, alt: "R&R Custom Homes page showing the Gallery and Neighborhood view tabs above a grid of custom home photos." },
-  frames: [],
+  hero: { image: gallery, alt: "The R&R Custom Homes gallery, with photos from finished homes." },
+  frames: [
+    { ...copy.frames[0], image: brief, alt: "The R&R project brief, with a buyer's choices gathered on one page." },
+  ],
 } satisfies PublishedProject;

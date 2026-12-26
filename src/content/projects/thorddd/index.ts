@@ -1,5 +1,6 @@
 import type { PublishedProject } from "..";
 import canvas from "./canvas.webp";
+import session from "./session.webp";
 import copy from "./copy.json";
 
 export const thorDDD = {
@@ -13,6 +14,8 @@ export const thorDDD = {
     { label: "Visit ThorDDD", href: "https://kaushrajesh.com/ThorDDD/" },
     { label: "Source", href: "https://github.com/Kaush10/ThorDDD" },
   ],
-  hero: { image: canvas, alt: "ThorDDD display canvas in demo mode showing a vertical two-monitor layout with lower display set to Auto (4)." },
-  frames: [],
+  hero: { image: canvas, alt: "ThorDDD's display settings, with two screens arranged on a monitor layout." },
+  frames: [
+    { ...copy.frames[0], image: session, alt: "ThorDDD during a session, with both screens connected." },
+  ],
 } satisfies PublishedProject;

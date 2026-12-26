@@ -1,14 +1,28 @@
 {
   "title": "Corp",
   "summary": "A multi-agent workspace I built to run coding agents, track tickets, and stage verified releases.",
-  "lead": "I was running several coding agents at once and kept losing track of which one needed me. So I built Corp, one place where they pick up work and report back. Questions I need to answer sit above the jobs still running. This demo replays recorded work.",
-  "frames": [],
+  "lead": "Corp is where I run my coding agents. I usually have several going at once, and I kept losing track of who was working, who was stuck and who was waiting on me. So I built one place where they pick up work, hand it to each other and report back.",
+  "frames": [
+    {
+      "heading": "",
+      "caption": "Talk to one agent and watch it work.",
+      "paragraphs": [
+        "I designed the main screen around one question: does anything need me? Those cards sit at the top with a button to answer. Jobs still being built come next. Everything else can wait.",
+        "Each agent also has a conversation, like texting a coworker. Their work folds into one line, and I can open it to see every file they read and every command they ran. I wanted to be able to check on them without reading a terminal."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Every release, from first check to live.",
+      "paragraphs": [
+        "It took four versions in five days to get the core right. In the third, 86% of the messages were agents proving their work to each other, and 18 finished requests never made it back to me. I had built an office that mostly held meetings. So I moved the routing into ordinary code, and the agents went back to doing the work. Finished work now lines up on one page, gets tested and goes live from there."
+      ]
+    }
+  ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "Four versions broke between October 10 and October 14. In the third, 86% of 2,636 agent messages were about proving work to each other, and 18 finished requests never reached me. Over 2.5 days, agents made 1,065 edits to company paperwork and 299 to app screens.",
-      "I moved the routing into plain code and added a check for commands waiting for approval. After three minutes, Corp checks for one active run whose latest request is still waiting, checks once more before stopping it, and never says yes for me.",
-      "Even after the rebuild, my agents gave the Mail screen about 15 design passes. Open Releases in the [live demo](/work/corp/demo/) to see recorded work replayed with shorter waits."
+      "The small safety pieces matter just as much. Agents send Mail when they hand something over, so there's a note to go back to. If a command sits waiting for approval for three minutes, Corp checks twice that it's really stuck, then stops it. It never says yes for me. You can click around a [replay of recorded work](/work/corp/demo/) to see how it feels."
     ]
   }
 }

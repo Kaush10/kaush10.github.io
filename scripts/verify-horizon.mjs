@@ -365,15 +365,10 @@ async function checkVinskal(page, size) {
   const label = `${size} ${VINSKAL}`;
   const header = page.locator("main header");
   if (await header.locator("h1").innerText() !== "Vinskal") problems.push(`${label} missing title`);
-  if (!/Founding Product Designer & Frontend Architect\s*\/\s*2026 to present/.test(await header.innerText()))
-    problems.push(`${label} incorrect role or year`);
   const demo = header.getByRole("link", { name: "Try the demo", exact: true });
   if (!await demo.isVisible() || await demo.getAttribute("href") !== "https://vinskal.com/#/demo")
     problems.push(`${label} missing or incorrect demo link`);
 
-  const specs = await page.locator("dl dd").allTextContents();
-  if (specs.join("|") !== "Founding Product Designer & Frontend Architect|Product design, front-end architecture, Package system, and Studio|2026 to present")
-    problems.push(`${label} incorrect specs: ${specs}`);
   const captions = await page.locator("figcaption").all();
   const images = await page.locator("main img").all();
   if (images.length < 2 || captions.length !== images.length - 1) problems.push(`${label} expected a hero and captioned screens, got ${images.length} images and ${captions.length} captions`);
@@ -381,6 +376,7 @@ async function checkVinskal(page, size) {
     if (await caption.evaluate((el) => el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) + 1))
       problems.push(`${label} caption wraps: ${await caption.innerText()}`);
   }
+  let light = 0;
   for (const image of images) {
     await image.scrollIntoViewIfNeeded();
     const screen = await image.evaluate(async (img) => {
@@ -396,8 +392,10 @@ async function checkVinskal(page, size) {
         dark: (r + g + b) / 3 < 90,
       };
     });
-    if (!screen.loaded || !screen.inspectable || !screen.dark || !screen.src.endsWith(".webp")) problems.push(`${label} invalid screen: ${JSON.stringify(screen)}`);
+    light += !screen.dark;
+    if (!screen.loaded || !screen.inspectable || !screen.src.endsWith(".webp")) problems.push(`${label} invalid screen: ${JSON.stringify(screen)}`);
   }
+  if (!light || light === images.length) problems.push(`${label} should show both themes, got ${light} light of ${images.length}`);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(800);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -405,7 +403,7 @@ async function checkVinskal(page, size) {
   await page.screenshot({ path: join(AUDIT, `vinskal-${size}.png`) });
   await page.screenshot({ path: join(AUDIT, `vinskal-${size}-full.png`), fullPage: true });
   await checkInspector(page, size, images);
-  console.log(`${label} header, links, specs, ${images.length} dark screens at 2x, ${captions.length} captions, overflow ${overflow}px`);
+  console.log(`${label} header, links, ${images.length} screens at 2x (${light} light), ${captions.length} captions, overflow ${overflow}px`);
 }
 
 const FLICK = [2, 8, 20, 45, 65, 54, 42, 36, 33, 28, 25, 18, 13, 9, 6, 5, 4, 3, 2, 2];

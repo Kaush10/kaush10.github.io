@@ -207,7 +207,7 @@ describe("Wirt Dash preview", { concurrency: 2 }, () => {
   });
 });
 
-for (const [slug, screens] of [["nightline-90", 2], ["cyberworlds", 5], ["fuhdev", 4]]) {
+for (const [slug, screens] of [["nightline-90", 3], ["cyberworlds", 5], ["fuhdev", 4]]) {
   test(`${slug} opens the game and source from a ${screens}-screen article`, async t => {
     const page = await open(t, `/work/${slug}/`);
     const article = page.locator("article");
@@ -471,10 +471,10 @@ describe("Inspector", { concurrency: 2 }, () => {
       await touch("touchEnd");
     }
     await swipe(300, 120);
-    await page.waitForFunction(el => el.textContent === "02 / 02", await count.elementHandle());
+    await page.waitForFunction(el => el.textContent === "02 / 04", await count.elementHandle());
     // Chrome must not read this one as its own back gesture, nor lose the tap that follows.
     await swipe(100, 280);
-    await page.waitForFunction(el => el.textContent === "01 / 02", await count.elementHandle());
+    await page.waitForFunction(el => el.textContent === "01 / 04", await count.elementHandle());
     await dialog.getByRole("button", { name: "1:1" }).tap();
     const fit = dialog.getByRole("button", { name: "Fit" });
     await fit.waitFor();
@@ -489,7 +489,7 @@ describe("Inspector", { concurrency: 2 }, () => {
     await page.waitForFunction(() => visualViewport.scale > 1.5);
     await swipe(300, 120);
     await page.waitForTimeout(200);
-    assert.equal(await count.innerText(), "01 / 02");
+    assert.equal(await count.innerText(), "01 / 04");
     assert.ok(await dialog.evaluate(el => el.open));
   });
 
@@ -516,7 +516,7 @@ describe("Inspector", { concurrency: 2 }, () => {
   test("reduced motion changes screens without an animation", async t => {
     const { page, count } = await inspect(t, { reduced: true });
     await page.keyboard.press("ArrowRight");
-    assert.equal(await count.innerText(), "02 / 02");
+    assert.equal(await count.innerText(), "02 / 04");
     assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
   });
 });

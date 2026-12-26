@@ -1,12 +1,22 @@
 {
   "title": "ThorDDD",
   "summary": "A Windows desktop app that runs both screens of an Ayn Thor across your monitors over one USB cable.",
-  "lead": "ThorDDD started as a batch script that put both screens of my AYN Thor on Windows monitors over one USB cable. I hardcoded `1080` as the lower window offset because my second monitor always sat below my main one. Then I moved that monitor to the left and broke my first script.\n\nI replaced the fixed number with a canvas that reads where Windows says your monitors sit, and you drag each screen where you want it. Sound and controller input go through the top screen, and on a single monitor both screens open side by side. This is demo mode.",
-  "frames": [],
+  "lead": "ThorDDD puts both screens of an AYN Thor on your PC monitors over one USB cable. The Thor is an Android handheld that folds like a DS, and I wanted to play mine at my desk with each screen on its own monitor.",
+  "frames": [
+    {
+      "heading": "",
+      "caption": "Both screens running from one window.",
+      "paragraphs": [
+        "It started as a batch script with one number typed into it, `1080`, because my second monitor sat right below my first. Then I moved that monitor to the left and the whole thing broke. I replaced the number with a small canvas that shows your monitors the way Windows has them arranged. You drag each Thor screen where you want it, and that's the setup.",
+        "Once it's running, both screens stream at up to 120 Hz. They can open on their own Windows desktop, away from your browser and everything else you had open. Sound and controller input go through the top screen, so it feels like one game and not two videos."
+      ]
+    }
+  ],
   "closing": {
     "heading": "",
     "paragraphs": [
-      "If the USB cable comes out mid-game, the Thor's lower screen can stay stuck at its Windows settings. ThorDDD writes down the recovery settings it changed and remembers the original handheld. After a crash, it waits for that same Thor to come back, even if I plug in a different one first, and puts everything back once all three Android commands succeed."
+      "The part I'm proudest of is what happens when it goes wrong. ThorDDD has to change display settings on the handheld, and if the cable comes out mid-game, the lower screen can get stuck that way. So before it changes anything, it writes down what to put back and which Thor it belongs to.",
+      "After a crash, it waits for that same Thor to come back, even if you plug in a different one first. It only forgets about the session once every setting has been restored. Nobody should have to fix their handheld because they bumped a cable."
     ]
   }
 }
