@@ -5,7 +5,7 @@ project, and where its film goes: the numbers for the CSS perspective that lays 
 """
 import json
 import sys
-from math import pi, radians
+from math import cos, pi, radians, sin
 from pathlib import Path
 
 import bpy
@@ -96,6 +96,148 @@ def laptop(name, metal, opened=108.0):
     back.add(slab(rounded(w - 0.0018, tall - 0.0018, [0.003, r - 0.001, r - 0.001, 0.003], 12), 0.0004, 0.0002).at(0, tall / 2 + 0.0006, -0.0002), "gloss")
     show = screen(name, w - 2 * bezel, high_screen, 0.0042, (0, tall + 0.0006 - 0.0058 - high_screen / 2, 0.00026), parent=back)
     return [base, back, show]
+
+
+def macbook(name, opened=108.0):
+    """A 14-inch MacBook Pro M3 in Space Grey at the origin, its front edge towards the viewer. Sizes are Apple's."""
+    w, d, r, high, lid = 0.3126, 0.2212, 0.0118, 0.0112, 0.0040
+    metal, foot = "space-grey", 0.0014
+    top = foot + high
+    base = Node("base")
+    lie = lambda shape, y=0.0: shape.rot(**FLAT).at(0, y, 0)
+    # The deck is a plate with a well for the keys, one for the trackpad and the scoop that a thumb opens it by
+    middle, deck = 0.0400, top - 0.0016
+    keys, pad = rounded(0.2730, 0.1135, 0.0042, 8, 0, middle), rounded(0.1300, 0.0810, 0.0036, 8, 0, -0.0641)
+    body = rounded(w, d, r, 20)
+    scoop = kit.soften([(-0.0300, -d / 2), (-0.0205, -d / 2), (-0.0180, -d / 2 + 0.0030), (0.0180, -d / 2 + 0.0030), (0.0205, -d / 2), (0.0300, -d / 2)],
+                       [0, 0.0012, 0.0022, 0.0022, 0.0012, 0], 8)
+    plate = np.concatenate([body, scoop])
+    # The rims where the sides and the plate meet stay square, so that the two are one piece of metal
+    sides, lip = slab(body, deck - foot, 0.0010), slab(plate, 0.0016, 0.0003, [keys[::-1], pad[::-1]])
+    sides.v[3 * len(body):4 * len(body), :2] = body
+    lip.v[:len(plate), :2] = plate
+    base.add(lie(sides, foot), metal)
+    base.add(lie(lip, deck), metal)
+    # Under it, a tray that is set in so the body floats
+    base.add(lie(slab(rounded(w - 0.0130, d - 0.0130, r - 0.0040, 16), 0.0012, 0.0005), foot - 0.0007), "rubber")
+    for x in (-1, 1):
+        for z in (-1, 1):
+            base.add(rod(0.0076, foot, 32, 0.0004).at(x * 0.1240, 0, z * 0.0820), "rubber")
+    base.add(lie(slab(inset(keys, 0.00005), 0.0003), deck), "well")
+    base.add(lie(slab(inset(pad, 0.00030), 0.00145, 0.00018), deck), metal, (0.92, 0.92, 0.92))
+    # A speaker at each side of the keys, drilled in rows
+    dots = np.array([(x, y) for i, x in enumerate(np.arange(-0.0052, 0.0053, 0.0013)) for y in np.arange(-0.0535 + 0.00065 * (i % 2), 0.0536, 0.0013)])
+    dot = circle(0.00036, 8)
+    drill = join(*[slab(dot + (x, y), 0.00003, back=False) for x, y in dots])
+    for side in (-1, 1):
+        base.add(lie(drill.at(side * 0.1462, middle, 0), top), "mesh")
+    keyboard_14(base, lie, deck + 0.0003, middle)
+    ports(base, metal, w, foot + high * 0.46)
+    # The barrel of the hinge, in the gap between the lid and the deck
+    base.add(rod(0.0034, 0.2500, 32, 0.0006).rot(z=pi / 2).at(0.1250, top - 0.0010, -d / 2 + 0.0032), "well")
+
+    # The lid turns about the hinge. A black sheet of glass runs to a thin edge of metal
+    back = Node("lid", (0, top - 0.0002, -d / 2 + 0.0032), (radians(90 - opened), 0, 0))
+    tall, edge, bezel = 0.2150, 0.0013, 0.0038
+    back.add(slab(rounded(w, tall, [0.0030, r, r, 0.0030], 20), lid, 0.0008).at(0, tall / 2 + 0.0008, -lid), metal)
+    back.add(slab(rounded(w - 2 * edge, tall - 2 * edge, [0.0020, r - edge, r - edge, 0.0020], 20), 0.0005, 0.00025).at(0, tall / 2 + 0.0008, -0.00022), "glass-black")
+    # The panel is 1512 by 982 points: the menu bar at either side of the notch, and the 1512 by 945 below it that the film fills
+    wide = w - 2 * (edge + bezel)
+    point = wide / 1512
+    ceiling = tall + 0.0008 - edge - bezel
+    front = 0.00030
+    bar = 37 * point
+    lights = rounded(wide, bar, [0, 0.0062, 0.0062, 0], 16)
+    back.add(slab(lights, 0.00002, back=False).at(0, ceiling - bar / 2, front), "menubar")
+    notch = kit.soften([(-104 * point, bar / 2), (-94 * point, bar / 2 - 4 * point), (-94 * point, -bar / 2 + 4 * point), (94 * point, -bar / 2 + 4 * point), (94 * point, bar / 2 - 4 * point), (104 * point, bar / 2)],
+                       [0, 5 * point, 10 * point, 10 * point, 5 * point, 0], 10)
+    back.add(slab(notch, 0.00002, back=False).at(0, ceiling - bar / 2, front + 0.00003), "notch")
+    # Behind the glass of the notch: the camera in its ring, and the light beside it
+    back.add(slab(circle(0.00150, 40), 0.00001, back=False).at(0, ceiling - bar / 2 + 1.5 * point, front + 0.00006), "lens-ring")
+    back.add(slab(circle(0.00112, 40), 0.00001, back=False).at(0, ceiling - bar / 2 + 1.5 * point, front + 0.00008), "lens")
+    back.add(slab(circle(0.00036, 20), 0.00001, back=False).at(-0.00014, ceiling - bar / 2 + 1.5 * point + 0.00016, front + 0.00010), "glint")
+    write = lambda words, x, align, bold=0.0: back.add(text(words, 9.6 * point, bold, align).at((x - 756) * point, ceiling - bar / 2, front + 0.00005), "menu")
+    write("Vinskal", 26, "LEFT", 0.012)
+    for words, x in (("File", 94), ("Edit", 134), ("View", 176), ("Go", 222), ("Window", 256), ("Help", 326)):
+        write(words, x, "LEFT")
+    write("Sat 9:41 AM", 1484, "RIGHT")
+    # A battery, and the arcs of the wireless mark
+    cell = rounded(24 * point, 11.5 * point, 3.4 * point, 6)
+    at = lambda shape, x: back.add(shape.at((x - 756) * point, ceiling - bar / 2, front + 0.00005), "menu")
+    at(slab(cell, 0.00001, 0, [inset(cell, 1.3 * point)[::-1]], back=False), 1376)
+    at(slab(rounded(15 * point, 7 * point, 1.8 * point, 5, -2 * point), 0.00001, back=False), 1376)
+    at(slab(rounded(1.6 * point, 4.4 * point, 0.7 * point, 4), 0.00001, back=False), 1390)
+    for near, far in ((0, 3.2), (5.4, 7.8), (10, 12.4)):
+        sweep = np.linspace(radians(45), radians(135), 14)
+        fan = [*[(far * cos(a), far * sin(a)) for a in sweep], *([(near * cos(a), near * sin(a)) for a in sweep[::-1]] if near else [(0, 0)])]
+        at(slab(np.array(fan) * point + (0, -5.6 * point), 0.00001, back=False), 1342)
+    show = screen(name, wide, wide / 1.6, 0.0, (0, ceiling - bar - wide / 3.2, front), parent=back)
+    return [base, back, show]
+
+
+def keyboard_14(base, lie, floor, middle):
+    """Apple's American layout: six rows of the same height, with a Touch ID ring at the end of the first."""
+    unit, pitch, gap = 0.01868, 0.01868, 0.0030
+    rows = [
+        [("esc", 1.5), *((f"F{n}", 1) for n in range(1, 13)), ("", 1)],
+        [(c, 1) for c in "`1234567890-="] + [("delete", 1.5)],
+        [("tab", 1.5)] + [(c, 1) for c in "QWERTYUIOP[]\\"],
+        [("caps lock", 1.75)] + [(c, 1) for c in "ASDFGHJKL;'"] + [("return", 1.75)],
+        [("shift", 2.25)] + [(c, 1) for c in "ZXCVBNM,./"] + [("shift", 2.25)],
+        [("fn", 1), ("control", 1), ("option", 1), ("command", 1.25), (" ", 5), ("command", 1.25), ("option", 1)],
+    ]
+    rise = 0.00115
+    cap = lambda w, h, x, y: base.add(lie(slab(rounded(w, h, 0.0019, 6, x, y), rise, 0.00022), floor), "key")
+    for k, row in enumerate(rows):
+        x, y = -7.25 * unit, middle + (2.5 - k) * pitch
+        for word, width in row:
+            wide = width * unit
+            at = x + wide / 2
+            cap(wide - gap, pitch - gap, at, y)
+            face = floor + rise + 0.00004
+            if len(word) == 1 and word != " ":
+                base.add(lie(text(word, 0.0033, 0.002).at(at, y, 0), face), "legend")
+            elif word.startswith("F"):
+                base.add(lie(text(word, 0.0015, 0.004).at(at, y - 0.0042, 0), face), "legend")
+            elif word.strip():
+                left, right = x + gap / 2 + 0.0016, x + wide - gap / 2 - 0.0016
+                ends = {"LEFT": left, "RIGHT": right, "CENTER": at}
+                align = "CENTER" if width == 1 else "RIGHT" if at > 0 or word == "command" and at < 0 else "LEFT"
+                base.add(lie(text(word, 0.00155, 0.004, align).at(ends[align], y - 0.0042, 0), face), "legend")
+            elif not word:
+                base.add(lie(ring(0.0049, 0.00022, 64, 8).at(at, y, 0), face - 0.00006), "touch-id")
+                base.add(lie(slab(circle(0.0047, 48, at, y), 0.00003, back=False), face), "well")
+            x += wide
+    # The arrows: up and down share one key, and all four are half as high
+    half = (pitch - gap - 0.0006) / 2
+    y = middle - 2.5 * pitch
+    for column, row, way in ((4.75, -1, pi / 2), (5.75, 1, 0), (5.75, -1, pi), (6.75, -1, -pi / 2)):
+        at, up = column * unit, y + row * (half + 0.0006) / 2
+        cap(unit - gap, half, at, up)
+        arrow = np.array([(0, 0.0011), (-0.0010, -0.0007), (0.0010, -0.0007)])
+        base.add(lie(slab(arrow, 0.00002, back=False).rot(z=way).at(at, up, 0), floor + rise + 0.00004), "legend")
+
+
+def ports(base, metal, w, y):
+    """MagSafe, two Thunderbolt and the jack on the left. Card, Thunderbolt and HDMI on the right. Each is a dark mouth in a thin bright lip."""
+    # Drawn facing the viewer, then turned to the side. z runs from the back edge of the body
+    def side(shape, way, z, out, name, tint=(1, 1, 1)):
+        base.add(shape.rot(y=way * pi / 2).at(way * (w / 2 + out), y, z), name, tint)
+    def mouth(outline, way, z):
+        rim = inset(outline, -0.00028)
+        side(slab(rim, 0.00010, 0.00004, [outline[::-1]], back=False), way, z, 0, metal, (1.5, 1.5, 1.5))
+        side(slab(outline, 0.00004, back=False), way, z, 0, "well")
+    usb = rounded(0.0090, 0.0032, 0.0016, 8)
+    tongue = slab(rounded(0.0064, 0.0008, 0.0003, 3), 0.00005, back=False)
+    for way, z in ((-1, -0.0560), (-1, -0.0400), (1, -0.0560)):
+        mouth(usb, way, z)
+        side(tongue, way, z, 0.00004, "graphite-metal")
+    mouth(rounded(0.0172, 0.0046, 0.0022, 8), -1, -0.0790)
+    for k in range(-2, 3):
+        side(slab(circle(0.00062, 16, k * 0.0026), 0.00006, back=False), -1, -0.0790, 0.00004, "gold")
+    mouth(circle(0.0019, 32), -1, -0.0210)
+    mouth(kit.soften([(-0.0060, -0.0024), (0.0060, -0.0024), (0.0075, -0.0004), (0.0075, 0.0024), (-0.0075, 0.0024), (-0.0075, -0.0004)], 0.0005), 1, -0.0790)
+    mouth(rounded(0.0250, 0.0026, 0.0007, 4), 1, -0.0260)
 
 
 def display(name, metal, size=1.0, clear=0.0960, lean=3.0):
@@ -201,6 +343,13 @@ def thor(top, bottom, at, turn, opened=152.0):
 EXTRA = {
     # name: (base colour, roughness, metalness)
     "graphite-metal": ((0.052, 0.052, 0.058), 0.40, 1.0),
+    # Anodised aluminium: a mid grey with a breath of blue, blasted fine enough to hold a soft highlight
+    "space-grey": ((0.200, 0.205, 0.217), 0.36, 1.0),
+    "glass-black": ((0.0035, 0.0035, 0.0040), 0.07, 0.0),
+    "notch": ((0.0012, 0.0012, 0.0014), 0.16, 0.0),
+    "lens-ring": ((0.012, 0.012, 0.014), 0.22, 0.0),
+    "touch-id": ((0.10, 0.10, 0.105), 0.25, 1.0),
+    "gold": ((0.62, 0.42, 0.16), 0.35, 1.0),
     "aluminium": ((0.70, 0.70, 0.71), 0.34, 1.0),
     "titanium": ((0.40, 0.355, 0.305), 0.33, 1.0),
     "band": ((0.20, 0.18, 0.16), 0.55, 0.0),
@@ -245,7 +394,7 @@ def dress(names, glow):
         if name.startswith("screen:"):
             picture = nodes.new("ShaderNodeTexImage")
             picture.image = bpy.data.images.load(str(PICTURES / f"{name[7:]}.png"))
-            picture.interpolation = "Cubic"
+            picture.interpolation, picture.extension = "Cubic", "EXTEND"
             emit = nodes.new("ShaderNodeEmission")
             links.new(picture.outputs["Color"], emit.inputs["Color"])
             links.new(emit.outputs[0], next(n for n in nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
@@ -276,6 +425,7 @@ def softbox(at, aim, size, watts, color=(1, 1, 1)):
     thing.location = place(at)
     thing.rotation_euler = (place(aim) - place(at)).to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.collection.objects.link(thing)
+    return thing
 
 
 def camera(at, aim, lens):
@@ -297,6 +447,14 @@ def catcher(kind, at):
     thing = bpy.data.objects.new("catcher", mesh)
     thing.is_shadow_catcher = True
     bpy.context.scene.collection.objects.link(thing)
+    return thing
+
+
+def spare(lamp, floor):
+    """Keep a lamp off the ground: a rim light from low behind draws long shadows across it."""
+    lit = lamp.light_linking.receiver_collection = bpy.data.collections.new("lit")
+    lit.objects.link(floor)
+    lit.collection_objects[0].light_linking.link_state = "EXCLUDE"
 
 
 def film(node, lens):
@@ -319,7 +477,7 @@ def film(node, lens):
     }
 
 
-def scene(slug, nodes, size, view, lights, ground=None, glow=None, live=None, world=0.05, soft=0.06):
+def scene(slug, nodes, size, view, lights, ground=None, glow=None, live=None, world=0.05, soft=0.06, rims=0):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     stage = bpy.context.scene
     nodes = nodes()
@@ -327,11 +485,12 @@ def scene(slug, nodes, size, view, lights, ground=None, glow=None, live=None, wo
     made = dress(names, glow or {})
     for node in nodes:
         kit.build(node, made)
-    for light in lights:
-        softbox(*light)
+    lamps = [softbox(*light) for light in lights]
     camera(*view)
     if ground:
-        catcher(*ground)
+        floor = catcher(*ground)
+        for lamp in lamps[:rims]:
+            spare(lamp, floor)
     stage.world = bpy.data.worlds.new("studio")
     stage.world.use_nodes = True
     next(n for n in stage.world.node_tree.nodes if n.type == "BACKGROUND").inputs["Color"].default_value = (world, world, world * 1.05, 1)
@@ -418,13 +577,14 @@ def thor_scene():
 KEY, COOL, WARM = (1.0, 0.98, 0.95), (0.80, 0.90, 1.0), (1.0, 0.82, 0.62)
 
 STAGES = {
-    # Black metal against the night: rims from both sides, and little from the front.
+    # Space Grey against the night: a warm rim and a cool one along its edges, and a wide soft light that the deck gives back.
+    # The film lies flat on the panel, so the glass shines on its black border alone.
     "vinskal": lambda: scene(
-        "vinskal", lambda: turned(laptop("vinskal", "graphite-metal"), 13), (2000, 1400),
+        "vinskal", lambda: turned(macbook("vinskal"), 13), (2000, 1400),
         ((0, 0.270, 1.30), (0.006, 0.094, 0), 122),
-        [((-0.62, 0.42, -0.30), (0, 0.10, 0), (0.20, 0.9), 22, WARM), ((0.66, 0.42, -0.22), (0, 0.10, 0), (0.20, 0.9), 16, COOL),
-         ((0, 0.80, -0.55), (0, 0.10, -0.05), (1.2, 0.25), 5, WARM), ((-0.55, 0.75, 0.45), (0, 0, 0.05), (0.35, 0.35), 4, KEY)],
-        ("floor", 0), live="vinskal"),
+        [((-0.62, 0.42, -0.30), (0, 0.10, 0), (0.20, 0.9), 17, WARM), ((0.66, 0.42, -0.22), (0, 0.10, 0), (0.20, 0.9), 16, COOL),
+         ((0, 0.85, -0.60), (0, 0.02, 0), (1.4, 0.5), 13, COOL), ((-0.45, 0.85, 0.65), (0, 0, 0.05), (0.9, 0.9), 6, (0.93, 0.96, 1.0))],
+        ("floor", 0), glow={"menubar": ((0.0030, 0.0036, 0.0055), 1.0), "menu": ((0.72, 0.73, 0.76), 1.0), "glint": ((0.05, 0.09, 0.22), 1.0)}, live="vinskal", rims=2),
     "corp": lambda: scene(
         "corp", lambda: turned(display("corp", "aluminium"), -15), (2000, 1700),
         ((0, 0.330, 1.75), (0, 0.218, 0), 106),
