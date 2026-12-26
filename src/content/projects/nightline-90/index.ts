@@ -9,6 +9,7 @@ import copy from "./copy.json";
 export const nightline90 = {
   ...copy,
   category: "Experiments",
+  stageTone: "dark",
   role: "Game design & development",
   year: "2026",
   specs: { scope: "Route design, driving physics, traffic, car models and WebGL rendering" },

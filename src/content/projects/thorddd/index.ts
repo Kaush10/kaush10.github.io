@@ -8,6 +8,7 @@ import copy from "./copy.json";
 export const thorDDD = {
   ...copy,
   category: "Apps & Tools",
+  stageTone: "dark",
   role: "Design & Windows engineering",
   year: "2026",
   specs: { scope: "Electron, USB over ADB, scrcpy streams, display canvas, profiles, and crash recovery" },

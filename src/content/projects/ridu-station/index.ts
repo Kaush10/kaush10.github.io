@@ -8,6 +8,7 @@ export const riduStation = {
   ...copy,
   demo: "ridu-station",
   category: "Apps & Tools",
+  stageTone: "light",
   role: "Design & iOS engineering",
   year: "2026",
   specs: { scope: "SwiftUI, WidgetKit, Live Activities, Keychain sync, and watchOS" },

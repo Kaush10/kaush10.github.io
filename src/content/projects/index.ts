@@ -19,8 +19,12 @@ export type ProductScreen = {
   alt: string;
 };
 
+/** What is behind the rooms' links on the project's stage at /projects/: they are written in dark ink on `light`, and in white on `dark`. */
+export type StageTone = "light" | "dark";
+
 type ProjectDetails = {
   category: Category;
+  stageTone: StageTone;
   title: string;
   lead?: string;
   demo?: "corp" | "wirt-dash" | "ridu-station";

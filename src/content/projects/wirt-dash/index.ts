@@ -7,6 +7,7 @@ import copy from "./copy.json";
 export const wirtDash = {
   ...copy,
   category: "Experiments",
+  stageTone: "dark",
   role: "Game design & development",
   year: "2026",
   specs: { scope: "Canvas engine, movement tuning, Gold Line ghosts, keyboard, touch, and gamepad" },

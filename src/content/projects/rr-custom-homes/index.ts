@@ -8,6 +8,7 @@ import copy from "./copy.json";
 export const rrCustomHomes = {
   ...copy,
   category: "Web & Client",
+  stageTone: "light",
   role: "Design & development",
   year: "2026",
   specs: { scope: "Next.js App Router, Sanity Studio, Shortlist, Brief Builder, and Resend" },

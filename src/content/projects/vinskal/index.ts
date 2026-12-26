@@ -8,6 +8,7 @@ import copy from "./copy.json";
 export const vinskal = {
   ...copy,
   category: "Products",
+  stageTone: "dark",
   role: "Founding Product Designer & Frontend Architect",
   year: "2026 to present",
   links: [

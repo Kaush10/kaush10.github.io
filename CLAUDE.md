@@ -21,7 +21,7 @@ between them, so keep each one's page-wide CSS behind `:has(.acts)` or `:has(.ro
 
 1. Run `npm run project:new field-notes "Field Notes"`. The title is optional. The command creates a draft in `src/content/projects/field-notes/index.ts` and refuses to overwrite a folder.
 2. Add `import fieldNotes from "./field-notes";` to `src/content/projects/index.ts`. Put `"field-notes": fieldNotes` in `projects` in display order. Preview at `/projects/field-notes/` with `npm run dev` or build a local preview with `SHOW_PROJECT_DRAFTS=1 npm run build`.
-3. Fill in the fields. Import full-screen WebPs at twice the display width. Follow Vinskal for the hero, alt text and captioned frames. Remove `draft: true` and run `npm run build`. The compiler requires a hero for publication. A normal build omits drafts.
+3. Fill in the fields. Import full-screen WebPs at twice the display width. Follow Vinskal for the hero, alt text and captioned frames. Give it a stage: add it to `ProjectStage.tsx`, `scripts/shoot-stages.mjs` and `scripts/render-stages.mjs`, and set `stageTone` to what is behind the top right corner. Remove `draft: true` and run `npm run build`. The compiler requires a hero for publication. A normal build omits drafts.
 
 ## Where the content comes from
 

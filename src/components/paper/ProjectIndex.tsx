@@ -7,10 +7,11 @@ import type { Category, Project } from "@/content/projects";
 import { CategoryMenu } from "./CategoryMenu";
 import { DraftCover } from "./DraftCover";
 import { moveFocus } from "./keyboard";
-import { ProjectCover, useWarmImages } from "./LiveStages";
+import { useWarmImages } from "./LiveStages";
 import { EASE } from "./motion";
+import { ProjectStage } from "./ProjectStage";
 
-type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "draft"> & { slug: string };
+type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "draft" | "stageTone"> & { slug: string };
 type Filter = "All" | Category;
 
 const filters: Filter[] = ["All", "Products", "Apps & Tools", "Web & Client", "Experiments"];
@@ -22,14 +23,15 @@ const fits = (category: Category, filter: Filter) => filter === "All" || categor
 /** A picture is all the way in by now, and what is under it can go. */
 const COVERED_MS = 700;
 
-/** The pictures that are up, latest last, and how high each one was laid when it last went up. */
-type Pile = { up: string[]; height: Record<string, number> };
+/** The pictures that are up, latest last, how high each one was laid when it last went up, and whether the last change went down the list. */
+type Pile = { up: string[]; height: Record<string, number>; down: boolean };
 
 /** A new picture goes on top. One that is still up is uncovered instead, by taking away what came after it. */
-function raise({ up, height }: Pile, slug: string): Pile {
+function raise({ up, height }: Pile, slug: string, order: string[]): Pile {
+  const down = order.indexOf(slug) > order.indexOf(up.at(-1)!);
   const at = up.indexOf(slug);
-  if (at >= 0) return { up: up.slice(0, at + 1), height };
-  return { up: [...up, slug], height: { ...height, [slug]: Math.max(0, ...Object.values(height)) + 1 } };
+  if (at >= 0) return { up: up.slice(0, at + 1), height, down };
+  return { up: [...up, slug], height: { ...height, [slug]: Math.max(0, ...Object.values(height)) + 1 }, down };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -52,7 +54,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
   const settle = useRef(0);
   const [pointed, setPointed] = useState<string>();
   const [focused, setFocused] = useState<string>();
-  const [pile, setPile] = useState<Pile>({ up: entries.slice(0, 1).map(({ slug }) => slug), height: {} });
+  const [pile, setPile] = useState<Pile>({ up: entries.slice(0, 1).map(({ slug }) => slug), height: {}, down: false });
   const edges = useScrollEdges(list, "y", listed);
   useWarmImages(list);
 
@@ -60,13 +62,13 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
   const total = entries.filter(({ category }) => fits(category, filter)).length;
   const playing = pointed ?? focused;
   const shown = pile.up.at(-1);
-  const show = (slug: string) => setPile((old) => raise(old, slug));
+  const show = (slug: string) => setPile((old) => (old.up.at(-1) === slug ? old : raise(old, slug, entries.map((entry) => entry.slug))));
 
   useEffect(() => () => clearTimeout(settle.current), []);
 
   useEffect(() => {
     if (pile.up.length < 2) return;
-    const timer = setTimeout(() => setPile(({ up, height }) => ({ up: up.slice(-1), height })), COVERED_MS);
+    const timer = setTimeout(() => setPile(({ up, height, down }) => ({ up: up.slice(-1), height, down })), COVERED_MS);
     return () => clearTimeout(timer);
   }, [pile.up]);
 
@@ -132,15 +134,17 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
         className="specimens"
         data-start={edges.start}
         data-end={edges.end}
+        data-down={pile.down}
         style={{ "--rows": visible.length } as CSSProperties}
         onKeyDown={(event) => moveFocus(event, `${LISTED} .specimen-label`, "y")}
       >
-        {entries.map(({ slug, title, category, year, summary, draft }, index) => (
+        {entries.map(({ slug, title, category, year, summary, draft, stageTone }, index) => (
           <li
             key={slug}
             aria-hidden={!fits(category, listed)}
             data-category={category}
             data-active={shown === slug}
+            data-stage-tone={stageTone}
             onPointerEnter={(event) => {
               if (event.pointerType !== "mouse") return;
               clearTimeout(settle.current);
@@ -180,7 +184,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
             </a>
             <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} style={{ zIndex: pile.height[slug] }}>
               {draft ? <DraftCover /> : (
-                <ProjectCover slug={slug} active={playing === slug} first={index === 0} stage />
+                <ProjectStage slug={slug} title={title} active={playing === slug} first={index === 0} />
               )}
               <span className="specimen-caption">{summary}</span>
             </a>

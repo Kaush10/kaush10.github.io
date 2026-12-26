@@ -65,5 +65,6 @@ node scripts/verify-projects.mjs
 - Scaffold a typed draft project with `npm run project:new <slug> ["Title"]`.
 - Published projects render in the order listed in `src/content/projects/index.ts`. Drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
 - Homepage previews in `src/content/previews.ts` come from the published project list.
+- Each project has a stage on `/projects/`, set in `src/components/paper/ProjectStage.tsx`: a device with a film on its screen, or a game from edge to edge. `node scripts/shoot-stages.mjs <slug>` films the public demo and `node scripts/render-stages.mjs <slug>` renders the device with Blender 5.3 on the CPU. After `npm run build`, `node scripts/verify-stages.mjs` checks all of them on eight screen sizes.
 - Refresh the local copy of the `/about/` hero scene with `npm run scene:pull`.
 - Wirt Dash at [`/wirt-dash/`](https://kaushrajesh.com/wirt-dash/) serves game commit `cf1ce49` from `public/wirt-dash/`. Records follow a kslop account when the player signs in, and stay in the browser when they don't. With `cwebp` installed in the game project, run `npm run test:web`. Publish the contents of `dist/web/` to `public/wirt-dash/`, including `music/` and `carbon/`, and update this hash.
