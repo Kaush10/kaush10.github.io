@@ -222,7 +222,7 @@ for (const [slug, screens] of [["nightline-90", 5], ["cyberworlds", 5], ["fuhdev
 
 describe("Project index", { concurrency: 2 }, () => {
   const trigger = page => page.getByRole("button", { name: /^Category: / });
-  const box = locator => locator.evaluate(el => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].map(Math.round); });
+  const box = locator => locator.evaluate(el => { const { x, y, width, height } = el.getBoundingClientRect(); return [x, y, width, height].map(n => Math.round(n) + 0); });
   const rowsShown = (page, count) => page.waitForFunction(count => document.querySelectorAll(".specimens li[aria-hidden=false]").length === count, count);
   const entered = page => page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished)));
   async function pick(page, name) {
@@ -266,7 +266,7 @@ describe("Project index", { concurrency: 2 }, () => {
     const page = await open(t, "/projects/");
     await trigger(page).click();
     await page.getByRole("menuitemradio", { name: "All", exact: true }).waitFor();
-    await page.mouse.click(700, 890);
+    await page.mouse.click(615, 890);
     await page.getByRole("menu").waitFor({ state: "hidden" });
     await rowsShown(page, slugs.length);
   });
@@ -280,8 +280,8 @@ describe("Project index", { concurrency: 2 }, () => {
 
     await entered(page);
     await fades(0, 1);
-    // The stage is the whole right side: 12px in from the top, the right and the bottom.
-    const stage = [634, 12, 794, 876];
+    // The stage is the whole right side, to the top, right and bottom edges.
+    const stage = [634, 0, 806, 900];
     assert.deepEqual(await box(preview), stage);
 
     await page.locator(".specimen-label").nth(2).hover();
@@ -308,17 +308,23 @@ describe("Project index", { concurrency: 2 }, () => {
     await fades(1, 1);
   });
 
-  test("the caption stays inside the stage at every desktop width", async t => {
+  test("the rooms float on the picture's top right corner, over every project", async t => {
     const page = await open(t, "/projects/", { reduced: true });
-    for (const [width, height] of [[900, 640], [1199, 700], [1200, 700], [1280, 520], [1920, 1080]]) {
+    const covered = () => page.locator(".paper-nav nav a").evaluateAll(links => links.filter(link => {
+      const { x, y, width, height } = link.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2) !== link;
+    }).map(link => link.textContent));
+    for (const slug of slugs) {
+      await page.locator(`.specimen-label[href="/projects/${slug}/"]`).hover();
+      await page.waitForFunction(slug => document.querySelector('li[data-active="true"] a').getAttribute("href") === `/projects/${slug}/`, slug);
+      assert.deepEqual(await covered(), [], slug);
+    }
+    for (const [width, height] of [[900, 640], [1280, 520], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
-      assert.deepEqual(await page.locator(".specimen-preview").evaluateAll(stages => stages.flatMap(stage => {
-        const edge = stage.getBoundingClientRect();
-        return [...stage.querySelectorAll(".specimen-caption > *")].filter(words => words.checkVisibility()).flatMap(words => {
-          const { top, right, bottom } = words.getBoundingClientRect();
-          return top >= edge.bottom - 100 && right <= edge.right && bottom <= edge.bottom ? [] : [words.textContent];
-        });
-      })), [], `${width}×${height}`);
+      const stage = await box(page.locator('li[data-active="true"] .specimen-preview'));
+      assert.deepEqual([stage[1], stage[0] + stage[2], stage[3]], [0, width, height]);
+      const nav = await box(page.locator(".paper-nav nav"));
+      assert.ok(nav[0] > stage[0] && nav[0] + nav[2] < width && nav[1] > 0, `${width}×${height}: ${nav}`);
     }
   });
 

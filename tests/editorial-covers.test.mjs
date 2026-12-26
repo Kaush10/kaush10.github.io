@@ -51,7 +51,7 @@ test("2× jackets on the index play only the selected film", async t => {
     const cover = covers.nth(i);
     const img = cover.locator("img");
     assert.equal(await img.getAttribute("src"), `/prints/${slug}.webp`);
-    assert.deepEqual(await img.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1760, 1696]);
+    assert.deepEqual(await img.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1760, 1840]);
     await page.locator(".specimen-label").nth(i).hover();
     if (["thorddd", "fuhdev"].includes(slug)) {
       assert.equal(await cover.locator("video").count(), 0);

@@ -162,9 +162,9 @@ body {
 /* ---- The index ---------------------------------------------------------
  * A title, the category beside it, and the list. With room and a pointer, the
  * page is one fixed frame in two halves. The rail on the left holds everything
- * to read and scrolls. The stage takes all of the right, top to bottom, for the
- * picture of the row being pointed at. Anywhere else the rows are cards,
- * picture and all, and the page scrolls. */
+ * to read and scrolls. The picture of the row being pointed at is all of the
+ * right, edge to edge, with the rooms floating on it. Anywhere else the rows
+ * are cards, picture and all, and the page scrolls. */
 .projects { padding-block: clamp(28px, 5vh, 72px) 64px; }
 
 .projects-head {
@@ -286,7 +286,6 @@ body {
   letter-spacing: -.025em;
   text-wrap: pretty;
 }
-.caption-note { font: 11px/1.5 var(--font-geist-mono), monospace; letter-spacing: 0; color: #555550; }
 
 @media (max-width: 899px), (hover: none) {
   /* The rows are made for the list. As cards they come one or two across, in the order they are numbered. */
@@ -294,7 +293,7 @@ body {
     grid-template-columns: minmax(0, 1fr);
     gap: 48px 32px;
   }
-  .specimens li[aria-hidden=true], .specimen-label::after, .caption-note { display: none; }
+  .specimens li[aria-hidden=true], .specimen-label::after { display: none; }
 }
 @media (min-width: 700px) and (max-width: 899px), (min-width: 700px) and (hover: none) {
   .specimens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -308,27 +307,39 @@ body {
     --title: min(9.2vw - 32px, 14vh, 8rem);
     /* Where the list begins, below the nav and the title. */
     --top: calc(clamp(72px, 11vh, 116px) + 1.3 * var(--title));
-    --inset: 12px;
-    --stage: calc(100dvh - 2 * var(--inset));
-    /* Room for three lines, which the longest summary takes in a narrow window. */
-    --plinth: 100px;
     max-width: none;
     height: 100dvh;
     padding: 0;
     overflow: clip;
   }
-  .paper-page:has(> .projects) > .paper-nav, .projects-head {
+  /* The way home stays over the rail, and the rooms over the picture. Between them it is the page's to point at. */
+  .paper-page:has(> .projects) > .paper-nav {
     position: absolute;
-    inset: 0 auto auto 0;
-    width: var(--rail);
-    padding-inline: var(--margin) var(--gutter);
+    z-index: 3;
+    inset: 0 0 auto;
+    padding-inline: var(--margin) clamp(16px, 2vw, 28px);
+    pointer-events: none;
   }
-  .paper-page:has(> .projects) > .paper-nav { z-index: 3; }
+  .paper-page:has(> .projects) > .paper-nav > * { pointer-events: auto; }
+  /* Frosted paper, so ink reads on it over the lightest print and the darkest film alike. */
+  .paper-page:has(> .projects) > .paper-nav > nav {
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgb(238 238 234 / .74);
+    backdrop-filter: blur(18px) saturate(1.5);
+    box-shadow: 0 0 0 1px rgb(20 20 19 / .1);
+  }
+  .paper-page:has(> .projects) > .paper-nav li > * { color: #33332f; }
+  .paper-page:has(> .projects) > .paper-nav [aria-current] { color: var(--ink); }
   .projects { height: 100%; padding: 0; }
 
   /* The rows pass under this, so it is as solid as the paper. */
   .projects-head {
+    position: absolute;
     z-index: 2;
+    inset: 0 auto auto 0;
+    width: var(--rail);
+    padding-inline: var(--margin) var(--gutter);
     height: var(--top);
     padding-bottom: calc(.3 * var(--title));
     align-content: end;
@@ -354,12 +365,12 @@ body {
 
   /* The scroller covers the page, so the wheel turns the list from the stage as well. */
   .specimens {
+    /* The pictures pile up in here, however high, and never over the rooms. */
+    isolation: isolate;
     height: 100%;
     margin: 0;
     grid-template: var(--top) repeat(var(--rows), max-content) 1fr / var(--rail) minmax(0, 1fr);
     align-items: start;
-    /* As much as the stage keeps clear, or the last of the scroll would push it up. */
-    padding-bottom: var(--inset);
     overflow-y: auto;
     overscroll-behavior: contain;
     scroll-padding-block: calc(var(--top) + 72px) 72px;
@@ -374,31 +385,18 @@ body {
   .specimen-label { grid-column: 1; margin-inline: var(--margin) var(--gutter); }
   .specimens li:has(~ li[aria-hidden=false]) .specimen-label::after { display: none; }
 
-  /* All the pictures share the stage, and one frame drawn over them. The one asked
-     for last is drawn across the ones already up, which wait until it covers them
-     (see Pile in ProjectIndex), so the paper never shows through between two. */
-  .specimen-preview, .specimens::after {
-    position: sticky;
-    top: var(--inset);
-    grid-area: 1 / 2 / -1;
-    height: var(--stage);
-    margin: var(--inset) var(--inset) 0 0;
-    border-radius: 8px;
-  }
-  .specimens::after {
-    content: "";
-    z-index: 1000;
-    border: 1px solid rgb(20 20 19 / .16);
-    pointer-events: none;
-  }
+  /* All the pictures share the stage. The one asked for last is drawn across the
+     ones already up, which wait until it covers them (see Pile in ProjectIndex), so the paper never shows through between two. */
   .specimen-preview {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) var(--plinth);
+    position: sticky;
+    top: 0;
+    grid-area: 1 / 2 / -1;
+    height: 100dvh;
     overflow: clip;
     pointer-events: none;
   }
   [data-active=true] .specimen-preview { pointer-events: auto; }
-  .specimen-preview > :first-child { aspect-ratio: auto; height: 100%; border-bottom: 1px solid var(--rule); clip-path: inset(0); }
+  .specimen-preview > :first-child { aspect-ratio: auto; height: 100%; clip-path: inset(0); }
   /* The wordmark keeps its corner. */
   .specimen-preview img { width: 100%; height: 100%; object-fit: cover; object-position: 0 100%; }
   /* A picture waits past the edge its row is on, so it comes in from the way the pointer went.
@@ -407,28 +405,11 @@ body {
   .specimen-preview[data-up=false] > :first-child { clip-path: inset(0 0 100%); }
   [data-active=true] ~ li .specimen-preview[data-up=false] > :first-child { clip-path: inset(100% 0 0); }
 
-  .specimen-caption {
-    display: grid;
-    grid-template-columns: 2.4rem minmax(0, 1fr) fit-content(212px);
-    align-items: baseline;
-    align-content: center;
-    max-width: none;
-    margin: 0;
-    padding-inline: 20px;
-    font-size: 15px;
-    overflow-wrap: normal;
-  }
-  .specimen-caption > :nth-child(2) { max-width: 54ch; }
-  .specimen-caption > :last-child { padding-left: 24px; text-align: right; text-wrap: balance; }
-  [data-active=false] .specimen-caption { opacity: 0; }
+  .specimen-caption { display: none; }
 
   .specimen-label > * { color: #686862; }
   .specimen-arrow { opacity: .55; }
   .specimens li:is([data-active=true], :hover) .specimen-label > *, .specimen-label:focus-visible > * { color: var(--ink); opacity: 1; }
-}
-
-@media (min-width: 900px) and (max-width: 1199px) and (hover: hover) {
-  .specimen-caption > :last-child { display: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -454,19 +435,13 @@ body {
     .specimens li:hover .specimen-arrow, .specimen-label:focus-visible .specimen-arrow { translate: 4px; }
     .specimen-arrow { translate: -4px; }
 
-    /* The picture is drawn across the stage and settles as its words arrive under it. Its film waits for it to land. */
-    .specimens::after { animation: lift .6s var(--paper-ease) .08s backwards; }
+    /* The picture is drawn across the stage and settles. Its film waits for it to land. */
     .specimen-preview > :first-child { transition: clip-path .62s var(--paper-ease); }
     .specimen-preview[data-up=false] { transition: visibility 0s .62s; }
     .specimen-preview :is(img, video) { scale: 1.06; transition: scale 0s .7s; }
     [data-active=true] .specimen-preview :is(img, video) { scale: 1; transition: scale 1.1s var(--paper-ease), opacity .45s ease-out .3s; }
     /* A film that is being covered holds its last frame until it is out of sight. */
     [data-active=false] .specimen-preview video { transition: scale 0s .7s, opacity 0s .7s; }
-    .specimen-caption > * { translate: 0 8px; transition: translate 0s .12s; }
-    .specimen-caption { transition: opacity .12s ease-out; }
-    [data-active=true] .specimen-caption { transition: opacity .32s ease-out .14s; }
-    [data-active=true] .specimen-caption > * { translate: none; transition: translate .6s var(--paper-ease) .14s; }
-    [data-active=true] .specimen-caption > :last-child { transition-delay: .2s; }
   }
 }
 
