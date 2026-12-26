@@ -1,19 +1,18 @@
 import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
-import { listProjects } from "@/content/projects";
 import { PaperFrame } from "@/components/paper/PaperPage";
-import { Listed } from "@/components/useShown";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",
-  description: "Work, demos, profiles, and resume for Kaush Rajesh.",
+  description: "Work, profiles, and resume for Kaush Rajesh.",
 };
 
 const profiles = [
   { label: "LinkedIn", href: "https://www.linkedin.com/in/kaushrajesh", note: "work history" },
   { label: "GitHub", href: "https://github.com/Kaush10", note: "code" },
-  { label: "Steam", href: "https://steamcommunity.com/id/kaushreverse/", note: "backlog" },
+  { label: "X", href: "https://x.com/kaushreverse", note: "@kaushreverse" },
   { label: "Resume", href: "/Kaushal_Rajesh_Resume.pdf", note: "PDF" },
+  { label: "Steam", href: "https://steamcommunity.com/id/kaushreverse/", note: "backlog" },
 ];
 
 const heading = "mb-2.5 font-serif text-[27px] leading-none tracking-tight lg:mb-4 lg:text-[35px]";
@@ -37,28 +36,12 @@ function LinksContent() {
           <section>
             <h2 className={heading}><span className={sectionNumber}>01</span>Work</h2>
             <ul className="paper-links">
-              {listProjects().map(({ title, slug, links, demo }, index) => {
-                const project = `/work/${slug}/`;
-                const action = demo === "corp" ? { href: `${project}demo/`, label: "Live demo" } : links[0];
-                return (
-                  <Listed key={slug} route={`project:${slug}`} place="showInProjects">
-                    <li className={row} style={{ animationDelay: `${index * 40}ms` }}>
-                      <a href={project} className={primary}>
-                        <span className="paper-arrow inline-block">{title}</span>
-                      </a>
-                      {action && (
-                        <a
-                          href={action.href}
-                          aria-label={action.label.includes(title) ? action.label : `${action.label} · ${title}`}
-                          className={`${detail} flex min-h-12 items-center gap-1 pl-2 focus-visible:outline-2 focus-visible:outline-offset-2`}
-                        >
-                          {action.label} <span aria-hidden>{action.href.startsWith("/") ? "→" : "↗"}</span>
-                        </a>
-                      )}
-                    </li>
-                  </Listed>
-                );
-              })}
+              <li className={row}>
+                <a href="/work/" className={`${primary} flex items-center justify-between`}>
+                  <span className="paper-arrow">All projects</span>
+                  <span className={detail}>case studies <span aria-hidden>→</span></span>
+                </a>
+              </li>
             </ul>
           </section>
           <section>

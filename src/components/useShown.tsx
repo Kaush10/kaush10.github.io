@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { lockedByDefault } from "@/content/locks.mjs";
 import { followRoutes, liveRoutes, lockRoute, type LockChanges, type Placement } from "@/lib/site-auth";
 import { ROOMS } from "./rooms";
@@ -27,9 +27,4 @@ export function useUnwritten(slug: string) {
 export function useRooms() {
   const shown = useShown("showInNav");
   return ROOMS.filter(({ href }) => shown(lockRoute(href)!));
-}
-
-/** One entry of a list that is written on the server. */
-export function Listed({ route, place, children }: { route: string; place: Placement; children: ReactNode }) {
-  return useShown(place)(route) && children;
 }

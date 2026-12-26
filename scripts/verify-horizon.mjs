@@ -891,12 +891,9 @@ async function checkRoomPages(browser, origin, size, horizon) {
     const dead = hrefs.filter((h) => RETIRED.includes(h));
     if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
     if (route === "links") {
-      for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"]) {
-        if (!hrefs.includes(`/work/${slug}/`)) problems.push(`/links/ missing ${slug}`);
-      }
-      for (const href of ["https://vinskal.com/#/demo", "/work/corp/demo/", "https://kaushrajesh.com/ThorDDD/", "https://kaushrajesh.com/cyberworlds/", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
-        if (!hrefs.includes(href)) problems.push(`/links/ missing ${href}`);
-      }
+      const lists = await page.locator("main section").evaluateAll((sections) => sections.map((el) => [...el.querySelectorAll("a")].map((a) => a.getAttribute("href"))));
+      const expected = [["/work/"], ["https://www.linkedin.com/in/kaushrajesh", "https://github.com/Kaush10", "https://x.com/kaushreverse", "/Kaushal_Rajesh_Resume.pdf", "https://steamcommunity.com/id/kaushreverse/"]];
+      if (JSON.stringify(lists) !== JSON.stringify(expected)) problems.push(`/links/ lists: ${JSON.stringify(lists)}`);
     }
     if (route === "about") {
       if (await page.locator("html").getAttribute("data-theme") !== "dark") problems.push("/about/ should open in the dark theme");
