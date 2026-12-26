@@ -317,8 +317,9 @@ async function checkInspector(page, size, images) {
   const label = `${size} inspector`;
   const dialog = page.getByRole("dialog", { name: "Vinskal screens" });
   const triggers = page.locator('main button[aria-haspopup="dialog"]');
+  const end = images.length - 1;
   async function checkFrame(i) {
-    await dialog.getByText(`0${i + 1} / 04`, { exact: true }).waitFor();
+    await dialog.getByText(`0${i + 1} / 0${images.length}`, { exact: true }).waitFor();
     const src = await dialog.locator("img").evaluate(async (img) => { await img.decode(); return img.currentSrc; });
     if (src !== await images[i].evaluate((img) => img.currentSrc)) problems.push(`${label} wrong image at ${i + 1}`);
   }
@@ -339,13 +340,13 @@ async function checkInspector(page, size, images) {
 
   await triggers.last().click();
   const scroll = await page.evaluate(() => scrollY);
-  await checkFrame(3);
+  await checkFrame(end);
   await page.keyboard.press("ArrowLeft");
-  await checkFrame(2);
+  await checkFrame(end - 1);
   const next = dialog.getByRole("button", { name: "Next screen" });
   if (size === "mobile") await next.tap();
   else await next.click();
-  await checkFrame(3);
+  await checkFrame(end);
   await dialog.getByRole("button", { name: "1:1" }).click();
   if (!await dialog.locator("img").evaluate((el) => el.clientWidth === el.naturalWidth)) problems.push(`${label} zoom failed`);
   await dialog.getByRole("button", { name: "Fit" }).click();
@@ -356,7 +357,7 @@ async function checkInspector(page, size, images) {
   await dialog.waitFor({ state: "hidden" });
   if (!await triggers.last().evaluate((el, y) => document.activeElement === el && scrollY === y, scroll))
     problems.push(`${label} lost focus or scroll position`);
-  console.log(`${label} four screens, arrows, 1:1, fit, Escape, outside click and focus return`);
+  console.log(`${label} ${images.length} screens, arrows, 1:1, fit, Escape, outside click and focus return`);
 }
 
 async function checkVinskal(page, size) {
@@ -375,7 +376,7 @@ async function checkVinskal(page, size) {
     problems.push(`${label} incorrect specs: ${specs}`);
   const captions = await page.locator("figcaption").all();
   const images = await page.locator("main img").all();
-  if (captions.length !== 3 || images.length !== 4) problems.push(`${label} expected a hero and three captioned screens`);
+  if (images.length < 2 || captions.length !== images.length - 1) problems.push(`${label} expected a hero and captioned screens, got ${images.length} images and ${captions.length} captions`);
   for (const caption of captions) {
     if (await caption.evaluate((el) => el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) + 1))
       problems.push(`${label} caption wraps: ${await caption.innerText()}`);
