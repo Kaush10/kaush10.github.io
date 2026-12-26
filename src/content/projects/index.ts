@@ -8,6 +8,7 @@ import { thockCo } from "./thock-co";
 import { cyberworlds } from "./cyberworlds";
 import { nightline90 } from "./nightline-90";
 import { wirtDash } from "./wirt-dash";
+import { kslop } from "./kslop";
 
 export type Category = "Products" | "Apps & Tools" | "Web & Client" | "Experiments";
 
@@ -45,6 +46,7 @@ const projects: Record<string, Project> = {
   cyberworlds,
   "nightline-90": nightline90,
   "wirt-dash": wirtDash,
+  kslop,
 };
 
 export function includeProjectDrafts() {

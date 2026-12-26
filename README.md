@@ -66,4 +66,4 @@ node scripts/verify-projects.mjs
 - Published projects render in the order listed in `src/content/projects/index.ts`. Drafts stay hidden in production unless `SHOW_PROJECT_DRAFTS=1`.
 - Homepage previews in `src/content/previews.ts` come from the published project list.
 - Refresh the local copy of the `/about/` hero scene with `npm run scene:pull`.
-- Wirt Dash at [`/wirt-dash/`](https://kaushrajesh.com/wirt-dash/) serves game commit `10bb0c3` from `public/wirt-dash/`. With `cwebp` installed in the game project, run `npm run test:web`. Publish the contents of `dist/web/` to `public/wirt-dash/`, including `music/` and `carbon/`, and update this hash.
+- Wirt Dash at [`/wirt-dash/`](https://kaushrajesh.com/wirt-dash/) serves game commit `cf1ce49` from `public/wirt-dash/`. Records follow a kslop account when the player signs in, and stay in the browser when they don't. With `cwebp` installed in the game project, run `npm run test:web`. Publish the contents of `dist/web/` to `public/wirt-dash/`, including `music/` and `carbon/`, and update this hash.

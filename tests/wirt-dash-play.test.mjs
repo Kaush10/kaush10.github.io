@@ -16,8 +16,24 @@ after(async () => {
 });
 
 // Open the published game. Any failed file or console error fails the test.
-async function open(t, options, save) {
+// The kslop API answers as it does to someone with no account, unless the test brings one.
+async function open(t, options, save, api = { signedIn: false }) {
   const context = await browser.newContext(options);
+  await context.route("https://kslop-api.kaushrajesh.com/**", route => {
+    const request = route.request();
+    const { pathname, origin } = new URL(request.url());
+    const headers = {
+      "Access-Control-Allow-Origin": new URL(page.url()).origin, "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Headers": "Content-Type, If-Match", "Access-Control-Allow-Methods": "GET, PUT, POST",
+    };
+    const answer = (status, json) => route.fulfill({ status, headers, ...(json && { contentType: "application/json", body: JSON.stringify(json) }) });
+    if (request.method() === "OPTIONS") return answer(204);
+    if (pathname === "/auth/session") return answer(200, api.signedIn ? { authenticated: true, user: { id: "1", name: "Player One", email: "player@example.com", avatarUrl: null } } : { authenticated: false });
+    if (pathname === "/api/stats/wirt-dash") return answer(200, request.postDataJSON());
+    assert.equal(origin + pathname, "https://kslop-api.kaushrajesh.com/api/saves/wirt-dash");
+    if (request.method() === "PUT") api.save = { ...request.postDataJSON(), etag: `v${(api.sent = (api.sent ?? 0) + 1)}`, updatedAt: Date.now(), bytes: request.postData().length };
+    return api.save ? answer(200, api.save) : answer(204);
+  });
   const page = await context.newPage();
   const problems = [];
   page.on("pageerror", error => problems.push(error.message));
@@ -84,4 +100,24 @@ test("Wirt Dash menus work on an upright phone and Play asks for landscape", asy
   await page.getByRole("heading", { name: "Turn sideways" }).waitFor();
   await page.setViewportSize({ width: 844, height: 390 });
   await page.getByRole("heading", { name: "Turn sideways" }).waitFor({ state: "hidden" });
+});
+
+test("Wirt Dash sends its records to a kslop account and brings them to another device", async t => {
+  const save = { last: 2, best: { 1: 61.5 }, scores: { 1: 30 }, mute: true };
+  const api = { signedIn: false };
+  const guest = await open(t, { viewport: { width: 1440, height: 900 } }, save, api);
+  await guest.page.getByRole("button", { name: "Sign in" }).waitFor();
+  assert.equal(api.save, undefined);
+
+  api.signedIn = true;
+  const laptop = await open(t, { viewport: { width: 1440, height: 900 } }, save, api);
+  await laptop.page.getByRole("button", { name: "Player One" }).waitFor();
+  await laptop.page.waitForFunction(() => localStorage.getItem("kslop.sync.night-shift.set.3"));
+  assert.deepEqual(api.save.payload, { best: { 1: 61.5 }, scores: { 1: 30 } });
+
+  const phone = await open(t, { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, undefined, api);
+  await phone.page.waitForFunction(() => JSON.parse(localStorage.getItem("night-shift.set.3") ?? "{}").best?.[1] === 61.5);
+  assert.notEqual(await phone.page.evaluate(() => JSON.parse(localStorage.getItem("night-shift.set.3")).mute), true);
+  await phone.page.getByRole("button", { name: "Player One" }).tap();
+  await phone.page.getByText("Signed in as").or(phone.page.getByRole("button", { name: "Sign out" })).first().waitFor();
 });
