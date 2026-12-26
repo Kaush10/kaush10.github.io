@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { lockedByDefault } from "@/content/locks.mjs";
+import { routeDefaults } from "@/content/locks.mjs";
 import { ButtonLink } from "@/components/console/ui";
 import { lockPath, readLocks, request, signIn, verifySession } from "@/lib/site-auth";
 import { siteApi } from "@/lib/world-data";
@@ -14,7 +14,7 @@ type State = "open" | { auth: AuthState; note?: string; adminOrigin?: string };
 async function check(route: string): Promise<State> {
   const locks = await readLocks().catch(() => undefined);
   const entry = locks?.routes?.[route];
-  if (!locks || typeof entry?.locked !== "boolean") return route in lockedByDefault ? { auth: "offline" } : "open";
+  if (!locks || typeof entry?.locked !== "boolean") return routeDefaults(route).locked ? { auth: "offline" } : "open";
   if (!entry.locked) return "open";
   const session = locks.adminOrigin ? request("/auth/session") : verifySession();
   if ((await session.catch(() => undefined))?.authenticated === true) return "open";
@@ -56,7 +56,7 @@ function Gate({ children, route, title }: Props) {
   }, [route, attempt, signingIn]);
 
   if (state === "open") return children;
-  if (state.auth === "checking" && !(route in lockedByDefault)) return <div role="status" className={styles.checking}>Checking access…</div>;
+  if (state.auth === "checking" && !routeDefaults(route).locked) return <div role="status" className={styles.checking}>Checking access…</div>;
   const frame = { path: lockPath(route).slice(0, -1), title: title ?? route[0].toUpperCase() + route.slice(1), note: state.note };
   if (state.adminOrigin) return <AuthFrame {...frame} tone="amber" status="Locked">
     <ButtonLink variant="primary" href={state.adminOrigin + "/admin/"} target="_blank" rel="noreferrer">Sign in to Site Console</ButtonLink>

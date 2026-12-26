@@ -1,4 +1,4 @@
-// Check the /projects/ stages the way they are used, on every size of screen. Run after next build:
+// Check the /work/ stages the way they are used, on every size of screen. Run after next build:
 //
 //   node scripts/verify-stages.mjs [--shots <folder>]
 //
@@ -66,7 +66,7 @@ async function open([width, height, touch = false], scale = 1) {
     window.shift = 0;
     new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.shift += entry.value; }).observe({ type: "layout-shift", buffered: true });
   });
-  await page.goto(`${origin}/projects/`);
+  await page.goto(`${origin}/work/`);
   await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all([...document.images].map((image) => image.decode()));
@@ -88,7 +88,7 @@ async function bare(page, at) {
     const { x, y, width, height } = link.getBoundingClientRect();
     return { name: link.textContent, dressed, hit: document.elementFromPoint(x + width / 2, y + height / 2) === link };
   }));
-  assert.deepEqual(links, ["projects", "about", "world", "links"].map((name) => ({ name, dressed: [], hit: true })), at);
+  assert.deepEqual(links, ["work", "about", "world", "links"].map((name) => ({ name, dressed: [], hit: true })), at);
 }
 
 /** Reads the links against what is really behind them. A film is read at six moments. */
@@ -186,10 +186,10 @@ async function seamless(page, cover, moments, at) {
 }
 
 const flat = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-const row = (page, slug) => page.locator(`.specimen-label[href="/projects/${slug}/"]`);
+const row = (page, slug) => page.locator(`.specimen-label[href="/work/${slug}/"]`);
 const up = (page, slug) => page.waitForFunction((slug) => {
   const piled = document.querySelectorAll(".specimen-preview[data-up=true]");
-  return piled.length === 1 && piled[0].getAttribute("href") === `/projects/${slug}/`;
+  return piled.length === 1 && piled[0].getAttribute("href") === `/work/${slug}/`;
 }, slug);
 
 async function pointer(view) {
@@ -293,7 +293,7 @@ async function sweep(view) {
   await up(page, "corp");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await page.waitForURL("**/projects/cyberworlds/");
+  await page.waitForURL("**/work/cyberworlds/");
   assert.deepEqual(errors, [], size);
   await page.close();
 }
@@ -321,7 +321,7 @@ async function touch(view) {
 
 async function still() {
   const page = await browser.newPage({ viewport: { width: 1120, height: 820 }, reducedMotion: "reduce" });
-  await page.goto(`${origin}/projects/`);
+  await page.goto(`${origin}/work/`);
   for (const slug of ["ridu-station", "thock-co", "cyberworlds"]) {
     await row(page, slug).hover();
     await up(page, slug);

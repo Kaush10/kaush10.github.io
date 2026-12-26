@@ -16,7 +16,7 @@ function getProject(slug: string) {
   return getProjectBySlug(slug) ?? notFound();
 }
 
-type Props = PageProps<"/projects/[slug]">;
+type Props = PageProps<"/work/[slug]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { title, summary } = getProject((await params).slug);
@@ -29,7 +29,7 @@ export default async function ProjectPage({ params }: Props) {
 
   return (
     <PasskeyLockGate route={`project:${slug}`} title={project.title}>
-      <PaperFrame current="/projects/">
+      <PaperFrame current="/work/">
         <main className="mx-auto w-full max-w-[1160px]">
           <ProjectArticle key={slug} project={project} slug={slug} />
           <Neighbours slug={slug} projects={listProjects().map(({ slug, title }) => ({ slug, title }))} />

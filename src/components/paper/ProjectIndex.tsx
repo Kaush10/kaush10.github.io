@@ -121,7 +121,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
     <>
       <div className="projects-head">
         <h1 className="paper-title font-serif">
-          <span>Projects</span>
+          <span>Work</span>
         </h1>
         <CategoryMenu
           value={filter}
@@ -175,7 +175,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
             <a
               className="specimen-label paper-rule focus-visible:z-10"
               style={{ animationDelay: `${index * 45}ms` }}
-              href={`/projects/${slug}/`}
+              href={`/work/${slug}/`}
               onFocus={(event) => {
                 if (!event.currentTarget.matches(":focus-visible")) return;
                 clearTimeout(settle.current);
@@ -193,7 +193,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
               <span className="specimen-meta">{category} / {year}</span>
               <span className="sr-only">{summary}</span>
             </a>
-            <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} style={{ zIndex: pile.height[slug] }}>
+            <a href={`/work/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} style={{ zIndex: pile.height[slug] }}>
               {draft ? <DraftCover /> : (
                 <ProjectStage slug={slug} title={title} active={playing === slug} first={index === 0}
                   sizes="(min-width: 900px) and (hover: hover) 56vw, (min-width: 700px) 47vw, 93vw" />

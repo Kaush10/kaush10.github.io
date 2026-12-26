@@ -11,9 +11,9 @@ export function Neighbours({ slug, projects }: { slug: string; projects: { slug:
   const previous = around.at(position - 1)!;
   const next = around[(position + 1) % around.length];
   return (
-    <nav aria-label="Other projects" className="article-end">
-      <a href={`/projects/${previous.slug}/`}><small>← Previous</small>{previous.title}</a>
-      <a href={`/projects/${next.slug}/`}><small>Next →</small>{next.title}</a>
+    <nav aria-label="Other work" className="article-end">
+      <a href={`/work/${previous.slug}/`}><small>← Previous</small>{previous.title}</a>
+      <a href={`/work/${next.slug}/`}><small>Next →</small>{next.title}</a>
     </nav>
   );
 }

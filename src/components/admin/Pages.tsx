@@ -3,7 +3,7 @@ import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, CopyButton, cx, Input, Status, Switch } from "@/components/console/ui";
 import { routeDefaults } from "@/content/locks.mjs";
 import { lockPath, publicPage, type Lock, type LockChanges } from "@/lib/site-auth";
-import { fits, isHidden, isProject, placesOf, presets, routeKey, routeTitle, standing, type Preset } from "./format";
+import { fits, isHidden, isProject, placesOf, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
 
 type Routes = Record<string, Lock>;
 /** Shows the change at once, and takes it back if the Worker refuses it. */
@@ -12,10 +12,11 @@ export type Place = (changes: LockChanges, message: string) => Promise<boolean>;
 const filters = {
   All: () => true,
   Rooms: (route: string) => !isProject(route),
-  Projects: isProject,
+  Work: isProject,
   Public: (route: string, lock: Lock) => !lock.locked && !isHidden(route, lock),
   Hidden: isHidden,
   Locked: (_: string, lock: Lock) => lock.locked,
+  Unwritten: (_: string, lock: Lock) => !!lock.unwritten,
 };
 type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
@@ -41,8 +42,9 @@ export function Pages({ routes, place, target }: { routes: Routes; place: Place;
   const count = (test: (route: string, lock: Lock) => boolean | undefined) => all.filter(route => test(route, routes[route])).length;
   const projects = count(isProject);
   const tally = [
-    [`${count((_, lock) => lock.showOnHome)}/${projects}`, "on Landing"], [`${count((_, lock) => lock.showInProjects)}/${projects}`, "in Projects"],
-    [`${count((_, lock) => lock.showInNav)}/${all.length - projects}`, "in Nav"], [count((_, lock) => lock.locked), "Locked"],
+    [`${count((_, lock) => lock.showOnHome)}/${projects}`, "on Landing"], [`${count((_, lock) => lock.showInProjects)}/${projects}`, "in Work"],
+    [`${count((_, lock) => lock.showInNav)}/${all.length - projects}`, "in Nav"], [count(filters.Locked), "Locked"],
+    [`${count(filters.Unwritten)}/${projects}`, "Unwritten"],
   ];
 
   const rows = (title: string, note: string, routesIn: string[]) => {
@@ -50,7 +52,7 @@ export function Pages({ routes, place, target }: { routes: Routes; place: Place;
     return <Card title={title} note={note} aside={<Badge>{routesIn.length}</Badge>}>
       <div className={cx("lanes", rooms ? "rooms" : undefined)} aria-hidden>
         <span>Page</span>{!rooms && <span>Preset</span>}
-        <span className="toggles">{placesOf(routesIn[0]).map(([, name]) => <span key={name}>{name}</span>)}<span>Lock</span></span>
+        <span className="toggles">{placesOf(routesIn[0]).map(([, name]) => <span key={name}>{name}</span>)}<span>Lock</span>{!rooms && <span>Unwritten</span>}</span>
       </div>
       <ul>{routesIn.map(route => <Row key={route} route={route} lock={routes[route]} place={place} current={routeKey(route) === target} />)}</ul>
     </Card>;
@@ -71,7 +73,7 @@ export function Pages({ routes, place, target }: { routes: Routes; place: Place;
         Reset visibility to defaults
       </ConfirmButton>
     </div>
-    {found_.length > 0 && rows("Projects", "Landing is the cover row on the front page. Projects covers every list of them.", found_)}
+    {found_.length > 0 && rows("Work", "Landing is the cover row on the front page. Work is every list of projects. Unwritten leaves only the pictures.", found_)}
     {foundRooms.length > 0 && rows("Rooms", "A room out of the nav still opens from its address.", foundRooms)}
     {!shown.length && <p className="none">No page matches. <button onClick={() => narrow("All", "")}>Show all pages</button></p>}
   </>;
@@ -83,11 +85,12 @@ function Row({ route, lock, place, current }: { route: string; lock: Lock; place
   const title = routeTitle(route);
   const key = routeKey(route);
   const { tone, text } = standing(route, lock);
+  const turned = writing(route, !lock.unwritten);
   const set = (change: Partial<Lock>, message: string) => place({ [route]: change }, message);
 
   return <li className={cx("route", isProject(route) ? undefined : "rooms")} id={"pages/" + key} tabIndex={-1} data-current={current || undefined}>
     <div className="name">
-      <strong>{title}</strong>
+      <strong>{title}{lock.unwritten && <Badge>Pics only</Badge>}</strong>
       <span><Status tone={tone}>{text}</Status><code>{lockPath(route)}</code></span>
     </div>
     {isProject(route) && <Choices label={title + " preset"}>{(Object.keys(presets) as Preset[]).map(name =>
@@ -98,6 +101,8 @@ function Row({ route, lock, place, current }: { route: string; lock: Lock; place
           lock[setting] ? `${title} is hidden from ${name}.` : `${title} shows in ${name}.`)} /></label>)}
       <label><span>Lock</span>
         <Switch checked={lock.locked} label={"Lock " + title} onChange={() => set({ locked: !lock.locked }, title + (lock.locked ? " is unlocked." : " is locked."))} /></label>
+      {isProject(route) && <label><span>Unwritten</span>
+        <Switch checked={!!lock.unwritten} label={title + " is unwritten (pics only)"} onChange={() => place(turned.change, turned.message)} /></label>}
     </div>
     <div className="tools">
       {isProject(route) && <ButtonLink square variant="ghost" href={"#articles/" + key} aria-label={`Edit ${title} article`} title="Edit article"><Icon name="article" /></ButtonLink>}

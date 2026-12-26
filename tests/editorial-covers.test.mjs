@@ -46,7 +46,7 @@ async function checkPlayback(video, src) {
 
 test("the stages on the index play only the selected film", async t => {
   const requests = [];
-  const page = await open(t, "/projects/", {}, requests);
+  const page = await open(t, "/work/", {}, requests);
   const covers = page.locator(".specimens .project-cover");
   assert.equal(await covers.count(), slugs.length);
   // Every stage is in before anyone points at it.
@@ -73,7 +73,7 @@ test("the stages on the index play only the selected film", async t => {
 
 test("the Experiments category keeps project numbers and plays game previews from the keyboard", async t => {
   const requests = [];
-  const page = await open(t, "/projects/", {}, requests);
+  const page = await open(t, "/work/", {}, requests);
   const listed = page.locator(".specimens li[aria-hidden=false]");
   const covers = listed.locator(".project-cover");
   await page.getByRole("button", { name: "Category: All" }).press("ArrowDown");
@@ -145,7 +145,7 @@ test("a reduced-motion visit shows every stage still in the strip", async t => {
   assert.deepEqual(secondStills(requests), []);
 });
 
-for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specimen-label"]]) {
+for (const [path, selector] of [["/", ".preview-link"], ["/work/", ".specimen-label"]]) {
   test(`ThorDDD stays static on hover and keyboard focus on ${path}`, async t => {
     const page = await open(t, path);
     const requests = [];
@@ -154,7 +154,7 @@ for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specime
       if (pathname.endsWith("/thorddd.mp4")) requests.push(pathname);
     });
     if (path === "/") await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
-    const link = page.locator(selector + '[href="/projects/thorddd/"]');
+    const link = page.locator(selector + '[href="/work/thorddd/"]');
     await link.hover();
     await page.mouse.move(1, 1);
     await link.press("Tab");
@@ -166,7 +166,7 @@ for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specime
 }
 
 test("Wirt Dash has one launch action, a static reduced-motion poster and no embedded player", async t => {
-  const page = await open(t, "/projects/wirt-dash/", {
+  const page = await open(t, "/work/wirt-dash/", {
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce",
   });
   const hero = page.locator("#demo");

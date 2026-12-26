@@ -35,7 +35,7 @@ function WorkspacePoster() {
   return (
     <a
       id="demo"
-      href="/projects/corp/demo/"
+      href="/work/corp/demo/"
       className="group block overflow-hidden rounded-xl bg-[#0a0b0c] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
     >
       <Image
@@ -166,7 +166,7 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
         <button aria-pressed={scene === directory} onClick={() => show(directory)}>Agents</button>
         {!tour && <button onClick={() => { if (paused) playback(false); show(currentScene(), true); }}>Play tour</button>}
         <button onClick={() => playback(!paused)}>{paused ? "Play" : "Pause"}</button>
-        <a href="/projects/corp/#demo">← Article</a>
+        <a href="/work/corp/#demo">← Article</a>
       </div>
       <div className="corp-viewport">
         <iframe

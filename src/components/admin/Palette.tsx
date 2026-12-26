@@ -3,7 +3,7 @@ import { articles } from "@/content/article-copy.mjs";
 import { Icon, type IconName } from "@/components/console/icons";
 import { Badge } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock, type LockChanges } from "@/lib/site-auth";
-import { fits, isProject, presets, routeKey, routeTitle, standing, type Preset } from "./format";
+import { fits, isProject, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
 
 /** Only for what renders after sign-in: the exported page can't know the keyboard. */
 export const shortcut = (key: string) => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl ") + key;
@@ -23,7 +23,8 @@ export function pageCommands(routes: Record<string, Lock>, go: (hash: string) =>
   return Object.entries(routes).flatMap(([route, lock]) => {
     const title = routeTitle(route);
     const key = routeKey(route);
-    const shared = { hint: standing(route, lock).text, words: `${key} ${lockPath(route)} visibility`, quiet: true };
+    const shared = { hint: standing(route, lock).text, words: `${key} ${lockPath(route)} page settings visibility`, quiet: true };
+    const turned = writing(route, !lock.unwritten);
     const verbs: [string, Partial<Lock>, string][] = isProject(route)
       ? (["Private", "Public"] as Preset[]).filter(name => !fits(lock, name))
         .map(name => [`Make ${title} ${name.toLowerCase()}`, presets[name], `${title} is ${name.toLowerCase()}.`])
@@ -33,6 +34,8 @@ export function pageCommands(routes: Record<string, Lock>, go: (hash: string) =>
       ...(key in articles ? [{ ...shared, group: "Go to", icon: "article", label: `Edit ${title} article`, hint: undefined, run: () => go("articles/" + key) } as const] : []),
       ...verbs.map(([label, change, message]) =>
         ({ ...shared, group: "Do", icon: "lock", label, run: () => place({ [route]: change }, message) }) as const),
+      ...(isProject(route) ? [{ ...shared, group: "Do", icon: "archive", hint: undefined, words: `${shared.words} unwritten pics only pictures article`,
+        label: lock.unwritten ? `Show the ${title} article` : `Make ${title} unwritten`, run: () => place(turned.change, turned.message) } as const] : []),
       { ...shared, group: "Open", icon: "out", label: `Open ${title}`, hint: lockPath(route), run: () => { window.open(publicPage(route), "_blank", "noopener"); } },
     ] satisfies Command[];
   });

@@ -164,7 +164,7 @@ main .tally li { display: flex; gap: 7px; border: 0; }
 .toggles { display: grid; grid-auto-flow: column; grid-auto-columns: var(--toggle); justify-items: center; }
 .toggles label { display: grid; }
 .toggles label > span { display: none; }
-.name strong { display: block; }
+.name strong { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .name > span { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .name > span > :first-child { font-size: 12px; }
 .name code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -182,13 +182,13 @@ main .tally li { display: flex; gap: 7px; border: 0; }
   .rooms .toggles { grid-column: 1 / -1; justify-self: start; }
   .route form { margin-top: 0; }
 }
-@container (max-width: 640px) {
+@container (max-width: 740px) {
   .finder > input { max-width: none; }
   .tally > button { margin-left: -14px; }
   .route { padding-block: 14px; }
   .route > :not(.name, .tools) { grid-column: 1 / -1; }
-  .toggles { justify-content: space-between; justify-self: stretch; }
-  .rooms .toggles { justify-content: flex-start; }
+  .toggles { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; justify-self: stretch; }
+  .toggles label { justify-content: space-between; }
 }
 .saved { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--c-faint); font-size: 13px; }
 
@@ -227,6 +227,10 @@ main .tally li { display: flex; gap: 7px; border: 0; }
 .entry .order button { width: 32px; }
 .within { padding: 0 12px 12px; }
 .split .bar { padding: 10px 12px 10px 20px; border-block: 1px solid var(--c-line); }
+.mode { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 20px; border-bottom: 1px solid var(--c-line); }
+.mode[data-unwritten] { background: var(--c-raised); box-shadow: inset 2px 0 var(--c-text); }
+.mode p { color: var(--c-soft); font-size: 13px; text-wrap: pretty; }
+.mode > :last-child { flex: none; }
 .copies { display: grid; gap: 22px; padding: 22px 20px 26px; }
 .copies fieldset { display: grid; gap: 22px; min-width: 0; padding-top: 22px; border: 0; border-top: 1px solid var(--c-line); }
 .copies legend { float: left; width: 100%; padding: 0; color: var(--c-text); font-weight: 500; }
@@ -395,6 +399,7 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
   .passkey time > span { display: inline; }
   .passkey .tools { justify-content: flex-start; margin-left: -14px; }
   .bar { flex-wrap: wrap; }
+  .mode { flex-wrap: wrap; }
   .bar > :first-child { white-space: normal; }
   .ranks, .details { grid-template-columns: minmax(0, 1fr); }
   .media { flex-wrap: wrap; }

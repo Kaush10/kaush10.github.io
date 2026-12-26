@@ -14,13 +14,13 @@ Next.js 16 (App Router, `src/`), React 19, Tailwind CSS 4, TypeScript, npm.
 - `npm run build` and `npm run lint`: run both before calling a change done.
 
 Each route group has its own root layout and CSS: `(horizon)` `/` and `/about/` (one document, no page load
-between them, so keep each one's page-wide CSS behind `:has(.acts)` or `:has(.room)`), `(paper)` `/links/`, `/projects/` and `/projects/[slug]/`.
+between them, so keep each one's page-wide CSS behind `:has(.acts)` or `:has(.room)`), `(paper)` `/links/`, `/work/` and `/work/[slug]/`.
 `npm run build && npm run verify:horizon` shoots them to `.verify-shots/`.
 
 ## Add a project
 
 1. Run `npm run project:new field-notes "Field Notes"`. The title is optional. The command creates a draft in `src/content/projects/field-notes/index.ts` and refuses to overwrite a folder.
-2. Add `import fieldNotes from "./field-notes";` to `src/content/projects/index.ts`. Put `"field-notes": fieldNotes` in `projects` in display order. Preview at `/projects/field-notes/` with `npm run dev` or build a local preview with `SHOW_PROJECT_DRAFTS=1 npm run build`.
+2. Add `import fieldNotes from "./field-notes";` to `src/content/projects/index.ts`. Put `"field-notes": fieldNotes` in `projects` in display order. Preview at `/work/field-notes/` with `npm run dev` or build a local preview with `SHOW_PROJECT_DRAFTS=1 npm run build`.
 3. Fill in the fields. Import full-screen WebPs at twice the display width. Follow Vinskal for the hero, alt text and captioned frames. Give it a stage: add it to `ProjectStage.tsx`, `scripts/shoot-stages.mjs` and `scripts/render-stages.mjs`, and set `stageTone` to what is behind the top right corner. Remove `draft: true` and run `npm run build`. The compiler requires a hero for publication. A normal build omits drafts.
 
 ## Where the content comes from

@@ -8,7 +8,7 @@ import "./about/room.css";
 
 export const metadata: Metadata = {
   title: "Kaush Rajesh",
-  description: "Kaush Rajesh, design and systems at UIUC. Projects, background, and links.",
+  description: "Kaush Rajesh, design and systems at UIUC. Work, background, and links.",
 };
 
 export const viewport: Viewport = {

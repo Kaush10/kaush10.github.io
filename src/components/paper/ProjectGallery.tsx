@@ -7,7 +7,7 @@ import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { glide, useViewportVideo } from "./motion";
 
-type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { children: ReactNode };
+type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { unwritten?: boolean; children?: ReactNode };
 
 const number = (n: number) => String(n).padStart(2, "0");
 const viewport = { once: true, amount: 0.08 };
@@ -27,7 +27,7 @@ function panOffset(start: number, direction: number, visible: number, total: num
   return Math.max(0, Math.min(total - visible, start + direction * step));
 }
 
-export function ProjectGallery({ title, hero, frames, lead, closing, demo, children }: Props) {
+export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwritten, children }: Props) {
   const { scrollYProgress } = useScroll();
   const screens = hero ? [{ ...hero, caption: title }, ...frames] : frames;
   const dialog = useRef<HTMLDialogElement>(null);
@@ -118,7 +118,22 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
     );
   }
 
-  return (
+  const pictures = (
+    <>
+      {!hero && <DraftCover />}
+      <ul className="pictures">
+        {screens.map((screen, i) => (
+          <li key={screen.image.src}>
+            <figure>
+              {plate(screen, i)}
+              {(!hero || i > 0) && <figcaption>{screen.caption}</figcaption>}
+            </figure>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  const article = (
     <>
       <motion.div aria-hidden className="reading-line" style={{ scaleX: scrollYProgress }} />
       {!demo && (hero ? plate(hero, 0) : <DraftCover />)}
@@ -151,6 +166,12 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, child
           )}
         </section>
       ))}
+    </>
+  );
+
+  return (
+    <>
+      {unwritten ? pictures : article}
       <dialog
         ref={dialog}
         className="inspector"

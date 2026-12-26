@@ -11,22 +11,24 @@ if (typeof window !== "undefined") {
   }
 }
 
-/** A project can be listed on the landing page and with the projects, a room in the nav. */
+/** A project can be listed on the landing page and in Work, a room in the nav. `showInProjects` keeps the name it was saved under. */
 export type Placement = "showOnHome" | "showInProjects" | "showInNav";
-export type Lock = { locked: boolean; note: string } & { [place in Placement]?: boolean };
+/** An `unwritten` project shows its pictures without the article. */
+export type Lock = { locked: boolean; note: string; unwritten?: boolean } & { [place in Placement]?: boolean };
 export type LockChanges = Record<string, Partial<Lock>>;
 export type RouteLocks = { updatedAt: string | null; routes: Record<string, Lock> };
 export type Locks = RouteLocks & { hasPasskeys: boolean; adminOrigin?: string };
 export type Device = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
 export type SessionInfo = { authenticated: true; method: "secret" | "passkey"; credentialId?: string; expiresAt: string };
 
-/** The page a lock covers, and the lock that covers a page. */
-export const lockPath = (route: string) => "/" + route.replace("project:", "projects/") + "/";
+/** The page a lock covers, and the lock that covers a page. Work's own lock is still saved as `projects`. */
+export const lockPath = (route: string) => (route === "projects" ? "/work/" : "/" + route.replace("project:", "work/") + "/");
 export const publicPage = (route: string) => "https://kaushrajesh.com" + lockPath(route);
 export function lockRoute(path: string) {
   const [room, slug, ...rest] = path.split("/").filter(Boolean);
-  if (rest.length || (slug && room !== "projects")) return;
-  return slug ? "project:" + slug : room;
+  if (rest.length || (slug && room !== "work")) return;
+  if (slug) return "project:" + slug;
+  return room === "work" ? "projects" : room;
 }
 
 /** The Console has its own root layout, so getting there is always a page load. */

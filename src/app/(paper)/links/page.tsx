@@ -6,7 +6,7 @@ import { Listed } from "@/components/useShown";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",
-  description: "Projects, demos, profiles, and resume for Kaush Rajesh.",
+  description: "Work, demos, profiles, and resume for Kaush Rajesh.",
 };
 
 const profiles = [
@@ -35,10 +35,10 @@ function LinksContent() {
         </h1>
         <div className="mt-9 grid gap-7 lg:mt-[8vh] lg:grid-cols-[1.4fr_1fr] lg:gap-[9vw]">
           <section>
-            <h2 className={heading}><span className={sectionNumber}>01</span>Projects</h2>
+            <h2 className={heading}><span className={sectionNumber}>01</span>Work</h2>
             <ul className="paper-links">
               {listProjects().map(({ title, slug, links, demo }, index) => {
-                const project = `/projects/${slug}/`;
+                const project = `/work/${slug}/`;
                 const action = demo === "corp" ? { href: `${project}demo/`, label: "Live demo" } : links[0];
                 return (
                   <Listed key={slug} route={`project:${slug}`} place="showInProjects">

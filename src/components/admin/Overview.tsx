@@ -50,6 +50,7 @@ export function Overview({ session: { content, devices, locks }, routes, actions
             {placesOf(route).map(([place, name]) => lock[place] && <Badge key={place}>{name === "Landing" ? "Home" : name}</Badge>)}
             {isHidden(route, lock) && <Badge>Hidden</Badge>}
             {lock.locked && <Badge>Locked</Badge>}
+            {lock.unwritten && <Badge>Pics only</Badge>}
           </span>
           <span className="tools">
             <CopyButton text={publicPage(route)} label={`Copy ${routeTitle(route)} URL`} />

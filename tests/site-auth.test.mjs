@@ -105,18 +105,20 @@ test("a new passkey is named after its device, and an iPad posing as a Mac is st
 
 test("locks and pages name each other, and pages without a lock have none", () => {
   const { api } = browser();
-  for (const [route, path] of [["world", "/world/"], ["projects", "/projects/"], ["project:corp", "/projects/corp/"]]) {
+  for (const [route, path] of [["world", "/world/"], ["projects", "/work/"], ["project:corp", "/work/corp/"]]) {
     assert.equal(api.lockPath(route), path);
     assert.equal(api.lockRoute(path), route);
   }
-  for (const path of ["/", "/projects/corp/demo/", "/about/more/"]) assert.equal(api.lockRoute(path), undefined);
+  for (const path of ["/", "/work/corp/demo/", "/about/more/"]) assert.equal(api.lockRoute(path), undefined);
 });
 
-const shown = { showOnHome: true, showInProjects: true };
+const shown = { showOnHome: true, showInProjects: true, unwritten: false };
 const open = { locked: false, note: "" };
 const world = { locked: true, note: "Locked while under renovation." };
 const cyberworlds = { locked: true, note: "Locked while rebuilding in Unreal Engine 5." };
-const fuhdev = { locked: true, note: "Locked until Dev looks up from his phone.", showOnHome: false, showInProjects: false };
+const fuhdev = { locked: true, note: "Locked until Dev looks up from his phone.", showOnHome: false, showInProjects: false, unwritten: true };
+/** Nothing has said more about it than that it is only pictures. */
+const wirt = { ...open, ...shown, unwritten: true };
 /** What a Worker deployed before Cyberworlds was locked and pages could be hidden says, until someone saves a lock. */
 const older = { updatedAt: null, routes: { world, links: open, "project:cyberworlds": open, "project:corp": open } };
 const later = { ...older, updatedAt: "2026-12-25T00:00:00.000Z" };
@@ -126,6 +128,7 @@ test("new defaults hold before the Worker knows them, and a saved setting is res
   assert.deepEqual(before.routes, {
     world: { ...world, showInNav: true }, links: { ...open, showInNav: true },
     "project:cyberworlds": { ...cyberworlds, ...shown }, "project:corp": { ...open, ...shown }, "project:fuhdev": fuhdev,
+    "project:wirt-dash": wirt,
   });
   assert.deepEqual((await browser({ locks: later }).api.readLocks()).routes, { ...before.routes, "project:cyberworlds": { ...open, ...shown } });
   // A lock saved before pages could be hidden says nothing about where the page is listed.

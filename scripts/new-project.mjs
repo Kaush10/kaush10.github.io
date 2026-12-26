@@ -114,7 +114,7 @@ export function runNewProjectCli(
     });
     log(`Created src/content/projects/${slug}/index.ts
 1. In src/content/projects/index.ts import a name from "./${slug}" and register it under "${slug}".
-2. Run npm run dev and open /projects/${slug}/. Fill the fields and import WebPs for the hero and frames.
+2. Run npm run dev and open /work/${slug}/. Fill the fields and import WebPs for the hero and frames.
 3. Remove draft: true to publish, then run npm run build.`);
     return 0;
   } catch (error) {

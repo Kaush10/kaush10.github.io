@@ -4,11 +4,15 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
+import { routeDefaults } from "../src/content/locks.mjs";
 
 const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
 /** This one has an article, and is in no list until the Console says otherwise. */
 const articles = [...slugs, "fuhdev"];
-const routes = ["/", "/projects/", ...articles.map(slug => `/projects/${slug}/`), "/projects/corp/demo/", "/links/"];
+const isUnwritten = slug => !!routeDefaults("project:" + slug).unwritten;
+/** Every address from before the work moved to /work/. */
+const moved = ["", ...articles.map(slug => slug + "/"), "corp/demo/"];
+const routes = ["/", "/work/", ...articles.map(slug => `/work/${slug}/`), "/work/corp/demo/", "/links/"];
 const shots = resolve(import.meta.dirname, "../.verify-shots");
 mkdirSync(shots, { recursive: true });
 const server = await serve(resolve(import.meta.dirname, "../out"));
@@ -59,7 +63,7 @@ async function verify(mobile) {
     }
     await page.waitForTimeout(800);
     for (const frame of page.frames()) await checkFrame(frame);
-    if (["home", "projects", "links"].includes(name)) assert.equal(await page.locator('a[href="/projects/fuhdev/"]').count(), 0, `${path} lists Fuh You Dev Tycoon`);
+    if (["home", "work", "links"].includes(name)) assert.equal(await page.locator('a[href="/work/fuhdev/"]').count(), 0, `${path} lists Fuh You Dev Tycoon`);
     await shot();
     if (name === "home") {
       assert.equal(await page.locator(".preview-link").count(), slugs.length);
@@ -67,7 +71,7 @@ async function verify(mobile) {
       await page.waitForTimeout(1200);
       await shot("-strip");
     }
-    if (name === "projects") {
+    if (name === "work") {
       for (const [category, count] of [["Products", 2], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 4], ["All", slugs.length]]) {
         await page.getByRole("button", { name: /^Category: / }).click();
         await page.getByRole("menuitemradio", { name: category, exact: true }).click();
@@ -76,6 +80,9 @@ async function verify(mobile) {
     }
     if (articles.includes(name)) {
       assert.equal(await page.locator(".article-end a").count(), 2);
+      // An unwritten one is all pictures. The rest are read.
+      assert.equal(await page.locator(".pictures figure").count() > 0, isUnwritten(name));
+      assert.equal(await page.locator(".article-lead, .chapter-copy, .spec-strip").count() === 0, isUnwritten(name));
       await page.evaluate(async () => {
         for (const node of document.querySelectorAll(".plate,.chapter-copy")) {
           node.scrollIntoView({ block: "center" });
@@ -88,7 +95,7 @@ async function verify(mobile) {
     }
     if (name === "corp") {
       const launch = page.getByRole("link", { name: "Open Corp Workspace ↗" });
-      assert.equal(await launch.getAttribute("href"), "/projects/corp/demo/");
+      assert.equal(await launch.getAttribute("href"), "/work/corp/demo/");
     }
     if (name === "demo") {
       const frame = page.frames()[1];
@@ -157,8 +164,29 @@ async function verify(mobile) {
   await page.close();
 }
 
+/** With scripts the query and hash come along, and the old address leaves no step to go back to. Without them the page still moves. */
+async function redirects() {
+  for (const javaScriptEnabled of [true, false]) {
+    const context = await browser.newContext({ javaScriptEnabled });
+    const page = await context.newPage();
+    for (const path of moved) {
+      await page.goto(origin + "/links/");
+      const tail = javaScriptEnabled ? "?from=old#demo" : "";
+      const html = await (await context.request.get(`${origin}/projects/${path}`)).text();
+      assert.ok(html.includes(`<link rel="canonical" href="https://kaushrajesh.com/work/${path}">`), path);
+      await page.goto(`${origin}/projects/${path}${tail}`, { waitUntil: "commit" });
+      await page.waitForURL(`${origin}/work/${path}${tail}`, { waitUntil: "commit" });
+      if (!javaScriptEnabled) continue;
+      await page.goBack({ waitUntil: "commit" });
+      await page.waitForURL(origin + "/links/", { waitUntil: "commit" });
+    }
+    await context.close();
+  }
+  console.log(`${moved.length} old /projects/ addresses land on /work/ with their query and hash, and without scripts too.`);
+}
+
 try {
-  await Promise.all([verify(false), verify(true)]);
+  await Promise.all([verify(false), verify(true), redirects()]);
   assert.deepEqual(errors, []);
   console.log(`${2 * routes.length} route checks at 2x. No console, page, HTTP, image or overflow errors.`);
 } finally {

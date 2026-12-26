@@ -23,7 +23,7 @@ const entries: Entry[] = [
       summary,
       kind: category,
       meta: year,
-      href: `/projects/${slug}/`,
+      href: `/work/${slug}/`,
       cta: artifacts.projects.cta,
       link: links[0],
       hero: hero?.image.src,
