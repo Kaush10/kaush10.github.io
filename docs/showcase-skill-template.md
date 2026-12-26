@@ -8,6 +8,10 @@ description: Create or refresh a portfolio project's 3D device or cinematic stil
 Read `docs/showcase-assets.md` in the target checkout. Use its stage table, source paths
 and verification thresholds. Check the current scripts before changing an existing project.
 
+Every published project needs both a print for `/` and a stage for `/work/`. A card on `/` always
+rests on its print and plays the stage only on hover or keyboard focus. Every article picture is a
+full, prepared screenshot of the app or device viewport, never a sliver cropped to hide something.
+
 ## Establish the brief
 
 1. Identify the slug, title, category, public demo or recording and the task worth showing.
@@ -42,7 +46,9 @@ Set `slug` to the project's lowercase slug. Run only the steps for the selected 
 5. For a device, inspect `node scripts/render-stages.mjs "$slug" --draft` output.
    Run `node scripts/render-stages.mjs "$slug"` for the final device or scene.
    Keep the generated projection with its render. Never tune the matrix by hand.
-6. Check the homepage card, which draws the same stage in landscape. It needs no files.
+6. Draw `scripts/prints/$slug.svg`, add its `covers` entry and run
+   `node --experimental-strip-types --no-warnings scripts/render-prints.mjs "$slug"`.
+   Check the print beside its neighbors, then the stage over it on hover.
 7. Update verifier and test lists, counts and playback expectations. Remove the draft
    flag locally only when the three placements have their assets.
 
@@ -59,7 +65,7 @@ node --test tests/editorial-covers.test.mjs tests/project-stages.test.mjs
 ```
 
 - Inspect `/`, `/work/` and the article on desktop, tablet and phone.
-  Require readable square crops, intact hardware, 0 CLS and no playback on touch scroll.
+  Require a print on every home card at rest, readable square crops, intact hardware, 0 CLS and no playback on touch scroll.
 - Require bare quicklinks at 4.5:1 or better. Check focus, filters and reduced motion.
   Reject a blank frame, visible loop seam or jump when the film appears.
 - If a check fails, fix the source and regenerate affected files. Report skipped checks.

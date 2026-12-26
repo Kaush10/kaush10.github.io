@@ -1,18 +1,36 @@
 # Project assets for kaushrajesh.com
 
-One published slug appears in three places. The first two share one stage. Prepare both sets of files before removing `draft: true`.
+One published slug appears in three places. Prepare the files for all three before removing `draft: true`.
 
 | Route | What the visitor sees | Files to ship |
 | --- | --- | --- |
-| `/` | The stage from `/work/` on a landscape card, with its film on hover or keyboard focus | Nothing of its own |
+| `/` | An illustrated print at rest. The stage from `/work/` fades in over it and plays on hover or keyboard focus | `scripts/prints/<slug>.svg` and `public/prints/<slug>.webp` |
 | `/work/` | A device with a projected film, a full-bleed scene or a still | `public/stages/` and device placement in `src/components/paper/stages.json` |
 | `/work/<slug>/` | A case study with an accessible hero and captioned frames | `src/content/projects/<slug>/` |
+
+## Rules for every project
+
+These apply to every published project, with no exceptions.
+
+1. **Ship a print and a stage.** The print is `scripts/prints/<slug>.svg`, rendered to
+   `public/prints/<slug>.webp` by `scripts/render-prints.mjs` in the light of the horizon.
+   The stage is `public/stages/<slug>.*`. One never stands in for the other.
+2. **Rest on the print.** Every card on `/` shows its print until someone points at it or
+   reaches it from the keyboard. Only then does the stage fade in and its film play.
+   A touch screen shows the prints and loads no stage or film.
+3. **Show full screenshots in the article.** Every picture on `/work/<slug>/` is the whole app
+   or device viewport. Prepare the screen before you capture it: seed the data, close what does
+   not belong and wait for it to load. Never crop to a sliver or a narrow strip to hide something.
+   Fix the screen and capture it again.
+
+`tests/editorial-covers.test.mjs` enforces the first two. It fails when a file is missing, a stage
+shows at rest or a preview does not play. Check the third by eye before you publish.
 
 ## Frontend grammar
 
 `src/app/(horizon)/page.tsx` feeds `listPreviews()` to `HorizonShell`.
 The rim rises under the name, crosses into eclipse, then hangs above the work strip.
-Follow the light in `src/components/horizon/horizon-optics.ts` for new light plates.
+Follow the light in `src/components/horizon/horizon-optics.ts` for new prints and light plates.
 White heat fades through amber and rose on one side, steel blue into night on the other.
 Keep the glow behind the subject. Leave the type and the screen clear.
 
@@ -189,12 +207,24 @@ The optional `film` holds `width`, `ratio`, `radius`, `perspective`, `x`, `y` an
 `turn` values. `lay()` builds the CSS `matrix3d` from the camera projection.
 Fix misalignment in the camera or screen geometry and regenerate.
 
-### 4. Check the home card
+### 4. Draw the print and check the home card
 
-The homepage strip draws the same stage on an 850×548 card, sized by the card's own width in
+Draw the product in `scripts/prints/<slug>.svg`. Match the other prints: 1.35 strokes and the
+`.ink`, `.paper`, `.cut` and `.fine` classes. Add a `covers` entry in strip order in
+`scripts/render-prints.mjs`. Set `drawing` to width, right offset and top offset.
+Use `mark` for a PNG width or `text` for a title. Set `night` for a print on the dark side of the
+horizon, starting where the print before it ends. Check the light against adjacent prints.
+
+```sh
+node --experimental-strip-types --no-warnings scripts/render-prints.mjs "$slug"
+```
+
+A print without `night` shares its ramp with the others, so adding one means rendering them all.
+The 1700×1096 print fills an 850×548 card at twice its size.
+
+The stage fades in over the print, sized by the card's own width in
 `src/app/(horizon)/horizon.css`. A device keeps its whole outline inside the frame, above the mark.
-Look at the card at rest and with its film running. Fix the render or the shared stage rules
-rather than adding a picture for the strip. Placement on `/` and `/work/` is a switch in the
+Look at the card at rest and with its film running. Placement on `/` and `/work/` is a switch in the
 Site Console, with its defaults in `src/content/locks.mjs`.
 
 ### 5. Verify the export and open the PR
