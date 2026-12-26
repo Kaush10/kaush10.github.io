@@ -17,7 +17,7 @@ function cookie(response) {
 }
 
 function fixture(options) {
-  const env = memoryEnv({ ADMIN_SECRET: token, ...options });
+  const env = memoryEnv({ ADMIN_SECRET: token, ADMIN_ORIGINS: site, ...options });
   let session;
   const query = async (path, { method = "GET", origin = site, auth, headers, body } = {}) => {
     if (auth === undefined && path.startsWith("/admin/")) {
@@ -64,7 +64,8 @@ test("isolated sign-in permits public gate checks and revokes only the presented
   assert.equal((await first.json()).token, undefined);
   const auth = cookie(first);
   const second = cookie(await recover());
-  assert.equal((await query("/auth/session", { auth })).status, 200);
+  assert.deepEqual(await (await query("/auth/session", { auth })).json(), { authenticated: true });
+  assert.equal((await (await query("/locks")).json()).adminOrigin, origin);
   for (const path of ["/admin/content", "/admin/logout", "/auth/passkey/options", "/auth/recovery"]) {
     assert.equal((await query(path, { method: "POST", auth })).status, 403);
   }
@@ -275,6 +276,24 @@ test("challenges never touch KV and a failed mirror cannot undo a revocation", a
   writes.mock.restore();
   await env.SITE_ACCESS.getByName("kaush").alarm();
   assert.deepEqual(await kv.get("passkeys", { type: "json" }), []);
+});
+
+test("a full challenge store preserves outstanding challenges and reclaims expired slots", async t => {
+  const { query } = fixture();
+  const key = device(query);
+  await (await key.register()).verify();
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
+  const pending = await key.login();
+  const start = ip => query("/auth/passkey/options", { method: "POST", headers: { "CF-Connecting-IP": "192.0.2." + ip } });
+  for (let i = 1; i < 128; i++) assert.equal((await start(i)).status, 200);
+  const full = await start(128);
+  assert.equal(full.status, 429);
+  assert.equal(full.headers.get("Retry-After"), "300");
+  assert.equal((await pending.verify()).status, 200);
+  assert.equal((await start(128)).status, 200);
+  clock += 300000;
+  assert.equal((await start(128)).status, 200);
 });
 
 test("packed attestation and an empty assertion user handle work together", async () => {

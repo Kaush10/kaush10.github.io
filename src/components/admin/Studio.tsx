@@ -6,7 +6,7 @@ import { AuthCard, AuthFrame, type AuthState } from "@/components/auth/AuthCard"
 import { Icon } from "@/components/console/icons";
 import { Button, cx, Status } from "@/components/console/ui";
 import {
-  clearSession, explain, readAdminLocks, request, savedToken, send, signIn, unreachable, verifySession, type Device, type RouteLocks, type SessionInfo,
+  explain, logout, readAdminLocks, readLocks, request, send, signIn, SignedOut, unreachable, verifySession, type Device, type RouteLocks, type SessionInfo,
 } from "@/lib/site-auth";
 import { siteApi, type WorldContent } from "@/lib/world-data";
 import { Access } from "./Access";
@@ -24,7 +24,7 @@ const views = {
 } as const;
 type View = keyof typeof views;
 
-export type Session = { token: string; auth: SessionInfo; content: WorldContent; devices: Device[]; locks: RouteLocks };
+export type Session = { auth: SessionInfo; content: WorldContent; devices: Device[]; locks: RouteLocks };
 export type Actions = {
   /** Reports what the task returns, or why it failed. Resolves to whether it worked. */
   run(task: () => Promise<string>): Promise<boolean>;
@@ -48,24 +48,24 @@ function useView(): View {
   return hash in views ? hash as View : "overview";
 }
 
-async function load(token: string): Promise<Session> {
-  const [auth, content, { passkeys }, locks] = await Promise.all([
-    verifySession(token), request("/admin/content", token), request("/admin/passkeys", token), readAdminLocks(token),
+async function load(auth: SessionInfo): Promise<Session> {
+  const [content, { passkeys }, locks] = await Promise.all([
+    request("/admin/content"), request("/admin/passkeys"), readAdminLocks(),
   ]);
-  return { token, auth, content, devices: passkeys, locks };
+  return { auth, content, devices: passkeys, locks };
 }
 
-/** Picks a saved session up again, or finds out how to sign in. */
 async function resume(): Promise<Session | AuthState> {
-  const token = savedToken();
   try {
-    if (token) return await load(token);
-  } catch {
-    // Still saved means the Worker never answered. Otherwise it turned the session away.
-    if (savedToken()) return "offline";
-  }
-  try {
-    return { hasPasskeys: (await request("/locks")).hasPasskeys };
+    const { hasPasskeys, adminOrigin } = await readLocks();
+    if (adminOrigin) {
+      location.replace(adminOrigin + "/admin/" + location.hash);
+      return "checking";
+    }
+    const auth = await verifySession().catch(error => {
+      if (!(error instanceof SignedOut)) throw error;
+    });
+    return auth ? await load(auth) : { hasPasskeys };
   } catch {
     return "offline";
   }
@@ -82,7 +82,7 @@ export function Studio() {
     let active = true;
     resume().then(result => {
       if (!active) return;
-      if (typeof result === "object" && "token" in result) setSession(result);
+      if (typeof result === "object" && "auth" in result) setSession(result);
       else setAuth(result);
     });
     return () => { active = false; };
@@ -95,7 +95,6 @@ export function Studio() {
   }, [toast]);
 
   function signOut() {
-    clearSession();
     setSession(undefined);
     setAuth("checking");
     setToast(undefined);
@@ -107,7 +106,7 @@ export function Studio() {
       setHealth(current => current.online ? current : { online: true });
       return true;
     } catch (error) {
-      if (session && !savedToken()) signOut();
+      if (error instanceof SignedOut) signOut();
       if (unreachable(error)) setHealth({ online: false });
       setToast({ text: explain(error), failed: true });
       return false;
@@ -121,7 +120,7 @@ export function Studio() {
   const actions: Actions = {
     run, update, signOut,
     save: (key, data, apply) => run(async () => {
-      const { updatedAt } = await send("/admin/" + key, session!.token, data, "PUT");
+      const { updatedAt } = await send("/admin/" + key, data, "PUT");
       update(({ content }) => ({ content: { ...apply(content), updatedAt } }));
       return "Saved. Live within a minute.";
     }),
@@ -188,7 +187,11 @@ function Console({ session, actions, health, check }: { session: Session; action
       <div className="account">
         {offline}
         <p>{auth.method === "passkey" ? "Signed in with a passkey" : "Signed in with the passphrase"}</p>
-        <Button onClick={actions.signOut}>Sign out</Button>
+        <Button action={() => actions.run(async () => {
+          await logout();
+          actions.signOut();
+          return "Signed out.";
+        })}>Sign out</Button>
       </div>
     </aside>
     <main>
@@ -203,7 +206,7 @@ function Console({ session, actions, health, check }: { session: Session; action
         <ArticleEditor saved={content.articles} routes={locks.routes} actions={actions} />
       </Pane>
       <Pane id="games" view={view} note="The games wall in World.">
-        <GameEditor initial={content.games} token={session.token} actions={actions} />
+        <GameEditor initial={content.games} actions={actions} />
       </Pane>
       <Pane id="rack" view={view} note="Public Spotify playlists on the listening table.">
         <RackEditor initial={content.playlistsConfig} actions={actions} />

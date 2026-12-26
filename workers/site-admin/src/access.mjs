@@ -1,4 +1,3 @@
-import { Buffer } from "node:buffer";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { locks as registry } from "./content.mjs";
 import { error, readBytes } from "./media.mjs";
@@ -10,26 +9,25 @@ const json = value => Response.json(value);
 const descriptor = ({ id, transports }) => ({ type: "public-key", id, transports });
 const label = value => typeof value === "string" ? value.replace(/\p{C}/gu, "").trim().slice(0, 64) : "";
 
-function sign(payload, secret) {
-  const key = createHmac("sha256", secret).update("site-admin/session/v1").digest();
-  return createHmac("sha256", key).update("v1." + payload).digest("base64url");
+const limits = new Map([
+  ["POST /auth/passkey/options", 10],
+  ["POST /auth/passkey/verify", 10],
+  ["POST /auth/recovery", 5],
+]);
+
+function limited(seconds) {
+  return Response.json({ error: "Too many attempts. Try again later." }, {
+    status: 429, headers: { "Retry-After": String(seconds) },
+  });
 }
 
-function issue(secret, credId, epoch) {
-  const iat = now();
-  const exp = iat + 7 * 86400;
-  const payload = Buffer.from(JSON.stringify({ sub: "kaush", credId, epoch, iat, exp })).toString("base64url");
-  return json({ token: "v1." + payload + "." + sign(payload, secret), expiresAt: date(exp) });
+function withCookie(value, id = "", ttl = 0) {
+  return Response.json(value, { headers: {
+    "Set-Cookie": `__Host-site_session=${id}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${ttl}`,
+  } });
 }
 
-function session(header, secret, keys, epoch) {
-  if (timingSafeEqual(hash(header), hash("Bearer " + secret))) return { authenticated: true, method: "secret" };
-  const match = /^Bearer v1\.([\w-]+)\.([\w-]{43})$/.exec(header);
-  if (!match || !timingSafeEqual(Buffer.from(match[2]), Buffer.from(sign(match[1], secret)))) return;
-  const claims = JSON.parse(Buffer.from(match[1], "base64url"));
-  if (claims.sub !== "kaush" || claims.epoch !== epoch || claims.exp <= now() || !keys.some(k => k.id === claims.credId)) return;
-  return { authenticated: true, method: "passkey", credentialId: claims.credId, expiresAt: date(claims.exp) };
-}
+const sessionKey = (secret, id) => createHmac("sha256", secret).update(id).digest("base64url");
 
 function updateLocks(current, routes) {
   if (!routes || typeof routes !== "object" || Array.isArray(routes) || !Object.keys(routes).length) return;
@@ -54,49 +52,112 @@ export class SiteAccess {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
+    this.storage = ctx.storage;
   }
 
   fetch(request) {
     return this.ctx.blockConcurrencyWhile(() => this.handle(request));
   }
 
-  async get(key) {
-    return await this.ctx.storage.get(key) ?? this.env.SITE_CONTENT.get(key, { type: "json" });
+  async get(key, fallback) {
+    const saved = await this.storage.get(key);
+    if (saved !== undefined) return saved;
+    const initial = await this.env.SITE_CONTENT.get(key, { type: "json" }) ?? fallback;
+    await this.storage.put(key, initial);
+    return initial;
   }
 
   async put(key, value) {
-    await this.env.SITE_CONTENT.put(key, JSON.stringify(value));
-    await this.ctx.storage.put(key, value);
+    await this.storage.put(key, value);
+    try {
+      await this.env.SITE_CONTENT.put(key, JSON.stringify(value));
+    } catch {
+      await this.storage.setAlarm(Date.now() + 60000);
+    }
+  }
+
+  alarm() {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      for (const key of ["passkeys", "auth_epoch", "locks"]) {
+        const value = await this.storage.get(key);
+        if (value !== undefined) await this.env.SITE_CONTENT.put(key, JSON.stringify(value));
+      }
+    });
+  }
+
+  async throttle(action, ip) {
+    const time = now();
+    const minute = Math.floor(time / 60);
+    const saved = await this.storage.get("attempts");
+    const counts = saved?.minute === minute ? saved.counts : new Map();
+    const key = hash(action + ":" + ip).toString("base64url");
+    const count = counts.get(key) ?? 0;
+    if (count >= limits.get(action) || (!count && counts.size >= 512)) return limited(60 - time % 60);
+    counts.set(key, count + 1);
+    await this.storage.put("attempts", { minute, counts });
+  }
+
+  async issue(origin, epoch, credentialId) {
+    const ttl = credentialId ? 7 * 86400 : 3600;
+    const id = randomBytes(32).toString("base64url");
+    const expires = now() + ttl;
+    const info = { authenticated: true, method: credentialId ? "passkey" : "secret", credentialId, expiresAt: date(expires) };
+    const sessions = (await this.storage.get("sessions") ?? []).filter(s => s.expires > now() && s.epoch === epoch);
+    sessions.push({ key: sessionKey(this.env.ADMIN_SECRET, id), origin, epoch, expires, info });
+    await this.storage.put("sessions", sessions.slice(-32));
+    return withCookie(info, id, ttl);
   }
 
   async handle(request) {
-    const { ADMIN_SECRET: secret, SITE_CONTENT: kv } = this.env;
+    const { ADMIN_SECRET: secret } = this.env;
     const { pathname } = new URL(request.url);
     const action = request.method + " " + pathname;
     const origin = request.headers.get("Origin");
     const rpId = new URL(origin || request.url).hostname;
-    const keys = await this.get("passkeys") ?? [];
+    if (limits.has(action)) {
+      const denied = await this.throttle(action, request.headers.get("CF-Connecting-IP"));
+      if (denied) return denied;
+    }
+    const keys = await this.get("passkeys", []);
     const available = keys.filter(key => key.rpId === rpId);
     if (action === "GET /locks") {
-      return json({ ...registry(await this.get("locks")), hasPasskeys: (origin ? available : keys).length > 0 });
+      return json({ ...registry(await this.get("locks", null)), hasPasskeys: (origin ? available : keys).length > 0 });
     }
     if (!secret) return error(503, "Admin access is not configured.");
-    const epoch = await this.get("auth_epoch") ?? 0;
+    const epoch = await this.get("auth_epoch", 0);
+    if (action === "POST /auth/recovery") {
+      const passphrase = (await body(request))?.passphrase;
+      if (typeof passphrase !== "string" || !timingSafeEqual(hash(passphrase), hash(secret))) {
+        return error(401, "Check your passphrase.");
+      }
+      return this.issue(origin, epoch);
+    }
     const login = action === "POST /auth/passkey/options" || action === "POST /auth/passkey/verify";
     if (!login) {
-      const current = session(request.headers.get("Authorization") ?? "", secret, keys, epoch);
-      if (!current) return error(401, "Sign in again or check your passphrase.");
-      if (action === "GET /auth/session") return json(current);
-      if (action === "GET /admin/session") return json({ authenticated: true });
+      const id = /(?:^|;\s*)__Host-site_session=([\w-]{43})(?:;|$)/.exec(request.headers.get("Cookie"))?.[1];
+      const key = id && sessionKey(secret, id);
+      const sessions = await this.storage.get("sessions") ?? [];
+      const current = sessions.find(s => s.key === key && s.epoch === epoch && s.expires > now());
+      if (!current || (current.origin !== origin && action !== "GET /auth/session")
+        || (current.info.credentialId && !keys.some(k => k.id === current.info.credentialId))) {
+        return error(401, "Sign in again.");
+      }
+      if (action === "GET /auth/session" || action === "GET /admin/session") {
+        return json(current.origin === origin ? current.info : { authenticated: true });
+      }
+      if (action === "POST /admin/logout") {
+        await this.storage.put("sessions", sessions.filter(s => s !== current));
+        return withCookie({ revoked: true });
+      }
     }
 
     if (action === "POST /admin/sessions/revoke-all") {
       await this.put("auth_epoch", epoch + 1);
-      return json({ revoked: true });
+      return withCookie({ revoked: true });
     }
-    if (action === "GET /admin/locks") return json(registry(await this.get("locks")));
+    if (action === "GET /admin/locks") return json(registry(await this.get("locks", null)));
     if (action === "PUT /admin/locks") {
-      const locks = updateLocks(registry(await this.get("locks")), (await body(request))?.routes);
+      const locks = updateLocks(registry(await this.get("locks", null)), (await body(request))?.routes);
       if (!locks) return error(400, "Invalid route or lock settings.");
       await this.put("locks", locks);
       return json(locks);
@@ -108,8 +169,11 @@ export class SiteAccess {
     if (edit) {
       const index = keys.findIndex(key => key.id === edit[2]);
       if (index < 0) return error(404, "Passkey not found.");
-      if (edit[1] === "DELETE") keys.splice(index, 1);
-      else {
+      if (edit[1] === "DELETE") {
+        keys.splice(index, 1);
+        const sessions = await this.storage.get("sessions");
+        await this.storage.put("sessions", sessions.filter(s => s.info.credentialId !== edit[2]));
+      } else {
         const name = label((await body(request))?.label);
         if (!name) return error(400, "Enter a device name.");
         keys[index].label = name;
@@ -123,8 +187,11 @@ export class SiteAccess {
     if (action === "POST /admin/passkeys/register/options" || action === "POST /auth/passkey/options") {
       if (login && !available.length) return json({ hasPasskeys: false });
       const challenge = randomBytes(32).toString("base64url");
-      const record = { purpose, origin, epoch, expires: now() + 300 };
-      await kv.put("challenge:" + challenge, JSON.stringify(record), { expirationTtl: 300 });
+      const time = now();
+      const challenges = (await this.storage.get("challenges") ?? []).filter(c => c.expires > time && c.epoch === epoch);
+      if (challenges.length >= 128) return limited(challenges[0].expires - time);
+      challenges.push({ challenge, purpose, origin, epoch, expires: time + 300 });
+      await this.storage.put("challenges", challenges);
       const credentials = available.map(descriptor);
       return json(register ? {
         challenge, rp: { id: rpId, name: user.displayName }, user,
@@ -144,14 +211,10 @@ export class SiteAccess {
     } catch {
       return invalid();
     }
-    const key = "challenge:" + client.challenge;
-    const record = await kv.get(key, { type: "json" });
-    if (record?.origin !== origin || record.purpose !== purpose || record.epoch !== epoch || record.expires <= now()) return invalid();
-    // Retain a spent marker through expiry, even if KV still returns a deleted record.
-    const spent = (await this.ctx.storage.get("spent") ?? []).filter(item => item.expires > now());
-    if (spent.some(item => item.key === key)) return invalid();
-    await this.ctx.storage.put("spent", [...spent, { key, expires: record.expires }]);
-    await kv.delete(key);
+    const challenges = await this.storage.get("challenges") ?? [];
+    const record = challenges.find(c => c.challenge === client.challenge);
+    if (!record || record.origin !== origin || record.purpose !== purpose || record.epoch !== epoch || record.expires <= now()) return invalid();
+    await this.storage.put("challenges", challenges.filter(c => c !== record));
     try {
       if (register) {
         check(!keys.some(k => k.id === credential.id));
@@ -167,7 +230,11 @@ export class SiteAccess {
     } catch {
       return invalid();
     }
-    await this.put("passkeys", keys);
-    return register ? list() : issue(secret, credential.id, epoch);
+    if (register) {
+      await this.put("passkeys", keys);
+      return list();
+    }
+    await this.storage.put("passkeys", keys);
+    return this.issue(origin, epoch, credential.id);
   }
 }

@@ -1,16 +1,16 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, Card, ConfirmButton, Field, Input, Status, Switch } from "@/components/console/ui";
-import { ceremony, deviceLabel, lockPath, saveLock, send, type Device, type Lock } from "@/lib/site-auth";
+import { ceremony, deviceLabel, lockPath, publicPage, send, updateLock, type Device, type Lock } from "@/lib/site-auth";
 import { date, dateTime, routeTitle } from "./format";
 import type { Actions, Session } from "./Studio";
 
-export function Access({ session: { token, auth, devices, locks }, actions: { run, update, signOut } }: { session: Session; actions: Actions }) {
+export function Access({ session: { auth, devices, locks }, actions: { run, update, signOut } }: { session: Session; actions: Actions }) {
   const [label, setLabel] = useState(deviceLabel);
   const current = devices.find(device => device.id === auth.credentialId);
 
   const change = (id: string, name?: string) => run(async () => {
-    const { passkeys } = await send("/admin/passkeys/" + id, token, { label: name }, name === undefined ? "DELETE" : "PATCH");
+    const { passkeys } = await send("/admin/passkeys/" + id, { label: name }, name === undefined ? "DELETE" : "PATCH");
     // Its own session went with it.
     if (name === undefined && id === auth.credentialId) signOut();
     else update(() => ({ devices: passkeys }));
@@ -21,7 +21,7 @@ export function Access({ session: { token, auth, devices, locks }, actions: { ru
     <Card title="Register a passkey" note="Face ID, Touch ID or a security key on the device you’re holding.">
       <form className="register" action={async () => {
         await run(async () => {
-          const { passkeys } = await ceremony(token, label);
+          const { passkeys } = await ceremony(true, label);
           update(() => ({ devices: passkeys }));
           setLabel(deviceLabel());
           return "Passkey registered.";
@@ -40,18 +40,18 @@ export function Access({ session: { token, auth, devices, locks }, actions: { ru
     </Card>
 
     <Card title="Session" note={auth.method === "passkey"
-      ? `Signed in with ${current?.label ?? "a passkey"} until ${dateTime(auth.expiresAt!)}.`
-      : "Signed in with the passphrase. It stays in this tab until you close it or sign out."}
+      ? `Signed in with ${current?.label ?? "a passkey"} until ${dateTime(auth.expiresAt)}.`
+      : `Signed in with recovery until ${dateTime(auth.expiresAt)}.`}
       aside={<ConfirmButton confirm="End every session" variant={undefined} action={() => run(async () => {
-        await send("/admin/sessions/revoke-all", token);
+        await send("/admin/sessions/revoke-all");
         signOut();
-        return "All passkey sessions ended. The passphrase still works.";
+        return "All sessions ended. The passphrase still works.";
       })}>Sign out all devices</ConfirmButton>} />
 
     <Card title="Route locks" note="A switch saves at once. The note shows on the locked page. Locks hide pages, but don’t protect their files.">
       <ul>{Object.entries(locks.routes).map(([route, lock]) => <Route key={route} route={route} lock={lock}
         save={next => run(async () => {
-          const saved = await saveLock(token, route, next);
+          const saved = await updateLock(route, next);
           update(current => ({ locks: { ...saved, routes: { ...current.locks.routes, [route]: saved.routes[route] } } }));
           return routeTitle(route) + (next.locked ? " is locked." : " is public.");
         })} />)}</ul>
@@ -88,7 +88,7 @@ function Route({ route, lock, save }: { route: string; lock: Lock; save(lock: Lo
   return <li className="route">
     <div>
       <strong>{title}</strong>
-      <a href={lockPath(route)} target="_blank" rel="noreferrer">{lockPath(route)}<Icon name="out" /></a>
+      <a href={publicPage(route)} target="_blank" rel="noreferrer">{lockPath(route)}<Icon name="out" /></a>
     </div>
     <Status tone={locked ? "amber" : "green"}>{locked ? "Locked" : "Public"}</Status>
     <Switch checked={locked} label={"Lock " + title} onChange={() => startTransition(async () => {

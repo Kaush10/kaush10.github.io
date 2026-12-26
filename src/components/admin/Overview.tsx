@@ -2,15 +2,14 @@ import { useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Icon } from "@/components/console/icons";
 import { Button, Card, Status, type Tone } from "@/components/console/ui";
-import { ceremony, deviceLabel, lockPath, send } from "@/lib/site-auth";
-import { repository } from "./github-publish";
+import { ceremony, deviceLabel, lockPath, publicPage, send } from "@/lib/site-auth";
 import type { Actions, Health, Session } from "./Studio";
 import { dateTime, routeTitle } from "./format";
 
-const runs = "https://github.com/" + repository + "/actions/workflows/deploy.yml";
+const runs = "https://github.com/Kaush10/kaush10.github.io/actions/workflows/deploy.yml";
 type Publish = { tone: Tone; text: string };
 
-export function Overview({ session: { token, content, devices, locks }, actions: { run, update }, health }: {
+export function Overview({ session: { content, devices, locks }, actions: { run, update }, health }: {
   session: Session; actions: Actions; health: Health;
 }) {
   const [published, setPublished] = useState<Publish>();
@@ -20,7 +19,7 @@ export function Overview({ session: { token, content, devices, locks }, actions:
 
   async function publish() {
     const sent = await run(async () => {
-      const { configured } = await send("/admin/publish", token);
+      const { configured } = await send("/admin/publish");
       setPublished(configured ? { tone: "green", text: "Build requested " + dateTime(new Date().toISOString()) }
         : { tone: "amber", text: "The Worker has no GITHUB_PUBLISH_TOKEN, so nothing was built" });
       return configured ? "Site build requested." : "Publishing is not configured. Saved changes are still live.";
@@ -36,7 +35,7 @@ export function Overview({ session: { token, content, devices, locks }, actions:
         <p>No passkey is registered yet. Add one to unlock pages and sign in here without the passphrase.</p>
       </div>
       <Button variant="primary" action={() => run(async () => {
-        const { passkeys } = await ceremony(token, deviceLabel());
+        const { passkeys } = await ceremony(true, deviceLabel());
         update(() => ({ devices: passkeys }));
         return "Passkey registered. Use it to sign in next time.";
       })}>Register Passkey on This Device</Button>
@@ -54,7 +53,7 @@ export function Overview({ session: { token, content, devices, locks }, actions:
     <Card title="Routes" aside={<a className="more" href="#access">Manage locks</a>}>
       <ul className="routes">
         {routes.map(([route, lock]) => <li key={route}>
-          <a href={lockPath(route)} target="_blank" rel="noreferrer">
+          <a href={publicPage(route)} target="_blank" rel="noreferrer">
             <span><strong>{routeTitle(route)}</strong><code>{lockPath(route)}</code></span>
             <Status tone={lock.locked ? "amber" : "green"}>{lock.locked ? "Locked" : "Public"}</Status>
           </a>

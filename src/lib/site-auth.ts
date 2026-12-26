@@ -1,16 +1,25 @@
 import { lockedByDefault } from "@/content/locks.mjs";
 import { siteApi } from "./world-data";
 
-const passkey = "site.passkey";
-const passphrase = "world.studio";
+if (typeof window !== "undefined") {
+  try {
+    window.localStorage.removeItem("paper.admin.token");
+    window.localStorage.removeItem("site.passkey");
+    window.sessionStorage.removeItem("world.studio");
+  } catch {
+    // Storage may be disabled.
+  }
+}
+
 export type Lock = { locked: boolean; note: string };
 export type RouteLocks = { updatedAt: string | null; routes: Record<string, Lock> };
-export type Locks = RouteLocks & { hasPasskeys: boolean };
+export type Locks = RouteLocks & { hasPasskeys: boolean; adminOrigin?: string };
 export type Device = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
-export type SessionInfo = { authenticated: true; method: "secret" | "passkey"; credentialId?: string; expiresAt?: string };
+export type SessionInfo = { authenticated: true; method: "secret" | "passkey"; credentialId?: string; expiresAt: string };
 
 /** The page a lock covers, and the lock that covers a page. */
 export const lockPath = (route: string) => "/" + route.replace("project:", "projects/") + "/";
+export const publicPage = (route: string) => "https://kaushrajesh.com" + lockPath(route);
 export function lockRoute(path: string) {
   const [room, slug, ...rest] = path.split("/").filter(Boolean);
   if (rest.length || (slug && room !== "projects")) return;
@@ -28,35 +37,39 @@ export function explain(error: unknown) {
   return error instanceof Error ? error.message : "Request failed.";
 }
 
-export function savedToken(): string | undefined {
-  try {
-    const saved = JSON.parse(localStorage.getItem(passkey) ?? "null");
-    if (typeof saved?.token === "string" && Date.parse(saved.expiresAt) > Date.now()) return saved.token;
-    localStorage.removeItem(passkey);
-    return sessionStorage.getItem(passphrase) ?? undefined;
-  } catch {
-    return;
-  }
-}
+// The quick sheet needs a synchronous hint. Only the Worker can check the cookie.
+let expiresAt: string | undefined;
+export const savedToken = () => expiresAt;
+export class SignedOut extends Error {}
 
-export function clearSession() {
-  localStorage.removeItem(passkey);
-  sessionStorage.removeItem(passphrase);
-}
-
-export async function request(path: string, token?: string, options: RequestInit = {}) {
+export async function request(path: string, options: RequestInit = {}) {
   const response = await fetch(siteApi + path, {
-    ...options, headers: { ...(token && { Authorization: "Bearer " + token }), ...options.headers },
+    ...options, credentials: path === "/locks" ? "omit" : "include",
     redirect: "error", cache: "no-store", signal: AbortSignal.timeout(options.body instanceof File ? 30000 : 10000),
   });
-  if (response.status === 401 && token && savedToken() === token) clearSession();
+  if (response.status === 401 && path !== "/auth/recovery") {
+    expiresAt = undefined;
+    throw new SignedOut("Sign in again.");
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Request failed.");
   return data;
 }
 
-export function send(path: string, token?: string, body?: unknown, method = "POST") {
-  return request(path, token, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export function send(path: string, body?: unknown, method = "POST") {
+  return request(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+export async function logout() {
+  await send("/admin/logout");
+  expiresAt = undefined;
+  window.dispatchEvent(new Event("site-logout"));
+}
+
+export function clearSession() {
+  void logout().catch(error => {
+    if (!(error instanceof SignedOut)) window.alert("Couldn’t sign out. " + explain(error));
+  });
 }
 
 /**
@@ -69,36 +82,29 @@ function current<T extends RouteLocks>(locks: T): T {
   return { ...locks, routes: updatedAt ? { ...lockedByDefault, ...routes } : { ...routes, ...lockedByDefault } };
 }
 export const readLocks = async (): Promise<Locks> => current(await request("/locks"));
-export const readAdminLocks = async (token: string): Promise<RouteLocks> => current(await request("/admin/locks", token));
+export const readAdminLocks = async (): Promise<RouteLocks> => current(await request("/admin/locks"));
 
-export async function saveLock(token: string, route: string, lock: Lock): Promise<RouteLocks> {
+export async function updateLock(route: string, lock: Lock): Promise<RouteLocks> {
   // The first save stores every route as the Worker knows it, so it has to bring this build's defaults.
   // The Worker refuses a save that names a page it doesn't know, so those are left out.
-  const { updatedAt, routes } = await request("/admin/locks", token);
+  const { updatedAt, routes } = await request("/admin/locks");
   const defaults = updatedAt ? [] : Object.entries(lockedByDefault).filter(([key]) => key in routes);
-  return send("/admin/locks", token, { routes: { ...Object.fromEntries(defaults), [route]: lock } }, "PUT");
+  return send("/admin/locks", { routes: { ...Object.fromEntries(defaults), [route]: lock } }, "PUT");
 }
 
-export async function verifySession(token: string): Promise<SessionInfo> {
-  const session = await request("/auth/session", token);
-  if (session.authenticated !== true) throw new Error("Sign in again.");
+// Keep the quick sheet's call signatures without forwarding its hint as a credential.
+export const saveLock = (_hint: string, route: string, lock: Lock) => updateLock(route, lock);
+export const verifySession: (hint?: string) => Promise<SessionInfo> = async () => {
+  const session = await request("/admin/session");
+  if (session.authenticated !== true) throw new SignedOut("Sign in again.");
+  expiresAt = session.expiresAt;
   return session;
-}
+};
 
-export async function signIn(token?: string) {
-  if (token !== undefined) {
-    const session = await verifySession(token);
-    if (session.method === "secret") {
-      clearSession();
-      sessionStorage.setItem(passphrase, token);
-    }
-    return token;
-  }
-  const result = await ceremony();
-  await verifySession(result.token);
-  sessionStorage.removeItem(passphrase);
-  localStorage.setItem(passkey, JSON.stringify(result));
-  return result.token as string;
+export async function signIn(passphrase?: string) {
+  if (passphrase === undefined) await ceremony();
+  else await send("/auth/recovery", { passphrase });
+  return verifySession();
 }
 
 /** A name for the device in hand, to start a new passkey's label from. */
@@ -159,16 +165,16 @@ const refusals: Record<string, string> = {
   InvalidStateError: "This device already has a passkey for this site.",
 };
 
-export async function ceremony(token?: string, label?: string) {
+export async function ceremony(register = false, label?: string) {
   if (!window.PublicKeyCredential) {
     throw new Error("Use a recent browser with passkey support or sign in with your passphrase.");
   }
-  const path = token ? "/admin/passkeys/register/" : "/auth/passkey/";
-  const options = await send(path + "options", token);
+  const path = register ? "/admin/passkeys/register/" : "/auth/passkey/";
+  const options = await send(path + "options");
   if (options.hasPasskeys === false) throw new Error("Use your admin passphrase to connect your first passkey.");
   let credential;
   try {
-    credential = token
+    credential = register
       ? await navigator.credentials.create({ publicKey: creationOptions(options) })
       : await navigator.credentials.get({ publicKey: requestOptions(options) });
   } catch (error) {
@@ -176,5 +182,5 @@ export async function ceremony(token?: string, label?: string) {
     throw error;
   }
   if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey selected.");
-  return send(path + "verify", token, { ...serialize(credential), label });
+  return send(path + "verify", { ...serialize(credential), label });
 }
