@@ -7,8 +7,10 @@ import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
 const out = resolve(import.meta.dirname, "../out");
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "fuhdev"];
-const copy = Object.fromEntries(slugs.map(slug =>
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+/** This one has an article, and is in no list until the Console says otherwise. */
+const articles = [...slugs, "fuhdev"];
+const copy = Object.fromEntries(articles.map(slug =>
   [slug, JSON.parse(readFileSync(resolve(import.meta.dirname, `../src/content/projects/${slug}/copy.json`), "utf8"))]));
 
 let browser, server;
@@ -252,9 +254,9 @@ describe("Project index", { concurrency: 2 }, () => {
     await page.keyboard.press("Enter");
     await page.keyboard.press("p");
     await page.keyboard.press("Enter");
-    await rowsShown(page, 1);
+    await rowsShown(page, 2);
     assert.ok(await focused(page.getByRole("button", { name: "Category: Products" })));
-    assert.match(await page.getByRole("status").innerText(), new RegExp(`01 / ${slugs.length}`));
+    assert.match(await page.getByRole("status").innerText(), new RegExp(`02 / ${slugs.length}`));
     // The menu is one tab stop, between the rooms and the rows.
     await page.keyboard.press("Tab");
     assert.ok(await focused(page.locator(".specimens li[aria-hidden=false] .specimen-label").first()));
@@ -361,8 +363,8 @@ describe("Project index", { concurrency: 2 }, () => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility({ opacityProperty: true })).length), slugs.length);
     await pick(page, "Experiments");
-    await rowsShown(page, 5);
-    assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility()).length), 5);
+    await rowsShown(page, 4);
+    assert.equal(await page.locator(".specimen-preview").evaluateAll(all => all.filter(el => el.checkVisibility()).length), 4);
   });
 
   test("changing category moves neither the heading nor the picture, on any frame", async t => {
@@ -380,7 +382,7 @@ describe("Project index", { concurrency: 2 }, () => {
       };
       tick();
     });
-    for (const [name, count] of [["Products", 1], ["Experiments", 5], ["All", slugs.length]]) {
+    for (const [name, count] of [["Products", 2], ["Experiments", 4], ["All", slugs.length]]) {
       await pick(page, name);
       await rowsShown(page, count);
       await page.waitForTimeout(500);
@@ -520,7 +522,7 @@ describe("Inspector", { concurrency: 2 }, () => {
 
 describe("Touch targets", { concurrency: 2 }, () => {
   for (const mobile of [false, true]) test(`index, stage and header controls take a 44px touch at ${mobile ? 390 : 1440}`, async t => {
-    for (const path of ["/projects/", ...slugs.map(slug => `/projects/${slug}/`)]) {
+    for (const path of ["/projects/", ...articles.map(slug => `/projects/${slug}/`)]) {
       const page = await open(t, path, { mobile, reduced: true });
       const small = await page.locator(".category-trigger, header > a[aria-label='Home'], .film-stage :is(a, button), .ridu-player :is(button, input), .article-header a")
         .evaluateAll(controls => controls.filter(el => el.checkVisibility()).flatMap(el => {
@@ -536,7 +538,7 @@ describe("Touch targets", { concurrency: 2 }, () => {
 });
 
 test("using a stage and the inspector leaves the article's words alone", async t => {
-  for (const slug of ["ridu-station", "wirt-dash", "vinskal", "nightline-90", "cyberworlds", "fuhdev"]) {
+  for (const slug of ["ridu-station", "wirt-dash", "vinskal", "nightline-90", "cyberworlds", "kslop", "fuhdev"]) {
     const page = await open(t, `/projects/${slug}/`);
     const prose = () => page.locator(".article-header, .article-lead, .chapter-copy, figcaption").allTextContents();
     const words = await prose();

@@ -10,7 +10,7 @@ const src = resolvePath(import.meta.dirname, "../../src");
 const resolveSource = (base) =>
   ["", ".ts", ".tsx", ".json", "/index.ts", "/index.tsx"]
     .map((suffix) => base + suffix)
-    .find((file) => existsSync(file) && /\.(tsx?|json)$/.test(file));
+    .find((file) => existsSync(file) && /\.(tsx?|mjs|json)$/.test(file));
 
 export async function resolve(specifier, context, nextResolve) {
   let base = null;

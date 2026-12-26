@@ -24,9 +24,10 @@ const FADE = 0.5;
 const vinskal = "https://vinskal.com/#/demo";
 const rnr = "https://www.rnrcustomhomes.com";
 const thock = "https://thockco.com";
+const kslop = "https://kaushrajesh.com/kslop";
 const corp = "/company-demo/index.html#/apps/company";
 
-/** `scroll` is how far the scene travels, in the page or in the first thing on it that scrolls. */
+/** `scroll` is how far the scene travels, in the page or in the first thing on it that scrolls. `press` says which key goes down at which second. */
 const films = {
   vinskal: [
     { url: `${vinskal}/my-apps`, ready: "Your packages", seconds: 3.4, scroll: [0, 620] },
@@ -45,6 +46,10 @@ const films = {
   "thock-co": [
     { url: thock, ready: "see the boards", seconds: 3.4, scroll: [0, 760] },
     { url: `${thock}/builds/bauer-lite`, ready: "sound test", seconds: 3, scroll: [0, 420] },
+  ],
+  kslop: [
+    { url: `${kslop}/`, ready: "Drive I-90 into Chicago", seconds: 4, press: { 0: "ArrowRight", 1.4: "ArrowRight" } },
+    { url: `${kslop}/games/nightline-90/`, ready: "Last played", seconds: 3.2, scroll: [0, 520] },
   ],
 };
 
@@ -113,7 +118,7 @@ async function shoot(browser, origin, slug, reels) {
   await motion.send("Animation.enable");
   await page.clock.install();
   const clips = [];
-  for (const [i, { url, ready, seconds, scroll = [0, 0] }] of films[slug].entries()) {
+  for (const [i, { url, ready, seconds, scroll = [0, 0], press = {} }] of films[slug].entries()) {
     /** Opens the page and goes through the scene once, to bring in what waits to be scrolled to. */
     const open = async () => {
       await page.goto("about:blank");
@@ -154,6 +159,8 @@ async function shoot(browser, origin, slug, reels) {
       // The scene rests at both ends, under the dissolves.
       const t = Math.min(1, Math.max(0, (frame / FPS - FADE) / (seconds - 2 * FADE)));
       await scroller.evaluate((el, y) => { el.scrollTop = y; }, scroll[0] + (scroll[1] - scroll[0]) * ease(t));
+      const key = press[frame / FPS];
+      if (key) await page.keyboard.press(key);
       await page.clock.runFor(at(frame + 1) - at(frame));
       reel.stdin.write(await page.screenshot({ type: "jpeg", quality: 95 }));
     }

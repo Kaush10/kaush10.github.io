@@ -6,7 +6,8 @@ import { after, before, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "fuhdev"];
+/** What the lists show. Fuh You Dev Tycoon stays out of them until the Console says otherwise. */
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
 const out = resolve(import.meta.dirname, "../out");
 let browser, server;
 before(async () => {
@@ -18,8 +19,9 @@ after(async () => {
   server?.close();
 });
 
-// Covers already show their print, so a second still is a wasted download.
+// Stages already show their still, so an article's poster is a wasted download.
 const secondStills = requests => requests.filter(path => path.endsWith("-alt.webp"));
+const still = ".stage-device img, .stage-scene img";
 
 async function open(t, path, options = {}, requests = []) {
   const page = await browser.newPage(options);
@@ -30,7 +32,7 @@ async function open(t, path, options = {}, requests = []) {
   return page;
 }
 
-/** Two games fill the stage with the film the homepage plays. The rest have one cut for their stage. */
+/** Two games fill the stage with the film of their article. The rest have one cut for their stage. */
 const stageFilm = slug => (["cyberworlds", "nightline-90"].includes(slug) ? `/previews/${slug}.mp4` : `/stages/${slug}.mp4`);
 
 async function checkPlayback(video, src) {
@@ -52,9 +54,9 @@ test("the stages on the index play only the selected film", async t => {
   assert.equal(await covers.locator("video[src]").count(), 0);
   for (const [i, slug] of slugs.entries()) {
     const cover = covers.nth(i);
-    assert.match(await cover.locator(".stage-device img, .stage-scene img").evaluate(img => new URL(img.currentSrc).pathname), new RegExp(`^/stages/${slug}(-1000)?\\.webp$`));
+    assert.match(await cover.locator(still).evaluate(img => new URL(img.currentSrc).pathname), new RegExp(`^/stages/${slug}(-1000)?\\.webp$`));
     await page.locator(".specimen-label").nth(i).hover();
-    if (["thorddd", "fuhdev"].includes(slug)) {
+    if (slug === "thorddd") {
       assert.equal(await cover.locator("video").count(), 0);
       continue;
     }
@@ -77,7 +79,7 @@ test("the Experiments category keeps project numbers and plays game previews fro
   await page.getByRole("button", { name: "Category: All" }).press("ArrowDown");
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 5);
+  await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 4);
   assert.equal(await listed.locator(".specimen-number").first().textContent(), "02");
   await page.keyboard.press("Tab");
   await checkPlayback(covers.first().locator("video"), "/stages/corp.mp4");
@@ -92,16 +94,17 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   const requests = [];
   const page = await open(t, "/", {}, requests);
   const links = page.locator(".preview-link");
-  assert.deepEqual(await links.locator("img").evaluateAll(images => images.map(img => img.getAttribute("src"))),
-    slugs.map(slug => `/prints/${slug}.webp`));
-  // Every print is in while the strip is still two acts away.
+  // The same stages as on the index.
+  assert.deepEqual(await links.locator(still).evaluateAll(images => images.map(img => img.getAttribute("src"))),
+    slugs.map(slug => `/stages/${slug}.webp`));
+  // Every stage is in while the strip is still two acts away.
   assert.equal(await page.evaluate(() => scrollY), 0);
   assert.ok(await links.locator("img").evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)));
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await links.first().hover();
-  await checkPlayback(links.first().locator("video"), "/previews/vinskal.mp4");
+  await checkPlayback(links.first().locator("video"), "/stages/vinskal.mp4");
   await links.first().press("ArrowRight");
-  await checkPlayback(links.nth(1).locator("video"), "/previews/corp.mp4");
+  await checkPlayback(links.nth(1).locator("video"), "/stages/corp.mp4");
   assert.equal(await links.locator('video[data-playing="true"]').count(), 1);
   assert.deepEqual(secondStills(requests), []);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -110,7 +113,27 @@ test("the strip keeps keyboard navigation and stops playback on a motion prefere
   assert.equal(await links.nth(2).locator("video").getAttribute("src"), null);
 });
 
-test("a reduced-motion visit shows all static prints in the strip", async t => {
+for (const [name, options] of Object.entries({
+  desktop: { viewport: { width: 1440, height: 900 } }, narrow: { viewport: { width: 1000, height: 780 } },
+  "iPad": { viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true }, iPhone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+})) {
+  test(`every device stands whole on its card in the strip, with its film on the screen: ${name}`, async t => {
+    const page = await open(t, "/", options);
+    const cards = await page.locator(".preview-link .project-cover").evaluateAll(covers => covers.map(cover => {
+      const [outer, device, screen] = [cover, cover.querySelector(".stage-device"), cover.querySelector(".stage-screen")].map(el => el?.getBoundingClientRect());
+      const inside = box => box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom;
+      // The screen is drawn from the camera that took the picture, so it has to land within the device.
+      return { ratio: outer.width / outer.height, whole: !device || inside(device),
+        seated: !screen || (screen.left >= device.left && screen.right <= device.right && screen.top >= device.top && screen.bottom <= device.bottom && screen.width > device.width / 4) };
+    }));
+    assert.equal(cards.length, slugs.length);
+    for (const [i, { ratio, whole, seated }] of cards.entries()) {
+      assert.ok(Math.abs(ratio - 850 / 548) < 0.02 && whole && seated, `${slugs[i]}: ${JSON.stringify(cards[i])}`);
+    }
+  });
+}
+
+test("a reduced-motion visit shows every stage still in the strip", async t => {
   const requests = [];
   const page = await open(t, "/", { reducedMotion: "reduce" }, requests);
   await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
@@ -128,7 +151,7 @@ for (const [path, selector] of [["/", ".preview-link"], ["/projects/", ".specime
     const requests = [];
     page.on("request", request => {
       const { pathname } = new URL(request.url());
-      if (pathname.endsWith("/thorddd.mp4") || pathname === "/prints/thorddd-alt.webp") requests.push(pathname);
+      if (pathname.endsWith("/thorddd.mp4")) requests.push(pathname);
     });
     if (path === "/") await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
     const link = page.locator(selector + '[href="/projects/thorddd/"]');
