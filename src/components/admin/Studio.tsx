@@ -299,14 +299,14 @@ function Console({ session, actions, health, check }: { session: Session; action
       <Pane id="overview" {...pane} note="What is live on kaushrajesh.com right now.">
         <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} />
       </Pane>
-      <Pane id="pages" {...pane} note="Where each page is listed, and which ones need a passkey. A change is live at once.">
+      <Pane id="pages" {...pane} note="Where each page is listed, and which ones are locked or only pictures. A change is live at once.">
         <Pages routes={routes} place={place} target={page} />
       </Pane>
       <Pane id="access" {...pane} note="Who can sign in, and from which devices.">
         <Access session={session} actions={actions} />
       </Pane>
       <Pane id="articles" {...pane} note="Saved text replaces the repository copy on the live site.">
-        <ArticleEditor slug={article} saved={content.articles} routes={routes} actions={actions} mark={mark("articles")} />
+        <ArticleEditor slug={article} saved={content.articles} routes={routes} place={place} actions={actions} mark={mark("articles")} />
       </Pane>
       <Pane id="games" {...pane} note="The games wall in World.">
         <GameEditor initial={content.games} actions={actions} mark={mark("games")} />

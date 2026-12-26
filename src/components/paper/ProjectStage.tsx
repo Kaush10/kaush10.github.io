@@ -10,7 +10,7 @@ type Device = { ratio: number; shift: number; film?: Screen };
 /** A game fills the stage. `focus` keeps its subject in a tall frame. */
 type Scene = { film?: string; focus?: string };
 
-const devices: Record<string, Device> = places;
+export const devices: Record<string, Device | undefined> = places;
 /** Phones hang in the air. The rest stand on the floor. */
 const AFLOAT = ["ridu-station"];
 const scenes: Record<string, Scene> = {

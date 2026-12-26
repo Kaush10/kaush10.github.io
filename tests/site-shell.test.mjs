@@ -49,7 +49,7 @@ describe("Icons", () => {
     assert.deepEqual(Array.from({ length: icon.readUInt16LE(4) }, (_, i) => icon[6 + 16 * i]), [16, 32, 48]);
   });
 
-  for (const path of ["/", "/projects/", "/about/", "/links/", "/world/", "/wirt-dash/", "/company-demo/", "/projects/corp/", "/projects/corp/demo/"]) {
+  for (const path of ["/", "/work/", "/about/", "/links/", "/world/", "/wirt-dash/", "/company-demo/", "/work/corp/", "/work/corp/demo/"]) {
     test(`${path} names icons that load`, async () => {
       const html = await (await fetch(origin + path)).text();
       const hrefs = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*? href="([^"]+)"/g)].map(([, href]) => href);
@@ -65,7 +65,7 @@ describe("Icons", () => {
 });
 
 describe("The way home", { concurrency: 3 }, () => {
-  for (const options of [DESKTOP, PHONE]) for (const path of ["/projects/", "/links/", "/world/", "/about/", "/projects/vinskal/"]) {
+  for (const options of [DESKTOP, PHONE]) for (const path of ["/work/", "/links/", "/world/", "/about/", "/work/vinskal/"]) {
     test(`${path} has the face in its top left corner at ${options.viewport.width}`, async t => {
       const page = await open(t, path, options);
       const home = page.getByRole("link", { name: "Home", exact: true });

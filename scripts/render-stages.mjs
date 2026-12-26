@@ -1,4 +1,4 @@
-// Render the devices on the /projects/ stages, and the pictures that fill the others:
+// Render the devices on the /work/ stages, and the pictures that fill the others:
 //
 //   node scripts/render-stages.mjs [slug ...] [--draft]
 //

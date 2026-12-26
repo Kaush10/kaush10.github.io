@@ -338,7 +338,7 @@ body:has(.acts) {
   display: block;
   border-radius: 6px;
 }
-/* The stages from /projects/, on cards. What is on them keeps its share of the card. */
+/* The stages from /work/, on cards. What is on them keeps its share of the card. */
 .preview-link .project-cover {
   --inset: 3cqw;
   aspect-ratio: 850 / 548;

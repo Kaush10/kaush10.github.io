@@ -2,7 +2,10 @@ import { articles } from "@/content/article-copy.mjs";
 import type { Tone } from "@/components/console/ui";
 import type { Lock, Placement } from "@/lib/site-auth";
 
-const titles: Record<string, string> = Object.fromEntries(Object.entries(articles).map(([slug, copy]) => ["project:" + slug, copy.title]));
+const titles: Record<string, string> = {
+  projects: "Work",
+  ...Object.fromEntries(Object.entries(articles).map(([slug, copy]) => ["project:" + slug, copy.title])),
+};
 
 /** What a lock's route is called: an article's title, or the room's name. */
 export const routeTitle = (route: string) => titles[route] ?? route[0].toUpperCase() + route.slice(1);
@@ -10,7 +13,7 @@ export const isProject = (route: string) => route.startsWith("project:");
 /** A route in the Console's own links: `#pages/fuhdev`, `#articles/corp`. */
 export const routeKey = (route: string) => route.replace("project:", "");
 
-const projectPlaces: [Placement, string][] = [["showOnHome", "Landing"], ["showInProjects", "Projects"]];
+const projectPlaces: [Placement, string][] = [["showOnHome", "Landing"], ["showInProjects", "Work"]];
 const roomPlaces: [Placement, string][] = [["showInNav", "Nav"]];
 /** The lists a page can be in. */
 export const placesOf = (route: string) => isProject(route) ? projectPlaces : roomPlaces;
@@ -25,6 +28,12 @@ export const presets = {
 export type Preset = keyof typeof presets;
 export const fits = (lock: Lock, name: Preset) =>
   Object.entries(presets[name]).every(([setting, value]) => lock[setting as keyof Lock] === value);
+
+/** What turning Unwritten on or off changes, and what the Console says once it has. */
+export const writing = (route: string, unwritten: boolean) => ({
+  change: { [route]: { unwritten } },
+  message: `${routeTitle(route)} shows ${unwritten ? "only its pictures" : "its article"}.`,
+});
 
 export function standing(route: string, lock: Lock): { tone: Tone; text: string } {
   const hidden = isHidden(route, lock);

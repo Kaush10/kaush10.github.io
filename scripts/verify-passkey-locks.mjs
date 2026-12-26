@@ -75,7 +75,7 @@ try {
   const article = reader.locator(".article-header");
   for (const [slug, title, reason] of closed) {
     const note = reader.getByText(reason, { exact: true });
-    await reader.goto(`${origin}/projects/${slug}/`);
+    await reader.goto(`${origin}/work/${slug}/`);
     await gate(reader);
     await note.waitFor();
     assert.equal(await article.count(), 0);
@@ -162,7 +162,7 @@ try {
   await locked.getByRole("heading", { name: "Links", exact: true }).waitFor();
   console.log("World opened and re-locked. With locks blocked, World made zero GLB requests, Retry worked and Links opened.");
   for (const [slug, title] of closed) {
-    await reader.goto(`${origin}/projects/${slug}/`);
+    await reader.goto(`${origin}/work/${slug}/`);
     await gate(reader);
     await toggle(title, true);
     await reader.reload();
@@ -175,9 +175,11 @@ try {
   await reader.close();
   await toggle("Corp", false);
   await admin.getByLabel("Corp lock note").fill("Revising the case study.");
-  await admin.locator(".route").filter({ hasText: "/projects/corp/" }).getByText("Save", { exact: true }).click();
-  await admin.locator(".route").filter({ hasText: "/projects/corp/" }).getByText("Saved", { exact: true }).waitFor();
-  await locked.goto(origin + "/projects/corp/");
+  await admin.locator(".route").filter({ hasText: "/work/corp/" }).getByText("Save", { exact: true }).click();
+  await admin.locator(".route").filter({ hasText: "/work/corp/" }).getByText("Saved", { exact: true }).waitFor();
+  // The row says so at once. The Worker's own answer comes with the message.
+  await admin.getByText("Lock note saved.", { exact: true }).waitFor();
+  await locked.goto(origin + "/work/corp/");
   await locked.getByText("Revising the case study.").waitFor();
   await gate(locked);
   await locked.close();

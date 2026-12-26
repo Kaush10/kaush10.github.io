@@ -1,4 +1,4 @@
-// Film what plays on the devices at /projects/, whole screens at a time:
+// Film what plays on the devices at /work/, whole screens at a time:
 //
 //   node scripts/shoot-stages.mjs [slug ...] [--look]
 //

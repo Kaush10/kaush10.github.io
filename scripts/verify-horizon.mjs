@@ -19,9 +19,9 @@ const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, "out");
 const SHOTS = join(ROOT, ".verify-shots");
 const AUDIT = process.env.AUDIT_DIR ?? SHOTS;
-const VINSKAL = "/projects/vinskal/";
-const ROUTES = ["/", "/about/", "/links/", "/projects/", VINSKAL];
-const RETIRED = ["/room/", "/notes/", "/work/"];
+const VINSKAL = "/work/vinskal/";
+const ROUTES = ["/", "/about/", "/links/", "/work/", VINSKAL];
+const RETIRED = ["/room/", "/notes/"];
 // Act 2's index, in order.
 const ACT2_INDEX = [["01", "About & Resume", "/about/"], ["02", "World", "/world/"]];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
@@ -244,15 +244,15 @@ async function checkRooms(page, size) {
   const nav = page.getByRole("navigation", { name: "Rooms" });
   const hrefs = await nav.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   const path = new URL(page.url()).pathname;
-  if (hrefs.join() !== "/projects/,/about/,/world/,/links/") problems.push(`${size} ${path} rooms: ${hrefs}`);
+  if (hrefs.join() !== "/work/,/about/,/world/,/links/") problems.push(`${size} ${path} rooms: ${hrefs}`);
   if (path === VINSKAL) {
-    if (!await page.locator('.article-header a[href="/projects/"]').isVisible()) problems.push(`${size} missing project index link`);
+    if (!await page.locator('.article-back[href="/work/"]').isVisible()) problems.push(`${size} missing project index link`);
   } else if (path !== "/" && !(await nav.locator(`a[href="/${path.split("/")[1]}/"][aria-current]`).isVisible()))
     problems.push(`${size} ${path} missing active room`);
 }
 
 async function checkProjects(page, size) {
-  const label = `${size} /projects/`;
+  const label = `${size} /work/`;
   await checkRooms(page, size);
   await page.mouse.move(0, 0);
   await page.waitForTimeout(450);
@@ -283,7 +283,7 @@ async function checkProjects(page, size) {
   }
   await preview.evaluate((img) => img.decode());
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  if (overflow > 0 || !(await preview.isVisible()) || await page.locator("h1").innerText() !== "Projects")
+  if (overflow > 0 || !(await preview.isVisible()) || await page.locator("h1").innerText() !== "Work")
     problems.push(`${label} invalid index, overflow ${overflow}px`);
   await page.screenshot({ path: join(AUDIT, `projects-${size}.png`), fullPage: true });
   const film = entry.locator("video");
@@ -297,8 +297,8 @@ async function checkProjects(page, size) {
     await entry.locator(".specimen-preview").tap();
   }
   await page.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
-  await page.getByRole("link", { name: "← All projects" }).click();
-  await page.waitForURL(origin + "/projects/", { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "← work" }).click();
+  await page.waitForURL(origin + "/work/", { waitUntil: "networkidle" });
   console.log(`${label} ${size === "desktop" ? "keyboard and hover film" : "inline touch preview"}, Vinskal and back, overflow ${overflow}px`);
 }
 
@@ -856,8 +856,8 @@ async function checkRoomPages(browser, origin, size, horizon) {
   await horizon.locator(`.previews a[href="${VINSKAL}"]`).click();
   await horizon.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
   await checkVinskal(horizon, size);
-  await horizon.getByRole("link", { name: "← All projects" }).click();
-  await horizon.waitForURL(origin + "/projects/", { waitUntil: "networkidle" });
+  await horizon.getByRole("link", { name: "← work" }).click();
+  await horizon.waitForURL(origin + "/work/", { waitUntil: "networkidle" });
   await checkProjects(horizon, size);
   await horizon.close();
 
@@ -875,9 +875,9 @@ async function checkRoomPages(browser, origin, size, horizon) {
     if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
     if (route === "links") {
       for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"]) {
-        if (!hrefs.includes(`/projects/${slug}/`)) problems.push(`/links/ missing ${slug}`);
+        if (!hrefs.includes(`/work/${slug}/`)) problems.push(`/links/ missing ${slug}`);
       }
-      for (const href of ["https://vinskal.com/#/demo", "/projects/corp/demo/", "https://kaushrajesh.com/ThorDDD/", "https://kaushrajesh.com/cyberworlds/", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
+      for (const href of ["https://vinskal.com/#/demo", "/work/corp/demo/", "https://kaushrajesh.com/ThorDDD/", "https://kaushrajesh.com/cyberworlds/", "/wirt-dash/", "/Kaushal_Rajesh_Resume.pdf"]) {
         if (!hrefs.includes(href)) problems.push(`/links/ missing ${href}`);
       }
     }
@@ -972,7 +972,7 @@ async function checkReducedMotion(browser, origin) {
     label: getComputedStyle(document.querySelector(".hero-title")).opacity,
   }));
   if (JSON.stringify(drawn) !== '{"same":true,"entry":0,"rule":"1","label":"1"}') problems.push(`reduced motion: /about/ enters ${JSON.stringify(drawn)}`);
-  await still.goto(origin + "/projects/", { waitUntil: "networkidle" });
+  await still.goto(origin + "/work/", { waitUntil: "networkidle" });
   await still.locator(`main a[href="${VINSKAL}"]`).first().hover();
   await still.locator(`main a[href="${VINSKAL}"] video`).hover();
   if (await still.locator(".project-cover video[src]").count() || await still.evaluate(() => document.getAnimations().length))

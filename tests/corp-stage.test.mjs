@@ -28,10 +28,10 @@ async function stage(t, { mobile = false, reducedMotion = "no-preference" } = {}
     await page.close();
     assert.deepEqual(errors, []);
   });
-  const article = `http://127.0.0.1:${server.address().port}/projects/corp/`;
+  const article = `http://127.0.0.1:${server.address().port}/work/corp/`;
   await page.goto(article);
   const launch = page.getByRole("link", { name: "Open Corp Workspace ↗", exact: true });
-  assert.equal(await launch.getAttribute("href"), "/projects/corp/demo/");
+  assert.equal(await launch.getAttribute("href"), "/work/corp/demo/");
   assert.equal(await page.locator("iframe").count(), 0);
   const poster = launch.locator("img");
   await poster.waitFor();

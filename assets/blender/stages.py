@@ -1,4 +1,4 @@
-"""The devices on the /projects/ stages, lit in a studio and rendered on nothing, so that the page can put any light behind them.
+"""The devices on the /work/ stages, lit in a studio and rendered on nothing, so that the page can put any light behind them.
 
 Run it through scripts/render-stages.mjs, which draws what is on the screens first. It writes one PNG for each
 project, and where its film goes: the numbers for the CSS perspective that lays a flat element on the screen.

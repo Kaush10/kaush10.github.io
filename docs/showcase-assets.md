@@ -4,9 +4,9 @@ One published slug appears in three places. The first two share one stage. Prepa
 
 | Route | What the visitor sees | Files to ship |
 | --- | --- | --- |
-| `/` | The stage from `/projects/` on a landscape card, with its film on hover or keyboard focus | Nothing of its own |
-| `/projects/` | A device with a projected film, a full-bleed scene or a still | `public/stages/` and device placement in `src/components/paper/stages.json` |
-| `/projects/<slug>/` | A case study with an accessible hero and captioned frames | `src/content/projects/<slug>/` |
+| `/` | The stage from `/work/` on a landscape card, with its film on hover or keyboard focus | Nothing of its own |
+| `/work/` | A device with a projected film, a full-bleed scene or a still | `public/stages/` and device placement in `src/components/paper/stages.json` |
+| `/work/<slug>/` | A case study with an accessible hero and captioned frames | `src/content/projects/<slug>/` |
 
 ## Frontend grammar
 
@@ -122,8 +122,12 @@ and `"field-notes": fieldNotes,` in `projects` at the intended display position.
 - Import full-screen WebPs at twice display width. A `PublishedProject` requires
   `hero` with `image` and `alt`. Each item in `frames` also needs `heading`, `paragraphs`
   and `caption`. Both screen types allow `video`. Omit `demo` for a standard gallery.
-- Run `npm run dev` to inspect `/projects/<slug>/`. A draft gets `DraftCover` in the index.
+- Run `npm run dev` to inspect `/work/<slug>/`. A draft gets `DraftCover` in the index.
   `src/content/previews.ts` excludes drafts even in development.
+
+A project with nothing to say yet still gets a page. Give it `"project:<slug>": { unwritten: true }`
+in `src/content/locks.mjs`, or turn on **Unwritten** in the Site Console. The page then shows the title,
+summary, stage, pictures and captions. The lead, headings and paragraphs wait in `copy.json`.
 
 ### 2. Prepare the demo and capture
 
@@ -190,7 +194,7 @@ Fix misalignment in the camera or screen geometry and regenerate.
 The homepage strip draws the same stage on an 850×548 card, sized by the card's own width in
 `src/app/(horizon)/horizon.css`. A device keeps its whole outline inside the frame, above the mark.
 Look at the card at rest and with its film running. Fix the render or the shared stage rules
-rather than adding a picture for the strip. Placement on `/` and `/projects/` is a switch in the
+rather than adding a picture for the strip. Placement on `/` and `/work/` is a switch in the
 Site Console, with its defaults in `src/content/locks.mjs`.
 
 ### 5. Verify the export and open the PR

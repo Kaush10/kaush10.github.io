@@ -18,6 +18,12 @@ export function useShown(place: Placement) {
   return (route: string) => (live ?? defaults)[route]?.[place] !== false;
 }
 
+/** Whether a project is only pictures. Behind its gate the Worker has already answered, so the article never shows first. */
+export function useUnwritten(slug: string) {
+  const live = useSyncExternalStore(followRoutes, liveRoutes, none);
+  return !!(live ?? defaults)["project:" + slug]?.unwritten;
+}
+
 export function useRooms() {
   const shown = useShown("showInNav");
   return ROOMS.filter(({ href }) => shown(lockRoute(href)!));

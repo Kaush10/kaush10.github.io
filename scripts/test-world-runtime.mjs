@@ -669,7 +669,7 @@ describe("world plaques", () => {
 
   it("links inside the site only to pages that exist", () => {
     for (const href of links.filter((href) => !href.startsWith("https://"))) {
-      const [, slug] = /^\/projects\/([\w-]+)\/$/.exec(href) ?? [];
+      const [, slug] = /^\/work\/([\w-]+)\/$/.exec(href) ?? [];
       const files = slug
         ? [`content/projects/${slug}/index.ts`]
         : ["(classic)", "(paper)", "(horizon)"].map((group) => `app/${group}${href}page.tsx`);
@@ -684,7 +684,7 @@ describe("world plaques", () => {
 
 describe("world page without a browser", () => {
   const { about } = artifacts.projects;
-  const entries = [{ ...about, slug: "one", title: "One & Only", href: "/projects/vinskal/" }, about];
+  const entries = [{ ...about, slug: "one", title: "One & Only", href: "/work/vinskal/" }, about];
   const html = renderToStaticMarkup(createElement(World, { entries }));
   const text = (value) => renderToStaticMarkup(createElement("i", null, value)).slice(3, -4);
   const directory = /<noscript>(.*)<\/noscript>/s.exec(html)[1];

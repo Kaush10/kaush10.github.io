@@ -6,7 +6,7 @@ import { admin as origin, authenticator, localWorker, serve, site } from "./site
 import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens`, `entrance` or `visibility` runs only that part. */
+/** `screens`, `entrance`, `visibility` or `unwritten` runs only that part. */
 const part = process.argv[3];
 const screens = {
   desktop: { width: 1440, height: 900 },
@@ -159,6 +159,9 @@ async function withPasskeys(screen) {
   await page.evaluate(() => { location.hash = "pages/fuhdev"; });
   await page.locator(".route:focus").getByText("Private", { exact: true }).first().waitFor();
   await shoot("pages-fuhdev");
+  await page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^Unwritten/ }).click();
+  await page.evaluate(() => scrollTo(0, 0));
+  await shoot("pages-unwritten");
   await page.keyboard.press("Control+k");
   await shoot("palette");
   await page.keyboard.type("fuh");
@@ -168,16 +171,21 @@ async function withPasskeys(screen) {
   await page.getByLabel("Summary").fill("A workspace for daily priorities.");
   await page.evaluate(() => scrollTo(0, 0));
   await shoot("articles");
+  await page.evaluate(() => { location.hash = "articles/wirt-dash"; });
+  await page.locator(".mode[data-unwritten]").waitFor();
+  await page.getByText("Unwritten (Pics only)", { exact: true }).waitFor();
+  await page.evaluate(() => scrollTo(0, 0));
+  await shoot("articles-unwritten");
   await go("World Games");
   await shoot("games");
   await go("CD Rack");
   await page.getByText("Night shift").waitFor();
   await shoot("rack");
   // Only a locked route checks the cookie and restores the quick sheet after a page load.
-  await page.goto(origin + "/projects/cyberworlds/");
+  await page.goto(origin + "/work/cyberworlds/");
   await page.locator(".article-header").waitFor();
   await page.keyboard.press("Control+Shift+Period");
-  await page.getByRole("switch", { name: "Lock /projects/cyberworlds/" }).waitFor();
+  await page.getByRole("switch", { name: "Lock /work/cyberworlds/" }).waitFor();
   await page.getByText("Connected", { exact: true }).waitFor();
   await shoot("quick-sheet");
   await close();
@@ -209,7 +217,7 @@ async function entrance(screen) {
   const console_ = () => page.waitForURL(origin + "/admin/");
 
   // Signed out, each way in leads to the sign-in.
-  for (const path of ["/", "/projects/", "/projects/corp/", "/about/", "/links/", "/world/"]) {
+  for (const path of ["/", "/work/", "/work/corp/", "/about/", "/links/", "/world/"]) {
     await visit(path);
     const at = path === "/" ? [28, 24] : await back();
     await down(...at);
@@ -246,7 +254,7 @@ async function entrance(screen) {
 
   // Signed in, a hold opens the sheet over the page, and letting go doesn't follow the link.
   await signIn();
-  await visit("/projects/cyberworlds/");
+  await visit("/work/cyberworlds/");
   await page.locator(".article-header").waitFor();
   // Every frame of the ring, by its own clock, so a busy machine can't blur the timing.
   const frames = page.evaluate(() => new Promise(done => {
@@ -266,9 +274,9 @@ async function entrance(screen) {
   await sheet.waitFor();
   await up();
   await wait(150);
-  assert.equal(page.url(), origin + "/projects/cyberworlds/");
+  assert.equal(page.url(), origin + "/work/cyberworlds/");
   assert.equal(await sheet.isVisible(), true);
-  const toggle = checked => sheet.getByRole("switch", { name: "Lock /projects/cyberworlds/", checked });
+  const toggle = checked => sheet.getByRole("switch", { name: "Lock /work/cyberworlds/", checked });
   async function flip(checked) {
     const saved = page.waitForResponse(response => response.url().endsWith("/admin/locks") && response.request().method() === "PUT");
     await toggle(checked).click();
@@ -311,21 +319,21 @@ async function visibility() {
   const visitor = await open(env, "desktop", { scale: 1 });
   const { page } = console_;
   const { page: guest } = visitor;
-  const link = slug => guest.locator(`:is(.preview-link, .specimen-label)[href="/projects/${slug}/"]`);
+  const link = slug => guest.locator(`:is(.preview-link, .specimen-label)[href="/work/${slug}/"]`);
   await guest.addInitScript(() => {
     window.flashes = 0;
     window.shift = 0;
-    new MutationObserver(() => { if (document.querySelector('a[href="/projects/fuhdev/"]')) window.flashes++; }).observe(document, { childList: true, subtree: true });
+    new MutationObserver(() => { if (document.querySelector('a[href="/work/fuhdev/"]')) window.flashes++; }).observe(document, { childList: true, subtree: true });
     new PerformanceObserver(list => { for (const entry of list.getEntries()) window.shift += entry.value; }).observe({ type: "layout-shift", buffered: true });
   });
   // Held back, then answered. The front page starts from the defaults, and the index waits behind its gate.
   const listed = list => guest.locator(list).evaluateAll(links => links.map(link => link.getAttribute("href")));
-  for (const [path, list, early] of [["/", ".preview-link", 10], ["/projects/", ".specimen-label", 0]]) {
+  for (const [path, list, early] of [["/", ".preview-link", 10], ["/work/", ".specimen-label", 0]]) {
     let release;
     const held = new Promise(resolve => { release = resolve; });
     await guest.route("**/locks", async route => { await held; await route.fallback(); }, { times: 1 });
     const html = await (await guest.goto(site + path, { waitUntil: "load" })).text();
-    assert.ok(!html.includes('href="/projects/fuhdev/"'), `${path} is exported with a link to Fuh You Dev Tycoon`);
+    assert.ok(!html.includes('href="/work/fuhdev/"'), `${path} is exported with a link to Fuh You Dev Tycoon`);
     await wait(400);
     assert.equal((await listed(list)).length, early, path);
     const answered = guest.waitForResponse("**/locks");
@@ -334,7 +342,7 @@ async function visibility() {
     await guest.locator(list).nth(9).waitFor();
     await wait(300);
     const after = await listed(list);
-    assert.ok(after.length === 10 && after.includes("/projects/kslop/") && !after.includes("/projects/fuhdev/"), path);
+    assert.ok(after.length === 10 && after.includes("/work/kslop/") && !after.includes("/work/fuhdev/"), path);
     assert.equal(await guest.evaluate(() => window.flashes), 0, path);
     if (early) assert.equal(await guest.evaluate(() => window.shift), 0, path);
   }
@@ -363,17 +371,17 @@ async function visibility() {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   await page.waitForFunction(() => document.activeElement.id === "pages/fuhdev");
 
-  await toggle("Show Fuh You Dev Tycoon in Projects", false).click();
-  await told("Fuh You Dev Tycoon shows in Projects.");
+  await toggle("Show Fuh You Dev Tycoon in Work", false).click();
+  await told("Fuh You Dev Tycoon shows in Work.");
   await link("fuhdev").waitFor();
   assert.match(await counter(), /^11 \/ 11/);
   await link("fuhdev").hover();
-  await guest.locator('li[data-active="true"] .specimen-label[href="/projects/fuhdev/"]').waitFor();
+  await guest.locator('li[data-active="true"] .specimen-label[href="/work/fuhdev/"]').waitFor();
   // The one on the stage goes, and the stage moves on to one that is still listed.
-  await page.locator(".route", { hasText: "/projects/fuhdev/" }).getByRole("button", { name: "Private", exact: true }).click();
+  await page.locator(".route", { hasText: "/work/fuhdev/" }).getByRole("button", { name: "Private", exact: true }).click();
   await told("Fuh You Dev Tycoon is private.");
   await link("fuhdev").waitFor({ state: "detached" });
-  await guest.locator('li[data-active="true"] .specimen-label[href="/projects/vinskal/"]').waitFor();
+  await guest.locator('li[data-active="true"] .specimen-label[href="/work/vinskal/"]').waitFor();
   assert.match(await counter(), /^10 \/ 10/);
 
   // Two of two in a category go, so the category goes with them.
@@ -440,6 +448,93 @@ async function visibility() {
   await console_.close();
 }
 
+/** Any project turns into its pictures and back, from its row, the palette and its article, and never shows the wrong one first. */
+async function unwritten() {
+  const env = localWorker();
+  const console_ = await open(env);
+  const visitor = await open(env, "desktop", { scale: 1 });
+  const { page } = console_;
+  const { page: guest } = visitor;
+  const prose = guest.locator(".article-lead, .chapter-copy");
+  const pictures = guest.locator(".pictures figure");
+  await guest.addInitScript(() => {
+    window.prose = window.pictures = 0;
+    new MutationObserver(() => {
+      if (document.querySelector(".article-lead, .chapter-copy")) window.prose++;
+      if (document.querySelector(".pictures")) window.pictures++;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  /** Loads a project afresh. Only one of its two pages may ever have been in the document. */
+  const visit = async (slug, only) => {
+    await guest.goto(`${site}/work/${slug}/`);
+    await guest.locator(only === "pictures" ? ".pictures" : ".article-lead").waitFor();
+    await wait(300);
+    assert.equal(await guest.evaluate(other => window[other], only === "pictures" ? "prose" : "pictures"), 0, slug);
+  };
+  const said = text => page.getByRole("status").getByText(text, { exact: true }).waitFor();
+  const heard = async () => {
+    const answered = guest.waitForResponse("**/locks");
+    await guest.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await answered;
+  };
+
+  await visit("wirt-dash", "pictures");
+  await visit("vinskal", "prose");
+  // The page doesn't need the Worker to know which one it is by default, or that it isn't locked.
+  await guest.route("**/locks", route => route.abort());
+  await visit("wirt-dash", "pictures");
+  await guest.unroute("**/locks");
+  errors.splice(0).forEach(error => assert.match(error, /ERR_FAILED/));
+
+  await console_.signIn();
+  await console_.go("Pages");
+  const filter = page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^Unwritten/ });
+  const row = slug => page.locator(".route", { hasText: `/work/${slug}/` });
+  await filter.click();
+  assert.deepEqual(await page.locator(".route .name strong").allInnerTexts(), ["Wirt Dash\nPics only", "Fuh You Dev Tycoon\nPics only"]);
+  await page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^All/ }).click();
+
+  await visit("vinskal", "prose");
+  await page.getByRole("switch", { name: "Vinskal is unwritten (pics only)", checked: false }).click();
+  await said("Vinskal shows only its pictures.");
+  await row("vinskal").getByText("Pics only", { exact: true }).waitFor();
+  await heard();
+  await pictures.first().waitFor();
+  assert.equal(await prose.count(), 0);
+  assert.equal(await pictures.count(), 4);
+  // The device leads, whole and with its film on, and its pictures open in the inspector.
+  assert.equal(await guest.locator(".device-stage .stage-device img").evaluate(async img => (await img.decode(), img.naturalWidth > 0)), true);
+  await guest.locator(".pictures .plate").nth(1).click();
+  await guest.getByRole("dialog").getByText("02 / 04").waitFor();
+  await guest.keyboard.press("Escape");
+  await visit("vinskal", "pictures");
+  const saved = await (await env.SITE_CONTENT.get("locks", { type: "json" }));
+  assert.deepEqual(saved.routes["project:vinskal"], { locked: false, note: "", showOnHome: true, showInProjects: true, unwritten: true });
+
+  // The palette goes to the page's settings, and turns it back.
+  await page.keyboard.press("Meta+k");
+  await page.keyboard.type("vinskal article");
+  await page.getByRole("option", { name: "Show the Vinskal article" }).click();
+  await said("Vinskal shows its article.");
+  await visit("vinskal", "prose");
+
+  // The article says why an edit to it isn't on the page.
+  await page.evaluate(() => { location.hash = "articles/wirt-dash"; });
+  const mode = page.locator(".mode");
+  await mode.getByText("Unwritten (Pics only)", { exact: true }).waitFor();
+  const waiting = page.getByText("Not on the page", { exact: true });
+  assert.equal(await waiting.count(), 7);
+  await mode.getByRole("button", { name: "Article", exact: true }).click();
+  await said("Wirt Dash shows its article.");
+  assert.equal(await waiting.count(), 0);
+  await visit("wirt-dash", "prose");
+  await mode.getByRole("button", { name: "Pics only", exact: true }).click();
+  await said("Wirt Dash shows only its pictures.");
+  await visit("wirt-dash", "pictures");
+  await visitor.close();
+  await console_.close();
+}
+
 /** The public pages, as the Console's defaults leave them. */
 async function publicPages(screen) {
   const { page, shoot, close } = await open(localWorker(), screen);
@@ -451,25 +546,25 @@ async function publicPages(screen) {
   await wait(1500);
   await shoot("home-strip");
   for (const slug of touch ? ["kslop"] : ["vinskal", "corp", "ridu-station", "kslop"]) {
-    const card = page.locator(`.preview-link[href="/projects/${slug}/"]`);
+    const card = page.locator(`.preview-link[href="/work/${slug}/"]`);
     await card.evaluate(el => el.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" }));
     await wait(400);
     if (!touch) {
       await card.hover();
       await page.waitForFunction(slug => {
-        const film = document.querySelector(`.preview-link[href="/projects/${slug}/"] video`);
+        const film = document.querySelector(`.preview-link[href="/work/${slug}/"] video`);
         return film.currentTime > 0.6 && getComputedStyle(film).opacity === "1";
       }, slug);
       assert.equal(await page.locator('video[data-playing="true"]').count(), 1);
     }
     await shoot("home-strip-" + slug);
   }
-  await page.goto(site + "/projects/", { waitUntil: "networkidle" });
-  await shoot("projects");
-  if (touch) await page.locator('li:has([href="/projects/kslop/"])').evaluate(el => el.scrollIntoView({ block: "center" }));
-  else await page.locator('.specimen-label[href="/projects/kslop/"]').hover();
+  await page.goto(site + "/work/", { waitUntil: "networkidle" });
+  await shoot("work");
+  if (touch) await page.locator('li:has([href="/work/kslop/"])').evaluate(el => el.scrollIntoView({ block: "center" }));
+  else await page.locator('.specimen-label[href="/work/kslop/"]').hover();
   await wait(1800);
-  await shoot("projects-kslop");
+  await shoot("work-kslop");
   await close();
 }
 
@@ -481,7 +576,10 @@ try {
       console.log("Both gate states, sign-in, every workspace and the quick sheet fit on four screens.");
     }),
     (!part || part === "visibility") && visibility().then(() => {
-      console.log("Fuh You Dev Tycoon never showed on / or /projects/, with the Worker held back or not. Switches, presets, ⌘K, drafts and ⌘S work, and the public lists follow.");
+      console.log("Fuh You Dev Tycoon never showed on / or /work/, with the Worker held back or not. Switches, presets, ⌘K, drafts and ⌘S work, and the public lists follow.");
+    }),
+    (!part || part === "unwritten") && unwritten().then(() => {
+      console.log("Unwritten turned a project into its pictures and back, from its row, ⌘K and its article, and no visit showed the wrong one first.");
     }),
     (!part || part === "entrance") && each(entrance).then(() => {
       console.log("The hold, five taps and the shortcut open the way in from every page. Taps, drags and holds elsewhere don't.");

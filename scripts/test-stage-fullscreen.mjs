@@ -29,7 +29,7 @@ async function openStage(t, reducedMotion = "no-preference") {
     await page.close();
     assert.deepEqual(errors, []);
   });
-  await page.goto(`http://127.0.0.1:${server.address().port}/projects/wirt-dash/`, { waitUntil: "networkidle" });
+  await page.goto(`http://127.0.0.1:${server.address().port}/work/wirt-dash/`, { waitUntil: "networkidle" });
   const stage = page.locator("#demo");
   const video = stage.locator("video");
   await video.scrollIntoViewIfNeeded();

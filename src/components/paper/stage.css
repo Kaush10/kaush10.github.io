@@ -1,7 +1,7 @@
 /* A stage: a device in a studio, or a game from edge to edge, on a light of its own. Hairlines
    are ruled across it as on a drawing board, with a square where they cross. They run behind a
    device and over a game. It keeps its own size, so the same stage fills half a window at
-   /projects/, a card there on a phone, and the strip at `/`.
+   /work/, a card there on a phone, and the strip at `/`.
    Nothing here is a CSS gradient. A browser compiles a shader for each new kind of one it paints, and
    that held up the first sweep down the list for as long as 400ms. The light comes as pictures instead. */
 .project-cover {

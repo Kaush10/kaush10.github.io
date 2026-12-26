@@ -58,7 +58,7 @@ node scripts/verify-projects.mjs
 node --test tests/editorial-covers.test.mjs tests/project-stages.test.mjs
 ```
 
-- Inspect `/`, `/projects/` and the article on desktop, tablet and phone.
+- Inspect `/`, `/work/` and the article on desktop, tablet and phone.
   Require readable square crops, intact hardware, 0 CLS and no playback on touch scroll.
 - Require bare quicklinks at 4.5:1 or better. Check focus, filters and reduced motion.
   Reject a blank frame, visible loop seam or jump when the film appears.

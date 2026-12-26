@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
+import { routeDefaults } from "../src/content/locks.mjs";
 
 const out = resolve(import.meta.dirname, "../out");
 const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
@@ -44,7 +45,7 @@ async function open(t, path, { mobile = false, reduced = false, copies } = {}) {
 }
 
 async function ridu(t, options) {
-  const page = await open(t, "/projects/ridu-station/", options);
+  const page = await open(t, "/work/ridu-station/", options);
   const stage = page.locator("#demo");
   await stage.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.waitForFunction(() => document.querySelector("#demo video").readyState >= 1);
@@ -173,7 +174,7 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
 
 describe("Wirt Dash preview", { concurrency: 2 }, () => {
   test("the preview pauses from the keyboard and stays paused after scrolling away", async t => {
-    const page = await open(t, "/projects/wirt-dash/");
+    const page = await open(t, "/work/wirt-dash/");
     await playing(page);
     const width = () => page.locator("#demo button").evaluate(el => el.offsetWidth);
     const wide = await width();
@@ -195,7 +196,7 @@ describe("Wirt Dash preview", { concurrency: 2 }, () => {
   });
 
   test("reduced motion shows the poster until the visitor presses Play", async t => {
-    const page = await open(t, "/projects/wirt-dash/", { mobile: true, reduced: true });
+    const page = await open(t, "/work/wirt-dash/", { mobile: true, reduced: true });
     const films = [];
     page.on("request", request => { if (request.url().endsWith("/previews/wirt-dash.mp4")) films.push(request.url()); });
     await page.locator("#demo").scrollIntoViewIfNeeded();
@@ -208,7 +209,7 @@ describe("Wirt Dash preview", { concurrency: 2 }, () => {
 
 for (const [slug, screens] of [["nightline-90", 5], ["cyberworlds", 5], ["fuhdev", 4]]) {
   test(`${slug} opens the game and source from a ${screens}-screen article`, async t => {
-    const page = await open(t, `/projects/${slug}/`);
+    const page = await open(t, `/work/${slug}/`);
     const article = page.locator("article");
     assert.equal(await article.locator(".plate img").count(), screens);
     for (const [name, href] of [
@@ -233,7 +234,7 @@ describe("Project index", { concurrency: 2 }, () => {
   }
 
   test("the category menu works from the keyboard and leaves browser shortcuts alone", async t => {
-    const page = await open(t, "/projects/");
+    const page = await open(t, "/work/");
     const item = name => page.getByRole("menuitemradio", { name, exact: true });
     await trigger(page).press("ArrowDown");
     assert.equal(await trigger(page).getAttribute("aria-expanded"), "true");
@@ -265,7 +266,7 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   test("a press outside closes the menu, and the category stays", async t => {
-    const page = await open(t, "/projects/");
+    const page = await open(t, "/work/");
     await trigger(page).click();
     await page.getByRole("menuitemradio", { name: "All", exact: true }).waitFor();
     await page.mouse.click(615, 890);
@@ -274,7 +275,7 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   test("on a wide screen the page stays put while the list scrolls inside it, fading only where there is more", async t => {
-    const page = await open(t, "/projects/");
+    const page = await open(t, "/work/");
     const list = page.locator(".specimens");
     const preview = page.locator('li[data-active="true"] .specimen-preview');
     const fades = (above, below) => page.waitForFunction(want =>
@@ -311,14 +312,14 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   test("the rooms are written on the stage's top right corner, in an ink that suits every project", async t => {
-    const page = await open(t, "/projects/", { reduced: true });
+    const page = await open(t, "/work/", { reduced: true });
     const covered = () => page.locator(".paper-nav nav a").evaluateAll(links => links.filter(link => {
       const { x, y, width, height } = link.getBoundingClientRect();
       return document.elementFromPoint(x + width / 2, y + height / 2) !== link;
     }).map(link => link.textContent));
     for (const slug of slugs) {
-      await page.locator(`.specimen-label[href="/projects/${slug}/"]`).hover();
-      await page.waitForFunction(slug => document.querySelector('li[data-active="true"] a').getAttribute("href") === `/projects/${slug}/`, slug);
+      await page.locator(`.specimen-label[href="/work/${slug}/"]`).hover();
+      await page.waitForFunction(slug => document.querySelector('li[data-active="true"] a').getAttribute("href") === `/work/${slug}/`, slug);
       assert.deepEqual(await covered(), [], slug);
       const dark = await page.locator('li[data-active="true"]').getAttribute("data-stage-tone") === "dark";
       assert.deepEqual(await page.locator(".paper-nav nav a").evaluateAll(links => [...new Set(links.map(link => getComputedStyle(link).color))]),
@@ -334,10 +335,10 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   for (const reduced of [false, true]) test(`the next picture is ${reduced ? "simply there with reduced motion" : "drawn up over the last one"}`, async t => {
-    const page = await open(t, "/projects/", { reduced });
+    const page = await open(t, "/work/", { reduced });
     await entered(page);
     await page.evaluate(() => {
-      const cover = document.querySelector('[href="/projects/thorddd/"] .project-cover');
+      const cover = document.querySelector('[href="/work/thorddd/"] .project-cover');
       window.clips = [];
       const tick = () => {
         const clip = getComputedStyle(cover).clipPath;
@@ -346,7 +347,7 @@ describe("Project index", { concurrency: 2 }, () => {
       };
       tick();
     });
-    await page.locator('.specimen-label[href="/projects/thorddd/"]').hover();
+    await page.locator('.specimen-label[href="/work/thorddd/"]').hover();
     await page.waitForFunction(() => window.clips.at(-1) === "inset(0px)");
     const clips = await page.evaluate(() => window.clips);
     assert.equal(clips[0], "inset(100% 0px 0px)");
@@ -356,7 +357,7 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   test("a phone gets the page's own scroll, with every picture in the list", async t => {
-    const page = await open(t, "/projects/", { mobile: true });
+    const page = await open(t, "/work/", { mobile: true });
     await entered(page);
     assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > 2 * innerHeight));
     assert.equal(await page.locator(".specimens").evaluate(el => getComputedStyle(el).overflowY), "visible");
@@ -368,7 +369,7 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   test("changing category moves neither the heading nor the picture, on any frame", async t => {
-    const page = await open(t, "/projects/");
+    const page = await open(t, "/work/");
     await entered(page);
     await page.evaluate(() => {
       const places = new Set();
@@ -391,7 +392,7 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   test("sweeping down the list never shows paper through the picture, and ends on the last row pointed at", async t => {
-    const page = await open(t, "/projects/");
+    const page = await open(t, "/work/");
     await page.evaluate(() => {
       window.bare = 0;
       const tick = () => {
@@ -407,23 +408,23 @@ describe("Project index", { concurrency: 2 }, () => {
       await page.mouse.move(x + 60, y + height / 2);
       await page.waitForTimeout(i % 2 ? 20 : 90);
     }
-    await page.waitForFunction(() => document.querySelector('li[data-active="true"] a').getAttribute("href") === "/projects/ridu-station/");
+    await page.waitForFunction(() => document.querySelector('li[data-active="true"] a').getAttribute("href") === "/work/ridu-station/");
     await page.waitForFunction(() => document.querySelectorAll('.specimen-preview[data-up="true"]').length === 1);
     assert.equal(await page.evaluate(() => window.bare), 0);
   });
 
   test("arrow keys walk the rows and the cover follows focus after the pointer leaves", async t => {
-    const page = await open(t, "/projects/");
+    const page = await open(t, "/work/");
     const rows = page.locator(".specimen-label");
     const shown = page.locator('.specimens li[data-active="true"] .specimen-label');
     await rows.first().press("ArrowDown");
     await page.keyboard.press("ArrowDown");
     assert.ok(await focused(rows.nth(2)));
-    assert.equal(await shown.getAttribute("href"), "/projects/ridu-station/");
+    assert.equal(await shown.getAttribute("href"), "/work/ridu-station/");
     await rows.nth(4).hover();
-    await page.waitForFunction(() => document.querySelector('.specimens li[data-active="true"] a').getAttribute("href") === "/projects/rr-custom-homes/");
+    await page.waitForFunction(() => document.querySelector('.specimens li[data-active="true"] a').getAttribute("href") === "/work/rr-custom-homes/");
     await page.mouse.move(2, 2);
-    await page.waitForFunction(() => document.querySelector('.specimens li[data-active="true"] a').getAttribute("href") === "/projects/ridu-station/");
+    await page.waitForFunction(() => document.querySelector('.specimens li[data-active="true"] a').getAttribute("href") === "/work/ridu-station/");
     await page.waitForFunction(() => document.querySelectorAll('.specimens video[data-playing="true"]').length === 1);
     await page.keyboard.press("End");
     await page.keyboard.press("ArrowDown");
@@ -431,7 +432,7 @@ describe("Project index", { concurrency: 2 }, () => {
   });
 
   test("every category shows Kaush's titles and summaries unchanged", async t => {
-    const page = await open(t, "/projects/", { reduced: true });
+    const page = await open(t, "/work/", { reduced: true });
     const seen = [];
     for (const name of ["Products", "Apps & Tools", "Web & Client", "Experiments"]) {
       await pick(page, name);
@@ -449,7 +450,7 @@ describe("Project index", { concurrency: 2 }, () => {
 
 describe("Inspector", { concurrency: 2 }, () => {
   async function inspect(t, options) {
-    const page = await open(t, "/projects/vinskal/", options);
+    const page = await open(t, "/work/vinskal/", options);
     const requests = [];
     page.on("request", request => requests.push(request.url()));
     await page.locator(".plate").first().click();
@@ -522,7 +523,7 @@ describe("Inspector", { concurrency: 2 }, () => {
 
 describe("Touch targets", { concurrency: 2 }, () => {
   for (const mobile of [false, true]) test(`index, stage and header controls take a 44px touch at ${mobile ? 390 : 1440}`, async t => {
-    for (const path of ["/projects/", ...articles.map(slug => `/projects/${slug}/`)]) {
+    for (const path of ["/work/", ...articles.map(slug => `/work/${slug}/`)]) {
       const page = await open(t, path, { mobile, reduced: true });
       const small = await page.locator(".category-trigger, header > a[aria-label='Home'], .film-stage :is(a, button), .ridu-player :is(button, input), .article-header a")
         .evaluateAll(controls => controls.filter(el => el.checkVisibility()).flatMap(el => {
@@ -539,11 +540,13 @@ describe("Touch targets", { concurrency: 2 }, () => {
 
 test("using a stage and the inspector leaves the article's words alone", async t => {
   for (const slug of ["ridu-station", "wirt-dash", "vinskal", "nightline-90", "cyberworlds", "kslop", "fuhdev"]) {
-    const page = await open(t, `/projects/${slug}/`);
+    const page = await open(t, `/work/${slug}/`);
     const prose = () => page.locator(".article-header, .article-lead, .chapter-copy, figcaption").allTextContents();
     const words = await prose();
-    for (const text of [copy[slug].title, copy[slug].summary, copy[slug].lead, ...copy[slug].frames.flatMap(f => [f.heading, ...f.paragraphs, f.caption])])
-      assert.ok(words.join("\n").includes(text), text);
+    const { title, summary, lead, frames } = copy[slug];
+    const written = !routeDefaults("project:" + slug).unwritten;
+    for (const text of [title, summary, ...frames.map(f => f.caption)]) assert.ok(words.join("\n").includes(text), text);
+    for (const text of [lead, ...frames.flatMap(f => [f.heading, ...f.paragraphs])]) assert.equal(words.join("\n").includes(text), written, text);
     for (const button of await page.locator("#demo button").all()) await button.click();
     await page.keyboard.press("Escape");
     // The article stays inert until the stage has left fullscreen.
@@ -561,10 +564,10 @@ test("using a stage and the inspector leaves the article's words alone", async t
 });
 
 test("the walkthrough's styles and films stay on the project pages", () => {
-  for (const route of ["", "about/", "links/", "world/", "projects/corp/demo/"]) {
+  for (const route of ["", "about/", "links/", "world/", "work/corp/demo/"]) {
     const html = readFileSync(resolve(out, route, "index.html"), "utf8");
     assert.ok(!html.includes("ridu-iphone-walkthrough") && !html.includes("ridu-player"), route);
-    if (route.startsWith("projects")) continue;
+    if (route.startsWith("work")) continue;
     for (const [, href] of html.matchAll(/href="(\/_next\/[^"]+\.css)[^"]*"/g))
       assert.ok(!readFileSync(resolve(out, "." + href), "utf8").includes("ridu-"), `${route} ${href}`);
   }

@@ -33,7 +33,7 @@ export function PreviewStrip({ previews }: { previews: Preview[] }) {
           <li key={slug} data-stage-tone={stageTone}>
             <a
               className="preview-link"
-              href={`/projects/${slug}/`}
+              href={`/work/${slug}/`}
               onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(slug); }}
               onPointerLeave={() => setHovered(undefined)}
               onFocus={event => {

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
+import { routeDefaults } from "../src/content/locks.mjs";
 
 let browser, server;
 before(async () => {
@@ -70,7 +71,7 @@ async function article(t, slug, { mobile = false, ranges = !mobile && slug === "
     assert.deepEqual(errors, []);
   });
   if (ranges) await supportRanges(page);
-  await page.goto(`http://127.0.0.1:${server.address().port}/projects/${slug}/`);
+  await page.goto(`http://127.0.0.1:${server.address().port}/work/${slug}/`);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   return page;
 }
@@ -191,14 +192,17 @@ test("Wirt Dash gallery clips play inline, keep their posters and stop for reduc
   await page.waitForFunction(() => [...document.querySelectorAll("article video")].every(el => el.paused));
 });
 
-test("all exported articles match their editable copy and frame order", () => {
-  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash"]) {
+test("all exported articles match their editable copy and frame order, and unwritten ones leave the prose out", () => {
+  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "wirt-dash", "fuhdev"]) {
     const copy = JSON.parse(readFileSync(new URL(`../src/content/projects/${slug}/copy.json`, import.meta.url)));
-    const html = readFileSync(new URL(`../out/projects/${slug}/index.html`, import.meta.url), "utf8")
-      .replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&quot;", '"');
+    const html = readFileSync(new URL(`../out/work/${slug}/index.html`, import.meta.url), "utf8")
+      .match(/<article.*<\/article>/s)[0].replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&quot;", '"');
+    const { unwritten } = routeDefaults("project:" + slug);
+    const prose = [copy.lead, ...[...copy.frames, ...(copy.closing ? [copy.closing] : [])].flatMap(f => [f.heading, ...f.paragraphs])];
+    if (unwritten) for (const text of prose) assert.ok(!html.includes(text), `${slug}: ${text}`);
     let at = 0;
     for (const text of [copy.title, copy.summary, copy.lead, ...copy.frames.flatMap(f => [f.heading, ...f.paragraphs, f.caption]),
-      ...(copy.closing ? [copy.closing.heading, ...copy.closing.paragraphs] : [])]) {
+      ...(copy.closing ? [copy.closing.heading, ...copy.closing.paragraphs] : [])].filter(text => !unwritten || !prose.includes(text))) {
       at = html.indexOf(text, at);
       assert.ok(at >= 0, `${slug}: ${text}`);
     }

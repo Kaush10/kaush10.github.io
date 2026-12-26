@@ -636,7 +636,7 @@ async function assertDirectory(page, label) {
     [primaryAction, secondaryAction, about].flatMap((action) => action?.href ?? []),
   );
   assert.deepEqual(expected.filter((href) => !hrefs.includes(href)), [], label);
-  assert(hrefs.includes("/projects/vinskal/") && hrefs.includes("/projects/ridu-station/"), `${label} projects`);
+  assert(hrefs.includes("/work/vinskal/") && hrefs.includes("/work/ridu-station/"), `${label} projects`);
   assert.equal(await page.locator(".directory .games li").count(), games.length, label);
   await assertFits(page, label);
   await page.mouse.wheel(0, 600);
@@ -835,7 +835,7 @@ function checkIsolation(out) {
   for (const [route, entry] of Object.entries({
     "/": "(horizon)",
     "/about/": "(horizon)/about",
-    "/projects/": "(paper)/projects",
+    "/work/": "(paper)/work",
     "/links/": "(paper)/links",
   })) {
     const html = read(join(out, route, "index.html"));

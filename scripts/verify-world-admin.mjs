@@ -153,8 +153,8 @@ try {
   await button("Sign out").click();
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   console.log("Sign-in, media playback, ordering, ranks, copy and playlists passed.");
-  assert.match(readFileSync("out/projects/corp/index.html", "utf8"), /<title>Corp · Kaush Rajesh<\/title>/);
-  await page.goto(origin + "/projects/corp/");
+  assert.match(readFileSync("out/work/corp/index.html", "utf8"), /<title>Corp · Kaush Rajesh<\/title>/);
+  await page.goto(origin + "/work/corp/");
   await page.getByRole("heading", { name: "Corp Studio", exact: true }).waitFor();
   await page.getByText("A revised first paragraph.").waitFor();
   await capture("project");
