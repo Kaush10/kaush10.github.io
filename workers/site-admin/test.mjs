@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 import assert from "node:assert/strict";
 import test from "node:test";
 import worker from "./src/index.mjs";
-import { memoryEnv } from "./memory-kv.mjs";
+import { memoryEnv, memoryKV } from "./memory-kv.mjs";
 import { articles } from "../../src/content/article-copy.mjs";
 import games from "../../src/content/games.json" with { type: "json" };
 
@@ -10,12 +10,23 @@ const site = "https://kaushrajesh.com";
 const local = "http://localhost:3000";
 const token = crypto.randomUUID();
 
+function cookie(response) {
+  const header = response.headers.get("Set-Cookie");
+  assert.match(header, /^__Host-site_session=[\w-]{43}; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/);
+  return header.split(";")[0];
+}
+
 function fixture(options) {
-  const env = memoryEnv({ ADMIN_SECRET: token, ...options });
-  const query = async (path, { method = "GET", origin = site, auth = "Bearer " + token, headers, body } = {}) => {
+  const env = memoryEnv({ ADMIN_SECRET: token, ADMIN_ORIGINS: site, ...options });
+  let session;
+  const query = async (path, { method = "GET", origin = site, auth, headers, body } = {}) => {
+    if (auth === undefined && path.startsWith("/admin/")) {
+      session ??= cookie(await query("/auth/recovery", { method: "POST", auth: null, body: JSON.stringify({ passphrase: token }) }));
+      auth = session;
+    }
     const pending = [];
     const request = new Request("https://worker.example" + path, {
-      method, headers: { ...(origin && { Origin: origin }), ...(auth && { Authorization: auth }), ...headers }, body,
+      method, headers: { ...(origin && { Origin: origin }), ...(auth && { Cookie: auth }), ...headers }, body,
     });
     const response = await worker.fetch(request, env, { waitUntil: p => pending.push(p) });
     await Promise.all(pending);
@@ -24,27 +35,68 @@ function fixture(options) {
   const put = (path, value) => query("/admin/" + path, {
     method: "PUT", body: JSON.stringify(value), headers: { "Content-Type": "application/json" },
   });
-  return { query, put };
+  return { query, put, env };
 }
 
-test("session requires both an exact origin and the full bearer token", async () => {
+test("only explicit development mode admits localhost, including credentialed preflight", async () => {
   const { query } = fixture();
   const path = "/admin/session";
-  for (const origin of [null, "https://kaushrajesh.com.example"]) {
-    assert.equal((await query(path, { origin })).status, 403);
+  for (const origin of [null, local, "https://kaushrajesh.com.example"]) {
+    assert.equal((await query(path, { origin, auth: null })).status, 403);
   }
-  for (const auth of [null, token, "Bearer " + token + "x"]) {
-    assert.equal((await query(path, { auth })).status, 401);
-  }
-  const session = await query(path);
-  assert.equal(session.headers.get("Cache-Control"), "no-store");
-  assert.deepEqual(await session.json(), { authenticated: true });
-  assert.equal((await fixture({ ADMIN_SECRET: "" }).query(path)).status, 503);
-  const preflight = await query("/admin/games", { origin: local, method: "OPTIONS", auth: null });
+  assert.equal((await query("/auth/passkey/options", { method: "OPTIONS", origin: local })).status, 403);
+  assert.equal((await query(path, { auth: null, headers: { Authorization: "Bearer " + token } })).status, 401);
+  assert.equal((await fixture({ ADMIN_SECRET: "" }).query(path, { auth: null })).status, 503);
+  const preflight = await fixture({ ALLOW_LOCALHOST: "true" }).query("/admin/games", { origin: local, method: "OPTIONS", auth: null });
   assert.equal(preflight.status, 204);
-  assert.match(preflight.headers.get("Access-Control-Allow-Headers"), /Authorization/);
+  assert.equal(preflight.headers.get("Access-Control-Allow-Credentials"), "true");
   assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), local);
-  assert.equal((await query("/admin/games", { auth: null, method: "PUT" })).status, 401);
+});
+
+test("isolated sign-in permits public gate checks and revokes only the presented session", async t => {
+  const origin = "https://admin.kaushrajesh.com";
+  const { query } = fixture({ ALLOWED_ORIGINS: site, ADMIN_ORIGINS: origin });
+  const recover = () => query("/auth/recovery", { method: "POST", origin, body: JSON.stringify({ passphrase: token }) });
+  const first = await recover();
+  assert.equal(first.headers.get("Cache-Control"), "no-store");
+  assert.equal(first.headers.get("Access-Control-Allow-Credentials"), "true");
+  assert.match(first.headers.get("Set-Cookie"), /Max-Age=3600$/);
+  assert.equal((await first.json()).token, undefined);
+  const auth = cookie(first);
+  const second = cookie(await recover());
+  assert.deepEqual(await (await query("/auth/session", { auth })).json(), { authenticated: true });
+  assert.equal((await (await query("/locks")).json()).adminOrigin, origin);
+  for (const path of ["/admin/content", "/admin/logout", "/auth/passkey/options", "/auth/recovery"]) {
+    assert.equal((await query(path, { method: "POST", auth })).status, 403);
+  }
+  assert.equal((await query("/admin/content", { origin, auth })).status, 200);
+  const logout = await query("/admin/logout", { method: "POST", auth, origin });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get("Set-Cookie"), /Max-Age=0$/);
+  assert.equal((await query("/admin/content", { origin, auth })).status, 401);
+  assert.equal((await query("/admin/content", { origin, auth: second })).status, 200);
+  const clock = Date.now();
+  t.mock.method(Date, "now", () => clock + 3600000);
+  assert.equal((await query("/auth/session", { auth: second })).status, 401);
+});
+
+test("fixed windows limit starts, assertions and recovery independently per connecting IP", async t => {
+  const { query } = fixture();
+  let clock = 120000;
+  t.mock.method(Date, "now", () => clock);
+  for (const [path, limit, status] of [["passkey/options", 10, 200], ["passkey/verify", 10, 400], ["recovery", 5, 401]]) {
+    const attempt = (ip = "192.0.2.1") => query("/auth/" + path, {
+      method: "POST", headers: { "CF-Connecting-IP": ip }, body: JSON.stringify({ passphrase: "wrong" }),
+    });
+    for (let i = 0; i < limit; i++) assert.equal((await attempt()).status, status);
+    clock += 1000;
+    const limited = await attempt();
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("Retry-After"), String(60 - clock / 1000 % 60));
+    assert.equal((await attempt("192.0.2.2")).status, status);
+    clock += 60000;
+    assert.equal((await attempt()).status, status);
+  }
 });
 
 test("one shared edge entry serves public content with request-specific CORS and expires on local save", async t => {
@@ -56,7 +108,7 @@ test("one shared edge entry serves public content with request-specific CORS and
     async delete(url) { store.delete(url); },
   } };
   t.after(() => { globalThis.caches = previous; });
-  const { query, put } = fixture();
+  const { query, put } = fixture({ ALLOW_LOCALHOST: "true" });
   const first = await query("/content", { origin: null, auth: null });
   assert.equal(first.headers.get("Access-Control-Allow-Origin"), null);
   assert.deepEqual((await first.json()).games, games.map(game => ({ ...game, coverUrl: null, audioSrc: null })));
@@ -176,7 +228,7 @@ function device(query, rsa = false) {
   } = {}) {
     const base = register ? "/admin/passkeys/register/" : "/auth/passkey/";
     const post = (path, body) => query(base + path, {
-      method: "POST", auth: register ? "Bearer " + token : null, body: JSON.stringify(body),
+      method: "POST", auth: register ? undefined : null, body: JSON.stringify(body),
     });
     const options = await (await post("options")).json();
     const { challenge } = options;
@@ -206,6 +258,44 @@ function device(query, rsa = false) {
   return { id: encode(id), register: args => ceremony(true, args), login: args => ceremony(false, args) };
 }
 
+test("challenges never touch KV and a failed mirror cannot undo a revocation", async t => {
+  const kv = memoryKV();
+  const writes = t.mock.method(kv, "put");
+  const { query, env } = fixture({ SITE_CONTENT: kv });
+  const key = device(query);
+  const registration = await key.register();
+  assert.equal(writes.mock.callCount(), 0);
+  assert.equal((await registration.verify()).status, 200);
+  const before = writes.mock.callCount();
+  const login = await key.login();
+  assert.equal(writes.mock.callCount(), before);
+  const auth = cookie(await login.verify());
+  writes.mock.mockImplementation(async () => { throw new Error("KV unavailable"); });
+  assert.equal((await query("/admin/passkeys/" + key.id, { method: "DELETE", auth })).status, 200);
+  assert.equal((await query("/auth/session", { auth })).status, 401);
+  writes.mock.restore();
+  await env.SITE_ACCESS.getByName("kaush").alarm();
+  assert.deepEqual(await kv.get("passkeys", { type: "json" }), []);
+});
+
+test("a full challenge store preserves outstanding challenges and reclaims expired slots", async t => {
+  const { query } = fixture();
+  const key = device(query);
+  await (await key.register()).verify();
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => clock);
+  const pending = await key.login();
+  const start = ip => query("/auth/passkey/options", { method: "POST", headers: { "CF-Connecting-IP": "192.0.2." + ip } });
+  for (let i = 1; i < 128; i++) assert.equal((await start(i)).status, 200);
+  const full = await start(128);
+  assert.equal(full.status, 429);
+  assert.equal(full.headers.get("Retry-After"), "300");
+  assert.equal((await pending.verify()).status, 200);
+  assert.equal((await start(128)).status, 200);
+  clock += 300000;
+  assert.equal((await start(128)).status, 200);
+});
+
 test("packed attestation and an empty assertion user handle work together", async () => {
   const key = device(fixture().query);
   const registration = await key.register({ fmt: "packed" });
@@ -227,8 +317,9 @@ for (const algorithm of ["ES256", "RS256"]) {
     const [ok, replay] = await Promise.all([login.verify(), login.verify()]);
     assert.equal(ok.status, 200);
     assert.equal(replay.status, 400);
-    const { token: signed } = await ok.json();
-    const auth = "Bearer " + signed;
+    const auth = cookie(ok);
+    assert.match(ok.headers.get("Set-Cookie"), /Max-Age=604800$/);
+    assert.equal((await ok.json()).token, undefined);
     for (const path of ["/admin/session", "/admin/content", "/admin/locks", "/auth/session"]) {
       const result = await query(path, { auth });
       assert.equal(result.status, 200, path);
@@ -242,11 +333,11 @@ for (const algorithm of ["ES256", "RS256"]) {
     for (const count of [0, 1]) assert.equal((await (await key.login({ count })).verify()).status, 400);
     assert.equal((await query("/admin/sessions/revoke-all", { method: "POST", auth })).status, 200);
     assert.equal((await query("/admin/content", { auth })).status, 401);
-    const fresh = await (await (await key.login({ count: 2 })).verify()).json();
+    const fresh = cookie(await (await key.login({ count: 2 })).verify());
     const pending = await key.login({ count: 3 });
-    assert.equal((await query(path, { method: "DELETE" })).status, 200);
+    assert.equal((await query(path, { method: "DELETE", auth: fresh })).status, 200);
     assert.equal((await pending.verify()).status, 400);
-    assert.equal((await query("/auth/session", { auth: "Bearer " + fresh.token })).status, 401);
+    assert.equal((await query("/auth/session", { auth: fresh })).status, 401);
   });
 }
 
@@ -261,13 +352,13 @@ test("enrollment and assertion bind the browser, relying party, user verificatio
   assert.equal((await (await key.register()).verify()).status, 200);
   for (const args of [...invalid, { tamper: true }]) assert.equal((await (await key.login(args)).verify()).status, 400);
   const login = await key.login();
-  const session = await (await login.verify()).json();
+  const session = cookie(await login.verify());
   const stale = await key.login();
   const clock = Date.now();
   t.mock.method(Date, "now", () => clock + 301000);
   assert.equal((await stale.verify()).status, 400);
   Date.now.mock.mockImplementation(() => clock + 7 * 86400000);
-  assert.equal((await query("/auth/session", { auth: "Bearer " + session.token })).status, 401);
+  assert.equal((await query("/auth/session", { auth: session })).status, 401);
 });
 
 test("locks default to World, Cyberworlds and Fuh You Dev Tycoon, validate known pages and merge individual updates", async () => {

@@ -15,7 +15,7 @@ const media = [
 
 const Mark = ({ game }: { game: Game }) => <b className="mark" style={{ "--ink": game.ink } as CSSProperties}>{game.mark}</b>;
 
-export function GameEditor({ initial, token, actions }: { initial: Game[]; token: string; actions: Actions }) {
+export function GameEditor({ initial, actions }: { initial: Game[]; actions: Actions }) {
   const [games, update] = useState(() => mergeGamesWithOverrides(initial));
   const [saved, setSaved] = useState(games);
   const [selected, select] = useState(games[0].id);
@@ -60,7 +60,7 @@ export function GameEditor({ initial, token, actions }: { initial: Game[]; token
     setUploading(key);
     await actions.run(async () => {
       if (file.size > 5 * 1024 * 1024) throw new Error("Choose a file up to 5 MiB.");
-      const { url } = await request("/admin/media/" + crypto.randomUUID(), token, { method: "PUT", body: file });
+      const { url } = await request("/admin/media/" + crypto.randomUUID(), { method: "PUT", body: file });
       edit({ [key]: url });
       return "Uploaded. Save the games to keep it.";
     });

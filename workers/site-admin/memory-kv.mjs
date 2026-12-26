@@ -29,6 +29,7 @@ export function memoryEnv(options = {}) {
   const coordinator = new SiteAccess({
     storage: {
       get: key => structuredClone(records.get(key)),
+      setAlarm: time => records.set("alarm", time),
       put: (key, value) => records.set(key, structuredClone(value)),
     },
     blockConcurrencyWhile(task) {

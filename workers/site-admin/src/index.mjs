@@ -2,7 +2,7 @@ export { SiteAccess } from "./access.mjs";
 import { content, valid } from "./content.mjs";
 import { error, media, partial, readBytes, writeMedia } from "./media.mjs";
 
-const origins = new Set(["https://kaushrajesh.com", "http://localhost:3000"]);
+const origins = list => list.split(",").map(item => item.trim()).filter(item => item.startsWith("https://"));
 const mediaKey = /^media\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
 
 async function publish(token) {
@@ -22,8 +22,8 @@ async function publish(token) {
 async function admin(request, env, key) {
   const kv = env.SITE_CONTENT;
   const method = request.method;
-  const auth = await access(env, new Request(new URL("/auth/session", request.url), { headers: {
-    Origin: request.headers.get("Origin"), Authorization: request.headers.get("Authorization") ?? "",
+  const auth = await access(env, new Request(new URL("/admin/session", request.url), { headers: {
+    Origin: request.headers.get("Origin"), Cookie: request.headers.get("Cookie") ?? "",
   } }));
   if (!auth.ok) return auth;
   if (method === "GET" && key === "content") return Response.json(await content(kv));
@@ -71,21 +71,36 @@ const worker = {
     const key = url.pathname.slice(adminRoute ? 7 : 1);
     const origin = request.headers.get("Origin");
     const headers = new Headers({ Vary: "Origin", "Cache-Control": "no-store" });
-    if ((privateRoute || origin !== null) && !origins.has(origin)) return new Response(null, { status: 403, headers });
+    const adminOrigins = origins(env.ADMIN_ORIGINS ?? "https://admin.kaushrajesh.com");
+    const local = env.ALLOW_LOCALHOST === "true" && origin === "http://localhost:3000";
+    const adminOrigin = local || adminOrigins.includes(origin);
+    const adminOnly = privateRoute && url.pathname !== "/auth/session";
+    const publicOrigins = origins(env.ALLOWED_ORIGINS ?? "https://kaushrajesh.com");
+    if ((privateRoute || origin !== null) && !adminOrigin && (adminOnly || !publicOrigins.includes(origin))) {
+      return new Response(null, { status: 403, headers });
+    }
+    if (privateRoute) {
+      headers.set("Access-Control-Allow-Credentials", "true");
+      headers.set("Access-Control-Expose-Headers", "Retry-After");
+    }
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
     if (request.method === "OPTIONS") {
       headers.set("Access-Control-Allow-Methods", privateRoute ? "GET, PUT, DELETE, POST, PATCH" : "GET");
-      headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range");
+      headers.set("Access-Control-Allow-Headers", "Content-Type, Range");
       return new Response(null, { status: 204, headers });
     }
     try {
       const accessRoute = url.pathname === "/locks" || url.pathname.startsWith("/auth/")
-        || adminRoute && /^(session$|locks$|passkeys|sessions\/)/.test(key);
+        || adminRoute && /^(session$|logout$|locks$|passkeys|sessions\/)/.test(key);
       const response = accessRoute ? await access(env, request)
         : adminRoute ? await admin(request, env, key) : await read(request, env.SITE_CONTENT, key, ctx);
       if (privateRoute && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {
         const path = mediaKey.test(key) ? key : "content";
         ctx.waitUntil(caches.default.delete(url.origin + "/" + path).catch(() => {}));
+      }
+      if (url.pathname === "/locks" && response.ok && origin && !adminOrigin) {
+        if (!adminOrigins.length) return new Response(null, { status: 503, headers });
+        return Response.json({ ...await response.json(), adminOrigin: adminOrigins[0] }, { headers });
       }
       response.headers.forEach((value, name) => headers.set(name, value));
       if (!privateRoute) headers.set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges");

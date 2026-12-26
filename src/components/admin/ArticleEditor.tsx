@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Badge, Button, ButtonLink, Card, Field, Status, Textarea } from "@/components/console/ui";
-import { lockPath, type Lock } from "@/lib/site-auth";
+import { lockPath, publicPage, type Lock } from "@/lib/site-auth";
 import type { ArticleCopy } from "./github-publish";
 import { bringIntoView } from "./Order";
 import type { Actions } from "./Studio";
@@ -76,7 +76,7 @@ export function ArticleEditor({ saved, routes, actions }: Props) {
       </li>)}</ul>
     </Card>
     <Card ref={editor} title={base.title} note={<code>{lockPath("project:" + slug)}</code>}
-      aside={<ButtonLink variant="ghost" href={lockPath("project:" + slug)} target="_blank" rel="noreferrer">View page</ButtonLink>}>
+      aside={<ButtonLink variant="ghost" href={publicPage("project:" + slug)} target="_blank" rel="noreferrer">View page</ButtonLink>}>
       <div className="bar">
         <Status tone={!known ? "red" : dirty ? "amber" : override ? "green" : "off"}>
           {!known ? "The Worker needs a deploy to know this article" : dirty ? "Unsaved changes" : override ? "Live Override" : "Repo Default"}

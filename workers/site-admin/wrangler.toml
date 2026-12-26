@@ -3,6 +3,10 @@ main = "src/index.mjs"
 compatibility_date = "2026-01-01"
 compatibility_flags = ["nodejs_compat"]
 
+[vars]
+ALLOWED_ORIGINS = "https://kaushrajesh.com"
+ADMIN_ORIGINS = "https://admin.kaushrajesh.com"
+
 [[kv_namespaces]]
 binding = "SITE_CONTENT"
 id = "REPLACE_WITH_NAMESPACE_ID"
