@@ -10,7 +10,7 @@ import { moveFocus } from "./keyboard";
 import { ProjectCover, useWarmImages } from "./LiveStages";
 import { EASE } from "./motion";
 
-type Entry = Pick<Project, "title" | "category" | "year" | "role" | "summary" | "draft"> & { slug: string };
+type Entry = Pick<Project, "title" | "category" | "year" | "summary" | "draft"> & { slug: string };
 type Filter = "All" | Category;
 
 const filters: Filter[] = ["All", "Products", "Apps & Tools", "Web & Client", "Experiments"];
@@ -135,7 +135,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
         style={{ "--rows": visible.length } as CSSProperties}
         onKeyDown={(event) => moveFocus(event, `${LISTED} .specimen-label`, "y")}
       >
-        {entries.map(({ slug, title, category, year, role, summary, draft }, index) => (
+        {entries.map(({ slug, title, category, year, summary, draft }, index) => (
           <li
             key={slug}
             aria-hidden={!fits(category, listed)}
@@ -182,11 +182,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
               {draft ? <DraftCover /> : (
                 <ProjectCover slug={slug} active={playing === slug} first={index === 0} stage />
               )}
-              <span className="specimen-caption">
-                <span className="caption-note">{pad(index + 1)}</span>
-                <span>{summary}</span>
-                <span className="caption-note">{role}</span>
-              </span>
+              <span className="specimen-caption">{summary}</span>
             </a>
           </li>
         ))}
