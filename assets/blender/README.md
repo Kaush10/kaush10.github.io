@@ -13,6 +13,7 @@ blender --background --factory-startup --python-exit-code 1 --python assets/blen
 - `joinery.py`: cabinets, reeds, records and books that more than one wall uses.
 - `materials.py`: every surface and its texture, drawn in code.
 - `room.py`, `furniture.py`, `desk.py`, `rig.py`, `keyboard.py`, `music.py`, `games.py`: one file per model.
+- `stages.py`: the laptop, display, phones and handheld on `/projects/`, rendered by `scripts/render-stages.mjs`. `screens/` holds the first frame of each film, and ThorDDD's two wallpapers.
 - `build.py`: bakes six light sources apart from each other, so that the page can recolour them, and exports.
 
 What stands on a side wall is a child of a frame called `music` or `games`, with x along the wall and z out of it. `src/components/world/studio.ts` finds moving parts by the names given here.
