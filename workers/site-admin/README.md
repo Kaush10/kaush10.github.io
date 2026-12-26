@@ -30,7 +30,9 @@ Each fixed UTC minute allows 10 passkey starts, 10 assertion attempts and 5 reco
 
 The Durable Object imports credentials, the session epoch and locks from KV on first use. It commits edits to durable storage first and retries failed KV mirrors with an alarm after one minute. Assertion counters and last-use times update in durable storage on sign-in. KV gets those fields with the next credential edit or mirror repair. Use the Console for edits and the uncached `/locks` endpoint for access decisions.
 
-World, Cyberworlds and Fuh You Dev Tycoon start locked, as listed in `src/content/locks.mjs`. Other routes start public. Until a lock has been saved, the site uses the list it was built with, so a new default works before the Worker is redeployed. After that the saved locks decide. If the configured Worker cannot confirm access, the routes on that list show Retry and the others open, even if previously locked in the Console. Locks control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
+Each route's record also says where the site lists it. Rooms have `showInNav`. Projects have `showOnHome` for the strip on the front page and `showInProjects` for the index, Links, the previous and next project, and the monitor in World. A field that a save leaves out keeps its value, and a record without one uses the default. **Pages** in the Console sets all of them. Public pages read them from `/locks`, start from the defaults in `src/content/locks.mjs` until it answers, and follow changes when their tab comes back into view.
+
+World, Cyberworlds and Fuh You Dev Tycoon start locked, as listed in `src/content/locks.mjs`. Fuh You Dev Tycoon also starts out of both project lists. Hiding a page takes its entries away but leaves its address working, so lock it as well to keep visitors out. Neither affects a game's own page, such as `/fuhdev/`. Other routes start public. Until a lock has been saved, the site uses the list it was built with, so a new default works before the Worker is redeployed. After that the saved locks decide. If the configured Worker cannot confirm access, the routes on that list show Retry and the others open, even if previously locked in the Console. Locks and visibility control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
 
 ## API
 
@@ -39,7 +41,7 @@ Public reads allow requests without an Origin header. Use JSON for content and r
 | Method and path | Contract |
 | --- | --- |
 | GET /locks | Returns updatedAt, hasPasskeys, routes and the first adminOrigin for public pages. |
-| GET, PUT /admin/locks | Read settings or merge a routes map keyed by world, projects, about, links or project:&lt;slug&gt;. Each change contains locked and an optional note up to 160 characters. |
+| GET, PUT /admin/locks | Read settings or merge a routes map keyed by world, projects, about, links or project:&lt;slug&gt;. Each change can hold locked, a note up to 160 characters, showInNav for a room, and showOnHome and showInProjects for a project. Fields left out keep their value. |
 | POST /admin/passkeys/register/{options,verify} | Enroll a credential with user verification. |
 | GET /admin/passkeys | List passkey labels, IDs and timestamps. |
 | PATCH, DELETE /admin/passkeys/:id | Rename or revoke a credential. |

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import { lockedByDefault } from "../src/content/locks.mjs";
+import { lockedByDefault, routeDefaults } from "../src/content/locks.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
 
@@ -28,7 +28,7 @@ function client(env, jar, origin) {
     return response;
   }
 
-  const modules = { "@/content/locks.mjs": { lockedByDefault }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
+  const modules = { "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
   function load(file) {
     const source = readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {

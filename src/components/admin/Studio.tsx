@@ -1,22 +1,28 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
 import { HomeMark } from "@/components/HomeMark";
 import { AuthCard, AuthFrame, type AuthState } from "@/components/auth/AuthCard";
 import { Icon } from "@/components/console/icons";
-import { Button, cx, Status } from "@/components/console/ui";
+import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
+import { articles } from "@/content/article-copy.mjs";
 import {
-  explain, logout, readAdminLocks, readLocks, request, send, signIn, SignedOut, unreachable, verifySession, type Device, type RouteLocks, type SessionInfo,
+  explain, logout, readAdminLocks, readLocks, request, saveLocks, send, signIn, SignedOut, unreachable, verifySession, type Device, type Lock, type LockChanges, type RouteLocks, type SessionInfo,
 } from "@/lib/site-auth";
 import { siteApi, type WorldContent } from "@/lib/world-data";
 import { Access } from "./Access";
 import { ArticleEditor } from "./ArticleEditor";
+import { dateTime, routeKey } from "./format";
 import { GameEditor } from "./GameEditor";
-import { Overview } from "./Overview";
+import { bringIntoView } from "./Order";
+import { Overview, runs, type Publish } from "./Overview";
+import { Pages, type Place } from "./Pages";
+import { pageCommands, Palette, shortcut, type Command } from "./Palette";
 import { RackEditor } from "./RackEditor";
 
 const views = {
   overview: { title: "Overview", icon: "overview" },
+  pages: { title: "Pages", icon: "route" },
   access: { title: "Access & Passkeys", icon: "key" },
   articles: { title: "Articles", icon: "article" },
   games: { title: "World Games", icon: "games", group: "World & Media" },
@@ -43,9 +49,25 @@ function subscribe(change: () => void) {
   return () => window.removeEventListener("hashchange", change);
 }
 
-function useView(): View {
-  const hash = useSyncExternalStore(subscribe, () => location.hash.slice(1), () => "");
-  return hash in views ? hash as View : "overview";
+const visit = (hash: string) => { location.hash = hash; };
+
+/** `#pages/fuhdev` is a workspace, and something in it to point at. */
+function useHash(): [View, string | undefined] {
+  const [view, target] = useSyncExternalStore(subscribe, () => location.hash.slice(1), () => "").split("/");
+  return [view in views ? view as View : "overview", target];
+}
+
+function merge(routes: Record<string, Lock>, changes: LockChanges) {
+  return { ...routes, ...Object.fromEntries(Object.entries(changes).map(([route, change]) => [route, { ...routes[route], ...change }])) };
+}
+
+/** Shows what a link points at: the page's row, the article, or the field that names a new passkey. */
+function reveal(view: View, target?: string) {
+  if (!target) return;
+  if (view === "articles") return bringIntoView(document.getElementById("article")!);
+  const found = document.getElementById(`${view}/${target}`);
+  found?.scrollIntoView({ block: "center" });
+  found?.focus({ preventScroll: true });
 }
 
 async function load(auth: SessionInfo): Promise<Session> {
@@ -141,8 +163,53 @@ export function Studio() {
 }
 
 function Console({ session, actions, health, check }: { session: Session; actions: Actions; health: Health; check(health: Health): void }) {
-  const view = useView();
+  const [view, target] = useHash();
   const { auth, content, devices, locks } = session;
+  const [routes, preview] = useOptimistic(locks.routes, merge);
+  const [published, setPublished] = useState<Publish>();
+  const [searching, search] = useState(false);
+  const palette = useRef<HTMLDialogElement>(null);
+  /** The workspaces that hold a draft. */
+  const [drafts, setDrafts] = useState<Partial<Record<View, boolean>>>({});
+  const unsaved = Object.values(drafts).some(Boolean);
+  const mark = (id: View) => (dirty: boolean) => setDrafts(current => ({ ...current, [id]: dirty }));
+  // The article stays picked while another workspace is up.
+  const [article, pickArticle] = useState(Object.keys(articles)[0]);
+  if (view === "articles" && target && target in articles && target !== article) pickArticle(target);
+  const page = view === "pages" && Object.keys(routes).some(route => routeKey(route) === target) ? target : undefined;
+
+  const place: Place = (changes, message) => new Promise(done => startTransition(async () => {
+    preview(changes);
+    done(await actions.run(async () => {
+      const saved = await saveLocks(changes);
+      actions.update(current => ({ locks: { ...saved, routes: { ...current.locks.routes, ...saved.routes } } }));
+      return message;
+    }));
+  }));
+
+  async function publish() {
+    const sent = await actions.run(async () => {
+      const { configured } = await send("/admin/publish");
+      setPublished(configured ? { tone: "green", text: "Build requested " + dateTime(new Date().toISOString()) }
+        : { tone: "amber", text: "The Worker has no GITHUB_PUBLISH_TOKEN, so nothing was built" });
+      return configured ? "Site build requested." : "Publishing is not configured. Saved changes are still live.";
+    });
+    if (!sent) setPublished({ tone: "red", text: "The last request failed" });
+  }
+
+  function go(hash: string) {
+    if (location.hash === "#" + hash) reveal(view, target);
+    else visit(hash);
+  }
+
+  const commands: Command[] = [
+    ...Object.entries(views).map(([id, { title, icon }]): Command => ({ group: "Go to", icon, label: title, run: () => go(id) })),
+    { group: "Do", icon: "power", label: "Trigger Site Publish", words: "build deploy", run: () => void publish() },
+    { group: "Do", icon: "key", label: "Register a passkey", words: "face id touch id", run: () => go("access/register") },
+    { group: "Open", icon: "out", label: "Open kslop", hint: "/kslop/", words: "games storefront", run: () => { window.open("https://kaushrajesh.com/kslop/", "_blank", "noopener"); } },
+    { group: "Open", icon: "out", label: "Open build history", hint: "GitHub", words: "publish deploy actions", run: () => { window.open(runs, "_blank", "noopener"); } },
+    ...pageCommands(routes, go, place),
+  ];
 
   const ping = useEffectEvent(async () => {
     const start = performance.now();
@@ -162,8 +229,42 @@ function Console({ session, actions, health, check }: { session: Session; action
     document.addEventListener("visibilitychange", () => { if (!document.hidden) void ping(); }, { signal });
     return () => events.abort();
   }, []);
-  useEffect(() => { window.scrollTo(0, 0); }, [view]);
 
+  useEffect(() => { window.scrollTo(0, 0); }, [view]);
+  useEffect(() => { reveal(view, target); }, [view, target]);
+
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "k") {
+      event.preventDefault();
+      if (palette.current) palette.current.close();
+      else search(true);
+    } else if (key === "s") {
+      // Never the browser's own "save page", whether or not there is anything to save.
+      event.preventDefault();
+      if (!palette.current) document.querySelector<HTMLElement>(".pane:not([hidden]) [data-save]")?.click();
+    }
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => press(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  const leave = () => actions.run(async () => {
+    await logout();
+    actions.signOut();
+    return "Signed out.";
+  });
+
+  const pane = { view, search: () => search(true) };
   // Overview says when all is well. Everywhere else only needs to know when it isn't.
   const offline = !health.online && <Status tone="red">Offline</Status>;
   return <div className="console">
@@ -171,6 +272,7 @@ function Console({ session, actions, health, check }: { session: Session; action
       <Button square variant="ghost" aria-label="Menu" popoverTarget="console-nav"><Icon name="menu" /></Button>
       <strong>Site Console</strong>
       {offline}
+      <Button square variant="ghost" aria-label="Go to or do" onClick={() => search(true)}><Icon name="search" /></Button>
     </div>
     <aside id="console-nav" popover="auto">
       <HomeMark className="brand"><span>Site Console<small>kaushrajesh.com</small></span></HomeMark>
@@ -181,43 +283,48 @@ function Console({ session, actions, health, check }: { session: Session; action
             onClick={() => document.getElementById("console-nav")!.hidePopover()}>
             <Icon name={item.icon} />{item.title}
             {id === "access" && !devices.length && <i className="todo" title="No passkey yet" />}
+            {drafts[id as View] && <i className="todo" title="Unsaved changes" />}
           </a>
         </div>)}
       </nav>
       <div className="account">
         {offline}
         <p>{auth.method === "passkey" ? "Signed in with a passkey" : "Signed in with the passphrase"}</p>
-        <Button action={() => actions.run(async () => {
-          await logout();
-          actions.signOut();
-          return "Signed out.";
-        })}>Sign out</Button>
+        {unsaved ? <ConfirmButton variant={undefined} confirm="Drop drafts and sign out" action={leave}>Sign out</ConfirmButton>
+          : <Button action={leave}>Sign out</Button>}
       </div>
     </aside>
     <main>
-      {/* All five stay mounted, so moving around never drops an unsaved draft. */}
-      <Pane id="overview" view={view} note="What is live on kaushrajesh.com right now.">
-        <Overview session={session} actions={actions} health={health} />
+      {/* All six stay mounted, so moving around never drops an unsaved draft. */}
+      <Pane id="overview" {...pane} note="What is live on kaushrajesh.com right now.">
+        <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} />
       </Pane>
-      <Pane id="access" view={view} note="Who can sign in, and which pages are locked.">
+      <Pane id="pages" {...pane} note="Where each page is listed, and which ones need a passkey. A change is live at once.">
+        <Pages routes={routes} place={place} target={page} />
+      </Pane>
+      <Pane id="access" {...pane} note="Who can sign in, and from which devices.">
         <Access session={session} actions={actions} />
       </Pane>
-      <Pane id="articles" view={view} note="Saved text replaces the repository copy on the live site.">
-        <ArticleEditor saved={content.articles} routes={locks.routes} actions={actions} />
+      <Pane id="articles" {...pane} note="Saved text replaces the repository copy on the live site.">
+        <ArticleEditor slug={article} saved={content.articles} routes={routes} actions={actions} mark={mark("articles")} />
       </Pane>
-      <Pane id="games" view={view} note="The games wall in World.">
-        <GameEditor initial={content.games} actions={actions} />
+      <Pane id="games" {...pane} note="The games wall in World.">
+        <GameEditor initial={content.games} actions={actions} mark={mark("games")} />
       </Pane>
-      <Pane id="rack" view={view} note="Public Spotify playlists on the listening table.">
-        <RackEditor initial={content.playlistsConfig} actions={actions} />
+      <Pane id="rack" {...pane} note="Public Spotify playlists on the listening table.">
+        <RackEditor initial={content.playlistsConfig} actions={actions} mark={mark("rack")} />
       </Pane>
     </main>
+    {searching && <Palette ref={palette} commands={commands} onClose={() => search(false)} />}
   </div>;
 }
 
-function Pane({ id, view, note, children }: { id: View; view: View; note: string; children: React.ReactNode }) {
+function Pane({ id, view, note, search, children }: { id: View; view: View; note: string; search(): void; children: React.ReactNode }) {
   return <section className={cx("pane", id)} hidden={view !== id}>
-    <div className="heading"><h1>{views[id].title}</h1><p>{note}</p></div>
+    <div className="heading">
+      <div><h1>{views[id].title}</h1><p>{note}</p></div>
+      <button type="button" className="search" onClick={search}><Icon name="search" />Go to or do<Badge>{shortcut("K")}</Badge></button>
+    </div>
     {children}
   </section>;
 }

@@ -1,11 +1,10 @@
-import { startTransition, useOptimistic, useState } from "react";
-import { Icon } from "@/components/console/icons";
-import { Badge, Button, Card, ConfirmButton, Field, Input, Status, Switch } from "@/components/console/ui";
-import { ceremony, deviceLabel, lockPath, publicPage, send, updateLock, type Device, type Lock } from "@/lib/site-auth";
-import { date, dateTime, routeTitle } from "./format";
+import { useState } from "react";
+import { Badge, Button, Card, ConfirmButton, Field, Input } from "@/components/console/ui";
+import { ceremony, deviceLabel, send, type Device } from "@/lib/site-auth";
+import { date, dateTime } from "./format";
 import type { Actions, Session } from "./Studio";
 
-export function Access({ session: { auth, devices, locks }, actions: { run, update, signOut } }: { session: Session; actions: Actions }) {
+export function Access({ session: { auth, devices }, actions: { run, update, signOut } }: { session: Session; actions: Actions }) {
   const [label, setLabel] = useState(deviceLabel);
   const current = devices.find(device => device.id === auth.credentialId);
 
@@ -27,7 +26,7 @@ export function Access({ session: { auth, devices, locks }, actions: { run, upda
           return "Passkey registered.";
         });
       }}>
-        <Field label="Device name"><Input maxLength={64} value={label} onChange={event => setLabel(event.target.value)} /></Field>
+        <Field label="Device name"><Input id="access/register" maxLength={64} value={label} onChange={event => setLabel(event.target.value)} /></Field>
         <Button type="submit" variant="primary">Register Passkey</Button>
       </form>
     </Card>
@@ -47,15 +46,6 @@ export function Access({ session: { auth, devices, locks }, actions: { run, upda
         signOut();
         return "All sessions ended. The passphrase still works.";
       })}>Sign out all devices</ConfirmButton>} />
-
-    <Card title="Route locks" note="A switch saves at once. The note shows on the locked page. Locks hide pages, but don’t protect their files.">
-      <ul>{Object.entries(locks.routes).map(([route, lock]) => <Route key={route} route={route} lock={lock}
-        save={next => run(async () => {
-          const saved = await updateLock(route, next);
-          update(current => ({ locks: { ...saved, routes: { ...current.locks.routes, [route]: saved.routes[route] } } }));
-          return routeTitle(route) + (next.locked ? " is locked." : " is public.");
-        })} />)}</ul>
-    </Card>
   </>;
 }
 
@@ -78,27 +68,5 @@ function Passkey({ device: { id, label, createdAt, lastUsedAt }, current, change
       <Button variant="ghost" onClick={() => edit(true)}>Rename</Button>
       <ConfirmButton confirm="Confirm" action={() => change(id)}>Revoke</ConfirmButton>
     </div>
-  </li>;
-}
-
-function Route({ route, lock, save }: { route: string; lock: Lock; save(lock: Lock): Promise<boolean> }) {
-  const [locked, flip] = useOptimistic(lock.locked);
-  const [note, setNote] = useState(lock.note);
-  const title = routeTitle(route);
-  return <li className="route">
-    <div>
-      <strong>{title}</strong>
-      <a href={publicPage(route)} target="_blank" rel="noreferrer">{lockPath(route)}<Icon name="out" /></a>
-    </div>
-    <Status tone={locked ? "amber" : "green"}>{locked ? "Locked" : "Public"}</Status>
-    <Switch checked={locked} label={"Lock " + title} onChange={() => startTransition(async () => {
-      flip(!locked);
-      await save({ note, locked: !locked });
-    })} />
-    {locked && <form action={async () => { await save({ note, locked: true }); }}>
-      <Input aria-label={title + " lock note"} placeholder="Add a note for visitors" maxLength={160}
-        value={note} onChange={event => setNote(event.target.value)} />
-      {note.trim() === lock.note ? <span className="saved">{lock.note && <><Icon name="check" />Saved</>}</span> : <Button type="submit">Save</Button>}
-    </form>}
   </li>;
 }

@@ -130,11 +130,12 @@ try {
   const lock = (title, checked) => admin.getByRole("switch", { name: "Lock " + title, exact: true, checked });
   async function toggle(title, checked) {
     await lock(title, checked).click();
-    await admin.getByText(title + (checked ? " is public." : " is locked."), { exact: true }).waitFor();
+    await admin.getByText(title + (checked ? " is unlocked." : " is locked."), { exact: true }).waitFor();
   }
+  await open(admin, "Pages");
   for (const [, title] of closed) await lock(title, true).waitFor();
   await lock(closed.at(-1)[1], true).evaluate(el => el.scrollIntoView({ block: "center" }));
-  await capture(admin, "route-locks");
+  await capture(admin, "pages");
 
   await toggle("World", true);
   const guest = await fresh();

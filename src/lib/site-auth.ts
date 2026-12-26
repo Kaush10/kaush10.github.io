@@ -1,4 +1,4 @@
-import { lockedByDefault } from "@/content/locks.mjs";
+import { lockedByDefault, routeDefaults } from "@/content/locks.mjs";
 import { siteApi } from "./world-data";
 
 if (typeof window !== "undefined") {
@@ -11,7 +11,10 @@ if (typeof window !== "undefined") {
   }
 }
 
-export type Lock = { locked: boolean; note: string };
+/** A project can be listed on the landing page and with the projects, a room in the nav. */
+export type Placement = "showOnHome" | "showInProjects" | "showInNav";
+export type Lock = { locked: boolean; note: string } & { [place in Placement]?: boolean };
+export type LockChanges = Record<string, Partial<Lock>>;
 export type RouteLocks = { updatedAt: string | null; routes: Record<string, Lock> };
 export type Locks = RouteLocks & { hasPasskeys: boolean; adminOrigin?: string };
 export type Device = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
@@ -75,25 +78,60 @@ export function clearSession() {
 /**
  * Until a lock has been saved, the Worker only repeats the defaults it was deployed with.
  * The ones in this build are newer, so they win. From then on the saved locks decide,
- * and the defaults only stand in for pages that the Worker doesn't know yet.
+ * and the defaults only stand in for pages and settings that the Worker doesn't know yet.
  */
 function current<T extends RouteLocks>(locks: T): T {
-  const { updatedAt, routes } = locks;
-  return { ...locks, routes: updatedAt ? { ...lockedByDefault, ...routes } : { ...routes, ...lockedByDefault } };
+  const defaults: LockChanges = lockedByDefault;
+  const routes = Object.keys({ ...locks.routes, ...defaults }).map(route =>
+    [route, { ...routeDefaults(route), ...locks.routes[route], ...(!locks.updatedAt && defaults[route]) }]);
+  return { ...locks, routes: Object.fromEntries(routes) };
 }
-export const readLocks = async (): Promise<Locks> => current(await request("/locks"));
+
+/** The settings the public pages follow. Until the Worker answers there are none, and they keep to their defaults. */
+let live: RouteLocks["routes"] | undefined;
+const followers = new Set<() => void>();
+let reading: Promise<Locks> | undefined;
+const read = async () => {
+  const locks: Locks = current(await request("/locks"));
+  live = locks.routes;
+  followers.forEach(changed => changed());
+  return locks;
+};
+/** A page's gate, nav and lists ask at the same time, and share one answer. */
+export const readLocks = () => reading ??= read().finally(() => { reading = undefined; });
+export const liveRoutes = () => live;
+const refresh = () => { if (!document.hidden) readLocks().catch(() => {}); };
+export function followRoutes(changed: () => void) {
+  if (siteApi && !followers.size) {
+    if (!live) refresh();
+    document.addEventListener("visibilitychange", refresh);
+  }
+  followers.add(changed);
+  return () => {
+    followers.delete(changed);
+    if (!followers.size) document.removeEventListener("visibilitychange", refresh);
+  };
+}
 export const readAdminLocks = async (): Promise<RouteLocks> => current(await request("/admin/locks"));
 
-export async function updateLock(route: string, lock: Lock): Promise<RouteLocks> {
-  // The first save stores every route as the Worker knows it, so it has to bring this build's defaults.
-  // The Worker refuses a save that names a page it doesn't know, so those are left out.
-  const { updatedAt, routes } = await request("/admin/locks");
-  const defaults = updatedAt ? [] : Object.entries(lockedByDefault).filter(([key]) => key in routes);
-  return send("/admin/locks", { routes: { ...Object.fromEntries(defaults), [route]: lock } }, "PUT");
+let saving: Promise<unknown> = Promise.resolve();
+/** Saves one after another, as the first one also stores the defaults and would undo a change made beside it. */
+export function saveLocks(changes: LockChanges): Promise<RouteLocks> {
+  const save = async () => {
+    // The first save stores every route as the Worker knows it, so it has to bring this build's defaults.
+    // The Worker refuses a save that names a page it doesn't know, so those are left out.
+    const { updatedAt, routes } = await request("/admin/locks");
+    const defaults: LockChanges = updatedAt ? {} : Object.fromEntries(Object.entries(lockedByDefault).filter(([route]) => route in routes));
+    const merged = Object.entries(changes).map(([route, change]) => [route, { ...defaults[route], ...change }]);
+    return send("/admin/locks", { routes: { ...defaults, ...Object.fromEntries(merged) } }, "PUT");
+  };
+  const saved = saving.then(save);
+  saving = saved.catch(() => {});
+  return saved;
 }
 
 // Keep the quick sheet's call signatures without forwarding its hint as a credential.
-export const saveLock = (_hint: string, route: string, lock: Lock) => updateLock(route, lock);
+export const saveLock = (_hint: string, route: string, lock: Partial<Lock>) => saveLocks({ [route]: lock });
 export const verifySession: (hint?: string) => Promise<SessionInfo> = async () => {
   const session = await request("/admin/session");
   if (session.authenticated !== true) throw new SignedOut("Sign in again.");

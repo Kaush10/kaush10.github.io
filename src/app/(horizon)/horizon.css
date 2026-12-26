@@ -302,7 +302,7 @@ body:has(.acts) {
   padding-bottom: max(var(--m), env(safe-area-inset-bottom));
 }
 
-/* Size the prints from the space between the plume and the footer. */
+/* Size the cards from the space between the plume and the footer. */
 .preview-space {
   position: relative;
   container-type: size;
@@ -311,13 +311,13 @@ body:has(.acts) {
   min-width: 0;
 }
 /* The row bleeds off the left edge of the screen, and stops at the rail's
-   margin on the right. Its padding is room for the prints' shadows. */
+   margin on the right. Its padding is room for the cards' shadows. */
 .previews {
-  /* Past a laptop's 1280px a print grows a third as fast as the screen, so the rest becomes room around it. */
-  --print-width: min(36vw, 12vw + 307px, (100cqh - 74px) * 1.55);
+  /* Past a laptop's 1280px a card grows a third as fast as the screen, so the rest becomes room around it. */
+  --card-width: min(36vw, 12vw + 307px, (100cqh - 74px) * 1.55);
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: var(--print-width);
+  grid-auto-columns: var(--card-width);
   gap: clamp(14px, 1.7vw, 30px);
   margin-block: -40px;
   margin-right: var(--m);
@@ -338,9 +338,12 @@ body:has(.acts) {
   display: block;
   border-radius: 6px;
 }
+/* The stages from /projects/, on cards. What is on them keeps its share of the card. */
 .preview-link .project-cover {
+  --inset: 3cqw;
+  aspect-ratio: 850 / 548;
   border-radius: 6px;
-  /* The light hangs above, so each print catches it on top and drops a warm shadow. */
+  /* The light hangs above, so each card catches it on top and drops a warm shadow. */
   box-shadow:
     0 1px 2px rgb(60 26 10 / 0.16),
     0 14px 26px -14px rgb(60 26 10 / 0.42);
@@ -359,8 +362,28 @@ body:has(.acts) {
     translate: 5px;
   }
 }
-/* The wordmark on the print names it at rest. The caption takes over when a
-   film covers the print. */
+.preview-link .stage-device {
+  --foot: 10cqw;
+}
+.preview-link .stage-mark {
+  position: absolute;
+  z-index: 2;
+  bottom: 6cqw;
+  left: 6cqw;
+  display: block;
+  width: calc(var(--mark) * 1.1cqw);
+  height: auto;
+}
+.preview-link span.stage-mark {
+  width: auto;
+  font: 650 6.6cqw/0.8 var(--font-geist-sans), sans-serif;
+  letter-spacing: -0.055em;
+}
+/* No links lie over a card, so a game keeps its sky. */
+.preview-link .stage-scene::after {
+  background: url("/stages/light/night.webp") bottom / 100% 34% no-repeat;
+}
+/* The wordmark names a stage at rest, and the caption while it is pointed at. */
 .preview-caption {
   display: flex;
   align-items: baseline;
@@ -383,7 +406,7 @@ body:has(.acts) {
   transition: translate 0.5s var(--ease);
 }
 
-/* Riding the ends of the row, centred on the prints rather than the captions. */
+/* Riding the ends of the row, centred on the cards rather than the captions. */
 .preview-controls {
   position: absolute;
   inset: 0 calc(var(--m) + 4px) 44px 10px;
@@ -468,7 +491,7 @@ body:has(.acts) {
 
 @media (orientation: portrait) {
   .previews {
-    --print-width: min(74vw, 480px, (100cqh - 48px) * 1.55);
+    --card-width: min(74vw, 480px, (100cqh - 48px) * 1.55);
   }
 }
 @media (max-width: 767px) and (orientation: portrait) {
@@ -498,7 +521,7 @@ body:has(.acts) {
     height: 40px;
   }
   .previews {
-    --print-width: min(27vw, (100cqh - 46px) * 1.55);
+    --card-width: min(27vw, (100cqh - 46px) * 1.55);
   }
   .preview-caption {
     margin-top: 6px;

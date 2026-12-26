@@ -2,6 +2,7 @@ import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { listProjects } from "@/content/projects";
 import { PaperFrame } from "@/components/paper/PaperPage";
+import { Listed } from "@/components/useShown";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",
@@ -40,20 +41,22 @@ function LinksContent() {
                 const project = `/projects/${slug}/`;
                 const action = demo === "corp" ? { href: `${project}demo/`, label: "Live demo" } : links[0];
                 return (
-                  <li key={slug} className={row} style={{ animationDelay: `${index * 40}ms` }}>
-                    <a href={project} className={primary}>
-                      <span className="paper-arrow inline-block">{title}</span>
-                    </a>
-                    {action && (
-                      <a
-                        href={action.href}
-                        aria-label={action.label.includes(title) ? action.label : `${action.label} · ${title}`}
-                        className={`${detail} flex min-h-12 items-center gap-1 pl-2 focus-visible:outline-2 focus-visible:outline-offset-2`}
-                      >
-                        {action.label} <span aria-hidden>{action.href.startsWith("/") ? "→" : "↗"}</span>
+                  <Listed key={slug} route={`project:${slug}`} place="showInProjects">
+                    <li className={row} style={{ animationDelay: `${index * 40}ms` }}>
+                      <a href={project} className={primary}>
+                        <span className="paper-arrow inline-block">{title}</span>
                       </a>
-                    )}
-                  </li>
+                      {action && (
+                        <a
+                          href={action.href}
+                          aria-label={action.label.includes(title) ? action.label : `${action.label} · ${title}`}
+                          className={`${detail} flex min-h-12 items-center gap-1 pl-2 focus-visible:outline-2 focus-visible:outline-offset-2`}
+                        >
+                          {action.label} <span aria-hidden>{action.href.startsWith("/") ? "→" : "↗"}</span>
+                        </a>
+                      )}
+                    </li>
+                  </Listed>
                 );
               })}
             </ul>

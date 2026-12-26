@@ -17,7 +17,7 @@ import { launchChrome } from "./launch-chrome.mjs";
 const root = resolve(import.meta.dirname, "..");
 const stages = join(root, "public/stages");
 const places = join(root, "src/components/paper/stages.json");
-const devices = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co"];
+const devices = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "kslop"];
 /** Fuh You Dev! keeps its crew, and leaves out the menu to their left. */
 const scenes = {
   cyberworlds: ["public/previews/cyberworlds.mp4"],
@@ -35,6 +35,7 @@ const lights = {
   thorddd: "radial-gradient(90% 64% at 52% 44%, #2f6a98, #1a4a72 44%, #0d284a 78%, #071a33)",
   "rr-custom-homes": "linear-gradient(168deg, #f7f0e3, #ecdcc0 58%, #d3b78c)",
   "thock-co": "radial-gradient(90% 66% at 46% 40%, #6d2a62, #3a1640 46%, #180b20 88%)",
+  kslop: "radial-gradient(84% 62% at 50% 42%, #2c4257, #182635 44%, #0c131c 80%, #080c13)",
 };
 /** Over a game: 220px from the top for the rooms' links, and a third from the bottom for the wordmark. */
 const shades = {

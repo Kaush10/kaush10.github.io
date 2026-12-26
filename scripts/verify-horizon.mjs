@@ -257,7 +257,7 @@ async function checkProjects(page, size) {
   await page.mouse.move(0, 0);
   await page.waitForTimeout(450);
   const entry = page.locator(`main li:has(a[href="${VINSKAL}"])`);
-  const preview = entry.locator("img");
+  const preview = entry.locator('img[src="/stages/vinskal.webp"]');
   if (size === "desktop") {
     await page.locator("header nav a").last().focus();
     await page.keyboard.press("Tab");

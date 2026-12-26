@@ -3,6 +3,7 @@
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useScrollEdges } from "@/components/useScrollEdges";
+import { useShown } from "@/components/useShown";
 import type { Category, Project } from "@/content/projects";
 import { CategoryMenu } from "./CategoryMenu";
 import { DraftCover } from "./DraftCover";
@@ -43,7 +44,9 @@ const LISTED = "li[aria-hidden=false]";
 const rowsOf = (list: HTMLElement) =>
   [...list.querySelectorAll<HTMLElement>(LISTED)].map((li) => (li.getClientRects().length ? li : li.firstElementChild as HTMLElement));
 
-export function ProjectIndex({ entries }: { entries: Entry[] }) {
+export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
+  const isShown = useShown("showInProjects");
+  const entries = all.filter(({ slug }) => isShown(`project:${slug}`));
   const list = useRef<HTMLOListElement>(null);
   const reduced = useReducedMotion();
   const [filter, setFilter] = useState<Filter>("All");
@@ -55,13 +58,21 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
   const [pointed, setPointed] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const [pile, setPile] = useState<Pile>({ up: entries.slice(0, 1).map(({ slug }) => slug), height: {}, down: false });
-  const edges = useScrollEdges(list, "y", listed);
+  const edges = useScrollEdges(list, "y", `${listed} ${entries.length}`);
   useWarmImages(list);
 
   const visible = entries.filter(({ category }) => fits(category, listed));
   const total = entries.filter(({ category }) => fits(category, filter)).length;
   const playing = pointed ?? focused;
   const shown = pile.up.at(-1);
+  // The Console can take away the last project of a category, or the one on the stage.
+  if (filter !== "All" && !total) {
+    setFilter("All");
+    setListed("All");
+  } else if (shown ? !entries.some(({ slug }) => slug === shown) : entries.length) {
+    const next = entries.find(({ category }) => fits(category, filter));
+    setPile({ up: next ? [next.slug] : [], height: {}, down: false });
+  }
   const show = (slug: string) => setPile((old) => (old.up.at(-1) === slug ? old : raise(old, slug, entries.map((entry) => entry.slug))));
 
   useEffect(() => () => clearTimeout(settle.current), []);
@@ -114,7 +125,7 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
         </h1>
         <CategoryMenu
           value={filter}
-          options={filters.map((value) => ({ value, count: entries.filter(({ category }) => fits(category, value)).length }))}
+          options={filters.map((value) => ({ value, count: entries.filter(({ category }) => fits(category, value)).length })).filter(({ value, count }) => value === "All" || count)}
           onPick={(next) => {
             if (next === filter) return;
             clearTimeout(settle.current);
@@ -184,7 +195,8 @@ export function ProjectIndex({ entries }: { entries: Entry[] }) {
             </a>
             <a href={`/projects/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} style={{ zIndex: pile.height[slug] }}>
               {draft ? <DraftCover /> : (
-                <ProjectStage slug={slug} title={title} active={playing === slug} first={index === 0} />
+                <ProjectStage slug={slug} title={title} active={playing === slug} first={index === 0}
+                  sizes="(min-width: 900px) and (hover: hover) 56vw, (min-width: 700px) 47vw, 93vw" />
               )}
               <span className="specimen-caption">{summary}</span>
             </a>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import ts from "typescript";
-import { lockedByDefault } from "../src/content/locks.mjs";
+import { lockedByDefault, routeDefaults } from "../src/content/locks.mjs";
 
 const source = readFileSync(new URL("../src/lib/site-auth.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, {
@@ -30,9 +30,10 @@ function browser({ options, credential, locks, userAgent = "", maxTouchPoints = 
     return Response.json(url.endsWith("/locks") ? locks : url.endsWith("/options") ? options : { passkeys: [] });
   };
   const api = {};
-  new Function("exports", "require", "window", "navigator", "PublicKeyCredential", "fetch", outputText)(
-    api, id => id.endsWith("locks.mjs") ? { lockedByDefault } : { siteApi: "https://worker.example" }, { PublicKeyCredential }, navigator, PublicKeyCredential, fetch);
-  return { api, seen };
+  const document = Object.assign(new EventTarget(), { hidden: false });
+  new Function("exports", "require", "window", "document", "navigator", "PublicKeyCredential", "fetch", outputText)(
+    api, id => id.endsWith("locks.mjs") ? { lockedByDefault, routeDefaults } : { siteApi: "https://worker.example" }, { PublicKeyCredential }, document, navigator, PublicKeyCredential, fetch);
+  return { api, seen, document };
 }
 
 test("registration decodes base64url options and encodes the attestation without the JSON helpers", async () => {
@@ -111,30 +112,51 @@ test("locks and pages name each other, and pages without a lock have none", () =
   for (const path of ["/", "/projects/corp/demo/", "/about/more/"]) assert.equal(api.lockRoute(path), undefined);
 });
 
+const shown = { showOnHome: true, showInProjects: true };
 const open = { locked: false, note: "" };
 const world = { locked: true, note: "Locked while under renovation." };
 const cyberworlds = { locked: true, note: "Locked while rebuilding in Unreal Engine 5." };
-const fuhdev = { locked: true, note: "Locked until Dev looks up from his phone." };
-/** What a Worker deployed before Cyberworlds was locked and Fuh You Dev Tycoon was added says, until someone saves a lock. */
-const older = { updatedAt: null, routes: { world, links: open, "project:cyberworlds": open } };
+const fuhdev = { locked: true, note: "Locked until Dev looks up from his phone.", showOnHome: false, showInProjects: false };
+/** What a Worker deployed before Cyberworlds was locked and pages could be hidden says, until someone saves a lock. */
+const older = { updatedAt: null, routes: { world, links: open, "project:cyberworlds": open, "project:corp": open } };
+const later = { ...older, updatedAt: "2026-12-25T00:00:00.000Z" };
 
-test("new locks hold before the Worker knows them, and a saved unlock is respected", async () => {
+test("new defaults hold before the Worker knows them, and a saved setting is respected", async () => {
   const before = await browser({ locks: older }).api.readLocks();
-  assert.deepEqual(before.routes, { world, links: open, "project:cyberworlds": cyberworlds, "project:fuhdev": fuhdev });
-  const saved = { ...older, updatedAt: "2026-12-25T00:00:00.000Z" };
-  assert.deepEqual((await browser({ locks: saved }).api.readLocks()).routes, { ...older.routes, "project:fuhdev": fuhdev });
-  const known = { ...saved, routes: { ...older.routes, "project:fuhdev": open } };
-  assert.deepEqual((await browser({ locks: known }).api.readLocks()).routes["project:fuhdev"], open);
+  assert.deepEqual(before.routes, {
+    world: { ...world, showInNav: true }, links: { ...open, showInNav: true },
+    "project:cyberworlds": { ...cyberworlds, ...shown }, "project:corp": { ...open, ...shown }, "project:fuhdev": fuhdev,
+  });
+  assert.deepEqual((await browser({ locks: later }).api.readLocks()).routes, { ...before.routes, "project:cyberworlds": { ...open, ...shown } });
+  // A lock saved before pages could be hidden says nothing about where the page is listed.
+  const known = { ...later, routes: { ...older.routes, "project:fuhdev": open } };
+  assert.deepEqual((await browser({ locks: known }).api.readLocks()).routes["project:fuhdev"], { ...fuhdev, ...open });
+  const listed = { ...later, routes: { ...older.routes, "project:fuhdev": { ...open, ...shown }, links: { ...open, showInNav: false } } };
+  const { routes } = await browser({ locks: listed }).api.readLocks();
+  assert.deepEqual([routes["project:fuhdev"], routes.links], [{ ...open, ...shown }, { ...open, showInNav: false }]);
 });
 
-test("the first save brings along the new defaults the Worker will take, and later ones only their own page", async () => {
+test("the first save brings along the new defaults the Worker will take, and later ones only what changed", async () => {
   const put = async (locks, route, lock) => {
     const { api, seen } = browser({ locks });
     await api.saveLock("test-only", route, lock);
     return seen.posts.at(-1);
   };
   const url = "https://worker.example/admin/locks";
-  assert.deepEqual(await put(older, "links", world), [url, { routes: { world, "project:cyberworlds": cyberworlds, links: world } }]);
-  assert.deepEqual(await put(older, "project:cyberworlds", open), [url, { routes: { world, "project:cyberworlds": open } }]);
-  assert.deepEqual(await put({ ...older, updatedAt: "2026-12-25T00:00:00.000Z" }, "links", world), [url, { routes: { links: world } }]);
+  assert.deepEqual(await put(older, "links", { locked: true }), [url, { routes: { world, "project:cyberworlds": cyberworlds, links: { locked: true } } }]);
+  assert.deepEqual(await put(older, "project:cyberworlds", { locked: false }), [url, { routes: { world, "project:cyberworlds": { ...cyberworlds, locked: false } } }]);
+  assert.deepEqual(await put(later, "project:corp", { showOnHome: false }), [url, { routes: { "project:corp": { showOnHome: false } } }]);
+});
+
+test("pages that ask at once share one answer, and hear when it changes", async t => {
+  const { api, seen, document } = browser({ locks: later });
+  let heard = 0;
+  t.after(api.followRoutes(() => heard++));
+  await Promise.all([api.readLocks(), api.readLocks()]);
+  assert.equal(seen.posts.length, 1);
+  assert.equal(heard, 1);
+  assert.equal(api.liveRoutes()["project:fuhdev"].showOnHome, false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await api.readLocks();
+  assert.equal(heard, 2);
 });

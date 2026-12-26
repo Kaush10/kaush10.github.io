@@ -1,16 +1,18 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, Card, Status } from "@/components/console/ui";
+import { Badge, Button, Card, Input } from "@/components/console/ui";
 import { fetchPublicPlaylists, type Playlist, type Rack } from "@/lib/world-data";
 import { moveItem, Order } from "./Order";
+import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
 
-export function RackEditor({ initial, actions }: { initial: Rack; actions: Actions }) {
+export function RackEditor({ initial, actions, mark }: { initial: Rack; actions: Actions; mark(dirty: boolean): void }) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [notice, setNotice] = useState("Loading playlists from Spotify…");
   const [rack, update] = useState(initial);
   const [saved, setSaved] = useState(initial);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     fetchPublicPlaylists().then(lists => {
@@ -22,6 +24,9 @@ export function RackEditor({ initial, actions }: { initial: Rack; actions: Actio
   const byId = new Map(playlists.map(p => [p.id, p]));
   const order = [...new Set([...rack.order, ...byId.keys()])].filter(id => byId.has(id));
   const dirty = JSON.stringify(rack) !== JSON.stringify(saved);
+  useDirty(dirty, mark);
+  const text = query.trim().toLowerCase();
+  const found = order.filter(id => byId.get(id)!.name.toLowerCase().includes(text));
 
   function toggle(id: string, key: "pinned" | "hidden") {
     const other = key === "pinned" ? "hidden" : "pinned";
@@ -35,17 +40,17 @@ export function RackEditor({ initial, actions }: { initial: Rack; actions: Actio
   async function save() {
     const next = { order, hidden: order.filter(id => rack.hidden.includes(id)), pinned: order.filter(id => rack.pinned.includes(id)) };
     if (!await actions.save("playlists", next, content => ({ ...content, playlistsConfig: next }))) return;
-    update(next);
+    // What was changed while it saved is a draft of its own.
+    update(current => current === rack ? next : current);
     setSaved(next);
   }
 
   return <>
-    <div className="bar">
-      <Status tone={dirty ? "amber" : "green"}>{dirty ? "Unsaved changes" : "Up to date"}</Status>
-      <Button variant="primary" disabled={!order.length || !dirty} action={save}>Save rack</Button>
-    </div>
-    <Card title="Playlists" note="Pinned ones stand in the front row." aside={<Badge>{order.length}</Badge>}>
-      {notice ? <p className="empty">{notice}</p> : <ul>{order.map((id, i) => {
+    <Card title="Playlists" note="Pinned ones stand in the front row." aside={<>
+      <Input type="search" aria-label="Find a playlist" placeholder="Find a playlist" value={query} onChange={event => setQuery(event.target.value)} />
+      <Badge>{text ? `${found.length} of ${order.length}` : order.length}</Badge>
+    </>}>
+      {notice ? <p className="empty">{notice}</p> : !found.length ? <p className="empty">No playlist matches “{query}”.</p> : <ul>{found.map((id, i) => {
         const playlist = byId.get(id)!;
         const pinned = rack.pinned.includes(id);
         const hidden = rack.hidden.includes(id);
@@ -54,9 +59,10 @@ export function RackEditor({ initial, actions }: { initial: Rack; actions: Actio
           <a href={playlist.spotifyUrl} target="_blank" rel="noreferrer"><strong>{playlist.name}</strong><code>{playlist.trackCount} tracks</code></a>
           <Button aria-pressed={pinned} onClick={() => toggle(id, "pinned")}>{pinned ? "Pinned" : "Pin"}</Button>
           <Button aria-pressed={!hidden} onClick={() => toggle(id, "hidden")}>{hidden ? "Hidden" : "Visible"}</Button>
-          <Order name={playlist.name} index={i} count={order.length} move={to => update({ ...rack, order: moveItem(order, i, to) })} />
+          {!text && <Order name={playlist.name} index={i} count={order.length} move={to => update({ ...rack, order: moveItem(order, i, to) })} />}
         </li>;
       })}</ul>}
     </Card>
+    {dirty && <SaveBar verb="Save rack" discard={() => update(saved)} save={save} />}
   </>;
 }

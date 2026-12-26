@@ -1,14 +1,15 @@
 import games from "../../../src/content/games.json" with { type: "json" };
 import { articles } from "../../../src/content/article-copy.mjs";
-import { lockedByDefault } from "../../../src/content/locks.mjs";
+import { routeDefaults } from "../../../src/content/locks.mjs";
 
 const slugs = Object.keys(articles);
 const defaults = Object.fromEntries(["world", "projects", "about", "links", ...slugs.map(slug => "project:" + slug)]
-  .map(route => [route, lockedByDefault[route] ?? { locked: false, note: "" }]));
+  .map(route => [route, routeDefaults(route)]));
 
+/** A record saved before a setting existed takes that setting's default. */
 export function locks(record) {
   const routes = Object.fromEntries(Object.entries(defaults).map(([route, fallback]) =>
-    [route, record?.routes[route] ?? fallback]));
+    [route, { ...fallback, ...record?.routes[route] }]));
   return { updatedAt: record?.updatedAt ?? null, routes };
 }
 

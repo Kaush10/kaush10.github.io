@@ -1,4 +1,3 @@
-import type { RefObject } from "react";
 import { Icon } from "@/components/console/icons";
 import { Button } from "@/components/console/ui";
 
@@ -18,6 +17,6 @@ export function moveItem<T>(items: T[], from: number, to: number) {
 }
 
 /** Stacked on a narrow screen, the editor is a long way below the list that picks what it shows. */
-export function bringIntoView(editor: RefObject<HTMLElement | null>) {
-  if (editor.current!.getBoundingClientRect().top > innerHeight / 2) editor.current!.scrollIntoView();
+export function bringIntoView(editor: HTMLElement) {
+  if (editor.getBoundingClientRect().top > innerHeight / 2) editor.scrollIntoView();
 }

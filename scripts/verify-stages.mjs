@@ -12,9 +12,9 @@ import { join, resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "fuhdev"];
-const devices = slugs.slice(0, 6);
-const stills = ["thorddd", "fuhdev"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+const devices = [...slugs.slice(0, 6), "kslop"];
+const stills = ["thorddd"];
 const views = [
   [1920, 1080], [1440, 900], [1120, 820], [960, 780],
   [1024, 768, true], [820, 1180, true], [430, 932, true], [390, 844, true],
@@ -284,7 +284,7 @@ async function sweep(view) {
   await menu.click();
   await page.getByRole("menuitemradio", { name: "Experiments", exact: true }).click();
   await page.mouse.move(2, 2);
-  await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 5);
+  await page.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 4);
   await page.keyboard.press("Tab");
   await up(page, "corp");
   await page.keyboard.press("ArrowDown");
@@ -343,8 +343,8 @@ async function shoot() {
     }
     await page.close();
   };
-  await Promise.all([take([1120, 820], slugs), take([1440, 900], ["vinskal", "ridu-station", "thorddd", "wirt-dash"]), take([1920, 1080], ["vinskal", "corp", "thock-co", "cyberworlds"])]);
-  await Promise.all([take([960, 780], ["vinskal", "ridu-station", "rr-custom-homes", "fuhdev"]), ...views.filter(([, , touch]) => touch).map((view) => take(view, ["cards"]))]);
+  await Promise.all([take([1120, 820], slugs), take([1440, 900], ["vinskal", "ridu-station", "thorddd", "wirt-dash", "kslop"]), take([1920, 1080], ["vinskal", "corp", "thock-co", "cyberworlds"])]);
+  await Promise.all([take([960, 780], ["vinskal", "ridu-station", "rr-custom-homes", "kslop"]), ...views.filter(([, , touch]) => touch).map((view) => take(view, ["cards"]))]);
   const { page } = await open([1440, 900], 2);
   await page.goto(`${origin}/`);
   await page.waitForTimeout(1500);

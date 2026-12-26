@@ -4,6 +4,7 @@ import { Badge, Button, Card, ConfirmButton, Field, Input, Select, Status, Texta
 import { request } from "@/lib/site-auth";
 import { mergeGamesWithOverrides, type Game } from "@/lib/world-data";
 import { bringIntoView, moveItem, Order } from "./Order";
+import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
 
 const ranks = [1, 2, 3] as const;
@@ -15,10 +16,11 @@ const media = [
 
 const Mark = ({ game }: { game: Game }) => <b className="mark" style={{ "--ink": game.ink } as CSSProperties}>{game.mark}</b>;
 
-export function GameEditor({ initial, actions }: { initial: Game[]; actions: Actions }) {
+export function GameEditor({ initial, actions, mark }: { initial: Game[]; actions: Actions; mark(dirty: boolean): void }) {
   const [games, update] = useState(() => mergeGamesWithOverrides(initial));
   const [saved, setSaved] = useState(games);
   const [selected, select] = useState(games[0].id);
+  const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState<string>();
   const editor = useRef<HTMLElement>(null);
   const game = games.find(g => g.id === selected)!;
@@ -28,6 +30,9 @@ export function GameEditor({ initial, actions }: { initial: Game[]; actions: Act
   const problem = missing ? "Fill every featured slot" : duplicate ? "Use a different mark for each game"
     : incomplete && `Complete all fields for ${incomplete.title || "the new game"}`;
   const dirty = JSON.stringify(games) !== JSON.stringify(saved);
+  useDirty(dirty, mark);
+  const text = query.trim().toLowerCase();
+  const found = games.filter(g => `${g.title} ${g.platform} ${g.status}`.toLowerCase().includes(text));
 
   function edit(patch: Partial<Game>) {
     update(current => current.map(g => g.id === selected ? { ...g, ...patch } : g));
@@ -40,7 +45,8 @@ export function GameEditor({ initial, actions }: { initial: Game[]; actions: Act
       note: "", order: games.length, featuredRank: null,
     }]);
     select(id);
-    bringIntoView(editor);
+    setQuery("");
+    bringIntoView(editor.current!);
   }
 
   async function remove() {
@@ -70,17 +76,15 @@ export function GameEditor({ initial, actions }: { initial: Game[]; actions: Act
   async function save() {
     const next = games.map((g, order) => ({ ...g, order }));
     if (!await actions.save("games", next, content => ({ ...content, games: next }))) return;
-    update(next);
+    // What was typed while it saved is a draft of its own.
+    update(current => current === games ? next : current);
     setSaved(next);
   }
 
   return <>
     <div className="bar">
-      <Status tone={problem ? "red" : dirty ? "amber" : "green"} role={problem ? "alert" : undefined}>
-        {problem || (dirty ? "Unsaved changes" : "Up to date")}
-      </Status>
+      <Status tone={dirty ? "amber" : "green"}>{dirty ? "Unsaved changes" : "Up to date"}</Status>
       <Button onClick={add}>Add game</Button>
-      <Button variant="primary" disabled={!!problem || !dirty} action={save}>Save games</Button>
     </div>
     <Card title="Featured" note="The three covers at the front of the wall.">
       <div className="ranks">
@@ -93,13 +97,15 @@ export function GameEditor({ initial, actions }: { initial: Game[]; actions: Act
       </div>
     </Card>
     <div className="split">
-      <Card title="All games" aside={<Badge>{games.length}</Badge>}>
-        <ul>{games.map((g, i) => <li className="entry" key={g.id}>
-          <button className="item" aria-pressed={selected === g.id} onClick={() => { select(g.id); bringIntoView(editor); }}>
+      <Card title="All games" aside={<Badge>{text ? `${found.length} of ${games.length}` : games.length}</Badge>}>
+        <div className="within"><Input type="search" aria-label="Find a game" placeholder="Find a game" value={query} onChange={event => setQuery(event.target.value)} /></div>
+        <ul>{found.map((g, i) => <li className="entry" key={g.id}>
+          <button className="item" aria-pressed={selected === g.id} onClick={() => { select(g.id); bringIntoView(editor.current!); }}>
             <Mark game={g} /><span>{g.title || "Untitled"}</span>{g.featuredRank && <Badge>#{g.featuredRank}</Badge>}
           </button>
-          <Order name={g.title} index={i} count={games.length} move={to => update(moveItem(games, i, to))} />
+          {!text && <Order name={g.title} index={i} count={games.length} move={to => update(moveItem(games, i, to))} />}
         </li>)}</ul>
+        {!found.length && <p className="empty">No game matches “{query}”.</p>}
       </Card>
       <Card ref={editor} key={selected} title={game.title || "New game"}
         aside={<ConfirmButton confirm="Confirm delete" disabled={games.length <= 3} action={remove}>Delete game</ConfirmButton>}>
@@ -122,5 +128,9 @@ export function GameEditor({ initial, actions }: { initial: Game[]; actions: Act
         </div>)}
       </Card>
     </div>
+    {dirty && <SaveBar verb="Save games" problem={problem} discard={() => {
+      update(saved);
+      if (!saved.some(g => g.id === selected)) select(saved[0].id);
+    }} save={save} />}
   </>;
 }

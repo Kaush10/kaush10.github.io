@@ -141,6 +141,40 @@ textarea.input { resize: vertical; field-sizing: content; padding-block: 9px; }
   white-space: nowrap;
 }
 
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--c-line);
+  border-radius: 14px;
+  background: none;
+  color: var(--c-soft);
+  font: 400 12px/1 var(--font-geist-sans), sans-serif;
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.choice small { color: var(--c-faint); font: 400 11px/1 var(--c-mono); }
+.choice[aria-pressed="true"] { border-color: var(--c-primary); background: var(--c-primary); color: var(--c-on-primary); }
+.choice[aria-pressed="true"] small { color: inherit; }
+@media (hover: hover) and (pointer: fine) {
+  .choice[aria-pressed="false"]:hover { border-color: var(--c-line-strong); color: var(--c-text); }
+}
+@media (pointer: coarse) {
+  .choices { gap: 8px; }
+  .choice { min-height: 36px; padding: 0 13px; border-radius: 18px; font-size: 13px; }
+  /* A finger gets 44px. */
+  .choice::after { content: ""; position: absolute; inset: -5px -4px; }
+}
+
 .switch {
   position: relative;
   flex: none;

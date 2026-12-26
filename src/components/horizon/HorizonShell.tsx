@@ -6,7 +6,8 @@ import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
 import { ScrollRail } from "@/components/ScrollRail";
 import { warmHero } from "@/components/room/UnicornHero";
-import { ROOMS } from "@/components/rooms";
+import { useRooms, useShown } from "@/components/useShown";
+import { lockRoute } from "@/lib/site-auth";
 import type { Preview } from "@/content/previews";
 import type { Act } from "./act-engine";
 import { useActScroll } from "./act-scroll";
@@ -151,7 +152,7 @@ function Header({ progress, width, presence, leave, onHome }: InkProps & Crossin
         </HomeMark>
       </motion.div>
       <nav aria-label="Rooms">
-        {ROOMS.map((room) => (
+        {useRooms().map((room) => (
           <RoomLink key={room.href} href={room.href} leave={leave}>
             {room.label}
           </RoomLink>
@@ -195,6 +196,7 @@ function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActPro
   const opacity = useTransform(() => near.get() * presence.get());
   const y = useTransform(progress, [start, 0.5, end], [28, 0, -28]);
   const pointerEvents = useTransform(opacity, (o) => (o > 0.6 ? "auto" : "none"));
+  const shown = useShown("showInNav");
 
   return (
     <motion.div data-act="2" style={{ opacity, y: reduceMotion ? 0 : y }} className="act-two">
@@ -204,7 +206,7 @@ function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActPro
       </h2>
       <motion.nav aria-label="About and work" style={{ pointerEvents }}>
         <ul>
-          {INDEX.map(({ title, note, href }, i) => (
+          {INDEX.filter(({ href }) => shown(lockRoute(href)!)).map(({ title, note, href }, i) => (
             <li key={href}>
               <RoomLink href={href} leave={leave} onFocus={onFocusLink}>
                 <span aria-hidden>0{i + 1}</span>
@@ -225,10 +227,11 @@ function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & 
   const opacity = useTransform(progress, [0.66, 0.78], [0, 1]);
   const y = useTransform(progress, [0.66, 1], ["44lvh", "0lvh"]);
   const pointerEvents = useTransform(progress, (p) => (p > 0.85 ? "auto" : "none"));
+  const shown = useShown("showOnHome");
 
   return (
     <motion.div data-act="3" style={{ opacity, y: reduceMotion ? 0 : y, pointerEvents }} className="act-three" onFocus={onFocusLink}>
-      <PreviewStrip previews={previews} />
+      <PreviewStrip previews={previews.filter(({ slug }) => shown(`project:${slug}`))} />
       <div className="act-three-footer">
         <h2 className="horizon-display">
           <span>Elsewhere</span> <span>&amp; links</span>

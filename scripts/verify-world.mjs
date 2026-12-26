@@ -315,7 +315,7 @@ async function zones(browser, { url, shots, errors }) {
     await arrived(page, "projects");
     const tabs = page.locator(".plaque .tabs button");
     const names = await tabs.allTextContents();
-    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "Cyberworlds", "NIGHTLINE 90", "Fuh You Dev Tycoon", "About"]);
+    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "Cyberworlds", "NIGHTLINE 90", "kslop", "About"]);
     for (const [i, name] of names.entries()) {
       await tabs.nth(i).click();
       assert.equal(await title.textContent(), name);

@@ -1,11 +1,12 @@
-import { ProjectCover, useWarmImages } from "@/components/paper/LiveStages";
+import { useWarmImages } from "@/components/paper/LiveStages";
+import { ProjectStage } from "@/components/paper/ProjectStage";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import { useRef, useState } from "react";
 import type { Preview } from "@/content/previews";
 
 export function PreviewStrip({ previews }: { previews: Preview[] }) {
   const list = useRef<HTMLUListElement>(null);
-  const edges = useScrollEdges(list, "x");
+  const edges = useScrollEdges(list, "x", previews.length);
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
 
@@ -28,8 +29,8 @@ export function PreviewStrip({ previews }: { previews: Preview[] }) {
         event.preventDefault();
         links[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
       }} aria-label="Selected work">
-        {previews.map(({ slug, title }) => (
-          <li key={slug}>
+        {previews.map(({ slug, title, stageTone }) => (
+          <li key={slug} data-stage-tone={stageTone}>
             <a
               className="preview-link"
               href={`/projects/${slug}/`}
@@ -42,7 +43,7 @@ export function PreviewStrip({ previews }: { previews: Preview[] }) {
               }}
               onBlur={() => setFocused(undefined)}
             >
-              <ProjectCover slug={slug} active={slug === (hovered ?? focused)} />
+              <ProjectStage slug={slug} title={title} active={slug === (hovered ?? focused)} sizes="(orientation: portrait) 74vw, 36vw" />
               <span className="preview-caption">
                 <span>{title}</span> <span aria-hidden>→</span>
               </span>
