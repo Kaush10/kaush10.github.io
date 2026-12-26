@@ -35,13 +35,16 @@ async function open(t, path, options = {}, requests = []) {
 /** Two games fill the stage with the film of their article. The rest have one cut for their stage. */
 const stageFilm = slug => (["cyberworlds", "nightline-90"].includes(slug) ? `/previews/${slug}.mp4` : `/stages/${slug}.mp4`);
 
+/** In seconds. Most films are a glimpse. Vinskal's walks through five parts of the product. */
+const longest = src => (src === "/stages/vinskal.mp4" ? 18 : 12);
+
 async function checkPlayback(video, src) {
   await video.page().waitForFunction(v => v.currentTime > 0 && !v.paused && getComputedStyle(v).opacity === "1",
     await video.elementHandle());
-  assert.ok(await video.evaluate((v, src) =>
+  assert.ok(await video.evaluate((v, [src, longest]) =>
     v.muted && v.loop && v.playsInline && v.preload === (v.poster ? "none" : "metadata") &&
     new URL(v.currentSrc).pathname === src &&
-    v.duration >= 4 && v.duration <= 12 && Math.max(v.videoWidth, v.videoHeight) >= 1200, src), src);
+    v.duration >= 4 && v.duration <= longest && Math.max(v.videoWidth, v.videoHeight) >= 1200, [src, longest(src)]), src);
 }
 
 test("the stages on the index play only the selected film", async t => {
