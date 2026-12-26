@@ -1,17 +1,13 @@
 // The lock gate, the Site Console and the hidden way in, on four screens.
-// Build with NEXT_PUBLIC_SITE_ADMIN_API_URL=http://localhost:8793 and
-// NEXT_PUBLIC_SPOTIFY_API_URL=http://localhost:8792 first.
+// See site-admin-harness.mjs for the build variables.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { resolveStaticPath } from "./verify-world.mjs";
-import worker from "../workers/site-admin/src/index.mjs";
-import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
+import { admin as origin, authenticator, localWorker, serve } from "./site-admin-harness.mjs";
 import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
 /** `screens` or `entrance` runs only that half. */
 const half = process.argv[3];
-const origin = "http://localhost:3000";
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -35,23 +31,7 @@ async function open(env, screen = "desktop", { helpers = true, scale = 2 } = {})
     delete PublicKeyCredential.parseRequestOptionsFromJSON;
     delete PublicKeyCredential.prototype.toJSON;
   });
-  await page.route("**/*", async route => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (url.origin === origin) return route.fulfill({ path: resolveStaticPath("out", url.pathname) });
-    if (url.port === "8793") {
-      const response = await worker.fetch(new Request(url, {
-        method: request.method(), headers: await request.allHeaders(), body: request.postDataBuffer(),
-      }), env);
-      return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
-    }
-    if (url.port === "8792") return route.fulfill({ headers: { "Access-Control-Allow-Origin": origin }, json: {
-      playlists: ["Night shift", "After hours", "Sunday drive"].map((name, i) => ({
-        id: "list" + i, name, description: "", trackCount: 24 + i, spotifyUrl: "https://open.spotify.com/playlist/list" + i, coverUrl: null,
-      })),
-    } });
-    return route.abort();
-  });
+  await serve(page, env);
   const cdp = await context.newCDPSession(page);
   const button = name => page.getByRole("button", { name, exact: true });
   return {
@@ -72,26 +52,17 @@ async function open(env, screen = "desktop", { helpers = true, scale = 2 } = {})
       await page.getByRole("navigation", { name: "Console" }).getByRole("link", { name }).click();
       await page.getByRole("heading", { level: 1, name, exact: true }).waitFor();
     },
-    async authenticator(credential) {
-      await cdp.send("WebAuthn.enable");
-      const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
-        protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true,
-        isUserVerified: true, automaticPresenceSimulation: true,
-      } });
-      if (credential) await cdp.send("WebAuthn.addCredential", { authenticatorId, credential });
-      return async () => (await cdp.send("WebAuthn.getCredentials", { authenticatorId })).credentials[0];
-    },
+    authenticator: credential => authenticator(cdp, credential),
     touch: (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }),
     close: () => context.close(),
   };
 }
 
-const secret = "a-long-admin-passphrase";
 const card = page => page.locator("section[aria-labelledby=auth-title]");
 
 /** A Worker with one passkey, enrolled by a browser that has no WebAuthn JSON helpers. */
 async function enroll() {
-  const env = memoryEnv({ ADMIN_SECRET: secret });
+  const env = localWorker();
   const { page, button, signIn, authenticator, close } = await open(env, "desktop", { helpers: false });
   const credential = await authenticator();
   await signIn();
@@ -102,7 +73,7 @@ async function enroll() {
   await button("Sign out").click();
   await button("Sign in with Passkey").click();
   await page.getByText("Signed in with a passkey", { exact: true }).waitFor();
-  assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [1, 0]);
+  assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
   const saved = await credential();
   await close();
   return { env, credential: saved };
@@ -110,7 +81,7 @@ async function enroll() {
 
 /** `hasPasskeys: false`: the passphrase leads, and the card never moves. */
 async function withoutPasskeys(screen) {
-  const env = memoryEnv({ ADMIN_SECRET: secret });
+  const env = localWorker();
   const { page, button, shoot, go, close } = await open(env, screen);
   let release;
   const held = new Promise(resolve => { release = resolve; });
@@ -133,7 +104,7 @@ async function withoutPasskeys(screen) {
   await page.getByRole("link", { name: "Open Site Console" }).click();
   await page.getByText("No passkey registered yet", { exact: false }).waitFor();
   await shoot("sign-in-passphrase");
-  await page.getByLabel("Admin passphrase").fill(secret);
+  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
   await button("Sign in").click();
   await button("Register Passkey on This Device").waitFor();
   await page.getByText(/^\d+ ms$/).first().waitFor({ state: "attached" });
@@ -186,10 +157,11 @@ async function withPasskeys(screen) {
   await go("CD Rack");
   await page.getByText("Night shift").waitFor();
   await shoot("rack");
-  await page.goto(origin + "/projects/corp/");
+  // Only a locked route checks the cookie and restores the quick sheet after a page load.
+  await page.goto(origin + "/projects/cyberworlds/");
   await page.locator(".article-header").waitFor();
   await page.keyboard.press("Control+Shift+Period");
-  await page.getByRole("switch", { name: "Lock /projects/corp/" }).waitFor();
+  await page.getByRole("switch", { name: "Lock /projects/cyberworlds/" }).waitFor();
   await page.getByText("Connected", { exact: true }).waitFor();
   await shoot("quick-sheet");
   await close();
@@ -199,7 +171,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Every way in, and everything that must not be one. */
 async function entrance(screen) {
-  const { page, cdp, button, signIn, touch, close } = await open(memoryEnv({ ADMIN_SECRET: secret }), screen, { scale: 1 });
+  const { page, cdp, button, signIn, touch, close } = await open(localWorker(), screen, { scale: 1 });
   const tap = async (x, y) => {
     if (!screens[screen].touch) return page.mouse.click(x, y);
     await touch("touchStart", x, y);
@@ -258,7 +230,8 @@ async function entrance(screen) {
 
   // Signed in, a hold opens the sheet over the page, and letting go doesn't follow the link.
   await signIn();
-  await visit("/projects/corp/");
+  await visit("/projects/cyberworlds/");
+  await page.locator(".article-header").waitFor();
   // Every frame of the ring, by its own clock, so a busy machine can't blur the timing.
   const frames = page.evaluate(() => new Promise(done => {
     const seen = [];
@@ -277,17 +250,21 @@ async function entrance(screen) {
   await sheet.waitFor();
   await up();
   await wait(150);
-  assert.equal(page.url(), origin + "/projects/corp/");
+  assert.equal(page.url(), origin + "/projects/cyberworlds/");
   assert.equal(await sheet.isVisible(), true);
-  const toggle = checked => sheet.getByRole("switch", { name: "Lock /projects/corp/", checked });
-  await toggle(false).waitFor();
-  await Promise.all([page.waitForResponse(response => response.request().method() === "PUT"), toggle(false).click()]);
-  await toggle(true).waitFor();
+  const toggle = checked => sheet.getByRole("switch", { name: "Lock /projects/cyberworlds/", checked });
+  async function flip(checked) {
+    const saved = page.waitForResponse(response => response.url().endsWith("/admin/locks") && response.request().method() === "PUT");
+    await toggle(checked).click();
+    assert.ok((await saved).ok());
+    await toggle(!checked).waitFor();
+  }
+  await flip(true);
   await page.keyboard.press("Escape");
   await page.locator('dialog[aria-label="Site Console"]').waitFor({ state: "detached" });
   await page.keyboard.press("Control+Shift+Period");
-  await toggle(true).waitFor();
-  await button("Sign out").click();
+  await flip(false);
+  await Promise.all([page.waitForResponse("**/admin/logout"), button("Sign out").click()]);
   assert.deepEqual(await page.evaluate(() => [localStorage.getItem("site.passkey"), sessionStorage.getItem("world.studio")]), [null, null]);
   await page.reload();
   await button("Unlock").waitFor();
@@ -297,11 +274,13 @@ async function entrance(screen) {
 
 /** /about/ in its light mode inverts the page. The gate must stay black there. */
 async function lightAbout() {
-  const env = memoryEnv({ ADMIN_SECRET: secret });
-  await worker.fetch(new Request("http://localhost:8793/admin/locks", {
-    method: "PUT", headers: { Origin: origin, Authorization: "Bearer " + secret }, body: JSON.stringify({ routes: { about: { locked: true } } }),
-  }), env);
-  const { page, shoot, close } = await open(env);
+  const { page, shoot, signIn, go, button, close } = await open(localWorker());
+  await signIn();
+  await go("Access & Passkeys");
+  await page.getByRole("switch", { name: "Lock About" }).click();
+  await page.getByText("About is locked.", { exact: true }).waitFor();
+  await button("Sign out").click();
+  await button("Sign in").waitFor();
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
   await page.goto(origin + "/about/");
   await page.getByText("No passkey registered yet", { exact: false }).waitFor();
