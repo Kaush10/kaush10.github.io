@@ -11,12 +11,20 @@
   --c-text: #ededed;
   --c-soft: #a1a1a1;
   --c-faint: #7d7d7d;
+  --c-primary: #fff;
+  --c-primary-hover: #d6d6d6;
+  --c-on-primary: #000;
+  --c-scrim: rgb(0 0 0 / 0.6);
   --c-green: #3ecf8e;
   --c-amber: #f5a524;
   --c-red: #ff6369;
   --c-mono: var(--font-geist-mono), ui-monospace, monospace;
   --c-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --c-control: 36px;
+  --container-palette: 640px;
+  --breakpoint-iphone: 390px;
+  --breakpoint-ipad: 1194px;
+  --breakpoint-desktop: 1440px;
   color: var(--c-text);
   color-scheme: dark;
   font: 400 14px/1.5 var(--font-geist-sans), system-ui, sans-serif;
@@ -58,14 +66,14 @@
 .button > span { display: inline-flex; align-items: center; gap: 8px; }
 .button:active { transform: scale(0.98); }
 .button:disabled { opacity: 0.4; cursor: default; transform: none; }
-.button[data-variant="primary"] { border-color: #fff; background: #fff; color: #000; }
+.button[data-variant="primary"] { border-color: var(--c-primary); background: var(--c-primary); color: var(--c-on-primary); }
 .button[data-variant="ghost"] { border-color: transparent; background: none; color: var(--c-soft); }
 .button[data-variant="danger"] { border-color: transparent; background: none; color: var(--c-soft); }
 .button[data-armed] { border-color: var(--c-red); color: var(--c-red); }
 .button[data-square] { width: var(--c-control); padding: 0; }
 @media (hover: hover) and (pointer: fine) {
   .button:hover:enabled { border-color: var(--c-line-strong); background: var(--c-hover); }
-  .button[data-variant="primary"]:hover:enabled { border-color: #d6d6d6; background: #d6d6d6; }
+  .button[data-variant="primary"]:hover:enabled { border-color: var(--c-primary-hover); background: var(--c-primary-hover); }
   .button[data-variant="ghost"]:hover:enabled { border-color: transparent; color: var(--c-text); }
   .button[data-variant="danger"]:hover:enabled { border-color: transparent; color: var(--c-red); }
   .button[data-armed]:hover:enabled { border-color: var(--c-red); }
@@ -159,8 +167,12 @@ textarea.input { resize: vertical; field-sizing: content; padding-block: 9px; }
   background: var(--c-soft);
   transition: transform 0.18s var(--c-ease), background 0.15s;
 }
-.switch[aria-checked="true"] { border-color: #fff; background: #fff; }
-.switch[aria-checked="true"]::before { background: #000; transform: translateX(16px); }
+.switch[aria-checked="true"] { border-color: var(--c-primary); background: var(--c-primary); }
+.switch[aria-checked="true"]::before { background: var(--c-on-primary); transform: translateX(16px); }
+.switch:disabled { opacity: 0.4; cursor: default; }
+/* It shows the state, and is changed somewhere else. */
+.switch[aria-readonly] { border-color: var(--c-line); background: none; cursor: default; }
+.switch[aria-readonly]::before { background: var(--c-faint); }
 
 .card { min-width: 0; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); }
 .cardHead { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 20px; }
