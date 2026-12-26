@@ -932,7 +932,8 @@ async function checkAboutHero(browser, origin) {
   if (darkStats.grain > 0.5) problems.push(`/about/ hero is grainy: ${darkStats.grain.toFixed(2)} levels between neighbouring pixels`);
 }
 
-// /about/'s entry, frame by frame from navigation.
+// /about/'s entry, frame by frame from navigation. The frame, the title and the text come first,
+// so this looks at the band above the title, where only the scene draws.
 async function checkAboutEntry(browser, origin) {
   const entry = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const t0 = Date.now();
@@ -941,11 +942,11 @@ async function checkAboutEntry(browser, origin) {
   for (const at of [40, 120, 600, 1200, 1800, 2600, 4000]) {
     await entry.waitForTimeout(Math.max(0, at - (Date.now() - t0)));
     const file = `about-entry-${String(at).padStart(4, "0")}ms.png`;
-    await entry.screenshot({ path: join(SHOTS, file) });
+    await entry.screenshot({ path: join(SHOTS, file), clip: { x: 120, y: 100, width: 1200, height: 300 } });
     const st = await imageStats(browser, join(SHOTS, file));
     const entered = await entry.evaluate(() => "entered" in document.documentElement.dataset);
     entryLog.push(`${at}ms mean ${st.mean.toFixed(1)} lit>40: ${(st.lit * 100).toFixed(1)}%${entered ? " entered" : ""}`);
-    if (!entered && st.mean > 1) problems.push(`/about/ entry: before the scene is ready the page should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
+    if (!entered && st.mean > 1) problems.push(`/about/ entry: before the scene is ready its band should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
   }
   console.log(`about entry: ${entryLog.join(" | ")}`);
   await entry.close();
