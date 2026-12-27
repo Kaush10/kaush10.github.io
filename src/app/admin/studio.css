@@ -68,6 +68,8 @@ main { max-width: 1120px; margin-left: 248px; padding: 40px clamp(16px, 3.4vw, 4
 }
 .search > :last-child { margin-left: auto; }
 .heading h1 { font: 600 24px/1.25 var(--font-geist-sans), sans-serif; letter-spacing: -0.035em; }
+/* It only takes the focus when a jump leaves nothing else to hold it. */
+.heading h1:focus { outline: 0; }
 .heading p { margin-top: 4px; color: var(--c-soft); }
 
 /* Rows inside a card run edge to edge under hairlines. */
@@ -104,9 +106,9 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 .stats dd small { margin-left: 8px; color: var(--c-faint); font-size: 13px; font-weight: 400; letter-spacing: 0; }
 .stats .when { font-size: 16px; line-height: 31px; letter-spacing: -0.02em; }
 .stats .when > span { color: inherit; font-size: inherit; }
-.overview section > :first-child input { width: 180px; }
-.overview section > :first-child > :last-child:not(:first-child), .rack section > :first-child > :last-child, .articles section > :first-child > :last-child { display: flex; align-items: center; gap: 14px; }
-.rack section > :first-child input { width: 200px; }
+.overview section > :first-child [data-search] { width: 190px; }
+.access section > :first-child [data-search], .rack section > :first-child [data-search] { width: 210px; }
+.overview section > :first-child > :last-child:not(:first-child), .rack section > :first-child > :last-child, .access section > :first-child > :last-child:not(:first-child), .articles section > :first-child > :last-child { display: flex; align-items: center; gap: 14px; }
 .routes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; border-radius: 0 0 9px 9px; }
 .routes > li { display: flex; align-items: center; gap: 10px; min-height: 45px; margin: 0 0 -1px -1px; padding: 0 8px 0 20px; border: 1px solid var(--c-line); border-width: 1px 0 1px 1px; }
 .routes > li > a { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; min-height: 44px; }
@@ -138,7 +140,7 @@ input[type="search"]::-webkit-search-cancel-button { display: none; }
 /* Pages: a row of lanes, which stack when there is no room for them side by side. */
 .pages { container-type: inline-size; }
 .finder { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.finder > input { flex: 1 1 220px; max-width: 280px; }
+.finder > [data-search] { flex: 1 1 220px; max-width: 280px; }
 .tally { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; }
 .tally ul { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--c-soft); font-size: 13px; }
 main .tally li { display: flex; gap: 7px; border: 0; }
@@ -158,9 +160,10 @@ main .tally li { display: flex; gap: 7px; border: 0; }
 }
 .lanes.rooms, .route.rooms { grid-template-columns: minmax(0, 1fr) auto var(--tools); }
 .lanes { min-height: 34px; border-top: 1px solid var(--c-line); color: var(--c-faint); font-size: 12px; }
-.route { min-height: 60px; padding-block: 10px; scroll-margin-block: 96px; }
-.route[data-current] { background: var(--c-raised); }
-.route:focus-visible { outline-offset: -2px; }
+.route { min-height: 60px; padding-block: 10px; }
+.route, .passkey { scroll-margin-block: 96px; }
+.route[data-current], .passkey[data-current] { background: var(--c-raised); }
+.route:focus-visible, .passkey:focus-visible { outline-offset: -2px; }
 .toggles { display: grid; grid-auto-flow: column; grid-auto-columns: var(--toggle); justify-items: center; }
 .toggles label { display: grid; }
 .toggles label > span { display: none; }
@@ -183,11 +186,11 @@ main .tally li { display: flex; gap: 7px; border: 0; }
   .route form { margin-top: 0; }
 }
 @container (max-width: 740px) {
-  .finder > input { max-width: none; }
+  .finder > [data-search] { max-width: none; }
   .tally > button { margin-left: -14px; }
   .route { padding-block: 14px; }
   .route > :not(.name, .tools) { grid-column: 1 / -1; }
-  .toggles { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; justify-self: stretch; }
+  .toggles { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; justify-items: stretch; justify-self: stretch; }
   .toggles label { justify-content: space-between; }
 }
 .saved { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--c-faint); font-size: 13px; }
@@ -301,12 +304,15 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
 .query input { flex: 1; min-width: 0; height: 52px; padding: 0; border: 0; outline: 0; background: none; color: var(--c-text); font: 400 16px/1 var(--font-geist-sans), sans-serif; letter-spacing: -0.006em; }
 .query input:focus-visible { outline: 0; }
 .query input::placeholder { color: var(--c-faint); }
+.query small { flex: none; color: var(--c-faint); font: 400 12px/1 var(--c-mono); letter-spacing: 0; }
+.query button { display: none; margin-right: -12px; }
 .palette [role="listbox"] { flex: 1; min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
 .palette [role="group"] > small { display: block; padding: 10px 10px 6px; color: var(--c-faint); font-size: 12px; }
 .palette [role="option"] { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 10px; border-radius: 6px; color: var(--c-soft); cursor: pointer; scroll-margin: 34px 6px; }
 .palette [role="option"] > svg { flex: none; }
 .palette [role="option"] > span:first-of-type { overflow: hidden; margin-right: auto; text-overflow: ellipsis; white-space: nowrap; }
 .palette [aria-selected="true"] { background: var(--c-hover); color: var(--c-text); }
+.palette [data-armed] { color: var(--c-red); box-shadow: inset 0 0 0 1px var(--c-red); }
 .palette p { padding: 18px 10px; color: var(--c-soft); }
 .palette footer { display: flex; flex: none; align-items: center; gap: 18px; min-height: 40px; padding: 0 16px; border-top: 1px solid var(--c-line); color: var(--c-faint); font-size: 12px; }
 .palette footer > span { display: inline-flex; align-items: center; gap: 7px; }
@@ -314,6 +320,20 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
   .savebar kbd { display: none; }
   .palette [role="option"] { min-height: 44px; }
   .palette footer { display: none; }
+  .query button { display: inline-flex; }
+}
+
+/* A finger gets 44px everywhere, also where what it presses is drawn smaller. */
+@media (pointer: coarse) {
+  .routes .tools button, .routes .tools a, .entry .order button { width: var(--c-control); }
+  .routes > li { position: relative; }
+  .routes > li > a::after { content: ""; position: absolute; inset: 0; }
+  .routes .tools { position: relative; }
+  .toggles { row-gap: 0; }
+  .toggles label { align-items: center; min-height: 44px; }
+  .playlist > a { padding-block: 5px; }
+  .more, .none button { position: relative; }
+  .more::after, .none button::after { content: ""; position: absolute; inset: -14px -4px; }
 }
 
 /* What the last action did */
@@ -389,8 +409,12 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
   .routes > li > a { min-height: 34px; }
   .badges { grid-row: 2; padding: 0 0 6px 17px; }
   .routes .tools { grid-area: 1 / 2 / span 2; }
-  .overview section > :first-child, .rack section > :first-child, .articles .split > :last-child > :first-child { flex-wrap: wrap; }
-  .overview section input, .rack section input { flex: 1; }
+  .overview section > :first-child, .access section:has([data-search]) > :first-child, .rack section > :first-child, .articles .split > :last-child > :first-child { flex-wrap: wrap; }
+  .overview section > :first-child > :last-child:not(:first-child), .access section:has([data-search]) > :first-child > :last-child, .rack section > :first-child > :last-child { flex: 1 0 100%; }
+  .overview section [data-search], .access section [data-search], .rack section [data-search] { flex: 1; }
+  .overview section > :first-child > :last-child { flex-wrap: wrap; justify-content: space-between; }
+  .overview section [data-search] { flex-basis: 100%; }
+  .overview section [data-search] + [role="status"] { text-align: left; }
   .palette { top: 78px; }
   .savebar { flex-wrap: wrap; padding-left: 14px; }
   .register { flex-direction: column; align-items: stretch; }

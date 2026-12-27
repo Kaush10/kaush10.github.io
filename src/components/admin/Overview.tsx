@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, ButtonLink, Card, CopyButton, Input, Status, type Tone } from "@/components/console/ui";
-import { ceremony, deviceLabel, lockPath, publicPage, type Lock } from "@/lib/site-auth";
+import { Badge, Button, ButtonLink, Card, CopyButton, Count, Search, Status, type Tone } from "@/components/console/ui";
+import { ceremony, deviceLabel, publicPage, type Lock } from "@/lib/site-auth";
 import type { Actions, Health, Session } from "./Studio";
-import { dateTime, isHidden, placesOf, routeKey, routeTitle, standing } from "./format";
+import { dateTime, isHidden, matches, placesOf, routeKey, routeTitle, standing } from "./format";
 
 export const runs = "https://github.com/Kaush10/kaush10.github.io/actions/workflows/deploy.yml";
 export type Publish = { tone: Tone; text: string };
@@ -14,7 +14,7 @@ export function Overview({ session: { content, devices, locks }, routes, actions
 }) {
   const [query, setQuery] = useState("");
   const all = Object.entries(routes);
-  const found = all.filter(([route]) => (routeTitle(route) + lockPath(route)).toLowerCase().includes(query.trim().toLowerCase()));
+  const found = all.filter(([route, lock]) => matches(route, lock, query));
   const locked = all.filter(([, lock]) => lock.locked).length;
   const updated = [content.updatedAt, locks.updatedAt].filter(time => time !== null).sort().at(-1);
 
@@ -41,7 +41,8 @@ export function Overview({ session: { content, devices, locks }, routes, actions
       <div><dt>Content overrides</dt><dd>{Object.keys(content.articles).length}<small>of {Object.keys(articles).length} articles</small></dd></div>
       <div><dt>Last updated</dt><dd className="when">{updated ? dateTime(updated) : "Never"}</dd></div>
     </dl>
-    <Card title="Pages" aside={<><Input type="search" aria-label="Filter pages" placeholder="Filter" value={query} onChange={event => setQuery(event.target.value)} />
+    <Card title="Pages" aside={<><Search label="Filter pages" value={query} onChange={setQuery} />
+      <Count found={found.length} of={all.length} />
       <a className="more" href="#pages">Manage pages</a></>}>
       <ul className="routes">
         {found.map(([route, lock]) => <li key={route}>

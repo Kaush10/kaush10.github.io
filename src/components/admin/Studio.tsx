@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
 import { HomeMark } from "@/components/HomeMark";
 import { AuthCard, AuthFrame, type AuthState } from "@/components/auth/AuthCard";
 import { Icon } from "@/components/console/icons";
@@ -163,6 +163,23 @@ export function Studio() {
   </>;
 }
 
+/** What to send along when something is wrong. It names no passkey and holds no credential. */
+function diagnostics({ auth, content, devices, locks }: Session, health: Health, view: View, drafts: string[]) {
+  const all = Object.values(locks.routes);
+  return [
+    "Site Console diagnostics, " + new Date().toISOString(),
+    `Section: ${view}`,
+    `Worker: ${health.online ? "connected" : "offline"}${health.ms === undefined ? "" : `, ${health.ms} ms`}`,
+    `Session: ${auth.method}, until ${auth.expiresAt}`,
+    `Locks: ${all.filter(lock => lock.locked).length} of ${all.length}, saved ${locks.updatedAt ?? "never"}`,
+    `Passkeys: ${devices.length}`,
+    `Article overrides: ${Object.keys(content.articles).length}, content saved ${content.updatedAt ?? "never"}`,
+    `Unsaved: ${drafts.join(", ") || "none"}`,
+    `Viewport: ${innerWidth}x${innerHeight} @${devicePixelRatio}x`,
+    `Browser: ${navigator.userAgent}`,
+  ].join("\n");
+}
+
 function Console({ session, actions, health, check }: { session: Session; actions: Actions; health: Health; check(health: Health): void }) {
   const [view, target] = useHash();
   const { auth, content, devices, locks } = session;
@@ -198,6 +215,26 @@ function Console({ session, actions, health, check }: { session: Session; action
     if (!sent) setPublished({ tone: "red", text: "The last request failed" });
   }
 
+  /** Reads everything again. A workspace with a draft keeps it, and so does anything that changed while this was out. */
+  const refresh = () => actions.run(async () => {
+    const fresh = await load(auth);
+    actions.update(current => current === session ? fresh : {});
+    return "Console data refreshed.";
+  });
+
+  const copyDiagnostics = () => actions.run(async () => {
+    const text = diagnostics(session, health, view, Object.keys(drafts).filter(id => drafts[id as View]));
+    await navigator.clipboard.writeText(text).catch(() => { throw new Error("The browser didn’t allow the copy."); });
+    return "Diagnostics copied.";
+  });
+
+  const leave = () => actions.run(async () => {
+    await logout();
+    actions.signOut();
+    return "Signed out.";
+  });
+  const dropping = unsaved ? "Drop drafts and sign out" : undefined;
+
   function go(hash: string) {
     if (location.hash === "#" + hash) reveal(view, target);
     else visit(hash);
@@ -207,9 +244,14 @@ function Console({ session, actions, health, check }: { session: Session; action
     ...Object.entries(views).map(([id, { title, icon }]): Command => ({ group: "Go to", icon, label: title, run: () => go(id) })),
     { group: "Do", icon: "power", label: "Trigger Site Publish", words: "build deploy", run: () => void publish() },
     { group: "Do", icon: "key", label: "Register a passkey", words: "face id touch id", run: () => go("access/register") },
+    { group: "Do", icon: "restart", label: "Refresh console data", words: "reload sync locks passkeys", run: () => void refresh() },
+    { group: "Do", icon: "copy", label: "Copy diagnostics", words: "debug status worker report", run: () => void copyDiagnostics() },
+    { group: "Do", icon: "lock", label: "Sign out", words: "log out logout session", confirm: dropping, run: () => void leave() },
     { group: "Open", icon: "out", label: "Open kslop", hint: "/kslop/", words: "games storefront", run: () => { window.open("https://kaushrajesh.com/kslop/", "_blank", "noopener"); } },
     { group: "Open", icon: "out", label: "Open build history", hint: "GitHub", words: "publish deploy actions", run: () => { window.open(runs, "_blank", "noopener"); } },
     ...pageCommands(routes, go, place),
+    ...devices.map(({ id, label }): Command => ({ group: "Go to", icon: "key", label, hint: "Passkey", quiet: true,
+      words: `passkey access device ${id === auth.credentialId ? "this session" : ""}`, run: () => go("access/" + id) })),
   ];
 
   const ping = useEffectEvent(async () => {
@@ -231,7 +273,12 @@ function Console({ session, actions, health, check }: { session: Session; action
     return () => events.abort();
   }, []);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [view]);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    // Nothing has the focus, or what had it left with its workspace, so the new one's title takes it.
+    const held = document.activeElement;
+    if (held === document.body || !held?.checkVisibility()) document.querySelector<HTMLElement>(".pane:not([hidden]) h1")!.focus();
+  }, [view]);
   useEffect(() => { reveal(view, target); }, [view, target]);
 
   const press = useEffectEvent((event: KeyboardEvent) => {
@@ -259,12 +306,6 @@ function Console({ session, actions, health, check }: { session: Session; action
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
-  const leave = () => actions.run(async () => {
-    await logout();
-    actions.signOut();
-    return "Signed out.";
-  });
-
   const pane = { view, search: () => search(true) };
   // Overview says when all is well. Everywhere else only needs to know when it isn't.
   const offline = !health.online && <Status tone="red">Offline</Status>;
@@ -291,7 +332,7 @@ function Console({ session, actions, health, check }: { session: Session; action
       <div className="account">
         {offline}
         <p>{auth.method === "passkey" ? "Signed in with a passkey" : "Signed in with the passphrase"}</p>
-        {unsaved ? <ConfirmButton variant={undefined} confirm="Drop drafts and sign out" action={leave}>Sign out</ConfirmButton>
+        {dropping ? <ConfirmButton variant={undefined} confirm={dropping} action={leave}>Sign out</ConfirmButton>
           : <Button action={leave}>Sign out</Button>}
       </div>
     </aside>
@@ -304,7 +345,7 @@ function Console({ session, actions, health, check }: { session: Session; action
         <Pages routes={routes} place={place} target={page} />
       </Pane>
       <Pane id="access" {...pane} note="Who can sign in, and from which devices.">
-        <Access session={session} actions={actions} />
+        <Access session={session} actions={actions} target={view === "access" && devices.some(({ id }) => id === target) ? target : undefined} />
       </Pane>
       <Pane id="articles" {...pane} note="Saved text replaces the repository copy on the live site.">
         <ArticleEditor slug={article} saved={content.articles} routes={routes} place={place} actions={actions} mark={mark("articles")} />
@@ -323,7 +364,7 @@ function Console({ session, actions, health, check }: { session: Session; action
 function Pane({ id, view, note, search, children }: { id: View; view: View; note: string; search(): void; children: React.ReactNode }) {
   return <section className={cx("pane", id)} hidden={view !== id}>
     <div className="heading">
-      <div><h1>{views[id].title}</h1><p>{note}</p></div>
+      <div><h1 tabIndex={-1}>{views[id].title}</h1><p>{note}</p></div>
       <button type="button" className="search" onClick={search}><Icon name="search" />Go to or do<Badge>{shortcut("K")}</Badge></button>
     </div>
     {children}

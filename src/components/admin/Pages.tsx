@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, CopyButton, cx, Input, Status, Switch } from "@/components/console/ui";
+import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, CopyButton, Count, cx, Input, Search, Status, Switch } from "@/components/console/ui";
 import { routeDefaults } from "@/content/locks.mjs";
 import { lockPath, publicPage, type Lock, type LockChanges } from "@/lib/site-auth";
-import { fits, isHidden, isProject, placesOf, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
+import { fits, isHidden, isProject, matches, placesOf, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
 
 type Routes = Record<string, Lock>;
 /** Shows the change at once, and takes it back if the Worker refuses it. */
@@ -22,14 +22,13 @@ type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
 
 function match(routes: Routes, filter: Filter, query: string) {
-  const text = query.trim().toLowerCase();
-  return Object.entries(routes).filter(([route, lock]) => filters[filter](route, lock)
-    && (routeTitle(route) + lockPath(route)).toLowerCase().includes(text)).map(([route]) => route);
+  return Object.entries(routes).filter(([route, lock]) => filters[filter](route, lock) && matches(route, lock, query)).map(([route]) => route);
 }
 
 /** `target` is a page that a link pointed at. It shows whatever the filter says. */
 export function Pages({ routes, place, target }: { routes: Routes; place: Place; target?: string }) {
   const [{ filter, query, found }, look] = useState<{ filter: Filter; query: string; found?: string[] }>({ filter: "All", query: "" });
+  const search = useRef<HTMLInputElement>(null);
   const all = Object.keys(routes);
 
   // Who matches is settled when the filter changes, so a row stays under the hand that changes it.
@@ -49,7 +48,7 @@ export function Pages({ routes, place, target }: { routes: Routes; place: Place;
 
   const rows = (title: string, note: string, routesIn: string[]) => {
     const rooms = !isProject(routesIn[0]);
-    return <Card title={title} note={note} aside={<Badge>{routesIn.length}</Badge>}>
+    return <Card title={title} note={note} aside={<Count found={routesIn.length} of={rooms ? all.length - projects : projects} />}>
       <div className={cx("lanes", rooms ? "rooms" : undefined)} aria-hidden>
         <span>Page</span>{!rooms && <span>Preset</span>}
         <span className="toggles">{placesOf(routesIn[0]).map(([, name]) => <span key={name}>{name}</span>)}<span>Lock</span>{!rooms && <span>Unwritten</span>}</span>
@@ -61,8 +60,7 @@ export function Pages({ routes, place, target }: { routes: Routes; place: Place;
 
   return <>
     <div className="finder">
-      <Input type="search" aria-label="Find a page" placeholder="Find a page" value={target ? "" : query}
-        onChange={event => narrow(filter, event.target.value)} />
+      <Search ref={search} label="Find a page" value={target ? "" : query} onChange={query => narrow(filter, query)} />
       <Choices label="Filter">{names.map(name => <Choice key={name} pressed={(target ? "All" : filter) === name} onClick={() => narrow(name, target ? "" : query)}>
         {name}<small>{count(filters[name])}</small>
       </Choice>)}</Choices>
@@ -75,7 +73,10 @@ export function Pages({ routes, place, target }: { routes: Routes; place: Place;
     </div>
     {found_.length > 0 && rows("Work", "Landing is the cover row on the front page. Work is every list of projects. Unwritten leaves only the pictures.", found_)}
     {foundRooms.length > 0 && rows("Rooms", "A room out of the nav still opens from its address.", foundRooms)}
-    {!shown.length && <p className="none">No page matches. <button onClick={() => narrow("All", "")}>Show all pages</button></p>}
+    {!shown.length && <p className="none">No {filter === "All" ? "" : filter.toLowerCase() + " "}page matches{query && ` “${query}”`}. <button onClick={() => {
+      search.current!.focus();
+      narrow("All", "");
+    }}>Show all pages</button></p>}
   </>;
 }
 
