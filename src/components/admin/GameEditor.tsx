@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
-import { Badge, Button, Card, ConfirmButton, Field, Input, Select, Status, Textarea } from "@/components/console/ui";
+import { Badge, Button, Card, ConfirmButton, Count, Field, Input, Search, Select, Status, Textarea } from "@/components/console/ui";
 import { request } from "@/lib/site-auth";
 import { mergeGamesWithOverrides, type Game } from "@/lib/world-data";
 import { bringIntoView, moveItem, Order } from "./Order";
@@ -17,15 +17,16 @@ const media = [
 const Mark = ({ game }: { game: Game }) => <b className="mark" style={{ "--ink": game.ink } as CSSProperties}>{game.mark}</b>;
 
 export function GameEditor({ initial, actions, mark }: { initial: Game[]; actions: Actions; mark(dirty: boolean): void }) {
-  const [games, update] = useState(() => mergeGamesWithOverrides(initial));
-  const [saved, setSaved] = useState(games);
+  const saved = useMemo(() => mergeGamesWithOverrides(initial), [initial]);
+  const [draft, update] = useState<Game[]>();
+  const games = draft ?? saved;
   const [selected, select] = useState(games[0].id);
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState<string>();
   const [saving, setSaving] = useState(false);
   const drafts = useRef(new Map<string, string>());
   const editor = useRef<HTMLElement>(null);
-  const game = games.find(g => g.id === selected)!;
+  const game = games.find(g => g.id === selected) ?? games[0];
   const duplicate = new Set(games.map(g => g.mark)).size !== games.length;
   const missing = ranks.some(rank => !games.some(g => g.featuredRank === rank));
   const incomplete = games.find(g => !g.note.trim() || fields.some(([key]) => !g[key].trim()));
@@ -50,7 +51,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   }, [games, saved, saving, uploading]);
 
   function edit(patch: Partial<Game>) {
-    update(current => current.map(g => g.id === selected ? { ...g, ...patch } : g));
+    update((current = saved) => current.map(g => g.id === game.id ? { ...g, ...patch } : g));
   }
 
   function add() {
@@ -65,7 +66,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   }
 
   async function remove() {
-    const remaining = games.filter(g => g.id !== selected);
+    const remaining = games.filter(g => g.id !== game.id);
     update(remaining);
     select(remaining[0].id);
   }
@@ -97,8 +98,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
     setSaving(false);
     if (!ok) return;
     // What was typed while it saved is a draft of its own.
-    update(current => current === games ? next : current);
-    setSaved(next);
+    update(current => current === draft ? undefined : current);
   }
 
   return <>
@@ -117,17 +117,17 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
       </div>
     </Card>
     <div className="split">
-      <Card title="All games" aside={<Badge>{text ? `${found.length} of ${games.length}` : games.length}</Badge>}>
-        <div className="within"><Input type="search" aria-label="Find a game" placeholder="Find a game" value={query} onChange={event => setQuery(event.target.value)} /></div>
+      <Card title="All games" aside={<Count found={found.length} of={games.length} />}>
+        <div className="within"><Search label="Find a game" value={query} onChange={setQuery} /></div>
         <ul>{found.map((g, i) => <li className="entry" key={g.id}>
-          <button className="item" aria-pressed={selected === g.id} onClick={() => { select(g.id); bringIntoView(editor.current!); }}>
+          <button className="item" aria-pressed={g === game} onClick={() => { select(g.id); bringIntoView(editor.current!); }}>
             <Mark game={g} /><span>{g.title || "Untitled"}</span>{g.featuredRank && <Badge>#{g.featuredRank}</Badge>}
           </button>
           {!text && <Order name={g.title} index={i} count={games.length} move={to => update(moveItem(games, i, to))} />}
         </li>)}</ul>
         {!found.length && <p className="empty">No game matches “{query}”.</p>}
       </Card>
-      <Card ref={editor} key={selected} title={game.title || "New game"}
+      <Card ref={editor} key={game.id} title={game.title || "New game"}
         aside={<ConfirmButton confirm="Confirm delete" disabled={games.length <= 3} action={remove}>Delete game</ConfirmButton>}>
         <div className="details">
           {fields.map(([key, label, max]) => <Field key={key} label={label}>
@@ -152,9 +152,6 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
         </div>)}
       </Card>
     </div>
-    {dirty && <SaveBar verb="Save games" problem={problem} discard={() => {
-      update(saved);
-      if (!saved.some(g => g.id === selected)) select(saved[0].id);
-    }} save={save} />}
+    {dirty && <SaveBar verb="Save games" problem={problem} discard={() => update(undefined)} save={save} />}
   </>;
 }

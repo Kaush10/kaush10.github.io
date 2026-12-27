@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, Card, Input } from "@/components/console/ui";
+import { Button, Card, Count, Search } from "@/components/console/ui";
 import { fetchPublicPlaylists, type Playlist, type Rack } from "@/lib/world-data";
 import { moveItem, Order } from "./Order";
 import { SaveBar, useDirty } from "./SaveBar";
@@ -10,8 +10,8 @@ import type { Actions } from "./Studio";
 export function RackEditor({ initial, actions, mark }: { initial: Rack; actions: Actions; mark(dirty: boolean): void }) {
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [notice, setNotice] = useState("Loading playlists from Spotify…");
-  const [rack, update] = useState(initial);
-  const [saved, setSaved] = useState(initial);
+  const [draft, update] = useState<Rack>();
+  const rack = draft ?? initial;
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -23,7 +23,7 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
 
   const byId = new Map(playlists.map(p => [p.id, p]));
   const order = [...new Set([...rack.order, ...byId.keys()])].filter(id => byId.has(id));
-  const dirty = JSON.stringify(rack) !== JSON.stringify(saved);
+  const dirty = JSON.stringify(rack) !== JSON.stringify(initial);
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();
   const found = order.filter(id => byId.get(id)!.name.toLowerCase().includes(text));
@@ -41,14 +41,13 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
     const next = { order, hidden: order.filter(id => rack.hidden.includes(id)), pinned: order.filter(id => rack.pinned.includes(id)) };
     if (!await actions.save("playlists", next, content => ({ ...content, playlistsConfig: next }))) return;
     // What was changed while it saved is a draft of its own.
-    update(current => current === rack ? next : current);
-    setSaved(next);
+    update(current => current === draft ? undefined : current);
   }
 
   return <>
     <Card title="Playlists" note="Pinned ones stand in the front row." aside={<>
-      <Input type="search" aria-label="Find a playlist" placeholder="Find a playlist" value={query} onChange={event => setQuery(event.target.value)} />
-      <Badge>{text ? `${found.length} of ${order.length}` : order.length}</Badge>
+      <Search label="Find a playlist" value={query} onChange={setQuery} />
+      <Count found={found.length} of={order.length} />
     </>}>
       {notice ? <p className="empty">{notice}</p> : !found.length ? <p className="empty">No playlist matches “{query}”.</p> : <ul>{found.map((id, i) => {
         const playlist = byId.get(id)!;
@@ -63,6 +62,6 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
         </li>;
       })}</ul>}
     </Card>
-    {dirty && <SaveBar verb="Save rack" discard={() => update(saved)} save={save} />}
+    {dirty && <SaveBar verb="Save rack" discard={() => update(undefined)} save={save} />}
   </>;
 }

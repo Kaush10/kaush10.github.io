@@ -118,6 +118,29 @@ textarea.input { resize: vertical; field-sizing: content; padding-block: 9px; }
   .input:hover:not(:focus) { border-color: var(--c-line-strong); }
 }
 
+.search { position: relative; display: block; min-width: 0; }
+.search > svg { position: absolute; top: calc(50% - 8px); left: 11px; color: var(--c-faint); pointer-events: none; }
+.search > .input { padding-inline: 36px var(--c-control); }
+.search > button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: var(--c-control);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--c-soft);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color 0.15s;
+}
+.scope .search > button:focus-visible { outline-offset: -3px; }
+@media (hover: hover) and (pointer: fine) {
+  .search > button:hover { color: var(--c-text); }
+}
+
 .field { display: block; min-width: 0; }
 .field > span { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; color: var(--c-soft); font-size: 13px; }
 
@@ -140,6 +163,9 @@ textarea.input { resize: vertical; field-sizing: content; padding-block: 9px; }
   letter-spacing: 0;
   white-space: nowrap;
 }
+
+/* Room for "12 of 15", so the field beside it stays put while it counts. */
+.count { display: inline-block; flex: none; min-width: 70px; text-align: right; }
 
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
 .choice {

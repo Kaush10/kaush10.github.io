@@ -1,6 +1,6 @@
 import { articles } from "@/content/article-copy.mjs";
 import type { Tone } from "@/components/console/ui";
-import type { Lock, Placement } from "@/lib/site-auth";
+import { lockPath, type Lock, type Placement } from "@/lib/site-auth";
 
 const titles: Record<string, string> = {
   projects: "Work",
@@ -40,6 +40,13 @@ export function standing(route: string, lock: Lock): { tone: Tone; text: string 
   if (lock.locked) return { tone: "amber", text: hidden ? "Private" : "Locked" };
   return hidden ? { tone: "off", text: "Unlisted" } : { tone: "green", text: "Public" };
 }
+
+/** What a page answers to when a list is narrowed: its name, its address and how it stands. */
+export const matches = (route: string, lock: Lock, query: string) =>
+  [routeTitle(route), lockPath(route), state(route, lock)].join(" ").toLowerCase().includes(query.trim().toLowerCase());
+
+export const state = (route: string, lock: Lock) =>
+  [standing(route, lock).text, lock.locked && "Locked", lock.unwritten && "Unwritten Pics only"].filter(Boolean).join(" ");
 
 export const date = (value: string) => new Date(value).toLocaleDateString("en-US", { dateStyle: "medium" });
 export const dateTime = (value: string) => new Date(value).toLocaleString("en-US", {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useState, useTransition, type ComponentProps, type ReactNode, type Ref } from "react";
 import { useFormStatus } from "react-dom";
 import { Icon } from "./icons";
 import styles from "./console.module.css";
@@ -77,6 +77,18 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input {...props} className={cx(styles.input, className)} />;
 }
 
+/** Narrows a list that is already here. Clearing it leaves the keyboard where it was. */
+export function Search({ label, value, onChange, ref }: { label: string; value: string; onChange(value: string): void; ref?: Ref<HTMLInputElement> }) {
+  return <span className={styles.search} data-search>
+    <Icon name="search" />
+    <Input ref={ref} type="search" aria-label={label} placeholder={label} value={value} onChange={event => onChange(event.target.value)} />
+    {value && <button type="button" aria-label="Clear filter" onClick={event => {
+      (event.currentTarget.previousElementSibling as HTMLInputElement).focus();
+      onChange("");
+    }}><Icon name="close" /></button>}
+  </span>;
+}
+
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   return <textarea {...props} className={cx(styles.input, className)} />;
 }
@@ -95,6 +107,11 @@ export function Status({ tone, children, ...props }: ComponentProps<"span"> & { 
 
 export function Badge({ children }: { children: ReactNode }) {
   return <span className={styles.badge}>{children}</span>;
+}
+
+/** How many are in a list, and how many of them a filter left. */
+export function Count({ found, of }: { found: number; of: number }) {
+  return <span role="status" className={styles.count}><Badge>{found === of ? of : `${found} of ${of}`}</Badge></span>;
 }
 
 export function Switch({ checked, label, onChange, disabled, readOnly }: {

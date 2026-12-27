@@ -1,12 +1,23 @@
 import { useState } from "react";
-import { Badge, Button, Card, ConfirmButton, Field, Input } from "@/components/console/ui";
+import { Button, Card, ConfirmButton, Count, Field, Input, Search, Status } from "@/components/console/ui";
 import { ceremony, deviceLabel, send, type Device } from "@/lib/site-auth";
 import { date, dateTime } from "./format";
 import type { Actions, Session } from "./Studio";
 
-export function Access({ session: { auth, devices }, actions: { run, update, signOut } }: { session: Session; actions: Actions }) {
+/** `target` is a passkey that a link pointed at. It shows whatever the filter says. */
+export function Access({ session: { auth, devices }, actions: { run, update, signOut }, target }: { session: Session; actions: Actions; target?: string }) {
   const [label, setLabel] = useState(deviceLabel);
+  const [typed, setTyped] = useState("");
+  const query = target ? "" : typed;
   const current = devices.find(device => device.id === auth.credentialId);
+
+  const found = devices.filter(device => [device.label, device.id.slice(0, 8), device === current && "This session", !device.lastUsedAt && "Never used"]
+    .filter(Boolean).join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+
+  function narrow(query: string) {
+    setTyped(query);
+    if (target) location.replace("#access");
+  }
 
   const change = (id: string, name?: string) => run(async () => {
     const { passkeys } = await send("/admin/passkeys/" + id, { label: name }, name === undefined ? "DELETE" : "PATCH");
@@ -31,11 +42,15 @@ export function Access({ session: { auth, devices }, actions: { run, update, sig
       </form>
     </Card>
 
-    <Card title="Passkeys" aside={<Badge>{devices.length}</Badge>}>
-      {devices.length ? <>
+    <Card title="Passkeys" aside={devices.length > 0 && <>
+      <Search label="Find a passkey" value={query} onChange={narrow} />
+      <Count found={found.length} of={devices.length} />
+    </>}>
+      {found.length ? <>
         <div className="columns" aria-hidden><span>Name</span><span>Created</span><span>Last used</span></div>
-        <ul>{devices.map(device => <Passkey key={device.id} device={device} current={device === current} change={change} />)}</ul>
-      </> : <p className="empty">No passkeys yet. Register one above, then sign in without the passphrase.</p>}
+        <ul>{found.map(device => <Passkey key={device.id} device={device} current={device === current} aimed={device.id === target} change={change} />)}</ul>
+      </> : devices.length ? <p className="empty">No passkey matches “{query}”.</p>
+        : <p className="empty">No passkeys yet. Register one above, then sign in without the passphrase.</p>}
     </Card>
 
     <Card title="Session" note={auth.method === "passkey"
@@ -49,8 +64,8 @@ export function Access({ session: { auth, devices }, actions: { run, update, sig
   </>;
 }
 
-function Passkey({ device: { id, label, createdAt, lastUsedAt }, current, change }: {
-  device: Device; current: boolean; change(id: string, name?: string): Promise<boolean>;
+function Passkey({ device: { id, label, createdAt, lastUsedAt }, current, aimed, change }: {
+  device: Device; current: boolean; aimed: boolean; change(id: string, name?: string): Promise<boolean>;
 }) {
   const [editing, edit] = useState(false);
   if (editing) return <li className="passkey">
@@ -60,8 +75,8 @@ function Passkey({ device: { id, label, createdAt, lastUsedAt }, current, change
       <Button variant="ghost" onClick={() => edit(false)}>Cancel</Button>
     </form>
   </li>;
-  return <li className="passkey">
-    <div><strong>{label}</strong>{current && <Badge>This session</Badge>}<code>{id.slice(0, 8)}</code></div>
+  return <li className="passkey" id={"access/" + id} tabIndex={-1} data-current={aimed || undefined}>
+    <div><strong>{label}</strong>{current && <Status tone="green">This session</Status>}<code>{id.slice(0, 8)}</code></div>
     <time dateTime={createdAt}><span>Created </span>{date(createdAt)}</time>
     {lastUsedAt ? <time dateTime={lastUsedAt}><span>Last used </span>{date(lastUsedAt)}</time> : <span className="never">Never used</span>}
     <div className="tools">

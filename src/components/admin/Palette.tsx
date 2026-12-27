@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Icon, type IconName } from "@/components/console/icons";
-import { Badge } from "@/components/console/ui";
+import { Badge, Button } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock, type LockChanges } from "@/lib/site-auth";
-import { fits, isProject, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
+import { fits, isProject, presets, routeKey, routeTitle, standing, state, writing, type Preset } from "./format";
 
 /** Only for what renders after sign-in: the exported page can't know the keyboard. */
 export const shortcut = (key: string) => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl ") + key;
@@ -14,6 +14,8 @@ export type Command = {
   words?: string;
   /** One of many alike, so it waits until something is typed. */
   quiet?: boolean;
+  /** Asks once more, in these words, before it runs. */
+  confirm?: string;
   run(): void;
 };
 
@@ -30,10 +32,10 @@ export function pageCommands(routes: Record<string, Lock>, go: (hash: string) =>
         .map(name => [`Make ${title} ${name.toLowerCase()}`, presets[name], `${title} is ${name.toLowerCase()}.`])
       : [lock.locked ? [`Unlock ${title}`, { locked: false }, `${title} is unlocked.`] : [`Lock ${title}`, { locked: true }, `${title} is locked.`]];
     return [
-      { ...shared, group: "Go to", icon: isProject(route) ? "archive" : "route", label: title, run: () => go("pages/" + key) },
+      { ...shared, group: "Go to", icon: isProject(route) ? "archive" : "route", label: title, words: `${shared.words} ${state(route, lock)}`, run: () => go("pages/" + key) },
       ...(key in articles ? [{ ...shared, group: "Go to", icon: "article", label: `Edit ${title} article`, hint: undefined, run: () => go("articles/" + key) } as const] : []),
       ...verbs.map(([label, change, message]) =>
-        ({ ...shared, group: "Do", icon: "lock", label, run: () => place({ [route]: change }, message) }) as const),
+        ({ ...shared, group: "Do", icon: "lock", label, words: `${shared.words} ${change.locked ? "lock" : "unlock"}`, run: () => place({ [route]: change }, message) }) as const),
       ...(isProject(route) ? [{ ...shared, group: "Do", icon: "archive", hint: undefined, words: `${shared.words} unwritten pics only pictures article`,
         label: lock.unwritten ? `Show the ${title} article` : `Make ${title} unwritten`, run: () => place(turned.change, turned.message) } as const] : []),
       { ...shared, group: "Open", icon: "out", label: `Open ${title}`, hint: lockPath(route), run: () => { window.open(publicPage(route), "_blank", "noopener"); } },
@@ -73,7 +75,8 @@ function find(commands: Command[], query: string) {
 /** It is mounted while open. Closing hands the focus back before the command runs, as the command may move it. */
 export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogElement | null>; commands: Command[]; onClose(): void }) {
   const [query, setQuery] = useState("");
-  const [picked, pick] = useState(0);
+  const [picked, setPicked] = useState(0);
+  const [armed, arm] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   const results = find(commands, query);
@@ -82,7 +85,13 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
   useEffect(() => { ref.current!.showModal(); }, [ref]);
   useEffect(() => { list.current!.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [picked, query]);
 
+  function pick(index: number) {
+    setPicked(index);
+    arm(false);
+  }
+
   function run(command: Command) {
+    if (command.confirm && !armed) return arm(true);
     ref.current!.close();
     command.run();
   }
@@ -104,15 +113,18 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
         aria-activedescendant={flat.length ? `${id}-${picked}` : undefined} placeholder="Go to or do" autoFocus
         autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go"
         value={query} onChange={event => { setQuery(event.target.value); pick(0); }} onKeyDown={key} />
+      <small role="status">{query.trim() && `${flat.length} found`}</small>
+      <Button square variant="ghost" aria-label="Close" onClick={() => ref.current!.close()}><Icon name="close" /></Button>
     </div>
-    <div ref={list} role="listbox" id={id} aria-label="Commands">
+    <div ref={list} role="listbox" id={id} aria-label="Commands" onMouseDown={event => event.preventDefault()}>
       {results.map(({ group, commands }) => <div role="group" aria-label={group} key={group}>
         <small aria-hidden>{group}</small>
         {commands.map(command => {
           const index = flat.indexOf(command);
-          return <div role="option" id={`${id}-${index}`} key={command.label} aria-selected={index === picked}
+          return <div role="option" id={`${id}-${index}`} key={index} aria-selected={index === picked}
+            data-armed={(armed && index === picked) || undefined}
             onMouseMove={() => { if (index !== picked) pick(index); }} onClick={() => run(command)}>
-            <Icon name={command.icon} /><span>{command.label}</span>
+            <Icon name={command.icon} /><span>{armed && index === picked ? command.confirm : command.label}</span>
             {command.hint && <code>{command.hint}</code>}
             {index === picked && <Badge>↵</Badge>}
           </div>;
