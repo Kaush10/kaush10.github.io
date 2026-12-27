@@ -9,8 +9,24 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
   const [playing, setPlaying] = useState(false);
 
   useEffect(() => {
-    if (!active) return;
     const video = ref.current!;
+    if (!active) {
+      if (!video.getAttribute("src")) return;
+      // Hold the last frame while the cover fades out, then release the decoder.
+      const release = () => {
+        if (!video.getAttribute("src")) return;
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      };
+      const onVisibility = () => { if (document.hidden) release(); };
+      const timer = window.setTimeout(release, 750);
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    }
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
     let visible = false;
     function sync() {
@@ -57,10 +73,30 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
   );
 }
 
-/** Decodes every picture inside as soon as it arrives, so none is still blank the first time it is shown. `content` is anything that changes when more of them come in. */
+/** Decodes pictures inside during idle time so they never contend with initial paint, yet stay ready before hover. `content` is anything that changes when more come in. */
 export function useWarmImages(root: RefObject<HTMLElement | null>, content?: unknown) {
   useEffect(() => {
-    for (const image of root.current!.querySelectorAll("img")) image.decode().catch(() => {});
+    let cancelled = false;
+    const start = () => {
+      const images = Array.from(root.current?.querySelectorAll("img") ?? []);
+      let next = 0;
+      const run = () => {
+        if (cancelled || next >= images.length) return;
+        const img = images[next++];
+        img.decode().catch(() => {}).finally(run);
+      };
+      // Decode two at a time to keep main-thread decode bursts tiny.
+      for (let i = 0; i < 2; i++) run();
+    };
+    const hasIdle = typeof window.requestIdleCallback === "function";
+    const idle = hasIdle
+      ? window.requestIdleCallback(start, { timeout: 600 })
+      : globalThis.setTimeout(start, 150);
+    return () => {
+      cancelled = true;
+      if (hasIdle) window.cancelIdleCallback(idle as number);
+      else globalThis.clearTimeout(idle);
+    };
   }, [root, content]);
 }
 

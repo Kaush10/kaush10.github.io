@@ -1,14 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import type { Project } from "@/content/projects";
 import { fetchWorldContent, mergeArticleCopy, siteApi, type WorldContent } from "@/lib/world-data";
-import { CorpStage } from "@/components/paper/CorpStage";
-import { GameStage } from "@/components/paper/LiveStages";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
-import { RiduPhoneStage } from "@/components/paper/RiduPhoneStage";
-import { DeviceStage } from "@/components/paper/DeviceStage";
 import { useUnwritten } from "@/components/useShown";
+
+const CorpStage = dynamic(() => import("@/components/paper/CorpStage").then((m) => m.CorpStage));
+const GameStage = dynamic(() => import("@/components/paper/LiveStages").then((m) => m.GameStage));
+const RiduPhoneStage = dynamic(() => import("@/components/paper/RiduPhoneStage").then((m) => m.RiduPhoneStage));
+const DeviceStage = dynamic(() => import("@/components/paper/DeviceStage").then((m) => m.DeviceStage));
 
 /** The case study. An unwritten one has the same pictures and none of the text around them. */
 export function ProjectArticle({ project, slug }: { project: Project; slug: string }) {

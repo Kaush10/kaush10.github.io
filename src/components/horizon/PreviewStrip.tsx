@@ -1,3 +1,4 @@
+import { type MotionValue, useMotionValueEvent } from "motion/react";
 import Image from "next/image";
 import { useWarmImages } from "@/components/paper/LiveStages";
 import { ProjectStage } from "@/components/paper/ProjectStage";
@@ -7,7 +8,7 @@ import { useRef, useState } from "react";
 import type { Preview } from "@/content/previews";
 
 /** Every card rests on its print. Its stage from /work/ fades in over it, and plays, while the card is pointed at or has keyboard focus. */
-export function PreviewStrip({ previews }: { previews: Preview[] }) {
+export function PreviewStrip({ previews, progress }: { previews: Preview[]; progress: MotionValue<number> }) {
   const list = useRef<HTMLUListElement>(null);
   const edges = useScrollEdges(list, "x", previews.length);
   const [hovered, setHovered] = useState<string>();
@@ -15,6 +16,14 @@ export function PreviewStrip({ previews }: { previews: Preview[] }) {
   const playing = hovered ?? focused;
   // The stages come in after the first paint, and never where nothing can point at them.
   const canHover = useCanHover();
+
+  // Leaving Act 3 can hide the strip without firing pointerleave; drop active playback immediately.
+  useMotionValueEvent(progress, "change", (p) => {
+    if (p <= 0.78) {
+      setHovered(undefined);
+      setFocused(undefined);
+    }
+  });
 
   useWarmImages(list, canHover);
 

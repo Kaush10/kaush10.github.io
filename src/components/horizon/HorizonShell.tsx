@@ -231,7 +231,7 @@ function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & 
 
   return (
     <motion.div data-act="3" style={{ opacity, y: reduceMotion ? 0 : y, pointerEvents }} className="act-three" onFocus={onFocusLink}>
-      <PreviewStrip previews={previews.filter(({ slug }) => shown(`project:${slug}`))} />
+      <PreviewStrip previews={previews.filter(({ slug }) => shown(`project:${slug}`))} progress={progress} />
       <div className="act-three-footer">
         <h2 className="horizon-display">
           <span>Elsewhere</span> <span>&amp; links</span>

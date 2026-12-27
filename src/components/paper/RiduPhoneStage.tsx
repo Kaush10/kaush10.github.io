@@ -64,8 +64,15 @@ export function RiduPhoneStage() {
   // timeupdate fires about four times a second, too coarse for the playhead.
   useEffect(() => {
     if (!playing) return;
+    let last = -1;
     let frame = requestAnimationFrame(function follow() {
-      if (pendingSeek.current === null) setTime(player.current!.currentTime);
+      if (!document.hidden && pendingSeek.current === null) {
+        const current = player.current!.currentTime;
+        if (Math.abs(current - last) >= 0.03) {
+          last = current;
+          setTime(current);
+        }
+      }
       frame = requestAnimationFrame(follow);
     });
     return () => cancelAnimationFrame(frame);

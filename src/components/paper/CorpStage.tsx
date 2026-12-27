@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { preload } from "react-dom";
 import Image from "next/image";
 
 const scenes = [
@@ -31,22 +32,36 @@ function startupPath(doc: Document) {
   }
 }
 
+const POSTER_SRCSET = "/stages/corp-1000.webp 1000w, /stages/corp.webp 2000w";
+const POSTER_SIZES = "(min-width: 768px) 720px, 92vw";
+
 function WorkspacePoster() {
+  preload("/stages/corp.webp", {
+    as: "image",
+    imageSrcSet: POSTER_SRCSET,
+    imageSizes: POSTER_SIZES,
+    fetchPriority: "high",
+  });
   return (
     <a
       id="demo"
       href="/work/corp/demo/"
       className="group block overflow-hidden rounded-xl bg-[#0a0b0c] text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
     >
-      <Image
-        src="/stages/corp.webp"
-        alt=""
-        unoptimized
-        loading="eager"
-        width={2000}
-        height={1700}
-        className="mx-auto h-auto w-full max-w-[720px] motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-[1.025]"
-      />
+      <picture>
+        <source srcSet={POSTER_SRCSET} sizes={POSTER_SIZES} />
+        <Image
+          src="/stages/corp.webp"
+          alt=""
+          unoptimized
+          loading="eager"
+          decoding="async"
+          fetchPriority="high"
+          width={2000}
+          height={1700}
+          className="mx-auto h-auto w-full max-w-[720px] motion-safe:transition-transform motion-safe:duration-500 group-hover:scale-[1.025]"
+        />
+      </picture>
       <span className="flex items-center justify-between gap-3 border-t border-white/15 px-4 py-4 sm:px-7 sm:py-5">
         <span aria-hidden className="flex items-center gap-2.5 font-mono text-[10px] tracking-[.12em] text-white/70 uppercase">
           <span className="size-1.5 rounded-full bg-[#8aaff8] shadow-[0_0_10px_#8aaff8]" />

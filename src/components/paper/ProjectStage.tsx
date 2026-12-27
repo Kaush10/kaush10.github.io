@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { CSSProperties } from "react";
+import { preload } from "react-dom";
 import { Film } from "./LiveStages";
 import places from "./stages.json";
 
@@ -51,19 +52,32 @@ function lay({ width, ratio, radius, perspective, x, y, turn }: Screen): CSSProp
 export function ProjectStage({ slug, title, active, first, sizes }: { slug: string; title: string; active: boolean; first?: boolean; sizes: string }) {
   const device = devices[slug];
   const load = { loading: "eager", decoding: "async", fetchPriority: first ? "high" : "low", unoptimized: true } as const;
+  const secondary = { loading: "eager", decoding: "async", fetchPriority: "low", unoptimized: true } as const;
   const showcase = device && "across" in device;
   const { film, focus } = scenes[slug] ?? {};
   const mark = MARKS[slug];
+  const showcaseSrcSet = showcase
+    ? `/stages/${slug}-1000.webp ${Math.round(1000 * device.across)}w, /stages/${slug}.webp ${Math.round(SQUARE * device.across)}w`
+    : undefined;
+  const deviceSrcSet = device && !showcase ? `/stages/${slug}-1000.webp 1000w, /stages/${slug}.webp 2000w` : undefined;
+
+  if (first) {
+    preload(`/stages/${slug}.webp`, {
+      as: "image",
+      fetchPriority: "high",
+      ...(showcaseSrcSet ? { imageSrcSet: showcaseSrcSet, imageSizes: sizes } : deviceSrcSet ? { imageSrcSet: deviceSrcSet, imageSizes: sizes } : {}),
+    });
+  }
 
   return (
     <span className="project-cover">
-      {device && !showcase && <Image {...load} alt="" className="stage-light" src={`/stages/light/${slug}.webp`} width={480} height={480} />}
+      {device && !showcase && <Image {...secondary} alt="" className="stage-light" src={`/stages/light/${slug}.webp`} width={480} height={480} />}
       <span aria-hidden className="stage-frame"><i /><i /><i /><i /></span>
       {showcase ? (
         <span className="stage-device stage-showcase" style={{ "--across": device.across, "--down": device.down } as CSSProperties}>
           <picture>
             {/* The widths are of the part that shows. */}
-            <source srcSet={`/stages/${slug}-1000.webp ${Math.round(1000 * device.across)}w, /stages/${slug}.webp ${Math.round(SQUARE * device.across)}w`} sizes={sizes} />
+            <source srcSet={showcaseSrcSet} sizes={sizes} />
             <Image {...load} alt="" src={`/stages/${slug}.webp`} width={SQUARE} height={SQUARE} />
           </picture>
           <Film src={`/stages/${slug}.mp4`} active={active} />
@@ -71,7 +85,7 @@ export function ProjectStage({ slug, title, active, first, sizes }: { slug: stri
       ) : device ? (
         <span className={`stage-device${AFLOAT.includes(slug) ? " stage-afloat" : ""}`} style={{ "--ratio": device.ratio, "--shift": device.shift } as CSSProperties}>
           <picture>
-            <source srcSet={`/stages/${slug}-1000.webp 1000w, /stages/${slug}.webp 2000w`} sizes={sizes} />
+            <source srcSet={deviceSrcSet} sizes={sizes} />
             <Image {...load} alt="" src={`/stages/${slug}.webp`} width={2000} height={Math.round(2000 / device.ratio)} />
           </picture>
           {device.film && (
@@ -87,7 +101,7 @@ export function ProjectStage({ slug, title, active, first, sizes }: { slug: stri
         </span>
       )}
       {mark ? (
-        <Image {...load} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={528} height={100} style={{ "--mark": mark } as CSSProperties} />
+        <Image {...secondary} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={528} height={100} style={{ "--mark": mark } as CSSProperties} />
       ) : (
         <span aria-hidden className="stage-mark">{title}</span>
       )}
