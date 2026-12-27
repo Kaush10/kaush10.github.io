@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, startTransition, Suspense, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
 import { HomeMark } from "@/components/HomeMark";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
@@ -17,9 +17,8 @@ import { Overview, runs, type Publish } from "./Overview";
 import { Pages, type Place } from "./Pages";
 import { pageCommands, Palette, shortcut, type Command } from "./Palette";
 import { RackEditor } from "./RackEditor";
+import { Shortcuts } from "./Shortcuts";
 import type { Actions, Health, Session } from "./Studio";
-
-const Shortcuts = lazy(() => import("./Shortcuts").then(mod => ({ default: mod.Shortcuts })));
 
 const views = {
   overview: { title: "Overview", icon: "overview" },
@@ -323,7 +322,7 @@ export default function Console({ session, actions, health, check }: { session: 
       </Pane>
     </main>
     {opened === "palette" && <Palette ref={dialog} commands={commands} onClose={closed("palette")} />}
-    {opened === "shortcuts" && <Suspense fallback={null}><Shortcuts ref={dialog} onClose={closed("shortcuts")} /></Suspense>}
+    {opened === "shortcuts" && <Shortcuts ref={dialog} onClose={closed("shortcuts")} />}
   </div>;
 }
 
