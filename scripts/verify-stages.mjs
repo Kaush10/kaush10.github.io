@@ -13,7 +13,8 @@ import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
 const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
-const devices = [...slugs.slice(0, 6), "kslop"];
+const showcases = ["vinskal"];
+const devices = [...slugs.slice(1, 6), "kslop"];
 const stills = ["thorddd"];
 const views = [
   [1920, 1080], [1440, 900], [1120, 820], [960, 780],
@@ -99,6 +100,11 @@ async function readable(page, slug, at) {
   const film = page.locator("li[data-active=true] video");
   const moments = !slug || stills.includes(slug) ? [null] : [0, 0.17, 0.34, 0.5, 0.67, 0.84];
   await nav.evaluate((el) => { el.style.visibility = "hidden"; });
+  // This server sends a film whole, and Chrome moves about only in one that it can ask for in parts, or has to itself
+  if (moments[0] !== null) await film.evaluate(async (video) => {
+    video.src = URL.createObjectURL(await (await fetch(video.src)).blob());
+    await new Promise((done) => { video.onloadedmetadata = done; });
+  });
   let low = Infinity;
   for (const moment of moments) {
     if (moment !== null) await film.evaluate((video, moment) => new Promise((done) => {
@@ -107,12 +113,69 @@ async function readable(page, slug, at) {
       video.onseeked = () => requestAnimationFrame(() => requestAnimationFrame(done));
       video.currentTime = moment * video.duration + 0.02;
     }), moment);
+    if (moment) assert.ok(await film.evaluate((video) => video.currentTime) > 0.1, `${at}: the film did not move`);
     low = Math.min(low, await lowest(page, await page.screenshot({ clip: { x, y, width, height } }), inks));
   }
   await nav.evaluate((el) => { el.style.visibility = ""; });
   if (moments[0] !== null) await film.evaluate((video) => { video.style.opacity = ""; });
   assert.ok(low >= READABLE, `${at}: the rooms read at ${low.toFixed(2)}`);
   return low;
+}
+
+/** The laptops in a showcase are all on the stage, and the film they are in reaches both sides of it. */
+async function filled(cover, at) {
+  const out = await cover.evaluate((cover) => {
+    const stage = cover.getBoundingClientRect();
+    const film = cover.querySelector(".stage-showcase");
+    const { left, top, right, bottom, width } = film.getBoundingClientRect();
+    const [across, down] = ["--across", "--down"].map((name) => width * (1 - getComputedStyle(film).getPropertyValue(name)) / 2);
+    return {
+      clear: Math.min(left + across - stage.left, top + down - stage.top, stage.right - right + across, stage.bottom - bottom + down),
+      over: Math.min(stage.left - left, right - stage.right),
+    };
+  });
+  assert.ok(out.clear >= 4, `${at}: the laptops come within ${out.clear.toFixed(1)}px of the stage's edge`);
+  assert.ok(out.over >= 0, `${at}: the film stops ${-out.over.toFixed(1)}px short of a side`);
+}
+
+/** The still under a showcase is its film's first frame, so nothing changes as one takes over from the other. It ends in the stage's own black, above and below. */
+async function matched(page, cover, at) {
+  const film = cover.locator("video");
+  const shown = [];
+  for (const opacity of [0, 1]) {
+    await film.evaluate((video, opacity) => new Promise((done) => {
+      video.pause();
+      Object.assign(video.style, { transition: "none", opacity });
+      video.onseeked = () => requestAnimationFrame(() => requestAnimationFrame(done));
+      video.currentTime = 0;
+    }), opacity);
+    shown.push((await cover.screenshot()).toString("base64"));
+  }
+  await film.evaluate((video) => video.removeAttribute("style"));
+  const [apart, rim] = await cover.evaluate(async (cover, shown) => {
+    // Small enough that it is the colours that count, and not how each of them was scaled
+    const read = (source, size) => {
+      const context = Object.assign(document.createElement("canvas"), { width: size, height: size }).getContext("2d");
+      context.imageSmoothingQuality = "high";
+      context.drawImage(source, 0, 0, size, size);
+      return context.getImageData(0, 0, size, size).data;
+    };
+    const [still, first] = await Promise.all(shown.map(async (png) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${png}`;
+      await image.decode();
+      return read(image, 60);
+    }));
+    const picture = read(cover.querySelector(".stage-showcase img"), 60);
+    const black = [...getComputedStyle(cover).backgroundColor.match(/\d+/g).map(Number), 255];
+    const row = 60 * 4;
+    return [
+      still.reduce((sum, value, i) => sum + Math.abs(value - first[i]), 0) / still.length,
+      [...picture.slice(0, row), ...picture.slice(-row)].reduce((most, value, i) => Math.max(most, Math.abs(value - black[i % 4])), 0),
+    ];
+  }, shown);
+  assert.ok(apart < 2, `${at}: the film starts ${apart.toFixed(2)} levels off its still`);
+  assert.ok(rim <= 3, `${at}: the still ends ${rim} levels off the stage`);
 }
 
 /** A device, its shadow aside, is all on the stage, and so is its film. */
@@ -214,8 +277,10 @@ async function pointer(view) {
     assert.deepEqual([...new Set(ink)], tone === "dark" ? ["rgb(244, 243, 239)", "rgba(244, 243, 239, 0.74)"] : ["rgb(20, 20, 19)", "rgb(74, 74, 69)"], at);
     await bare(page, at);
     if (devices.includes(slug)) await whole(cover, at);
+    if (showcases.includes(slug)) await filled(cover, at);
     await seamless(page, cover, devices.includes(slug) ? 1 : 3, at);
     (contrast[slug] ??= {})[size] = await readable(page, slug, at);
+    if (showcases.includes(slug)) await matched(page, cover, at);
     assert.equal(await flat(page), 0, at);
   }
   assert.deepEqual(errors, [], size);
@@ -312,6 +377,7 @@ async function touch(view) {
     const { x, width, height } = await covers.nth(i).boundingBox();
     assert.ok(x >= 0 && x + width <= view[0] && Math.abs(width - height) < 1, `${at}: ${[x, width, height]}`);
     if (devices.includes(slug)) await whole(covers.nth(i), at);
+    if (showcases.includes(slug)) await filled(covers.nth(i), at);
   }
   assert.equal(await page.evaluate(() => [...document.querySelectorAll("video")].filter((video) => video.src).length), 0, `${size}: no film loads`);
   assert.equal(await page.evaluate(() => window.shift), 0, size);
