@@ -7,11 +7,12 @@
 // and only from Today, Agents and Codex. Wirt Dash is cut from its preview, closer in
 // and under the HUD. `--look` saves the first frame of each scene
 // to .verify-shots/ and films nothing. VINSKAL_DEMO_URL films another build of that demo.
+// What Vinskal's laptops show goes to .verify-shots/takes/, for scripts/render-stages.mjs to put on them.
 // Needs ffmpeg, and Chrome or CHROME_PATH.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
@@ -42,25 +43,6 @@ const corp = "/company-demo/index.html#/apps/company";
  * frame makes it jump, empty and fill again on camera.
  */
 const films = {
-  // Nothing scrolls. Each scene is something done, with half a second at rest on either side of it.
-  vinskal: [
-    { url: new URL("/", vinskal).href, ready: "Zero friction.", seconds: 1.6 },
-    { url: `${vinskal}/today`, ready: "Read it before it goes anywhere.", seconds: 2.6, cues: [[0.5, "click", "role=link[name=/^Early access/]"]] },
-    {
-      url: `${vinskal}/today`, ready: "Read it before it goes anywhere.", seconds: 3.2,
-      cues: [[-2.9, "click", "role=link[name=/^Applications/]"], [-1.9, "click", "role=link[name=/^Today/]"], [0.6, "hover", "text=Review application"],
-        [0.8, "click", "text=Review application"], [1.7, "click", "role=tab[name=/^Questions/]"]],
-    },
-    {
-      url: `${vinskal}/jobs`, ready: "Best match", seconds: 10.2,
-      cues: [[0.5, "click", "role=textbox"], [0.5, "type", "Senior software engineer working on infrastructure"], [2.2, "press", "Enter"],
-        [8.3, "click", "role=link[name=/^Studio/]"]],
-    },
-    {
-      url: `${vinskal}/studio/packages/837/resume`, ready: "On this page", seconds: 2.9,
-      cues: [[0.5, "click", "role=button[name=/Tailor/]"], [1.4, "click", "role=button[name=/Tailor/]"], [1.6, "click", "role=button[name=/^Résumé/]"]],
-    },
-  ],
   // One take, so nothing has to load under a dissolve: Mara's work and what her helper found, the mail between
   // agents, a release that waits for a yes, and the whole company.
   corp: [
@@ -88,6 +70,28 @@ const films = {
   ],
 };
 
+/**
+ * What is on the laptops in a showcase (assets/blender/stages.py): one long scene for each, on a screen the shape of its panel.
+ * The first runs half a second longer than the film, for the loop to dissolve in. `light` is the product's light mode.
+ * The height is even, as half a row at the bottom of the picture shows up as a white line.
+ */
+const TAKE = { width: 1344, height: 872 };
+const takes = {
+  vinskal: {
+    front: {
+      url: `${vinskal}/applications`, ready: "Your packages", seconds: 18.3,
+      cues: [[1.9, "click", "role=link[name=/^Jobs/]"],
+        [2.6, "click", "role=textbox"], [2.7, "type", "Senior software engineer working on infrastructure"], [4.5, "press", "Enter"],
+        [11.4, "click", "role=link[name=/^Studio/]"], [13.4, "click", "text=Frontend Software"], [14.1, "click", "role=tab[name=/^Résumé/]"], [15.0, "press", "t"]],
+    },
+    beside: {
+      url: `${vinskal}/today`, ready: "Read it before it goes anywhere.", seconds: 11.5, light: true,
+      cues: [[-2.9, "click", "role=link[name=/^Applications/]"], [-1.9, "click", "role=link[name=/^Today/]"],
+        [3.6, "click", "text=Review application"], [4.8, "click", "role=tab[name=/^Questions/]"], [6.1, "click", "role=button[name=/^Answer/]"]],
+    },
+  },
+};
+
 /** Lets the page go on without filming it, until it is ready to be filmed. */
 async function hold(page, ready, what) {
   for (let ran = 0; !(await ready()); ran += 16) {
@@ -97,7 +101,6 @@ async function hold(page, ready, what) {
 }
 
 const hands = {
-  hover: (page, selector) => page.hover(selector),
   click: (page, selector) => page.click(selector),
   press: (page, key) => page.keyboard.press(key),
   /** Corp's own router, for a room that takes more than one click. */
@@ -129,14 +132,15 @@ const cuts = {
 const args = process.argv.slice(2);
 const look = args.includes("--look");
 const picked = args.filter((arg) => arg !== "--look");
-const known = [...Object.keys(films), ...Object.keys(cuts)];
+const known = [...Object.keys(films), ...Object.keys(cuts), ...Object.keys(takes)];
 const unknown = picked.find((slug) => !known.includes(slug));
 if (unknown) throw new Error(`Unknown film: ${unknown}`);
 const wanted = (slug) => !picked.length || picked.includes(slug);
 
 const shots = join(root, ".verify-shots");
 const stages = join(root, "public/stages");
-mkdirSync(shots, { recursive: true });
+const screens = join(shots, "takes");
+mkdirSync(screens, { recursive: true });
 mkdirSync(stages, { recursive: true });
 
 /** Runs ffmpeg, and hands back its input to write frames to. */
@@ -184,8 +188,9 @@ async function picture(page) {
 
 const ease = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
-async function shoot(browser, origin, reel, { url, ready, rooms = [], after, seconds, scroll, cues = [] }) {
-  const page = await browser.newPage({ viewport: VIEW, deviceScaleFactor: SCALE, colorScheme: "dark", bypassCSP: true });
+async function shoot(browser, origin, file, { url, ready, rooms = [], after, seconds, scroll, cues = [], light }, viewport = VIEW, deviceScaleFactor = SCALE) {
+  const reel = basename(file, ".mkv");
+  const page = await browser.newPage({ viewport, deviceScaleFactor, colorScheme: light ? "light" : "dark", bypassCSP: true });
   const motion = await page.context().newCDPSession(page);
   await motion.send("Animation.enable");
   await page.clock.install({ time: new Date().setHours(9, 41, 0, 0) });
@@ -235,7 +240,6 @@ async function shoot(browser, origin, reel, { url, ready, rooms = [], after, sec
     await page.screenshot({ path: join(shots, `film-${reel}.png`) });
     return page.close();
   }
-  const file = join(reels, `${reel}.mkv`);
   const film = ffmpeg(["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-", "-c", "copy", file]);
   // When a cue fails, the clip is let go of and can be deleted
   page.once("close", () => film.stdin.end());
@@ -294,8 +298,11 @@ const browser = await launchChrome();
 try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   for (const slug of Object.keys(films).filter(wanted)) {
-    const clips = await Promise.all(films[slug].map((scene, i) => shoot(browser, origin, `${slug}-${i}`, scene)));
+    const clips = await Promise.all(films[slug].map((scene, i) => shoot(browser, origin, join(reels, `${slug}-${i}.mkv`), scene)));
     if (!look) await cut(slug, clips, WEB);
+  }
+  for (const slug of Object.keys(takes).filter(wanted)) {
+    await Promise.all(Object.entries(takes[slug]).map(([screen, scene]) => shoot(browser, origin, join(screens, `${slug}-${screen}.mkv`), scene, TAKE, 1.5)));
   }
   if (!look) for (const [slug, [clips, way]] of Object.entries(cuts).filter(([slug]) => wanted(slug))) await cut(slug, clips, way);
 } finally {

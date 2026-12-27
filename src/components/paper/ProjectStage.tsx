@@ -7,10 +7,12 @@ import places from "./stages.json";
 type Screen = { width: number; ratio: number; radius: number; perspective: number; x: number; y: number; turn: number[] };
 /** `shift` brings the device to the middle, as the picture has room for its shadow. */
 type Device = { ratio: number; shift: number; film?: Screen };
+/** A film of the laptops themselves, square and in a light of its own. `across` and `down` are the middle of it that they keep to, in shares of its sides. */
+type Showcase = { across: number; down: number };
 /** A game fills the stage. `focus` keeps its subject in a tall frame. */
 type Scene = { film?: string; focus?: string };
 
-export const devices: Record<string, Device | undefined> = places;
+export const devices: Record<string, Device | Showcase | undefined> = places;
 /** Phones hang in the air. The rest stand on the floor. */
 const AFLOAT = ["ridu-station"];
 const scenes: Record<string, Scene> = {
@@ -29,6 +31,8 @@ const share = (value: number) => `${(100 * value).toFixed(3)}cqw`;
 
 /** Browsers draw a round-cornered film in space at the size it is laid out, then stretch it over a sharp display's pixels. So it is laid out this much larger, and shrunk on its way. */
 const SHARP = 2;
+/** How large a showcase is drawn. Its picture is the first frame of its film, pixel for pixel. */
+const SQUARE = 1920;
 /** A film laps over the picture's own first frame, so that none of it shows round the edge. */
 const LAP = 1.004;
 
@@ -47,14 +51,24 @@ function lay({ width, ratio, radius, perspective, x, y, turn }: Screen): CSSProp
 export function ProjectStage({ slug, title, active, first, sizes }: { slug: string; title: string; active: boolean; first?: boolean; sizes: string }) {
   const device = devices[slug];
   const load = { loading: "eager", decoding: "async", fetchPriority: first ? "high" : "low", unoptimized: true } as const;
+  const showcase = device && "across" in device;
   const { film, focus } = scenes[slug] ?? {};
   const mark = MARKS[slug];
 
   return (
     <span className="project-cover">
-      {device && <Image {...load} alt="" className="stage-light" src={`/stages/light/${slug}.webp`} width={480} height={480} />}
+      {device && !showcase && <Image {...load} alt="" className="stage-light" src={`/stages/light/${slug}.webp`} width={480} height={480} />}
       <span aria-hidden className="stage-frame"><i /><i /><i /><i /></span>
-      {device ? (
+      {showcase ? (
+        <span className="stage-device stage-showcase" style={{ "--across": device.across, "--down": device.down } as CSSProperties}>
+          <picture>
+            {/* The widths are of the part that shows. */}
+            <source srcSet={`/stages/${slug}-1000.webp ${Math.round(1000 * device.across)}w, /stages/${slug}.webp ${Math.round(SQUARE * device.across)}w`} sizes={sizes} />
+            <Image {...load} alt="" src={`/stages/${slug}.webp`} width={SQUARE} height={SQUARE} />
+          </picture>
+          <Film src={`/stages/${slug}.mp4`} active={active} />
+        </span>
+      ) : device ? (
         <span className={`stage-device${AFLOAT.includes(slug) ? " stage-afloat" : ""}`} style={{ "--ratio": device.ratio, "--shift": device.shift } as CSSProperties}>
           <picture>
             <source srcSet={`/stages/${slug}-1000.webp 1000w, /stages/${slug}.webp 2000w`} sizes={sizes} />

@@ -184,8 +184,13 @@ for (const [name, options] of Object.entries({
     const cards = await page.locator(".preview-link .project-cover").evaluateAll(covers => covers.map(cover => {
       const [outer, device, screen] = [cover, cover.querySelector(".stage-device"), cover.querySelector(".stage-screen")].map(el => el?.getBoundingClientRect());
       const inside = box => box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom;
+      // A showcase runs past the card, and says how much of its middle the laptops take up.
+      const middle = box => {
+        const [across, down] = ["--across", "--down"].map(name => box.width * getComputedStyle(cover.querySelector(".stage-showcase")).getPropertyValue(name));
+        return new DOMRect(box.x + (box.width - across) / 2, box.y + (box.height - down) / 2, across, down);
+      };
       // The screen is drawn from the camera that took the picture, so it has to land within the device.
-      return { ratio: outer.width / outer.height, whole: !device || inside(device),
+      return { ratio: outer.width / outer.height, whole: !device || inside(cover.querySelector(".stage-showcase") ? middle(device) : device),
         seated: !screen || (screen.left >= device.left && screen.right <= device.right && screen.top >= device.top && screen.bottom <= device.bottom && screen.width > device.width / 4) };
     }));
     assert.equal(cards.length, slugs.length);

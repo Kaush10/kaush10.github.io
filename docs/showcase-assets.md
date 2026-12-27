@@ -71,7 +71,8 @@ for procedural Blender rigs. Screen proportions and transparent render sizes dif
 
 | Product | Rig and framing | Screen or film / render | Light plate and `stageTone` | Wordmark |
 | --- | --- | --- | --- | --- |
-| Web or SaaS, portable workflow | 14-inch MacBook Pro M3 Space Grey reference. Use `laptop` in `graphite-metal`, turned 13° as in Vinskal. | 16:10 / 2000×1400 | Horizon rim below, night above, `"dark"` | Off-white |
+| Web or SaaS, portable workflow | 14-inch MacBook Pro M3 Space Grey reference. Use `laptop` in `graphite-metal`, turned 13°. | 16:10 / 2000×1400 | Horizon rim below, night above, `"dark"` | Off-white |
+| Several workflows at once | Showcase. Two Space Black MacBook Pros in one unbroken take, as in Vinskal. | 1512:982 panels / 1920×1920 film | Horizon, drawn into the film, `"dark"` | Off-white |
 | Light client site | Turn the aluminium laptop −13° as in RR Custom Homes. | 16:10 / 2000×1400 | Sand, `"light"` | Original dark mark |
 | Desktop app or dense workspace | Studio Display on its stand, −15° as in Corp. Add a keyboard only when it explains the product, as in Thock Co. | 16:10 / 2000×1700 solo or 2000×1860 with keyboard | Cream, `"light"` solo. Plum, `"dark"` with keyboard. | Dark title or off-white mark respectively |
 | Native iOS | Dual studio iPhones. Float the live phone in front of a complementary static screen, as in Ridu Station. | 23:50 / 1700×1900 | Apricot, `"light"` | Original mark |
@@ -111,6 +112,22 @@ recording via `cuts` or a demo that starts on cue. `press` sends single keys. Th
   to `assets/blender/screens/<slug>.webp`. Render again whenever that frame changes.
   Match the crop, scale, corners and blacks as `<Film>` fades in. Reject a jump or flash.
   Test re-entry too. Playback can resume where it paused.
+
+### Film the laptops themselves
+
+A showcase moves the hardware and the camera, so its film fills the stage and brings its own light.
+Vinskal opens on one laptop, brings in a second in light mode, has them trade places, then goes in close.
+
+- `takes` in `scripts/shoot-stages.mjs` films a screen for each laptop at 1344×872 and 1.5 device scale.
+  At that width the notch falls between the title and the controls of the app.
+- `showcase()` in `assets/blender/stages.py` holds the poses, the seconds they rest and the lights.
+  Blender draws each different frame once, about 5 seconds apiece on an M3 Pro. `film.py` then lays the
+  screens into the glass. Change a take or the sky and `--resume` reuses the frames of the hardware.
+- Keep the laptops inside the middle 67% by 48% at rest. The render measures that box into `stages.json` as
+  `across` and `down`, and `.stage-showcase` fits it to the stage. Keep the top fifth dark for the quicklinks.
+- The poster is frame 0, in the same square and the same crop. A film that has faded out starts over from it.
+  The film is tagged with the sRGB transfer (`iec61966-2-1`). Under a `bt709` tag Chrome shows it up to ten levels off its poster.
+- List the slug in `showcases` in `scripts/render-stages.mjs` and `scripts/verify-stages.mjs`. It needs no light plate.
 
 ## Publish a new app
 

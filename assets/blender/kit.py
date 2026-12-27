@@ -197,6 +197,39 @@ def slab(outline, depth, r=0.0, holes=(), back=True):
     return Shape(v, f)
 
 
+def loft(outline, profile):
+    """A closed solid through one outline, inset and lifted step by step along `profile`: [(inset, z), ...] from the bottom up."""
+    outline = np.asarray(outline, float)
+    n = len(outline)
+    v = np.concatenate([np.column_stack([inset(outline, by), np.full(n, z)]) for by, z in profile])
+    f = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(len(profile) - 1) for i in range(n)]
+    return Shape(v, [*f, tuple(range(n))[::-1], tuple((len(profile) - 1) * n + i for i in range(n))])
+
+
+def carve(shape, *cutters):
+    """Cut solids out of a solid, the way a mill does."""
+    things = []
+    for solid_ in (shape, *cutters):
+        mesh = bpy.data.meshes.new("carve")
+        # In millimetres, as Blender merges what lies too close
+        mesh.from_pydata(solid_.v * 1000, [], solid_.f)
+        things.append(bpy.data.objects.new("carve", mesh))
+        bpy.context.scene.collection.objects.link(things[-1])
+    for cutter in things[1:]:
+        cut = things[0].modifiers.new("cut", "BOOLEAN")
+        cut.operation, cut.solver, cut.object = "DIFFERENCE", "EXACT", cutter
+    done = things[0].evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    v = np.empty(len(done.vertices) * 3)
+    done.vertices.foreach_get("co", v)
+    out = Shape(v.reshape(-1, 3) / 1000, [tuple(p.vertices) for p in done.polygons])
+    things[0].to_mesh_clear()
+    for thing in things:
+        mesh = thing.data
+        bpy.data.objects.remove(thing)
+        bpy.data.meshes.remove(mesh)
+    return out
+
+
 def bar(w, length, d, r=0.0008, cuts=1):
     """An upright on y = 0 with a chamfered section, cut along its length so that baked light can fall off."""
     e = min(r, 0.45 * min(w, d))

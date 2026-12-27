@@ -16,6 +16,8 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
     function sync() {
       if (visible && motion.matches && !document.hidden) {
         if (!video.src) video.src = src;
+        // A film that has faded away starts over, from the frame that its picture shows
+        else if (getComputedStyle(video).opacity === "0") video.currentTime = 0;
         void video.play().catch(() => { /* The still stays visible if playback is blocked. */ });
       } else {
         video.pause();

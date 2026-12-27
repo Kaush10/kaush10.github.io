@@ -10,7 +10,7 @@ export function DeviceStage({ slug, title, stageTone }: { slug: string; title: s
   return (
     <div className="device-stage" data-stage-tone={stageTone}>
       <ProjectStage slug={slug} title={title} active={playing} first sizes="(min-width: 1160px) 1100px, 94vw" />
-      {device.film && (
+      {("across" in device || device.film) && (
         <button type="button" aria-label={`${playing ? "Pause" : "Play"} the film on the screen`} onClick={() => setPlaying(!playing)}>
           {playing ? "Pause" : "Play"}
         </button>
