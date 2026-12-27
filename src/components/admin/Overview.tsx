@@ -9,8 +9,8 @@ import { dateTime, isHidden, matches, placesOf, routeKey, routeTitle, standing }
 export const runs = "https://github.com/Kaush10/kaush10.github.io/actions/workflows/deploy.yml";
 export type Publish = { tone: Tone; text: string };
 
-export function Overview({ session: { content, devices, locks }, routes, actions: { run, update }, health, publish, published, exportSnapshot }: {
-  session: Session; routes: Record<string, Lock>; actions: Actions; health: Health; publish(): Promise<void>; published?: Publish; exportSnapshot(): Promise<unknown>;
+export function Overview({ session: { content, devices, locks }, routes, actions: { run, update }, health, publish, published, exportSnapshot, importBackup }: {
+  session: Session; routes: Record<string, Lock>; actions: Actions; health: Health; publish(): Promise<void>; published?: Publish; exportSnapshot(): Promise<unknown>; importBackup(): Promise<unknown>;
 }) {
   const [query, setQuery] = useState("");
   const all = Object.entries(routes);
@@ -69,8 +69,8 @@ export function Overview({ session: { content, devices, locks }, routes, actions
         <a className="more" href={runs} target="_blank" rel="noreferrer">Build history <Icon name="out" /></a>
       </div>
     </Card>
-    <Card title="Backup" note="One JSON file with the locks, articles, games and rack saved on the site. No passkeys, no session."
-      aside={<Button action={exportSnapshot}>Export snapshot</Button>} />
+    <Card title="Backup" note="One JSON file with the locks, articles, games and rack saved on the site. No passkeys, no session. Importing one brings back its locks and articles, once you have seen what changes."
+      aside={<><Button action={importBackup}>Import backup…</Button><Button action={exportSnapshot}>Export snapshot</Button></>} />
   </>;
 }
 

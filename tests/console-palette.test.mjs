@@ -735,7 +735,7 @@ test("a snapshot holds the saved locks and content, and nothing about passkeys o
     const data = JSON.parse(text);
     assert.equal(file.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
     assert.equal(text, JSON.stringify(data, null, 2));
-    assert.deepEqual(Object.keys(data), ["exportedAt", "locks", "content"]);
+    assert.deepEqual(Object.keys(data), ["version", "exportedAt", "locks", "content"]);
     assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes"]);
     assert.deepEqual(Object.keys(data.content), ["updatedAt", "articles", "games", "rack"]);
     assert.equal(data.locks.routes.about.locked, true);
@@ -781,6 +781,207 @@ test("each filter narrows at once, counts what is left, and clears back into its
   await page.getByRole("button", { name: "Show all pages" }).click();
   assert.equal(await page.locator(".route").count(), 15);
   assert.equal(await focused(page), "Find a page");
+});
+
+const importer = page => page.getByRole("dialog", { name: "Import backup" });
+const pick = (page, data, name = "backup.json") => importer(page).locator("input[type=file]")
+  .setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(typeof data === "string" ? data : JSON.stringify(data)) });
+async function startImport(page) {
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("import backup");
+  await page.keyboard.press("Enter");
+  await importer(page).waitFor();
+}
+/** Everything the browser asks the Worker to change, as it is asked. */
+function writes(page) {
+  const sent = [];
+  page.on("request", request => {
+    if (request.method() === "PUT") sent.push([request.url().slice((api + "/admin/").length), request.postDataJSON()]);
+  });
+  return sent;
+}
+const rows = page => importer(page).locator("details").evaluateAll(all => all.map(el => [el.querySelector("strong").textContent, el.querySelector("summary > :last-child").textContent]));
+
+/** A signed-in console and a snapshot it exported, edited so that restoring it changes two locks and two articles. */
+async function withBackup(t, options) {
+  const opened = await signedIn(t, options);
+  const { page } = opened;
+  const [file] = await Promise.all([page.waitForEvent("download"), command(page, "export snapshot")]);
+  const data = JSON.parse(readFileSync(await file.path(), "utf8"));
+  Object.assign(data.locks.routes.about, { locked: true, note: "Back soon" });
+  data.locks.routes.links.showInNav = false;
+  data.content.articles = { corp: { ...articles.corp, summary: "Restored summary" }, vinskal: { ...articles.vinskal, lead: "Restored lead" } };
+  return { ...opened, data };
+}
+
+test("importing a snapshot shows every change first, writes only those once confirmed, and hands the focus back", async t => {
+  const { page, env, data } = await withBackup(t);
+  // The console hasn't heard of this one, so only a fresh read can show it.
+  await elsewhere(page, "/admin/articles/kslop", { ...articles.kslop, title: "Changed elsewhere" });
+  const sent = writes(page);
+  await page.getByRole("button", { name: "Import backup…" }).click();
+  const dialog = importer(page);
+  await dialog.waitFor();
+  assert.equal(await focused(page), "Choose file…");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+  await chooser.setFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+  await dialog.getByText("5 changes to restore").waitFor();
+  assert.deepEqual(new Map(await rows(page)), new Map([["About", "Public → Locked"], ["Links", "Public → Unlisted"],
+    [articles.corp.title + " article", "1 field"], [articles.vinskal.title + " article", "1 field"], [articles.kslop.title + " article", "Reset to repository"]]));
+  await dialog.getByText("Already the same: 13 pages and 8 articles.").waitFor();
+  const reset = dialog.locator("details").filter({ hasText: "Reset to repository" });
+  assert.deepEqual(await reset.locator("p").allTextContents(), ["Changed elsewhere", articles.kslop.title]);
+  assert.deepEqual(await dialog.locator("details").filter({ hasText: "Back soon" }).locator("dl").allTextContents(), ["LockOff → On"]);
+
+  await dialog.getByRole("button", { name: "Restore 5 changes" }).click();
+  assert.deepEqual(sent, []);
+  await dialog.getByRole("button", { name: "Confirm 5 changes" }).click();
+  await dialog.getByText("Backup restored. Live within a minute.").waitFor();
+  assert.deepEqual(new Set((await rows(page)).map(([, state]) => state)), new Set(["Restored"]));
+  assert.deepEqual(sent.map(([path]) => path).sort(), ["articles/corp", "articles/kslop", "articles/vinskal", "locks", "locks"]);
+  assert.equal((await env.SITE_CONTENT.get("articles/kslop", { type: "json" })).value, null);
+  assert.deepEqual((await env.SITE_CONTENT.get("articles/vinskal", { type: "json" })).value, data.content.articles.vinskal);
+  const { routes } = await env.SITE_CONTENT.get("locks", { type: "json" });
+  assert.deepEqual([routes.about.locked, routes.about.note, routes.links.showInNav, routes.world.locked], [true, "Back soon", false, true]);
+
+  assert.equal(await focused(page), "Done");
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await focused(page), "Import backup…");
+  await show(page, "articles");
+  assert.equal(await page.getByLabel("Summary", { exact: true }).inputValue(), "Restored summary");
+  // What was restored is live now, so the same file has nothing left to do.
+  await startImport(page);
+  await pick(page, data);
+  await dialog.getByText("Everything in this file is already live.").waitFor();
+  assert.equal(await dialog.getByRole("button", { name: /^Restore/ }).count(), 0);
+});
+
+test("a refused file says why, writes nothing, and can be picked again", async t => {
+  const { page, data } = await withBackup(t);
+  const sent = writes(page);
+  await startImport(page);
+  const dialog = importer(page);
+  for (const [file, reason] of [
+    ["{", "This file isn’t valid JSON."],
+    [{ ...data, session: "x" }, "Unexpected “session” in the file. A snapshot never has it."],
+    [" ".repeat(2 * 1024 * 1024 + 1), "This file is larger than 2 MiB, so it isn’t a console snapshot."],
+  ]) {
+    await pick(page, file);
+    await dialog.getByText(reason, { exact: true }).waitFor();
+    assert.equal(await dialog.locator("details").count(), 0);
+    assert.equal(await dialog.getByRole("button", { name: /^Restore/ }).count(), 0);
+  }
+  await pick(page, data);
+  await dialog.getByText("4 changes to restore").waitFor();
+  assert.deepEqual(sent, []);
+});
+
+test("a change that the Worker refuses is named, the rest are restored, and it can be tried again", async t => {
+  const { page, data, env } = await withBackup(t);
+  await startImport(page);
+  const dialog = importer(page);
+  await pick(page, data);
+  await page.route(api + "/admin/articles/corp", route => route.request().method() === "PUT"
+    ? route.fulfill({ status: 503, headers: { "Access-Control-Allow-Origin": admin, "Access-Control-Allow-Credentials": "true" }, json: { error: "Service unavailable." } })
+    : route.fallback(), { times: 2 });
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByText(`Restored 3 of 4. Not restored: ${articles.corp.title} article.`).waitFor();
+  const refused = dialog.locator("details").filter({ hasText: "Not restored" });
+  assert.equal(await refused.count(), 1);
+  await refused.getByText("Service unavailable.").waitFor();
+  assert.equal(await env.SITE_CONTENT.get("articles/corp", { type: "json" }), null);
+  assert.ok((await env.SITE_CONTENT.get("articles/vinskal", { type: "json" })).value);
+  await page.unroute(api + "/admin/articles/corp");
+  const sent = writes(page);
+  await dialog.getByRole("button", { name: "Restore 1 change" }).click();
+  await dialog.getByRole("button", { name: "Confirm 1 change" }).click();
+  await dialog.getByText("Backup restored. Live within a minute.").waitFor();
+  assert.deepEqual(sent, [["articles/corp", data.content.articles.corp]]);
+});
+
+test("a restore stops when the Worker is out of reach, stays shut while offline, and goes on from what is live", async t => {
+  const { page, data } = await withBackup(t);
+  await startImport(page);
+  const dialog = importer(page);
+  await pick(page, data);
+  const sent = writes(page);
+  await page.route(api + "/admin/articles/**", route => route.abort());
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByText("Restored 2 of 4, then stopped. Couldn’t reach the Worker. Check your connection and try again.").waitFor();
+  assert.equal(sent.length, 3);
+  assert.ok(await dialog.getByRole("button", { name: "Restore 2 changes" }).isDisabled());
+  await page.unroute(api + "/admin/articles/**");
+  await dialog.getByRole("button", { name: "Compare again" }).click();
+  await dialog.getByText("2 changes to restore").waitFor();
+  assert.equal(await dialog.locator("details").count(), 2);
+  assert.ok(await dialog.getByRole("button", { name: "Restore 2 changes" }).isEnabled());
+});
+
+test("nothing is written once the session has ended, and a restore it cuts short says how far it got", async t => {
+  const { page, data } = await withBackup(t);
+  const end = () => page.evaluate(url => fetch(url, { method: "POST", credentials: "include" }), api + "/admin/logout");
+  await startImport(page);
+  await pick(page, data);
+  const sent = writes(page);
+  await page.route(api + "/admin/articles/corp", async route => { await end(); await route.fallback(); });
+  await importer(page).getByRole("button", { name: "Restore 4 changes" }).click();
+  await importer(page).getByRole("button", { name: "Confirm 4 changes" }).click();
+  await said(page, "Restored 2 of 4, then stopped. Sign in again and import the file once more.");
+  await page.getByLabel("Admin passphrase").waitFor();
+  assert.deepEqual(sent.map(([path]) => path), ["locks", "locks", "articles/corp"]);
+});
+
+test("a session that ended before the confirmation sends no change at all", async t => {
+  const { page, data } = await withBackup(t);
+  await startImport(page);
+  await pick(page, data);
+  await importer(page).getByRole("button", { name: "Restore 4 changes" }).waitFor();
+  const sent = writes(page);
+  await page.evaluate(url => fetch(url, { method: "POST", credentials: "include" }), api + "/admin/logout");
+  await importer(page).getByRole("button", { name: "Restore 4 changes" }).click();
+  await importer(page).getByRole("button", { name: "Confirm 4 changes" }).click();
+  await page.getByLabel("Admin passphrase").waitFor();
+  assert.deepEqual(sent, []);
+});
+
+test("the route filters combine with the search, count every page, and never move the bar or the focus", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  const finder = page.locator(".finder");
+  const chip = name => finder.getByRole("button", { name: new RegExp("^" + name) });
+  const field = page.getByLabel("Find a page");
+  const total = finder.getByRole("status");
+  const boxes = () => finder.locator("input, button[aria-pressed], [role=status]").evaluateAll(all => all.map(el => JSON.stringify(el.getBoundingClientRect())));
+  const before = await boxes();
+  const ids = () => page.locator(".route").evaluateAll(all => all.map(row => row.id.slice("pages/".length)).sort());
+  for (const [name, query, left, count] of [
+    ["Locked", "", ["cyberworlds", "fuhdev", "world"], "3 of 15"],
+    ["Locked", "cyber", ["cyberworlds"], "1 of 15"],
+    ["Public", "/work/corp", ["corp"], "1 of 15"],
+    ["Public", "about", ["about"], "1 of 15"],
+    ["Public", "cyberworlds", [], "0 of 15"],
+  ]) {
+    await field.fill(query);
+    await chip(name).click();
+    assert.equal((await focused(page)).replace(/\d+$/, ""), name);
+    assert.deepEqual(await ids(), left, name + " " + query);
+    assert.equal(await total.innerText(), count);
+    if (!query) assert.deepEqual(await boxes(), before);
+  }
+  assert.equal(await total.locator("> span").evaluate(el => getComputedStyle(el).fontVariantNumeric), "tabular-nums");
+  await page.getByRole("button", { name: "Show all pages" }).click();
+  assert.equal(await focused(page), "Find a page");
+  assert.equal(await chip("All").getAttribute("aria-pressed"), "true");
+  assert.equal(await total.innerText(), "15");
+  assert.deepEqual(await boxes(), before);
+  // A page that stops matching stays until the filter is used again.
+  await chip("Locked").click();
+  await page.getByRole("switch", { name: "Lock World" }).click();
+  await said(page, "World is unlocked.");
+  assert.equal(await page.locator(".route").count(), 3);
 });
 
 /** Everything pressable whose own area, measured by what a finger there would hit, is under 44px. */
@@ -844,6 +1045,20 @@ test("nothing on a phone overflows or is too small for a finger", { timeout: 600
   await fits("shortcuts");
   await page.locator(".shortcuts").getByRole("button", { name: "Close" }).tap();
   await page.locator(".shortcuts").waitFor({ state: "detached" });
+
+  await show(page, "overview");
+  await page.getByRole("button", { name: "Import backup…" }).tap();
+  await importer(page).waitFor();
+  await fits("import");
+  const locks = Object.fromEntries(["about", "links"].map(route => [route, { locked: true, note: "x".repeat(160) }]));
+  await pick(page, { version: 1, exportedAt: "2026-12-01T12:00:00.000Z", locks: { updatedAt: null, routes: locks }, content: {
+    updatedAt: null, articles: { corp: { ...articles.corp, lead: "x".repeat(4400) } }, games: [], rack: { pinned: [], hidden: [], order: [] },
+  } }, "a-snapshot-with-quite-a-long-name-that-has-to-wrap-somewhere.json");
+  await importer(page).getByText("3 changes to restore").waitFor();
+  await fits("an import to restore");
+  assert.equal(await importer(page).evaluate(el => [...el.querySelectorAll("*")].some(child => child.scrollWidth > el.clientWidth)), false);
+  await importer(page).getByRole("button", { name: "Close" }).tap();
+  await importer(page).waitFor({ state: "detached" });
 
   const drawer = page.getByRole("navigation", { name: "Console" });
   await page.getByRole("button", { name: "Menu" }).tap();
@@ -996,7 +1211,7 @@ for (const engine of ["chromium", "webkit"]) {
       const data = JSON.parse(text);
       assert.equal(download.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
       assert.equal(text, JSON.stringify(data, null, 2));
-      assert.deepEqual(Object.keys(data), ["exportedAt", "locks", "content"]);
+      assert.deepEqual(Object.keys(data), ["version", "exportedAt", "locks", "content"]);
       assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes"]);
       assert.deepEqual(Object.keys(data.content), ["updatedAt", "articles", "games", "rack"]);
       assert.equal(data.content.articles.corp.frames[0].caption, "Updated caption");

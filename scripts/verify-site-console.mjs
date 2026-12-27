@@ -698,7 +698,7 @@ async function regressions() {
       const data = JSON.parse(text);
       assert.equal(download.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
       assert.equal(text, JSON.stringify(data, null, 2));
-      assert.deepEqual(Object.keys(data), ["exportedAt", "locks", "content"]);
+      assert.deepEqual(Object.keys(data), ["version", "exportedAt", "locks", "content"]);
       assert.equal(data.content.articles.corp.frames[0].caption, "Updated caption");
       assert.equal(data.content.articles.corp.summary, base.summary);
       const cookies = (await page.context().cookies()).map(c => c.value).filter(Boolean);

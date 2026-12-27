@@ -63,6 +63,14 @@ export function sameArticle(a: ArticleCopy, b: ArticleCopy): boolean {
   return a.closing.heading === b.closing.heading && sameStrings(a.closing.paragraphs, b.closing.paragraphs);
 }
 
+/** The saved overrides with one written, or taken off the site. */
+export function withArticle(saved: Record<string, ArticleCopy>, slug: string, copy: ArticleCopy | null): Record<string, ArticleCopy> {
+  const next = { ...saved };
+  if (copy) next[slug] = copy;
+  else delete next[slug];
+  return next;
+}
+
 /** Updates a single field immutably while preserving references to untouched frames and arrays. */
 export function setArticleField(copy: ArticleCopy, fieldKey: FieldKey, text: string): ArticleCopy {
   if (fieldKey === "title" || fieldKey === "summary" || fieldKey === "lead") {
