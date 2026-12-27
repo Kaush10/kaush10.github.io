@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
-import { FrameRule } from "@/components/room/PageFrame";
+import { FrameNode, FrameRule } from "@/components/room/PageFrame";
 
-// The bio's first lines show under the hero. The dot on its header rule (the
-// same dot the hero has) warms up like a lamp and lights them.
+// The bio's first lines show under the hero. The square on its header rule
+// (the same one the hero has) warms up like a lamp and lights them.
 //
 // The bio sits on a panel set into the frame, and the lamp on the rule above
 // lights it: a pool lands on the panel brightest near its top, closest to
@@ -133,7 +133,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     <section
       ref={sectionRef}
       id="about"
-      className="spot relative flex flex-col items-center px-12 pt-[calc(var(--frame-top)+4.25rem)] pb-32 md:px-6"
+      className="spot relative flex flex-col items-center px-12 pt-[calc(var(--frame-top)+5rem)] pb-14 md:px-6"
     >
       {/* The panel the bio sits on, set in from the frame; the light lands on it. */}
       <div aria-hidden className="recess pointer-events-none">
@@ -179,10 +179,10 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       </div>
 
       {/* Front: the frame's rule and the lamp on it. */}
-      <FrameRule index="01" label="about">
-        <span className="spot-lamp relative block size-[calc(var(--frame-dot)*0.62)] rounded-full">
-          <span className="spot-filament absolute inset-0 rounded-full" />
-        </span>
+      <FrameRule index="01" label="bio">
+        <FrameNode className="spot-lamp">
+          <span className="spot-filament absolute inset-0" />
+        </FrameNode>
       </FrameRule>
     </section>
   );

@@ -931,7 +931,7 @@ async function checkAboutHero(browser, origin) {
   const zoom = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   await zoom.goto(`${origin}/about/`, { waitUntil: "networkidle" });
   await zoom.waitForTimeout(3000);
-  await zoom.screenshot({ path: join(SHOTS, "about-zoom-dark.png"), clip: { x: 900, y: 490, width: 360, height: 60 } });
+  await zoom.screenshot({ path: join(SHOTS, "about-zoom-dark.png"), clip: { x: 1000, y: 490, width: 260, height: 60 } });
   await zoom.screenshot({ path: join(SHOTS, "about-zoom-wireframe.png"), clip: { x: 420, y: 237, width: 400, height: 240 } });
   await zoom.close();
   const darkStats = await imageStats(browser, join(SHOTS, "about-zoom-dark.png"));

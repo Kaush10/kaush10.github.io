@@ -12,7 +12,7 @@ import {
   YonseiGlyph,
 } from "@/components/room/glyphs";
 import { MorphLink } from "@/components/room/MorphLink";
-import { FrameDot, FrameRails, FrameRule } from "@/components/room/PageFrame";
+import { FrameNode, FrameRails, FrameRule } from "@/components/room/PageFrame";
 import { RoomRail } from "@/components/room/RoomRail";
 import { SpatialTimeline } from "@/components/room/SpatialTimeline";
 import { UnicornHero } from "@/components/room/UnicornHero";
@@ -22,8 +22,8 @@ const STEAM_URL = "https://steamcommunity.com/id/kaushreverse/";
 const RESUME_URL = "/Kaushal_Rajesh_Resume.pdf";
 
 const links = [
-  { label: "linkedin", href: "https://www.linkedin.com/in/kaushrajesh" },
-  { label: "github", href: "https://github.com/Kaush10" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/kaushrajesh" },
+  { label: "GitHub", href: "https://github.com/Kaush10" },
 ];
 
 export default function Room() {
@@ -50,11 +50,11 @@ function RoomContent() {
         </div>
 
         <h1 className="hero-title horizon-display">
-          <span>About</span> <span>&amp; Resume</span>
+          About <span>&amp;</span> Resume
         </h1>
 
         <FrameRule index="00" label="about">
-          <FrameDot variant="lamp" />
+          <FrameNode className="frame-lamp" />
         </FrameRule>
       </section>
 
@@ -98,17 +98,12 @@ function RoomContent() {
           </p>
         </div>
 
-        <nav aria-label="Links" className="mt-8 md:mt-10">
-          <ul className="flex flex-wrap gap-2">
+        <nav aria-label="Links" className="mt-10 md:mt-12">
+          <ul className="bio-links">
             {links.map((link) => (
               <li key={link.label}>
-                <a
-                  href={link.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex min-h-11 items-center rounded-full border border-white/20 px-4 font-mono text-xs text-white/80 transition-colors hover:border-white/50 hover:text-white"
-                >
-                  [{link.label}]
+                <a href={link.href} target="_blank" rel="noreferrer">
+                  {link.label} <span aria-hidden>↗</span>
                 </a>
               </li>
             ))}
@@ -118,7 +113,7 @@ function RoomContent() {
 
       <div id="archive-page" className="relative pt-[calc(var(--frame-top)*1.5)]">
         <FrameRule index="02" label="archive">
-          <FrameDot variant="ring" />
+          <FrameNode className="frame-hollow" />
         </FrameRule>
         <SpatialTimeline resumeHref={RESUME_URL} />
       </div>
