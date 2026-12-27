@@ -160,6 +160,7 @@ textarea.input { resize: vertical; field-sizing: content; padding-block: 9px; }
   border-radius: 6px;
   color: var(--c-soft);
   font: 400 11px/1.5 var(--c-mono);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   white-space: nowrap;
 }
