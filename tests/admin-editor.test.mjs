@@ -125,3 +125,75 @@ test("a visible protected page re-locks when its session expires without a tab c
   tick();
   assert.equal((await next.promise).adminOrigin, admin);
 });
+
+test("article-diff helpers preserve structural sharing, validation and exact word-boundary diffs", () => {
+  const source = readFileSync(new URL("../src/components/admin/article-diff.ts", import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
+    fileName: "article-diff.ts",
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  });
+  const diffMod = {};
+  new Function("exports", outputText)(diffMod);
+  const { analyzeArticle, diffMarked, sameArticle, setArticleField } = diffMod;
+
+  const base = articles.corp;
+  assert.equal(sameArticle(base, base), true);
+  assert.equal(sameArticle(base, structuredClone(base)), true);
+
+  // Path-scoped updates preserve untouched frame references and identity on no-op writes.
+  assert.equal(setArticleField(base, "summary", base.summary), base);
+  const edited = setArticleField(base, "f:0:caption", "Updated caption");
+  assert.equal(sameArticle(base, edited), false);
+  assert.notEqual(edited.frames[0], base.frames[0]);
+  if (base.frames.length > 1) assert.equal(edited.frames[1], base.frames[1]);
+  assert.equal(edited.closing, base.closing);
+
+  const reverted = setArticleField(edited, "f:0:caption", base.frames[0].caption);
+  assert.equal(sameArticle(base, reverted), true);
+
+  // Single-pass analysis matches required/optional/over-limit checks.
+  const clean = analyzeArticle(base, base);
+  assert.equal(clean.edited.length, 0);
+  assert.equal(clean.missing, false);
+  assert.equal(clean.overLimit, undefined);
+
+  const over = setArticleField(base, "title", "x".repeat(201));
+  const overAnalysis = analyzeArticle(over, base);
+  assert.equal(overAnalysis.edited.length, 1);
+  assert.equal(overAnalysis.overLimit?.label, "Headline");
+
+  const blank = setArticleField(base, "summary", "   ");
+  assert.equal(analyzeArticle(blank, base).missing, true);
+
+  // Word-boundary diff matches regex split(/(\s+)/) across edge cases.
+  const markedLegacy = (text, other) => {
+    if (!text) return null;
+    const [words, others] = [text, other].map(side => side.split(/(\s+)/));
+    const shortest = Math.min(words.length, others.length);
+    let start = 0;
+    while (start < shortest && words[start] === others[start]) start++;
+    let end = 0;
+    while (end < shortest - start && words.at(-1 - end) === others.at(-1 - end)) end++;
+    const last = words.length - end;
+    return [words.slice(0, start).join(""), words.slice(start, last).join(""), words.slice(last).join("")];
+  };
+  const pairs = [
+    ["", ""], ["", "Added paragraph."], ["Removed", ""],
+    ["Same text", "Same text"],
+    ["hello world", "hello  world"],
+    ["foo bar", "foo bar baz"],
+    [" foo", "bar"], [" foo", " bar"],
+    ["a  ", "a "], ["a b c", "a b b c"],
+    ["a", "ab"], ["x ", "y "],
+    ["foo  bar", "baz bar"], ["a b", "b"],
+    [" a", "a"], ["a ", " "], [" ", "  "],
+    ["hello ", "hello world "],
+    ["\u00a0word\n", "\u00a0word\t"],
+  ];
+  for (const [repo, draft] of pairs) {
+    assert.deepEqual(diffMarked(repo, draft), {
+      repo: markedLegacy(repo, draft),
+      draft: markedLegacy(draft, repo),
+    }, JSON.stringify([repo, draft]));
+  }
+});

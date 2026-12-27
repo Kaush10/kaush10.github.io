@@ -2,13 +2,14 @@
 // See site-admin-harness.mjs for the build variables.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { admin as origin, authenticator, localWorker, serve, site } from "./site-admin-harness.mjs";
-import { launchChrome } from "./launch-chrome.mjs";
+import { admin as origin, api, authenticator, localWorker, serve, site } from "./site-admin-harness.mjs";
+import { launchChrome, launchWebKit } from "./launch-chrome.mjs";
+import { articles } from "../src/content/article-copy.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens`, `entrance`, `visibility` or `unwritten` runs only that part. */
+/** `screens`, `entrance`, `visibility`, `unwritten` or `regressions` runs only that part. */
 const part = process.argv[3];
-if (part && !["screens", "entrance", "visibility", "unwritten"].includes(part)) throw new Error("Unknown check: " + part);
+if (part && !["screens", "entrance", "visibility", "unwritten", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -16,22 +17,25 @@ const screens = {
   iphone: { width: 390, height: 844, touch: true },
 };
 const browser = await launchChrome();
+const webkitBrowser = !part || part === "regressions" ? await launchWebKit() : null;
 const errors = [];
 
 /** A page whose site is the export and whose Worker is `env`, with no sockets for another run to hold. */
-async function open(env, screen = "desktop", { helpers = true, scale = 2 } = {}) {
+async function open(env, screen = "desktop", { helpers = true, scale = 2, engine = "chromium" } = {}) {
   const { width, height, touch = false } = screens[screen];
-  const context = await browser.newContext({
+  const targetBrowser = engine === "webkit" ? webkitBrowser : browser;
+  const context = await targetBrowser.newContext({
     viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, reducedMotion: "reduce",
   });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
-  page.on("pageerror", error => errors.push(screen + ": " + error.message));
+  const label = engine === "chromium" ? screen : `${engine}/${screen}`;
+  page.on("pageerror", error => errors.push(`${label}: ${error.message}`));
   // Asking who is signed in answers 401 when nobody is, and the browser logs that by itself. The entrance's
   // shader comes from a CDN this run never reaches.
   page.on("console", message => {
     if (message.type() === "error" && !/status of 401|Unicorn Studio/.test(message.text()) && !/unicorn/.test(message.location().url))
-      errors.push(screen + ": " + message.text());
+      errors.push(`${label}: ${message.text()}`);
   });
   if (!helpers) await page.addInitScript(() => {
     delete PublicKeyCredential.parseCreationOptionsFromJSON;
@@ -39,7 +43,7 @@ async function open(env, screen = "desktop", { helpers = true, scale = 2 } = {})
     delete PublicKeyCredential.prototype.toJSON;
   });
   await serve(page, env);
-  const cdp = await context.newCDPSession(page);
+  const cdp = engine === "chromium" ? await context.newCDPSession(page) : null;
   const button = name => page.getByRole("button", { name, exact: true });
   return {
     page, cdp, button,
@@ -569,6 +573,144 @@ async function publicPages(screen) {
   await close();
 }
 
+/** Muted Chromium + WebKit regression coverage against the static export across desktop (1440x900) and mobile (390x844). */
+async function regressions() {
+  const base = articles.corp;
+  for (const engine of ["chromium", "webkit"]) {
+    for (const screen of ["desktop", "iphone"]) {
+      const env = localWorker();
+      const { page, go, close } = await open(env, screen, { engine, scale: screen === "iphone" ? 2 : 1 });
+      const fetchedChunks = new Set();
+      page.on("response", response => {
+        const url = response.url();
+        if (url.includes("/_next/static/chunks/") && url.endsWith(".js")) fetchedChunks.add(url);
+      });
+
+      // Sign-in shell loads before the lazy Console workspace chunk.
+      await page.goto(origin + "/admin/");
+      await page.getByLabel("Admin passphrase").waitFor();
+      const preAuthChunks = fetchedChunks.size;
+      await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByRole("heading", { level: 1, name: "Overview", exact: true }).waitFor();
+      await page.getByText(/^\d+ ms$/).first().waitFor();
+      assert.ok(fetchedChunks.size > preAuthChunks, `${engine}/${screen}: Console chunk should lazy-load on sign-in`);
+
+      await go("Articles");
+      const headline = page.getByLabel("Headline", { exact: true });
+      const headlineMeter = page.locator(".copy").filter({ has: headline }).locator(".meter");
+      const summary = page.getByLabel("Summary", { exact: true });
+      const caption = page.getByLabel("Section 1 caption", { exact: true });
+      const saveBtn = page.getByRole("button", { name: "Save article" });
+
+      let articlePuts = 0;
+      await page.route(api + "/admin/articles/corp", async route => {
+        if (route.request().method() === "PUT") articlePuts++;
+        await route.fallback();
+      });
+
+      // 1. Per-field character-limit meters (normal / >=85% amber / >limit error blocking save).
+      await headline.fill("a".repeat(169));
+      await headlineMeter.getByText("169 / 200", { exact: true }).waitFor();
+      assert.equal(await headlineMeter.getAttribute("data-tone"), null);
+      assert.equal(await saveBtn.isEnabled(), true);
+
+      await headline.fill("a".repeat(170));
+      await headlineMeter.getByText("170 / 200", { exact: true }).waitFor();
+      assert.equal(await headlineMeter.getAttribute("data-tone"), "amber");
+      assert.equal(await saveBtn.isEnabled(), true);
+
+      await headline.fill("a".repeat(201));
+      await headlineMeter.getByText("201 / 200", { exact: true }).waitFor();
+      assert.equal(await headlineMeter.getAttribute("data-tone"), "red");
+      assert.equal(await saveBtn.isDisabled(), true);
+      await page.getByRole("alert").getByText("Shorten the field to 200 characters", { exact: true }).waitFor();
+      await page.keyboard.press("Control+s");
+      assert.equal(articlePuts, 0);
+
+      await headline.fill(base.title);
+      await summary.fill(base.summary + " Extra line.");
+      await caption.fill("Updated caption");
+
+      // 2. Collapsible "Changes vs. repo" panel accuracy + zero diff rows mounted while collapsed.
+      const panel = page.locator(".changes");
+      await panel.getByText("Changes vs. repo 2", { exact: true }).waitFor();
+      assert.equal(await panel.locator("li").count(), 0);
+      await panel.locator("summary").click();
+      await panel.locator("li").nth(1).waitFor();
+      assert.deepEqual(await panel.getByRole("heading").allTextContents(), ["Summary", "Section 1 caption"]);
+      const summaryRow = panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Summary", exact: true }) });
+      assert.deepEqual(await summaryRow.locator("p").allTextContents(), [base.summary, base.summary + " Extra line."]);
+      assert.deepEqual(await summaryRow.locator("mark").allTextContents(), ["", " Extra line."]);
+
+      // 3. Per-field Revert restores only the targeted field while keeping other edits intact.
+      await page.getByTitle("Revert Summary", { exact: true }).click();
+      await panel.getByText("Changes vs. repo 1", { exact: true }).waitFor();
+      assert.equal(await summary.inputValue(), base.summary);
+      assert.equal(await caption.inputValue(), "Updated caption");
+      assert.deepEqual(await panel.getByRole("heading").allTextContents(), ["Section 1 caption"]);
+
+      // 4. Cmd/Ctrl+S vs ? shortcuts sheet vs Cmd/Ctrl+K palette precedence & mutual exclusion.
+      const palette = page.locator('dialog[aria-label="Go to or do"]');
+      const sheet = page.locator(".shortcuts");
+      await caption.focus();
+      await page.keyboard.type("?");
+      assert.equal(await sheet.count(), 0);
+      await caption.fill("Updated caption");
+
+      await page.locator("#article h2").first().click();
+      await page.keyboard.press("?");
+      await sheet.waitFor();
+      await page.keyboard.press("Control+s");
+      assert.equal(articlePuts, 0);
+
+      await page.keyboard.press("Control+k");
+      await palette.waitFor();
+      await sheet.waitFor({ state: "detached" });
+      assert.equal(await page.locator("dialog[open]").count(), 1);
+      await page.keyboard.type("?");
+      assert.equal(await sheet.count(), 0);
+      await page.keyboard.press("Control+s");
+      assert.equal(articlePuts, 0);
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "detached" });
+
+      const savedReq = page.waitForRequest(req => req.url().endsWith("/admin/articles/corp") && req.method() === "PUT");
+      await page.keyboard.press(engine === "webkit" ? "Meta+s" : "Control+s");
+      await savedReq;
+      await page.locator(".articles .savebar").waitFor({ state: "detached" });
+      assert.equal(articlePuts, 1);
+
+      // 5. Secret-free JSON snapshot export payload validation.
+      await summary.fill("Unsaved draft excluded from snapshot");
+      await go("Overview");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("button", { name: "Export snapshot", exact: true }).click(),
+      ]);
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const text = Buffer.concat(chunks).toString("utf8");
+      const data = JSON.parse(text);
+      assert.equal(download.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
+      assert.equal(text, JSON.stringify(data, null, 2));
+      assert.deepEqual(Object.keys(data), ["exportedAt", "locks", "content"]);
+      assert.equal(data.content.articles.corp.frames[0].caption, "Updated caption");
+      assert.equal(data.content.articles.corp.summary, base.summary);
+      const cookies = (await page.context().cookies()).map(c => c.value).filter(Boolean);
+      assert.ok(cookies.length > 0, `${engine}/${screen}: expected session cookie`);
+      for (const secret of [env.ADMIN_SECRET, ...cookies, "cookie", "authorization", "passkey", "credential", "token", "expiresAt"]) {
+        assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `${engine}/${screen}: snapshot leaked ${secret}`);
+      }
+      if (screen === "iphone") {
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, `${engine}/iphone overflows`);
+      }
+      await close();
+    }
+  }
+}
+
 const each = check => Promise.all(Object.keys(screens).map(check));
 try {
   await Promise.all([
@@ -585,8 +727,11 @@ try {
     (!part || part === "entrance") && each(entrance).then(() => {
       console.log("The hold, five taps and the shortcut open the way in from every page. Taps, drags and holds elsewhere don't.");
     }),
+    (!part || part === "regressions") && regressions().then(() => {
+      console.log("Muted Chromium and WebKit verified meters, revert, diff panel, shortcut precedence and secret-free snapshots across desktop and mobile.");
+    }),
   ]);
   assert.deepEqual(errors, []);
 } finally {
-  await browser.close();
+  await Promise.all([browser.close(), webkitBrowser?.close()]);
 }

@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import ts from "typescript";
-import { launchChrome } from "../scripts/launch-chrome.mjs";
+import { launchChrome, launchWebKit } from "../scripts/launch-chrome.mjs";
 import { admin, api, authenticator, localWorker, serve } from "../scripts/site-admin-harness.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
@@ -62,15 +62,27 @@ const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 const views = ["overview", "pages", "access", "articles", "games", "rack"];
 const device = (id, label, lastUsedAt = null) => ({ id, label, createdAt: "2026-09-01T12:00:00.000Z", lastUsedAt });
 
-let browser;
-before(async () => { browser = await launchChrome(); });
-after(() => browser?.close());
+let browser, webkitBrowser;
+before(async () => {
+  browser = await launchChrome();
+  webkitBrowser = await launchWebKit();
+});
+after(async () => {
+  await Promise.all([browser?.close(), webkitBrowser?.close()]);
+});
 
 /** Opens the sign-in. `devices` is what the Worker says is registered. */
-async function open(t, options) {
+async function open(t, options, { engine = "chromium" } = {}) {
   const env = localWorker();
   const devices = [device("aaaaaaaa1111", "Desk PC", "2026-12-01T12:00:00.000Z"), device("bbbbbbbb2222", "iPhone", "2026-12-20T12:00:00.000Z"), device("cccccccc3333", "Backup key")];
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", permissions: ["clipboard-read", "clipboard-write"], ...options });
+  const activeBrowser = engine === "webkit" ? webkitBrowser : browser;
+  const contextOptions = {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+    ...(engine === "chromium" ? { permissions: ["clipboard-read", "clipboard-write"] } : {}),
+    ...options,
+  };
+  const context = await activeBrowser.newContext(contextOptions);
   t.after(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -94,8 +106,8 @@ async function open(t, options) {
   };
 }
 
-async function signedIn(t, options) {
-  const opened = await open(t, options);
+async function signedIn(t, options, browserOpts) {
+  const opened = await open(t, options, browserOpts);
   await opened.page.getByLabel("Admin passphrase").fill(opened.env.ADMIN_SECRET);
   await opened.page.getByRole("button", { name: "Sign in" }).click();
   await title(opened.page, "Overview").waitFor();
@@ -865,3 +877,143 @@ test("everything the keyboard reaches shows a ring", async t => {
     }
   }
 });
+
+for (const engine of ["chromium", "webkit"]) {
+  for (const [label, viewportOpts] of [["desktop 1440x900", undefined], ["mobile 390x844", phone]]) {
+    test(`diff, meters, revert, shortcut precedence and secret-free snapshot (${engine}, ${label})`, async t => {
+      const { page, env, devices, palette } = await signedIn(t, viewportOpts, { engine });
+      const mobile = !!viewportOpts;
+      const base = articles.corp;
+
+      // 1. Per-field character-limit meters (normal / >=85% amber / >limit red blocking save).
+      await show(page, "articles");
+      const headline = page.getByLabel("Headline", { exact: true });
+      const headlineMeter = page.locator(".copy").filter({ has: headline }).locator(".meter");
+      const summary = page.getByLabel("Summary", { exact: true });
+      const caption = page.getByLabel("Section 1 caption", { exact: true });
+      const saveBtn = page.getByRole("button", { name: "Save article" });
+
+      let articlePuts = 0;
+      await page.route(api + "/admin/articles/corp", async route => {
+        if (route.request().method() === "PUT") articlePuts++;
+        await route.fallback();
+      });
+
+      await headline.fill("a".repeat(169));
+      await headlineMeter.getByText("169 / 200", { exact: true }).waitFor();
+      assert.equal(await headlineMeter.getAttribute("data-tone"), null);
+      assert.equal(await saveBtn.isEnabled(), true);
+
+      await headline.fill("a".repeat(170));
+      await headlineMeter.getByText("170 / 200", { exact: true }).waitFor();
+      assert.equal(await headlineMeter.getAttribute("data-tone"), "amber");
+      assert.equal(await saveBtn.isEnabled(), true);
+
+      await headline.fill("a".repeat(201));
+      await headlineMeter.getByText("201 / 200", { exact: true }).waitFor();
+      assert.equal(await headlineMeter.getAttribute("data-tone"), "red");
+      assert.equal(await saveBtn.isDisabled(), true);
+      await page.getByRole("alert").getByText("Shorten the field to 200 characters", { exact: true }).waitFor();
+      await page.keyboard.press("Control+s");
+      assert.equal(articlePuts, 0);
+
+      // Restore Headline back to repo default, then edit Summary and Section 1 caption.
+      await headline.fill(base.title);
+      await summary.fill(base.summary + " Extra line.");
+      await caption.fill("Updated caption");
+
+      // 2. Collapsible "Changes vs. repo" panel: collapsed mounts zero rows, expanded shows accurate diff.
+      const panel = page.locator(".changes");
+      await panel.getByText("Changes vs. repo 2", { exact: true }).waitFor();
+      assert.equal(await panel.locator("li").count(), 0);
+
+      await panel.locator("summary").click();
+      await panel.locator("li").nth(1).waitFor();
+      assert.deepEqual(await panel.getByRole("heading").allTextContents(), ["Summary", "Section 1 caption"]);
+      const summaryRow = panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Summary", exact: true }) });
+      assert.deepEqual(await summaryRow.locator("p").allTextContents(), [base.summary, base.summary + " Extra line."]);
+      assert.deepEqual(await summaryRow.locator("mark").allTextContents(), ["", " Extra line."]);
+
+      // Collapsing unmounts diff rows again.
+      await panel.locator("summary").click();
+      assert.equal(await panel.locator("li").count(), 0);
+      await panel.locator("summary").click();
+      await panel.locator("li").nth(1).waitFor();
+
+      // 3. Per-field Revert restores only the targeted field while keeping other edits intact.
+      await page.getByTitle("Revert Summary", { exact: true }).click();
+      await panel.getByText("Changes vs. repo 1", { exact: true }).waitFor();
+      assert.equal(await summary.inputValue(), base.summary);
+      assert.equal(await caption.inputValue(), "Updated caption");
+      assert.deepEqual(await panel.getByRole("heading").allTextContents(), ["Section 1 caption"]);
+
+      // 4. Cmd/Ctrl+S vs ? shortcuts sheet vs Cmd/Ctrl+K palette precedence & mutual exclusion.
+      const sheet = page.locator(".shortcuts");
+      // Typing '?' inside a textarea must NOT open the shortcuts sheet.
+      await caption.focus();
+      await page.keyboard.type("?");
+      assert.equal(await sheet.count(), 0);
+      await caption.fill("Updated caption");
+
+      // Outside a field, '?' opens shortcuts; Cmd/Ctrl+S does not fire while shortcuts is up.
+      await page.locator("#article h2").first().click();
+      await page.keyboard.press("?");
+      await sheet.waitFor();
+      await page.keyboard.press("Control+s");
+      assert.equal(articlePuts, 0);
+
+      // Cmd/Ctrl+K replaces shortcuts with palette (mutual exclusion: only 1 dialog open).
+      await page.keyboard.press("Control+k");
+      await palette.waitFor();
+      await sheet.waitFor({ state: "detached" });
+      assert.equal(await page.locator("dialog[open]").count(), 1);
+      // '?' inside palette input does not open shortcuts; Cmd/Ctrl+S does not save while palette is up.
+      await page.keyboard.type("?");
+      assert.equal(await sheet.count(), 0);
+      await page.keyboard.press("Control+s");
+      assert.equal(articlePuts, 0);
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "detached" });
+
+      // With no dialog open, Cmd/Ctrl+S saves the valid draft once.
+      const savedReq = page.waitForRequest(req => req.url().endsWith("/admin/articles/corp") && req.method() === "PUT");
+      await page.keyboard.press(engine === "webkit" ? "Meta+s" : "Control+s");
+      await savedReq;
+      await page.locator(".articles .savebar").waitFor({ state: "detached" });
+      assert.equal(articlePuts, 1);
+
+      // 5. Secret-free JSON snapshot export payload validation (saved edits included, unsaved draft excluded, zero secrets).
+      await summary.fill("Unsaved draft excluded from snapshot");
+      await show(page, "overview");
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("button", { name: "Export snapshot", exact: true }).click(),
+      ]);
+      const stream = await download.createReadStream();
+      const chunks = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      const text = Buffer.concat(chunks).toString("utf8");
+      const data = JSON.parse(text);
+      assert.equal(download.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
+      assert.equal(text, JSON.stringify(data, null, 2));
+      assert.deepEqual(Object.keys(data), ["exportedAt", "locks", "content"]);
+      assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes"]);
+      assert.deepEqual(Object.keys(data.content), ["updatedAt", "articles", "games", "rack"]);
+      assert.equal(data.content.articles.corp.frames[0].caption, "Updated caption");
+      assert.equal(data.content.articles.corp.summary, base.summary);
+      const cookies = (await page.context().cookies()).map(c => c.value).filter(Boolean);
+      assert.ok(cookies.length > 0, "expected session cookie during sign-in");
+      for (const secret of [
+        env.ADMIN_SECRET,
+        ...cookies,
+        ...devices.flatMap(({ id, label: devLabel }) => [id, devLabel]),
+        "cookie", "authorization", "passkey", "credential", "token", "expiresAt",
+      ]) {
+        assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `snapshot leaked ${secret}`);
+      }
+      if (mobile) {
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, "mobile overflow");
+      }
+    });
+  }
+}
