@@ -872,9 +872,84 @@ test("a refused file says why, writes nothing, and can be picked again", async t
     assert.equal(await dialog.locator("details").count(), 0);
     assert.equal(await dialog.getByRole("button", { name: /^Restore/ }).count(), 0);
   }
-  await pick(page, data);
+  const bytes = Buffer.from(JSON.stringify(data));
+  bytes[bytes.indexOf("Back soon")] = 0xff;
+  await dialog.locator("input[type=file]").setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: bytes });
+  await dialog.getByText(/UTF-8/).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: /^Restore/ }).count(), 0);
+  await pick(page, "\uFEFF" + JSON.stringify(data));
   await dialog.getByText("4 changes to restore").waitFor();
   assert.deepEqual(sent, []);
+});
+
+test("a newer edit to a previewed field needs a new confirmation", async t => {
+  const { page, data } = await withBackup(t);
+  await startImport(page);
+  const dialog = importer(page);
+  await pick(page, data);
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await elsewhere(page, "/admin/articles/corp", { ...articles.corp, summary: "Edited after preview" });
+  const sent = writes(page);
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByRole("button", { name: /^(Restore 4 changes|Done)$/, disabled: false }).waitFor();
+  assert.equal(sent.length, 0);
+  await dialog.getByText("Edited after preview").waitFor();
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Done" }).waitFor();
+  assert.equal(sent.length, 4);
+});
+
+test("an active restore keeps its dialog through Escape, backdrop and shortcuts", async t => {
+  const { page, data } = await withBackup(t);
+  await startImport(page);
+  const dialog = importer(page);
+  await pick(page, data);
+  const pending = Promise.withResolvers();
+  await page.route(api + "/admin/articles/corp", async route => {
+    await pending.promise;
+    await route.fallback();
+  });
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  const writing = page.waitForRequest(api + "/admin/articles/corp");
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await writing;
+  try {
+    await page.keyboard.press("Escape");
+    await page.mouse.click(1, 1);
+    for (const key of ["?", "Control+s", "Control+k"]) {
+      await page.keyboard.press(key);
+      assert.ok(await dialog.isVisible(), key);
+    }
+    await show(page, "pages");
+    assert.ok(await dialog.isVisible(), "navigation");
+  } finally {
+    pending.resolve();
+  }
+  await dialog.getByRole("button", { name: "Done" }).click();
+});
+
+test("a restore and a refresh update an empty Pages search without losing its filter", async t => {
+  const { page, data } = await withBackup(t);
+  await show(page, "pages");
+  await page.getByLabel("Find a page").fill("about");
+  const finder = page.locator(".finder");
+  await finder.getByRole("button", { name: /^Locked/ }).click();
+  const count = finder.getByRole("status");
+  assert.equal(await count.innerText(), "0 of 15");
+  await startImport(page);
+  await pick(page, data);
+  const dialog = importer(page);
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  assert.equal(await count.innerText(), "1 of 15");
+  assert.ok(await page.getByRole("switch", { name: "Lock About" }).isChecked());
+  await elsewhere(page, "/admin/locks", { routes: { about: { locked: false } } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.equal(await count.innerText(), "0 of 15");
+  await page.getByText("No locked page matches “about”.").waitFor();
 });
 
 test("a change that the Worker refuses is named, the rest are restored, and it can be tried again", async t => {
