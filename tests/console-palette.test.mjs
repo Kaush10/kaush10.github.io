@@ -225,13 +225,13 @@ test("the palette finds locked pages and passkeys, and a jump beats a filter tha
   await page.keyboard.press("Control+k");
   await page.keyboard.type("locked");
   assert.deepEqual(await options("Go to").locator("> span:first-of-type").allInnerTexts(), ["World", "Cyberworlds", "Fuh You Dev Tycoon"]);
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("zzz");
   await palette.getByText("Nothing matches “zzz”.").waitFor();
   assert.equal(await palette.getByRole("status").innerText(), "0 found");
   await page.keyboard.press("Enter");
   assert.equal(await palette.isVisible(), true);
-  await page.keyboard.press("Control+a");
+  await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("unlock cyber");
   assert.equal(await options("Do").first().locator("span").first().innerText(), "Make Cyberworlds public");
   await page.keyboard.press("Escape");
@@ -571,6 +571,170 @@ test("signing out from the palette asks again only when it would drop a draft", 
   await clean.getByLabel("Admin passphrase").waitFor();
 });
 
+test("each article field counts against its limit, warns near it and turns red past it", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  const field = page.getByLabel("Headline", { exact: true });
+  const meter = page.locator(".copy").filter({ has: field }).locator(".meter");
+  for (const [length, color] of [[169, "rgb(125, 125, 125)"], [170, "rgb(245, 165, 36)"], [200, "rgb(245, 165, 36)"], [201, "rgb(255, 99, 105)"]]) {
+    await field.fill("x".repeat(length));
+    await meter.getByText(`${length} / 200`, { exact: true }).waitFor();
+    assert.equal(await meter.evaluate(el => getComputedStyle(el).color), color, String(length));
+  }
+  const limits = await page.locator(".copy").evaluateAll(all => Object.fromEntries(all.map(el =>
+    [el.querySelector("textarea").ariaLabel, el.querySelector(".meter").textContent.split(" / ")[1]])));
+  assert.deepEqual(["Summary", "Lead", "Section 1 caption", "Section 1 heading", "Section 1 paragraph 1", "Closing heading", "Closing paragraph 1"]
+    .map(label => limits[label]), ["1500", "5000", "1000", "300", "5000", "300", "5000"]);
+});
+
+test("the changes panel shows what differs, and a revert takes back one field and keeps the rest", async t => {
+  const { page, env } = await signedIn(t);
+  await show(page, "articles");
+  const base = articles.corp;
+  const panel = page.locator(".changes");
+  const row = name => panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const summary = page.getByLabel("Summary", { exact: true });
+  const caption = page.getByLabel("Section 1 caption", { exact: true });
+  const revert = name => page.getByTitle("Revert " + name, { exact: true });
+  assert.equal(await panel.count(), 0);
+  await summary.fill(base.summary + " And more.");
+  await caption.fill("Another caption");
+  await panel.getByText("Changes vs. repo 2", { exact: true }).click();
+  assert.deepEqual(await panel.getByRole("heading").allTextContents(), ["Summary", "Section 1 caption"]);
+  assert.deepEqual(await row("Summary").locator("p").allTextContents(), [base.summary, base.summary + " And more."]);
+  assert.deepEqual(await row("Summary").locator("mark").allTextContents(), ["", " And more."]);
+
+  await revert("Summary").focus();
+  await page.keyboard.press("Enter");
+  await panel.getByText("Changes vs. repo 1", { exact: true }).waitFor();
+  assert.equal(await summary.inputValue(), base.summary);
+  assert.equal(await focused(page), "Summary");
+  assert.equal(await caption.inputValue(), "Another caption");
+  assert.equal(await revert("Summary").count(), 0);
+  await page.keyboard.press("Control+s");
+  await page.locator(".articles .savebar").waitFor({ state: "detached" });
+  const { value } = await env.SITE_CONTENT.get("articles/corp", { type: "json" });
+  assert.deepEqual(value, { ...base, frames: base.frames.map((frame, i) => i ? frame : { ...frame, caption: "Another caption" }) });
+
+  // A revert is only a draft: discarding it brings the live text back.
+  await revert("Section 1 caption").click();
+  assert.equal(await caption.inputValue(), base.frames[0].caption);
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Confirm discard" }).click();
+  await page.locator(".articles .savebar").waitFor({ state: "detached" });
+  assert.equal(await caption.inputValue(), "Another caption");
+});
+
+test("an override with a paragraph the repository doesn't have opens, and shows it as added", async t => {
+  const { page } = await signedIn(t);
+  const { closing } = articles.corp;
+  await elsewhere(page, "/admin/articles/corp", { ...articles.corp, closing: { ...closing, paragraphs: [...closing.paragraphs, "One more."] } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  await show(page, "articles");
+  await page.getByText("Changes vs. repo 1", { exact: true }).click();
+  assert.deepEqual(await page.locator(".changes li p").allTextContents(), ["Empty", "One more."]);
+  assert.equal(await page.getByTitle(/^Revert /).count(), 0);
+});
+
+test("the save shortcut sends a valid draft once, and nothing while a dialog is up", async t => {
+  const { page, palette } = await signedIn(t);
+  await show(page, "articles");
+  let sent = 0;
+  const release = Promise.withResolvers();
+  await page.route(api + "/admin/articles/corp", async route => {
+    if (route.request().method() === "PUT") { sent++; await release.promise; }
+    await route.fallback();
+  });
+  const summary = page.getByLabel("Summary", { exact: true });
+  const sheet = page.locator(".shortcuts");
+  await summary.fill(" ");
+  await page.keyboard.press("Control+s");
+  await summary.fill("Ready");
+  await page.keyboard.press("Control+k");
+  await palette.waitFor();
+  await page.keyboard.press("Control+s");
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Discard" }).focus();
+  await page.keyboard.press("?");
+  await sheet.waitFor();
+  await page.keyboard.press("Control+s");
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  assert.equal(sent, 0);
+  const started = page.waitForRequest(request => request.method() === "PUT");
+  await page.keyboard.press("Meta+s");
+  await started;
+  await page.keyboard.press("Meta+s");
+  release.resolve();
+  await said(page, "Saved. Live within a minute.");
+  assert.equal(sent, 1);
+});
+
+test("the shortcuts sheet opens from ? and the palette, never from a field, and gives the focus back", async t => {
+  const { page, palette } = await signedIn(t);
+  const sheet = page.locator(".shortcuts");
+  await page.getByRole("link", { name: "Manage pages" }).focus();
+  await page.keyboard.press("?");
+  await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
+  assert.match(await sheet.locator("dl").textContent(),
+    /^Command palette(⌘|Ctrl )KSave active editor(⌘|Ctrl )SKeyboard shortcuts\?Close dialogEsc$/);
+  await page.keyboard.press("Escape");
+  await sheet.waitFor({ state: "detached" });
+  assert.equal(await focused(page), "Manage pages");
+
+  await page.keyboard.press("Control+k");
+  await palette.waitFor();
+  await page.keyboard.type("shortcuts?");
+  assert.equal(await sheet.count(), 0);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Enter");
+  await sheet.waitFor();
+  // The palette takes its place, and only one of them is ever up.
+  await page.keyboard.press("Control+k");
+  await palette.waitFor();
+  await sheet.waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "detached" });
+  assert.equal(await focused(page), "Manage pages");
+
+  await page.getByLabel("Filter pages").focus();
+  await page.keyboard.type("a?");
+  assert.equal(await page.getByLabel("Filter pages").inputValue(), "a?");
+  assert.equal(await sheet.count(), 0);
+});
+
+test("a snapshot holds the saved locks and content, and nothing about passkeys or the session", async t => {
+  const { page, env, devices } = await signedIn(t);
+  await show(page, "pages");
+  await page.getByRole("switch", { name: "Lock About" }).click();
+  await said(page, "About is locked.");
+  await show(page, "articles");
+  await page.getByLabel("Summary", { exact: true }).fill("Saved");
+  await page.keyboard.press("Control+s");
+  await page.locator(".articles .savebar").waitFor({ state: "detached" });
+  await page.getByLabel("Summary", { exact: true }).fill("Only a draft");
+  await show(page, "overview");
+  const exports = [() => page.getByRole("button", { name: "Export snapshot" }).click(), () => command(page, "backup json")];
+  for (const start of exports) {
+    const [file] = await Promise.all([page.waitForEvent("download"), start()]);
+    const text = readFileSync(await file.path(), "utf8");
+    const data = JSON.parse(text);
+    assert.equal(file.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
+    assert.equal(text, JSON.stringify(data, null, 2));
+    assert.deepEqual(Object.keys(data), ["exportedAt", "locks", "content"]);
+    assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes"]);
+    assert.deepEqual(Object.keys(data.content), ["updatedAt", "articles", "games", "rack"]);
+    assert.equal(data.locks.routes.about.locked, true);
+    assert.deepEqual(data.content.articles, { corp: { ...articles.corp, summary: "Saved" } });
+    assert.ok(data.content.games.length);
+    assert.deepEqual(data.content.rack, { pinned: [], hidden: [], order: [] });
+    for (const secret of [env.ADMIN_SECRET, ...devices.flatMap(({ id, label }) => [id, label]), "passkey", "credential", "token", "expiresAt"])
+      assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), "holds " + secret);
+  }
+});
+
 test("each filter narrows at once, counts what is left, and clears back into its field", async t => {
   const { page } = await signedIn(t);
   const cases = [
@@ -640,6 +804,11 @@ test("nothing on a phone overflows or is too small for a finger", { timeout: 600
     await show(page, view);
     await fits(view);
   }
+  await show(page, "articles");
+  await page.getByLabel("Lead", { exact: true }).fill("x".repeat(4400));
+  await page.getByLabel("Section 1 caption", { exact: true }).fill("Edited");
+  await page.locator(".changes summary").tap();
+  await fits("an edited article");
   for (const [view, label] of [["overview", "Filter pages"], ["access", "Find a passkey"], ["rack", "Find a playlist"]]) {
     await show(page, view);
     const field = page.getByLabel(label);
@@ -655,6 +824,14 @@ test("nothing on a phone overflows or is too small for a finger", { timeout: 600
   await fits("palette");
   await palette.getByRole("button", { name: "Close" }).tap();
   await palette.waitFor({ state: "detached" });
+
+  await page.getByRole("button", { name: "Go to or do" }).tap();
+  await palette.getByRole("combobox").fill("shortcuts");
+  await palette.getByRole("option").tap();
+  await page.locator(".shortcuts").waitFor();
+  await fits("shortcuts");
+  await page.locator(".shortcuts").getByRole("button", { name: "Close" }).tap();
+  await page.locator(".shortcuts").waitFor({ state: "detached" });
 
   const drawer = page.getByRole("navigation", { name: "Console" });
   await page.getByRole("button", { name: "Menu" }).tap();
