@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useOptimistic, useState } from "react";
 import { Icon } from "@/components/console/icons";
 import { Button, Card, Count, Search } from "@/components/console/ui";
 import { fetchPublicPlaylists, type Playlist, type Rack } from "@/lib/world-data";
@@ -11,6 +11,7 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [notice, setNotice] = useState("Loading playlists from Spotify…");
   const [draft, update] = useState<Rack>();
+  const [saving, setSaving] = useOptimistic(false);
   const rack = draft ?? initial;
   const [query, setQuery] = useState("");
 
@@ -24,6 +25,7 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
   const byId = new Map(playlists.map(p => [p.id, p]));
   const order = [...new Set([...rack.order, ...byId.keys()])].filter(id => byId.has(id));
   const dirty = JSON.stringify(rack) !== JSON.stringify(initial);
+  if (draft && !dirty && !saving) update(undefined);
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();
   const found = order.filter(id => byId.get(id)!.name.toLowerCase().includes(text));
@@ -39,7 +41,9 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
 
   async function save() {
     const next = { order, hidden: order.filter(id => rack.hidden.includes(id)), pinned: order.filter(id => rack.pinned.includes(id)) };
-    if (!await actions.save("playlists", next, content => ({ ...content, playlistsConfig: next }))) return;
+    setSaving(true);
+    const ok = await actions.save("playlists", next, content => ({ ...content, playlistsConfig: next }));
+    if (!ok) return;
     // What was changed while it saved is a draft of its own.
     update(current => current === draft ? undefined : current);
   }
@@ -62,6 +66,6 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
         </li>;
       })}</ul>}
     </Card>
-    {dirty && <SaveBar verb="Save rack" discard={() => update(undefined)} save={save} />}
+    {dirty && <SaveBar verb="Save rack" discard={() => update(undefined)} save={save} saving={saving} />}
   </>;
 }

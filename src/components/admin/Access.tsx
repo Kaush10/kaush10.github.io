@@ -21,6 +21,7 @@ export function Access({ session: { auth, devices }, actions: { run, update, sig
 
   const change = (id: string, name?: string) => run(async () => {
     const { passkeys } = await send("/admin/passkeys/" + id, { label: name }, name === undefined ? "DELETE" : "PATCH");
+    if (name === undefined && location.hash === "#access/" + id) location.replace("#access");
     // Its own session went with it.
     if (name === undefined && id === auth.credentialId) signOut();
     else update(() => ({ devices: passkeys }));

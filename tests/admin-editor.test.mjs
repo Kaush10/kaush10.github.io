@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
+import { articles } from "../src/content/article-copy.mjs";
 import { lockedByDefault, routeDefaults } from "../src/content/locks.mjs";
+import { valid } from "../workers/site-admin/src/content.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
 
@@ -44,6 +46,21 @@ function client(env, jar, origin) {
   const { watchAccess } = load("components/auth/PasskeyLockGate.tsx");
   return { api, watchAccess, stored, requests, document };
 }
+
+test("every repository article is valid unchanged, edited and reset", async () => {
+  const env = memoryEnv();
+  const { api } = client(env, {}, admin);
+  await api.signIn(env.ADMIN_SECRET);
+  for (const [slug, base] of Object.entries(articles)) {
+    const key = "articles/" + slug;
+    assert.ok(valid(key, base), slug);
+    for (const copy of [base, { ...base, summary: "Edited summary" }, null]) {
+      await api.send("/admin/" + key, copy, "PUT");
+      const content = await api.request("/admin/content");
+      assert.deepEqual(content.articles[slug], copy ?? undefined, slug);
+    }
+  }
+});
 
 test("recovery removes old credentials and sends the passphrase only for the exchange", async () => {
   const env = memoryEnv();

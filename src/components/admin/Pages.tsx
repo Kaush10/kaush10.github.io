@@ -60,7 +60,7 @@ export function Pages({ routes, place, target }: { routes: Routes; place: Place;
 
   return <>
     <div className="finder">
-      <Search ref={search} label="Find a page" value={target ? "" : query} onChange={query => narrow(filter, query)} />
+      <Search ref={search} label="Find a page" value={target ? "" : query} onChange={query => narrow(target ? "All" : filter, query)} />
       <Choices label="Filter">{names.map(name => <Choice key={name} pressed={(target ? "All" : filter) === name} onClick={() => narrow(name, target ? "" : query)}>
         {name}<small>{count(filters[name])}</small>
       </Choice>)}</Choices>

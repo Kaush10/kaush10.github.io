@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { Badge, Button, Card, ConfirmButton, Count, Field, Input, Search, Select, Status, Textarea } from "@/components/console/ui";
 import { request } from "@/lib/site-auth";
@@ -23,7 +23,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   const [selected, select] = useState(games[0].id);
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState<string>();
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useOptimistic(false);
   const drafts = useRef(new Map<string, string>());
   const editor = useRef<HTMLElement>(null);
   const game = games.find(g => g.id === selected) ?? games[0];
@@ -33,6 +33,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   const problem = missing ? "Fill every featured slot" : duplicate ? "Use a different mark for each game"
     : incomplete && `Complete all fields for ${incomplete.title || "the new game"}`;
   const dirty = JSON.stringify(games) !== JSON.stringify(saved);
+  if (draft && !dirty && !saving) update(undefined);
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();
   const found = games.filter(g => `${g.title} ${g.platform} ${g.status}`.toLowerCase().includes(text));
@@ -95,7 +96,6 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
     const next = games.map((g, order) => ({ ...g, order }));
     setSaving(true);
     const ok = await actions.save("games", next, content => ({ ...content, games: next }));
-    setSaving(false);
     if (!ok) return;
     // What was typed while it saved is a draft of its own.
     update(current => current === draft ? undefined : current);
@@ -152,6 +152,6 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
         </div>)}
       </Card>
     </div>
-    {dirty && <SaveBar verb="Save games" problem={problem} discard={() => update(undefined)} save={save} />}
+    {dirty && <SaveBar verb="Save games" problem={problem} discard={() => update(undefined)} save={save} saving={saving} />}
   </>;
 }

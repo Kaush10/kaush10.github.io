@@ -33,7 +33,7 @@ type View = keyof typeof views;
 export type Session = { auth: SessionInfo; content: WorldContent; devices: Device[]; locks: RouteLocks };
 export type Actions = {
   /** Reports what the task returns, or why it failed. Resolves to whether it worked. */
-  run(task: () => Promise<string>): Promise<boolean>;
+  run(task: () => Promise<string | void>, source?: "worker" | "local"): Promise<boolean>;
   update(patch: (current: Session) => Partial<Session>): void;
   /** Saves one content record. `null` goes back to the copy in the repository. */
   save(key: string, data: unknown, apply: (content: WorldContent) => WorldContent): Promise<boolean>;
@@ -54,7 +54,7 @@ const visit = (hash: string) => { location.hash = hash; };
 /** `#pages/fuhdev` is a workspace, and something in it to point at. */
 function useHash(): [View, string | undefined] {
   const [view, target] = useSyncExternalStore(subscribe, () => location.hash.slice(1), () => "").split("/");
-  return [view in views ? view as View : "overview", target];
+  return [Object.hasOwn(views, view) ? view as View : "overview", target];
 }
 
 function merge(routes: Record<string, Lock>, changes: LockChanges) {
@@ -75,6 +75,27 @@ async function load(auth: SessionInfo): Promise<Session> {
     request("/admin/content"), request("/admin/passkeys"), readAdminLocks(),
   ]);
   return { auth, content, devices: passkeys, locks };
+}
+
+/** Apply each record only if it hasn't been written since this read started. */
+function refreshed(before: Session, current: Session, fresh: Session): Partial<Session> {
+  const { content } = current;
+  const copies = { ...fresh.content.articles };
+  for (const slug of Object.keys({ ...before.content.articles, ...content.articles })) {
+    if (content.articles[slug] === before.content.articles[slug]) continue;
+    if (content.articles[slug]) copies[slug] = content.articles[slug];
+    else delete copies[slug];
+  }
+  return {
+    devices: current.devices === before.devices ? fresh.devices : current.devices,
+    locks: current.locks === before.locks ? fresh.locks : current.locks,
+    content: {
+      updatedAt: content === before.content ? fresh.content.updatedAt : content.updatedAt,
+      games: content.games === before.content.games ? fresh.content.games : content.games,
+      playlistsConfig: content.playlistsConfig === before.content.playlistsConfig ? fresh.content.playlistsConfig : content.playlistsConfig,
+      articles: copies,
+    },
+  };
 }
 
 async function resume(): Promise<Session | AuthState> {
@@ -123,21 +144,23 @@ export function Studio() {
     setToast(undefined);
   }
 
-  async function run(task: () => Promise<string>) {
+  async function run(task: () => Promise<string | void>, source = "worker") {
     try {
-      setToast({ text: await task(), failed: false });
-      setHealth(current => current.online ? current : { online: true });
+      const text = await task();
+      if (!text) return false;
+      setToast({ text, failed: false });
+      if (source === "worker") setHealth(current => current.online ? current : { online: true });
       return true;
     } catch (error) {
       if (error instanceof SignedOut) signOut();
-      if (unreachable(error)) setHealth({ online: false });
+      if (source === "worker" && unreachable(error)) setHealth({ online: false });
       setToast({ text: explain(error), failed: true });
       return false;
     }
   }
 
   function update(patch: (current: Session) => Partial<Session>) {
-    setSession(current => current && { ...current, ...patch(current) });
+    setSession(current => current && current.auth === session?.auth ? { ...current, ...patch(current) } : current);
   }
 
   const actions: Actions = {
@@ -193,7 +216,7 @@ function Console({ session, actions, health, check }: { session: Session; action
   const mark = (id: View) => (dirty: boolean) => setDrafts(current => ({ ...current, [id]: dirty }));
   // The article stays picked while another workspace is up.
   const [article, pickArticle] = useState(Object.keys(articles)[0]);
-  if (view === "articles" && target && target in articles && target !== article) pickArticle(target);
+  if (view === "articles" && target && Object.hasOwn(articles, target) && target !== article) pickArticle(target);
   const page = view === "pages" && Object.keys(routes).some(route => routeKey(route) === target) ? target : undefined;
 
   const place: Place = (changes, message) => new Promise(done => startTransition(async () => {
@@ -216,17 +239,23 @@ function Console({ session, actions, health, check }: { session: Session; action
   }
 
   /** Reads everything again. A workspace with a draft keeps it, and so does anything that changed while this was out. */
+  const latestRefresh = useRef(0);
   const refresh = () => actions.run(async () => {
-    const fresh = await load(auth);
-    actions.update(current => current === session ? fresh : {});
+    const attempt = ++latestRefresh.current;
+    const fresh = await load(auth).catch(error => {
+      if (attempt === latestRefresh.current) throw error;
+    });
+    if (!fresh || attempt !== latestRefresh.current) return;
+    actions.update(current => refreshed(session, current, fresh));
     return "Console data refreshed.";
   });
 
   const copyDiagnostics = () => actions.run(async () => {
     const text = diagnostics(session, health, view, Object.keys(drafts).filter(id => drafts[id as View]));
-    await navigator.clipboard.writeText(text).catch(() => { throw new Error("The browser didn’t allow the copy."); });
+    try { await navigator.clipboard.writeText(text); }
+    catch { throw new Error("The browser didn’t allow the copy."); }
     return "Diagnostics copied.";
-  });
+  }, "local");
 
   const leave = () => actions.run(async () => {
     await logout();
@@ -250,8 +279,9 @@ function Console({ session, actions, health, check }: { session: Session; action
     { group: "Open", icon: "out", label: "Open kslop", hint: "/kslop/", words: "games storefront", run: () => { window.open("https://kaushrajesh.com/kslop/", "_blank", "noopener"); } },
     { group: "Open", icon: "out", label: "Open build history", hint: "GitHub", words: "publish deploy actions", run: () => { window.open(runs, "_blank", "noopener"); } },
     ...pageCommands(routes, go, place),
-    ...devices.map(({ id, label }): Command => ({ group: "Go to", icon: "key", label, hint: "Passkey", quiet: true,
-      words: `passkey access device ${id === auth.credentialId ? "this session" : ""}`, run: () => go("access/" + id) })),
+    ...devices.map(({ id, label }): Command => ({ group: "Go to", icon: "key", label, quiet: true,
+      hint: devices.some(other => other.id !== id && other.label === label) ? "Passkey " + id.slice(0, 8) : "Passkey",
+      words: `passkey access device ${id.slice(0, 8)} ${id === auth.credentialId ? "this session" : ""}`, run: () => go("access/" + id) })),
   ];
 
   const ping = useEffectEvent(async () => {
@@ -273,11 +303,12 @@ function Console({ session, actions, health, check }: { session: Session; action
     return () => events.abort();
   }, []);
 
+  useLayoutEffect(() => { palette.current?.close(); }, [view, target]);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     // Nothing has the focus, or what had it left with its workspace, so the new one's title takes it.
     const held = document.activeElement;
-    if (held === document.body || !held?.checkVisibility()) document.querySelector<HTMLElement>(".pane:not([hidden]) h1")!.focus();
+    if (held === document.body || !held?.getClientRects().length) document.querySelector<HTMLElement>(".pane:not([hidden]) h1")!.focus();
   }, [view]);
   useEffect(() => { reveal(view, target); }, [view, target]);
 
