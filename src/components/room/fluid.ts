@@ -12,6 +12,7 @@ export type Anchor = "start" | "end";
 
 type Body = {
   el: HTMLElement;
+  parent: HTMLElement | null;
   /** Which edge the body hangs from: "start" = its left edge, "end" = its right. */
   anchor: Anchor;
   weight: number;
@@ -34,6 +35,9 @@ const SCROLL_WAKE_GAIN = 0.35;
 const MAX_SCROLL_DRAG = 30;
 
 const bodies = new Set<Body>();
+const byParent = new Map<Element, Body>();
+let observer: IntersectionObserver | null = null;
+let visibleCount = 0;
 
 const field = {
   scrollY: 0,
@@ -78,9 +82,24 @@ function drift(s: number, p: number[], offset: number, a: number, b: number, c: 
   );
 }
 
-function tick(now: number) {
-  if (document.hidden) {
+function syncLoop() {
+  if (visibleCount > 0 && !document.hidden) {
+    if (!field.frame) {
+      field.lastT = 0;
+      field.scrollY = window.scrollY;
+      field.frame = requestAnimationFrame(tick);
+    }
+  } else if (field.frame) {
+    cancelAnimationFrame(field.frame);
     field.frame = 0;
+    field.lastT = 0;
+  }
+}
+
+function tick(now: number) {
+  if (document.hidden || visibleCount === 0) {
+    field.frame = 0;
+    field.lastT = 0;
     return;
   }
 
@@ -96,24 +115,19 @@ function tick(now: number) {
   field.pointerVX *= decay;
   field.pointerVY *= decay;
 
-  const viewport = window.innerHeight;
   const s = now / 1000;
 
-  // Read every anchor's layout first, then write every transform, so the
+  // Read every visible anchor's layout first, then write every transform, so the
   // browser never has to lay the page out more than once per frame.
   for (const body of bodies) {
-    const parent = body.el.parentElement;
-    if (!parent) {
-      body.visible = false;
-      continue;
-    }
-    const rect = parent.getBoundingClientRect();
+    if (!body.visible || !body.parent) continue;
+    const rect = body.parent.getBoundingClientRect();
     body.cx = rect.left + rect.width / 2;
     body.cy = rect.top + rect.height / 2;
-    body.visible = rect.bottom > -200 && rect.top < viewport + 200;
   }
 
   for (const body of bodies) {
+    if (!body.visible) continue;
     const { weight, phases } = body;
     const m = weight;
 
@@ -156,35 +170,40 @@ function tick(now: number) {
 }
 
 function onVisibilityChange() {
-  if (document.hidden) {
-    cancelAnimationFrame(field.frame);
-    field.frame = 0;
-    field.lastT = 0;
-    field.pointerActive = false;
-  } else if (bodies.size > 0 && !field.frame) {
-    field.lastT = 0;
-    field.scrollY = window.scrollY;
-    field.frame = requestAnimationFrame(tick);
-  }
+  if (document.hidden) field.pointerActive = false;
+  syncLoop();
 }
 
 function start() {
   field.scrollY = window.scrollY;
   field.lastT = 0;
+  observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        const body = byParent.get(entry.target);
+        if (!body || body.visible === entry.isIntersecting) continue;
+        body.visible = entry.isIntersecting;
+        visibleCount += body.visible ? 1 : -1;
+      }
+      syncLoop();
+    },
+    { rootMargin: "200px 0px" },
+  );
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("pointerup", onPointerUp, { passive: true });
   window.addEventListener("pointercancel", onPointerGone, { passive: true });
   document.documentElement.addEventListener("pointerleave", onPointerGone);
   document.addEventListener("visibilitychange", onVisibilityChange);
-  if (!document.hidden) {
-    field.frame = requestAnimationFrame(tick);
-  }
 }
 
 function stop() {
   cancelAnimationFrame(field.frame);
   field.frame = 0;
   field.lastT = 0;
+  observer?.disconnect();
+  observer = null;
+  byParent.clear();
+  visibleCount = 0;
   window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("pointerup", onPointerUp);
   window.removeEventListener("pointercancel", onPointerGone);
@@ -202,8 +221,10 @@ const WEIGHTS = [1, 0.74, 1.3, 0.88, 1.16, 0.95, 1.22, 0.82, 1.08];
 
 /** Adds an element to the fluid. Returns a function that removes it. */
 export function float(el: HTMLElement, index: number, anchor: Anchor) {
+  const parent = el.parentElement;
   const body: Body = {
     el,
+    parent,
     anchor,
     weight: WEIGHTS[index % WEIGHTS.length],
     phases: phasesFor(index + 1),
@@ -214,14 +235,24 @@ export function float(el: HTMLElement, index: number, anchor: Anchor) {
     r: 0,
     cx: 0,
     cy: 0,
-    visible: true,
+    visible: false,
   };
   if (bodies.size === 0) start();
   bodies.add(body);
+  if (parent && observer) {
+    byParent.set(parent, body);
+    observer.observe(parent);
+  }
 
   return () => {
+    if (body.visible) visibleCount--;
+    if (body.parent) {
+      observer?.unobserve(body.parent);
+      byParent.delete(body.parent);
+    }
     bodies.delete(body);
     el.style.transform = "";
     if (bodies.size === 0) stop();
+    else syncLoop();
   };
 }

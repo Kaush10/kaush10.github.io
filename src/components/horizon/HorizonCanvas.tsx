@@ -37,129 +37,146 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
 
   useEffect(() => {
     const canvas = canvasRef.current!;
-    const attrs: WebGLContextAttributes = {
-      antialias: false,
-      alpha: false,
-      depth: false,
-      stencil: false,
-      powerPreference: "high-performance",
-    };
-    const gl = canvas.getContext("webgl2", attrs) ?? canvas.getContext("webgl", attrs);
-    const program = gl && buildProgram(gl);
-    if (!gl || !program) return;
-    gl.useProgram(program);
-
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const position = gl.getAttribLocation(program, "position");
-    gl.enableVertexAttribArray(position);
-    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-    const lut = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, lut);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, LUT_WIDTH, LUT_ROWS, 0, gl.RGBA, gl.UNSIGNED_BYTE, bakeLut());
-
-    const loc = (name: string) => gl.getUniformLocation(program, name);
-    const u = {
-      resolution: loc("uResolution"),
-      frameWidth: loc("uFrameWidth"),
-      time: loc("uTime"),
-      pointer: loc("uPointer"),
-      limb: loc("uLimb"),
-      rimY: loc("uRimY"),
-      curvature: loc("uCurvature"),
-      plumeCenter: loc("uPlumeCenter"),
-      plumeEdge: loc("uPlumeEdge"),
-      coreLoss: loc("uCoreLoss"),
-      palette: loc("uPalette"),
-    };
-    gl.uniform1i(loc("uLut"), 0);
-    gl.uniform1f(loc("uAlive"), reduceMotion ? 0 : 1);
-
-    /** Seconds the light has been moving. It stops with the loop, so a hidden tab comes back to the frame it left. */
-    let clock = 0;
-    const draw = () => {
-      const pose = poseAt(progress.get());
-      gl.uniform1f(u.limb, limbSign(pose.limb));
-      gl.uniform1f(u.rimY, pose.rimY);
-      gl.uniform1f(u.curvature, pose.curvature);
-      gl.uniform1f(u.plumeCenter, pose.plumeCenter);
-      gl.uniform1f(u.plumeEdge, pose.plumeEdge);
-      gl.uniform1f(u.coreLoss, pose.coreLoss);
-      gl.uniform1f(u.palette, pose.palette);
-      gl.uniform1f(u.time, clock);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-
-    // Resizing clears the canvas, so repaint in the same frame.
-    const observer = new ResizeObserver(() => {
-      const { clientWidth: w, clientHeight: h } = canvas;
-      const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.uniform2f(u.resolution, canvas.width, canvas.height);
-      gl.uniform1f(u.frameWidth, frameWidth(w / h));
-      draw();
-      setLive(true);
-    });
-    observer.observe(canvas);
-
-    const controller = new AbortController();
-    const { signal } = controller;
-    let frame = 0;
-    if (reduceMotion) {
-      // No motion of its own: a frame only when the scroll moves.
-      const unsubscribe = progress.on("change", draw);
-      signal.addEventListener("abort", unsubscribe);
-    } else {
-      const pointer = { x: 0, y: 0, toX: 0, toY: 0 };
-      let last = 0;
-      let eclipsed = false;
-      const loop = (now: number) => {
-        frame = requestAnimationFrame(loop);
-        clock += (now - last) / 1000;
-        last = now;
-        pointer.x += (pointer.toX - pointer.x) * 0.04;
-        pointer.y += (pointer.toY - pointer.y) * 0.04;
-        gl.uniform2f(u.pointer, pointer.x, pointer.y);
-        // Nothing is lit during the eclipse, so one dark frame is enough.
-        const p = progress.get();
-        const wasEclipsed = eclipsed;
-        eclipsed = p > ECLIPSE.start && p < ECLIPSE.end;
-        if (!eclipsed || !wasEclipsed) draw();
+    let dispose: (() => void) | undefined;
+    // Let CssLight and the heading paint first before synchronous WebGL context/shader compilation.
+    const boot = requestAnimationFrame(() => {
+      const attrs: WebGLContextAttributes = {
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        powerPreference: "high-performance",
       };
-      const run = () => {
+      const gl = canvas.getContext("webgl2", attrs) ?? canvas.getContext("webgl", attrs);
+      const program = gl && buildProgram(gl);
+      if (!gl || !program) return;
+      gl.useProgram(program);
+
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const position = gl.getAttribLocation(program, "position");
+      gl.enableVertexAttribArray(position);
+      gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
+      const lut = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, lut);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, LUT_WIDTH, LUT_ROWS, 0, gl.RGBA, gl.UNSIGNED_BYTE, bakeLut());
+
+      const loc = (name: string) => gl.getUniformLocation(program, name);
+      const u = {
+        resolution: loc("uResolution"),
+        frameWidth: loc("uFrameWidth"),
+        time: loc("uTime"),
+        pointer: loc("uPointer"),
+        limb: loc("uLimb"),
+        rimY: loc("uRimY"),
+        curvature: loc("uCurvature"),
+        plumeCenter: loc("uPlumeCenter"),
+        plumeEdge: loc("uPlumeEdge"),
+        coreLoss: loc("uCoreLoss"),
+        palette: loc("uPalette"),
+      };
+      gl.uniform1i(loc("uLut"), 0);
+      gl.uniform1f(loc("uAlive"), reduceMotion ? 0 : 1);
+
+      /** Seconds the light has been moving. It stops with the loop, so a hidden tab comes back to the frame it left. */
+      let clock = 0;
+      const draw = () => {
+        const pose = poseAt(progress.get());
+        gl.uniform1f(u.limb, limbSign(pose.limb));
+        gl.uniform1f(u.rimY, pose.rimY);
+        gl.uniform1f(u.curvature, pose.curvature);
+        gl.uniform1f(u.plumeCenter, pose.plumeCenter);
+        gl.uniform1f(u.plumeEdge, pose.plumeEdge);
+        gl.uniform1f(u.coreLoss, pose.coreLoss);
+        gl.uniform1f(u.palette, pose.palette);
+        gl.uniform1f(u.time, clock);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+
+      // Resizing clears the canvas, so repaint in the same frame.
+      const observer = new ResizeObserver(() => {
+        const { clientWidth: w, clientHeight: h } = canvas;
+        const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.uniform2f(u.resolution, canvas.width, canvas.height);
+        gl.uniform1f(u.frameWidth, frameWidth(w / h));
+        draw();
+        setLive(true);
+      });
+      observer.observe(canvas);
+
+      const controller = new AbortController();
+      const { signal } = controller;
+      let frame = 0;
+      if (reduceMotion) {
+        // No motion of its own: a frame only when the scroll moves.
+        const unsubscribe = progress.on("change", draw);
+        signal.addEventListener("abort", unsubscribe);
+      } else {
+        const pointer = { x: 0, y: 0, toX: 0, toY: 0 };
+        let last = 0;
+        let eclipsed = false;
+        const loop = (now: number) => {
+          clock += (now - last) / 1000;
+          last = now;
+          pointer.x += (pointer.toX - pointer.x) * 0.04;
+          pointer.y += (pointer.toY - pointer.y) * 0.04;
+          gl.uniform2f(u.pointer, pointer.x, pointer.y);
+          // Nothing is lit during the eclipse, so one dark frame is enough and the loop sleeps until leaving eclipse.
+          const p = progress.get();
+          const wasEclipsed = eclipsed;
+          eclipsed = p > ECLIPSE.start && p < ECLIPSE.end;
+          if (!eclipsed || !wasEclipsed) draw();
+          frame = eclipsed ? 0 : requestAnimationFrame(loop);
+        };
+        const run = () => {
+          cancelAnimationFrame(frame);
+          frame = 0;
+          if (document.hidden) return;
+          const p = progress.get();
+          if (eclipsed && p > ECLIPSE.start && p < ECLIPSE.end) return;
+          last = performance.now();
+          frame = requestAnimationFrame(loop);
+        };
+        const unsubscribe = progress.on("change", (p) => {
+          if (!frame && !document.hidden && !(p > ECLIPSE.start && p < ECLIPSE.end)) run();
+        });
+        signal.addEventListener("abort", unsubscribe);
+        document.addEventListener("visibilitychange", run, { signal });
+        window.addEventListener("pointermove", (e) => {
+          pointer.toX = (e.clientX / window.innerWidth) * 2 - 1;
+          pointer.toY = (e.clientY / window.innerHeight) * 2 - 1;
+        }, { signal, passive: true });
+        run();
+      }
+      canvas.addEventListener("webglcontextlost", () => {
         cancelAnimationFrame(frame);
-        if (document.hidden) return;
-        last = performance.now();
-        frame = requestAnimationFrame(loop);
+        frame = 0;
+        setLive(false);
+      }, { signal });
+
+      dispose = () => {
+        controller.abort();
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        gl.deleteBuffer(buffer);
+        gl.deleteTexture(lut);
+        gl.deleteProgram(program);
       };
-      document.addEventListener("visibilitychange", run, { signal });
-      window.addEventListener("pointermove", (e) => {
-        pointer.toX = (e.clientX / window.innerWidth) * 2 - 1;
-        pointer.toY = (e.clientY / window.innerHeight) * 2 - 1;
-      }, { signal, passive: true });
-      run();
-    }
-    canvas.addEventListener("webglcontextlost", () => {
-      cancelAnimationFrame(frame);
-      setLive(false);
-    }, { signal });
+    });
 
     return () => {
-      controller.abort();
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      gl.deleteBuffer(buffer);
-      gl.deleteTexture(lut);
-      gl.deleteProgram(program);
+      cancelAnimationFrame(boot);
+      dispose?.();
     };
   }, [progress, reduceMotion]);
 

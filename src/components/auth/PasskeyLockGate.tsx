@@ -2,11 +2,11 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { routeDefaults } from "@/content/locks.mjs";
-import { ButtonLink } from "@/components/console/ui";
-import { liveRoutes, lockPath, readLocks, request, signIn, verifySession } from "@/lib/site-auth";
+import { liveRoutes, readLocks, request, signIn, verifySession } from "@/lib/site-auth";
 import { siteApi } from "@/lib/world-data";
-import { AuthCard, AuthFrame, type AuthState } from "./AuthCard";
-import styles from "./gate.module.css";
+import type { AuthState } from "./AuthCard";
+import { LazyLockView } from "./LazyLockView";
+import styles from "./checking.module.css";
 
 type Props = { route: string; title?: string; children: ReactNode };
 type State = "open" | { auth: AuthState; note?: string; adminOrigin?: string };
@@ -66,12 +66,15 @@ function Gate({ children, route, title }: Props) {
 
   if (state === "open") return children;
   if (state.auth === "checking" && !routeDefaults(route).locked) return <div role="status" className={styles.checking}>Checking access…</div>;
-  const frame = { path: lockPath(route).slice(0, -1), title: title ?? route[0].toUpperCase() + route.slice(1), note: state.note };
-  if (state.adminOrigin) return <AuthFrame {...frame} tone="amber" status="Locked">
-    <ButtonLink variant="primary" href={state.adminOrigin + "/admin/"} target="_blank" rel="noreferrer">Sign in to Site Console</ButtonLink>
-  </AuthFrame>;
-  return <AuthCard {...frame} state={state.auth} verb="Unlock"
-    signIn={async secret => { await signIn(secret); setState("open"); }}
-    retry={() => { setState({ auth: "checking" }); retry(attempt + 1); }}
-    setup={<a href="/admin/">Open Site Console</a>} />;
+  return (
+    <LazyLockView
+      route={route}
+      title={title}
+      auth={state.auth}
+      note={state.note}
+      adminOrigin={state.adminOrigin}
+      signIn={async secret => { await signIn(secret); setState("open"); }}
+      retry={() => { setState({ auth: "checking" }); retry(attempt + 1); }}
+    />
+  );
 }

@@ -1,16 +1,14 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion, useScroll } from "motion/react";
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
-import { glide, useViewportVideo } from "./motion";
+import { EASE, useViewportVideo } from "./motion";
 
 type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { unwritten?: boolean; children?: ReactNode };
 
 const number = (n: number) => String(n).padStart(2, "0");
-const viewport = { once: true, amount: 0.08 };
 
 function inline(text: string) {
   return text.split(/(`[^`]+`|\[[^\]]+\]\(\/work\/[a-z0-9/-]+\))/g).map((part, i) => {
@@ -37,10 +35,11 @@ function panOffset(start: number, direction: number, visible: number, total: num
 }
 
 export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwritten, children }: Props) {
-  const { scrollYProgress } = useScroll();
+  const readingLine = useRef<HTMLDivElement>(null);
   const screens = hero ? [{ ...hero, caption: title }, ...frames] : frames;
   const leadFirst = demo || closing?.heading === "";
   const dialog = useRef<HTMLDialogElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const indexRef = useRef<number | null>(null);
   const [index, setIndex] = useState<number | null>(null);
@@ -49,7 +48,49 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
   const view = useRef<HTMLDivElement>(null);
   const zoomButton = useRef<HTMLButtonElement>(null);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
-  const reduced = useReducedMotion();
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Reading progress bar, updated on scroll without React re-renders.
+  useEffect(() => {
+    const line = readingLine.current;
+    if (!line) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      line.style.transform = `scaleX(${ratio})`;
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [unwritten]);
+
+  // Reveal plates, spec strip and chapters once as they enter the viewport.
+  useEffect(() => {
+    const container = dialog.current?.parentElement;
+    if (!container) return;
+    const targets = container.querySelectorAll<HTMLElement>("[data-reveal]");
+    if (!targets.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("revealed");
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.08 },
+    );
+    for (const el of targets) observer.observe(el);
+    return () => observer.disconnect();
+  }, [unwritten, screens.length]);
 
   useLayoutEffect(() => {
     const container = view.current;
@@ -63,6 +104,20 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
     });
     return () => cancelAnimationFrame(frame);
   }, [zoom]);
+
+  // Animate the inspector sheet on open (skipped for reduced motion).
+  const opened = index !== null;
+  useLayoutEffect(() => {
+    if (!opened || !sheet.current || reducedMotion()) return;
+    const anim = sheet.current.animate(
+      [
+        { opacity: 0, transform: "scale(0.975)" },
+        { opacity: 1, transform: "scale(1)" },
+      ],
+      { duration: 320, easing: EASE },
+    );
+    return () => anim.cancel();
+  }, [opened]);
 
   // Claim a swipe, or Chrome also goes back a page. React's own touchmove listener is passive.
   useEffect(() => {
@@ -101,30 +156,54 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
     setZoom({ x, y });
   }
 
-  function close() {
+  function finishClose() {
+    if (indexRef.current !== null) return;
+    if (dialog.current?.open) dialog.current.close();
     setZoom(null);
-    indexRef.current = null;
     setIndex(null);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  function close() {
+    indexRef.current = null;
+    const panel = sheet.current;
+    if (!panel || reducedMotion()) return finishClose();
+    const anim = panel.animate(
+      [
+        { opacity: 1, transform: "scale(1)" },
+        { opacity: 0, transform: "scale(0.985)" },
+      ],
+      { duration: 220, easing: EASE, fill: "forwards" },
+    );
+    void anim.finished.then(finishClose, finishClose);
   }
 
   const screen = index === null ? null : screens[index];
 
   function plate({ image, alt, video }: ProductScreen, position: number) {
     if (video) return <Clip {...{ video, image, alt }} />;
+    const aboveFold = position === 0 && !demo;
     return (
-      <motion.button
+      <button
         type="button"
+        data-reveal
         aria-haspopup="dialog"
         aria-label={`Inspect ${title} screen ${position + 1}: ${alt}`}
         className={`plate block w-full cursor-zoom-in overflow-hidden ${image.height > image.width ? "portrait" : "border border-ink/20"}`}
-        viewport={viewport}
-        onViewportEnter={(entry) => entry?.target.classList.add("revealed")}
         onClick={(event) => {
           open(position, event.currentTarget);
         }}
       >
-        <Image src={image} alt={alt} unoptimized loading="eager" decoding="async" fetchPriority={position ? "low" : "high"} className="h-auto w-full" />
-      </motion.button>
+        <Image
+          src={image}
+          alt={alt}
+          unoptimized
+          loading={aboveFold ? "eager" : "lazy"}
+          decoding="async"
+          fetchPriority={aboveFold ? "high" : "low"}
+          className="h-auto w-full"
+        />
+      </button>
     );
   }
 
@@ -145,31 +224,21 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
   );
   const article = (
     <>
-      <motion.div aria-hidden className="reading-line" style={{ scaleX: scrollYProgress }} />
+      <div ref={readingLine} aria-hidden className="reading-line" style={{ transform: "scaleX(0)" }} />
       {!leadFirst && (hero ? plate(hero, 0) : <DraftCover />)}
-      {children && <motion.div
-        className="spec-strip paper-rule"
-        viewport={viewport}
-        onViewportEnter={(entry) => entry?.target.classList.add("revealed")}
-      >
-        {children}
-      </motion.div>}
+      {children && <div data-reveal className="spec-strip paper-rule">{children}</div>}
       {lead?.split("\n\n").map((text, i) => (
         <p key={i} className={i ? "chapter-copy" : "article-lead"}>{inline(text)}</p>
       ))}
       {leadFirst && hero && plate(hero, 0)}
       {[...frames, ...(closing ? [closing] : [])].map((section, i) => (
         <section className="chapter" key={i}>
-          <motion.div
-            className="chapter-copy"
-            viewport={viewport}
-            onViewportEnter={entry => entry?.target.classList.add("revealed")}
-          >
+          <div data-reveal className="chapter-copy">
             {section.heading && <h2><span aria-hidden>{number(i + 1)} / </span>{section.heading}</h2>}
             <div className="space-y-5">
               {section.paragraphs.map(text => <p key={text}>{inline(text)}</p>)}
             </div>
-          </motion.div>
+          </div>
           {frames[i] && (
             <figure>
               {plate(frames[i], hero ? i + 1 : i)}
@@ -205,7 +274,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
             container.scrollTo({
               left: panOffset(container.scrollLeft, dx, container.clientWidth, container.scrollWidth),
               top: panOffset(container.scrollTop, dy, container.clientHeight, container.scrollHeight),
-              behavior: reduced || event.repeat ? "instant" : "smooth",
+              behavior: reducedMotion() || event.repeat ? "instant" : "smooth",
             });
           } else if (dx) {
             event.preventDefault();
@@ -213,66 +282,57 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
           }
         }}
       >
-        <AnimatePresence onExitComplete={() => {
-          if (indexRef.current !== null) return;
-          if (dialog.current?.open) dialog.current.close();
-          trigger.current?.focus({ preventScroll: true });
-        }}>
-          {screen && index !== null && (
-            <motion.div
-              className="inspector-sheet"
-              initial={{ opacity: 0, scale: .975 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: .985 }}
-              transition={reduced ? { duration: 0 } : { ...glide, restDelta: .003, restSpeed: .1, opacity: { duration: .32 } }}
-              onClick={(event) => { if (event.target === event.currentTarget) close(); }}
+        {screen && index !== null && (
+          <div
+            ref={sheet}
+            className="inspector-sheet"
+            onClick={(event) => { if (event.target === event.currentTarget) close(); }}
+          >
+            <div className="flex items-center justify-between">
+              <span aria-live="polite" className="font-mono text-xs">{number(index + 1)} / {number(screens.length)}</span>
+              <button type="button" autoFocus onClick={close}>Close <span aria-hidden>×</span></button>
+            </div>
+            <div
+              key={index}
+              ref={view}
+              className="inspector-view focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+              data-zoom={!!zoom}
+              data-step={step}
+              tabIndex={zoom ? 0 : undefined}
+              role={zoom ? "region" : undefined}
+              aria-label={zoom ? "Zoomed screenshot. Use arrow keys to pan." : undefined}
+              onClick={(event) => {
+                if (!(event.target instanceof HTMLImageElement)) return close();
+                const rect = event.target.getBoundingClientRect();
+                toggleZoom((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+              }}
+              onTouchStart={({ touches }) => {
+                // A second finger, 1:1 or a pinched page makes the gesture a pan.
+                const swipe = touches.length === 1 && !zoom && window.visualViewport!.scale === 1;
+                touch.current = swipe ? { x: touches[0].clientX, y: touches[0].clientY } : null;
+              }}
+              onTouchEnd={({ changedTouches }) => {
+                if (!touch.current) return;
+                const dx = changedTouches[0].clientX - touch.current.x;
+                const dy = changedTouches[0].clientY - touch.current.y;
+                touch.current = null;
+                if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) select(index - Math.sign(dx));
+              }}
             >
-              <div className="flex items-center justify-between">
-                <span aria-live="polite" className="font-mono text-xs">{number(index + 1)} / {number(screens.length)}</span>
-                <button type="button" autoFocus onClick={close}>Close <span aria-hidden>×</span></button>
-              </div>
-              <div
-                key={index}
-                ref={view}
-                className="inspector-view focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
-                data-zoom={!!zoom}
-                data-step={step}
-                tabIndex={zoom ? 0 : undefined}
-                role={zoom ? "region" : undefined}
-                aria-label={zoom ? "Zoomed screenshot. Use arrow keys to pan." : undefined}
-                onClick={(event) => {
-                  if (!(event.target instanceof HTMLImageElement)) return close();
-                  const rect = event.target.getBoundingClientRect();
-                  toggleZoom((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
-                }}
-                onTouchStart={({ touches }) => {
-                  // A second finger, 1:1 or a pinched page makes the gesture a pan.
-                  const swipe = touches.length === 1 && !zoom && window.visualViewport!.scale === 1;
-                  touch.current = swipe ? { x: touches[0].clientX, y: touches[0].clientY } : null;
-                }}
-                onTouchEnd={({ changedTouches }) => {
-                  if (!touch.current) return;
-                  const dx = changedTouches[0].clientX - touch.current.x;
-                  const dy = changedTouches[0].clientY - touch.current.y;
-                  touch.current = null;
-                  if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) select(index - Math.sign(dx));
-                }}
-              >
-                <Image src={screen.image} alt={screen.alt} loading="eager" unoptimized draggable={false} />
-              </div>
-              <div className="inspector-bar">
-                <p aria-live="polite">{screen.caption}</p>
-                <button ref={zoomButton} type="button" onClick={() => toggleZoom()}>{zoom ? "Fit" : "1:1"}</button>
-                {screens.length > 1 && (
-                  <>
-                    <button type="button" aria-label="Previous screen" onClick={() => select(index - 1)}>←</button>
-                    <button type="button" aria-label="Next screen" onClick={() => select(index + 1)}>→</button>
-                  </>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <Image src={screen.image} alt={screen.alt} loading="eager" unoptimized draggable={false} />
+            </div>
+            <div className="inspector-bar">
+              <p aria-live="polite">{screen.caption}</p>
+              <button ref={zoomButton} type="button" onClick={() => toggleZoom()}>{zoom ? "Fit" : "1:1"}</button>
+              {screens.length > 1 && (
+                <>
+                  <button type="button" aria-label="Previous screen" onClick={() => select(index - 1)}>←</button>
+                  <button type="button" aria-label="Next screen" onClick={() => select(index + 1)}>→</button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </dialog>
     </>
   );

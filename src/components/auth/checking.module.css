@@ -1,0 +1,8 @@
+.checking {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  font: 13px var(--font-geist-mono), monospace;
+  animation: appear 0.2s 0.5s both;
+}
+@keyframes appear { from { opacity: 0; } }
