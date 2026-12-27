@@ -92,17 +92,26 @@ html:has(.room) {
   width: fit-content;
   margin-inline: auto;
   padding-inline: 0.08em;
-  color: transparent;
-  background: radial-gradient(78% 118% at 50% 0, var(--node) 32%, rgb(244 243 239 / 0.48)) text;
+  color: var(--node);
   filter: drop-shadow(0 0 0.2em rgb(255 255 255 / calc(0.2 * var(--glow))));
   font-size: clamp(min(11.3vw, 2.75rem), 5.2vw, 5.75rem);
   white-space: nowrap;
   animation: title-in 0.7s var(--ease) 0.2s both;
 }
-/* A shade over the light, so the ampersand sits back. */
 .hero-title > span {
   display: inline;
-  color: rgb(0 0 0 / 0.28);
+}
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  .hero-title {
+    color: transparent;
+    background-image: radial-gradient(78% 118% at 50% 0, var(--node) 32%, rgb(244 243 239 / 0.48));
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  /* A shade over the light, so the ampersand sits back. */
+  .hero-title > span {
+    color: rgb(0 0 0 / 0.28);
+  }
 }
 @keyframes title-in {
   from {
