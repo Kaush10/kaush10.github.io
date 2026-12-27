@@ -1,13 +1,15 @@
 import { lockedByDefault, routeDefaults } from "@/content/locks.mjs";
-import { siteApi } from "./world-data";
+import { parseWorldContent, siteApi } from "./world-data";
 
 if (typeof window !== "undefined") {
-  try {
-    window.localStorage.removeItem("paper.admin.token");
-    window.localStorage.removeItem("site.passkey");
-    window.sessionStorage.removeItem("world.studio");
-  } catch {
-    // Storage may be disabled.
+  for (const [store, key] of [
+    ["localStorage", "paper.admin.token"], ["localStorage", "site.passkey"], ["sessionStorage", "world.studio"],
+  ] as const) {
+    try {
+      window[store].removeItem(key);
+    } catch {
+      // Each storage area can be disabled independently.
+    }
   }
 }
 
@@ -44,20 +46,29 @@ export function explain(error: unknown) {
 
 // The quick sheet needs a synchronous hint. Only the Worker can check the cookie.
 let expiresAt: string | undefined;
+let sessionVersion = 0;
+let nextCheck = 0;
+let confirmedCheck = 0;
 export const savedToken = () => expiresAt;
 export class SignedOut extends Error {}
 
 export async function request(path: string, options: RequestInit = {}) {
+  const version = sessionVersion;
+  const confirmed = confirmedCheck;
+  const timeout = AbortSignal.timeout(options.body instanceof File ? 30000 : 10000);
   const response = await fetch(siteApi + path, {
     ...options, credentials: path === "/locks" ? "omit" : "include",
-    redirect: "error", cache: "no-store", signal: AbortSignal.timeout(options.body instanceof File ? 30000 : 10000),
+    redirect: "error", cache: "no-store", signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
   });
   if (response.status === 401 && path !== "/auth/recovery") {
-    sessionEnded();
+    void response.body?.cancel().catch(() => {});
+    if (version === sessionVersion && confirmed === confirmedCheck) sessionEnded();
     throw new SignedOut("Sign in again.");
   }
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Request failed.");
+  if (!response.ok) throw new Error(typeof data?.error === "string" && data.error ? data.error : "Request failed.");
+  if (path === "/admin/content") return parseWorldContent(data);
+  if (path === "/locks" || path === "/admin/locks") checkLocks(data);
   return data;
 }
 
@@ -66,20 +77,36 @@ export function send(path: string, body?: unknown, method = "POST") {
 }
 
 export function sessionEnded() {
+  sessionVersion++;
   if (!expiresAt) return;
   expiresAt = undefined;
   window.dispatchEvent(new Event("site-logout"));
 }
 
 export async function logout() {
+  const version = sessionVersion;
   await send("/admin/logout");
-  sessionEnded();
+  if (version === sessionVersion) sessionEnded();
 }
 
 export function clearSession() {
   void logout().catch(error => {
     if (!(error instanceof SignedOut)) window.alert("Couldn’t sign out. " + explain(error));
   });
+}
+
+function checkLocks(data: Locks) {
+  const origin = data?.adminOrigin;
+  const flags = ["showOnHome", "showInProjects", "showInNav", "unwritten"] as const;
+  if (!data?.routes || typeof data.routes !== "object" || Array.isArray(data.routes)
+    || (data.updatedAt !== null && typeof data.updatedAt !== "string")
+    || (data.hasPasskeys !== undefined && typeof data.hasPasskeys !== "boolean")
+    || (origin !== undefined && (typeof origin !== "string" || !origin.startsWith("https://")
+      || !URL.canParse(origin) || new URL(origin).origin !== origin))
+    || Object.values(data.routes).some(lock => typeof lock?.locked !== "boolean" || typeof lock.note !== "string"
+      || flags.some(key => key in lock && typeof lock[key] !== "boolean"))) {
+    throw new Error("Request failed.");
+  }
 }
 
 /**
@@ -140,15 +167,27 @@ export function saveLocks(changes: LockChanges): Promise<RouteLocks> {
 // Keep the quick sheet's call signatures without forwarding its hint as a credential.
 export const saveLock = (_hint: string, route: string, lock: Partial<Lock>) => saveLocks({ [route]: lock });
 export const verifySession: (hint?: string) => Promise<SessionInfo> = async () => {
+  const version = sessionVersion;
+  const check = ++nextCheck;
   const session = await request("/admin/session");
-  if (session.authenticated !== true) throw new SignedOut("Sign in again.");
+  if (version !== sessionVersion || (check < confirmedCheck && session?.expiresAt !== expiresAt)) {
+    throw new SignedOut("Sign in again.");
+  }
+  if (session?.authenticated !== true || !["secret", "passkey"].includes(session.method)
+    || typeof session.expiresAt !== "string" || !(Date.parse(session.expiresAt) > Date.now())) {
+    sessionEnded();
+    throw new SignedOut("Sign in again.");
+  }
+  confirmedCheck = Math.max(check, confirmedCheck);
   expiresAt = session.expiresAt;
   return session;
 };
 
 export async function signIn(passphrase?: string) {
+  const version = ++sessionVersion;
   if (passphrase === undefined) await ceremony();
   else await send("/auth/recovery", { passphrase });
+  if (version !== sessionVersion) throw new SignedOut("Sign in again.");
   return verifySession();
 }
 

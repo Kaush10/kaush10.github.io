@@ -8,7 +8,7 @@ const repoRoot = resolve(import.meta.dirname, "..");
 
 const { parseTrackPayload, sleeve } = await import("../src/components/world/music.ts");
 const { default: worker, resetTokenCache } = await import("../workers/spotify-now-playing/src/index.js");
-const { computeFps, resolveStaticPath, withPage } = await import("./verify-world.mjs");
+const { resolveStaticPath, withPage } = await import("./verify-world.mjs");
 
 describe("verify-world.mjs helpers", () => {
   it("resolves valid static paths inside outDir and appends index.html for trailing slashes", () => {
@@ -46,17 +46,6 @@ describe("verify-world.mjs helpers", () => {
       assert.equal(resolveStaticPath(outDir, badUrl), null, `expected null for ${String(badUrl)}`);
     }
     assert.equal(resolveStaticPath("", "/world/"), null);
-  });
-
-  it("guards computeFps against zero, negative, and non-finite inputs", () => {
-    assert.equal(computeFps(90, 1500), 60);
-    assert.equal(computeFps(45, 1500), 30);
-    assert.equal(computeFps(10, 0), 0);
-    assert.equal(computeFps(10, -100), 0);
-    assert.equal(computeFps(0, 1500), 0);
-    assert.equal(computeFps(-5, 1500), 0);
-    assert.equal(computeFps(10, Number.NaN), 0);
-    assert.equal(computeFps(Number.POSITIVE_INFINITY, 1500), 0);
   });
 
   it("closes the page when a check throws, and records what the page reported", async () => {

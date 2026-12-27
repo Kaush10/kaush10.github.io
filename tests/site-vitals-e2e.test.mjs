@@ -179,7 +179,10 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     await page.keyboard.press("End");
     await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-act="3"]')).opacity) === 1);
     await vinskal.hover();
-    await page.waitForFunction((card) => !card.querySelector("video").paused, await vinskal.elementHandle());
+    // Finish the End-key rail spring before measuring frames from the hidden page.
+    await page.waitForFunction((card) => !card.querySelector("video").paused
+      && getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === "inset(5px 0px round 7px)",
+    await vinskal.elementHandle(), { polling: 50 });
     await setHidden(page, true);
     await page.waitForFunction((card) => card.querySelector("video").paused, await vinskal.elementHandle(), { polling: 50 });
     const hiddenRafs = await countRafs(page, 350);

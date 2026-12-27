@@ -136,11 +136,24 @@ describe("new-project.mjs", () => {
     assert.deepEqual(readdirSync(root), []);
   });
 
+  it("preserves a competing file when exclusive creation fails", () => {
+    const root = makeTempDir("new-project-race-");
+    assert.throws(() => createProjectScaffold({
+      slug: "concurrent", projectsDir: root,
+      fsOps: { writeFileSync(path, source, options) {
+        writeFileSync(path, "other writer");
+        writeFileSync(path, source, options);
+      } },
+    }), { code: "EEXIST" });
+    assert.equal(readFileSync(join(root, "concurrent", "index.ts"), "utf8"), "other writer");
+  });
+
   it("keeps CLI exit code 1 and usage message on invalid args", () => {
     const scriptPath = resolve(fileURLToPath(new URL("./new-project.mjs", import.meta.url)));
     assert.throws(
       () =>
         execFileSync(process.execPath, [scriptPath, "Bad_Slug"], {
+          windowsHide: true,
           stdio: "pipe",
           encoding: "utf8",
         }),

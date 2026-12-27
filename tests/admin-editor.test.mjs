@@ -39,6 +39,7 @@ function client(env, jar, origin) {
       exports, id => modules[id], window, document, fetch, storage, storage);
     return exports;
   }
+  modules["./world-data"].parseWorldContent = load("lib/world-data.ts").parseWorldContent;
   const api = modules["@/lib/site-auth"] = load("lib/site-auth.ts");
   const { watchAccess } = load("components/auth/PasskeyLockGate.tsx");
   return { api, watchAccess, stored, requests, document };

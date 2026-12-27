@@ -35,7 +35,7 @@ async function fixture(t) {
     await check("/style.css", 200, "text/css", "body {}");
     await check("/__ref/sample.txt", 200, "text/plain", "reference");
   }
-  return { out, port, check, checkHealthy };
+  return { out, refs, port, check, checkHealthy };
 }
 
 test("missing routes use the exported 404 page or a bounded fallback", async (t) => {
@@ -84,4 +84,26 @@ test("an occupied listener port rejects startup", async (t) => {
   });
   await assert.rejects(serve(out), { code: "EADDRINUSE" });
   await checkHealthy();
+});
+
+test("links cannot serve files from outside either preview root", async t => {
+  const { out, refs, check } = await fixture(t);
+  fs.symlinkSync(refs, join(out, "external"), "junction");
+  await check("/external/sample.txt", 403, null, "");
+  fs.symlinkSync(out, join(refs, "external"), "junction");
+  await check("/__ref/external/", 403, null, "");
+});
+
+test("malformed paths, methods and MIME sniffing are restricted", async t => {
+  const { port, check } = await fixture(t);
+  await check("/%00", 400, null, "");
+  await check("//elsewhere/style.css", 400, null, "");
+  const url = "http://127.0.0.1:" + port + "/style.css";
+  const post = await fetch(url, { method: "POST" });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get("allow"), "GET, HEAD");
+  const head = await fetch(url, { method: "HEAD" });
+  assert.equal(head.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(head.headers.get("content-length"), "7");
+  assert.equal(await head.text(), "");
 });

@@ -8,6 +8,7 @@ import { launchChrome } from "./launch-chrome.mjs";
 const shots = process.argv[2] || ".verify-shots/console";
 /** `screens`, `entrance`, `visibility` or `unwritten` runs only that part. */
 const part = process.argv[3];
+if (part && !["screens", "entrance", "visibility", "unwritten"].includes(part)) throw new Error("Unknown check: " + part);
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },

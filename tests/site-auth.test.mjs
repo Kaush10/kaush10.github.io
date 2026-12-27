@@ -13,7 +13,7 @@ const bytes = (...values) => Uint8Array.from(values).buffer;
 const plain = view => Array.from(new Uint8Array(view.buffer ?? view));
 
 /** The module as a browser without the WebAuthn JSON helpers runs it. */
-function browser({ options, credential, locks, userAgent = "", maxTouchPoints = 0 } = {}) {
+function browser({ respond, storage, options, credential, locks, userAgent = "", maxTouchPoints = 0 } = {}) {
   const seen = { posts: [] };
   class PublicKeyCredential {
     getClientExtensionResults() { return {}; }
@@ -31,8 +31,9 @@ function browser({ options, credential, locks, userAgent = "", maxTouchPoints = 
   };
   const api = {};
   const document = Object.assign(new EventTarget(), { hidden: false });
+  const window = Object.assign(new EventTarget(), { PublicKeyCredential }, storage);
   new Function("exports", "require", "window", "document", "navigator", "PublicKeyCredential", "fetch", outputText)(
-    api, id => id.endsWith("locks.mjs") ? { lockedByDefault, routeDefaults } : { siteApi: "https://worker.example" }, { PublicKeyCredential }, document, navigator, PublicKeyCredential, fetch);
+    api, id => id.endsWith("locks.mjs") ? { lockedByDefault, routeDefaults } : { siteApi: "https://worker.example" }, window, document, navigator, PublicKeyCredential, respond ?? fetch);
   return { api, seen, document };
 }
 
@@ -162,4 +163,79 @@ test("pages that ask at once share one answer, and hear when it changes", async 
   document.dispatchEvent(new Event("visibilitychange"));
   await api.readLocks();
   assert.equal(heard, 2);
+});
+
+const session = { authenticated: true, method: "secret", expiresAt: "2099-01-01T00:00:00.000Z" };
+
+test("logout invalidates a pending verification even before the first hint", async () => {
+  const pending = Promise.withResolvers();
+  const { api } = browser({ respond: url => url.endsWith("/logout") ? Response.json({ revoked: true }) : pending.promise });
+  const reading = api.verifySession();
+  await api.logout();
+  pending.resolve(Response.json(session));
+  await assert.rejects(reading, api.SignedOut);
+  assert.equal(api.savedToken(), undefined);
+});
+
+test("a late 401 for an old request cannot clear a new session", async () => {
+  const pending = Promise.withResolvers();
+  const { api } = browser({ respond: url => url.endsWith("/content") ? pending.promise : Response.json(session) });
+  const old = api.request("/admin/content");
+  await api.signIn("fixture");
+  pending.resolve(new Response(null, { status: 401 }));
+  await assert.rejects(old, api.SignedOut);
+  assert.equal(api.savedToken(), session.expiresAt);
+});
+
+test("an invalid expiry cannot establish a session", async () => {
+  const { api } = browser({ respond: () => Response.json({ ...session, expiresAt: "broken" }) });
+  await assert.rejects(api.verifySession(), api.SignedOut);
+  assert.equal(api.savedToken(), undefined);
+});
+
+test("caller cancellation reaches the request alongside its timeout", async () => {
+  const controller = new AbortController();
+  const { api } = browser({ respond: async (_, { signal }) => {
+    controller.abort();
+    signal.throwIfAborted();
+    return Response.json({});
+  } });
+  await assert.rejects(api.request("/admin/content", { signal: controller.signal }), { name: "AbortError" });
+});
+
+test("blocked local storage does not prevent clearing the old session marker", () => {
+  const removed = [];
+  browser({ storage: {
+    localStorage: { removeItem() { throw new DOMException("Blocked"); } },
+    sessionStorage: { removeItem: key => removed.push(key) },
+  } });
+  assert.deepEqual(removed, ["world.studio"]);
+});
+
+test("corrupt lock data and unsafe console redirects leave the last good routes intact", async () => {
+  const replies = [later, { ...later, routes: { world: { locked: "no" } } },
+    { ...later, adminOrigin: "javascript:alert(1)" }, older];
+  const { api } = browser({ respond: () => Response.json(replies.shift()) });
+  const good = await api.readLocks();
+  await assert.rejects(api.readLocks());
+  await assert.rejects(api.readLocks());
+  assert.equal(api.liveRoutes(), good.routes);
+  assert.deepEqual((await api.readLocks()).routes["project:cyberworlds"], { ...cyberworlds, ...shown });
+});
+
+test("a stale verification cannot overwrite the newer expiry", async () => {
+  const pending = Promise.withResolvers();
+  let first = true;
+  const { api } = browser({ respond: () => first ? pending.promise : Response.json(session) });
+  const old = api.verifySession();
+  first = false;
+  await api.verifySession();
+  pending.resolve(Response.json({ ...session, expiresAt: "2098-01-01T00:00:00.000Z" }));
+  await assert.rejects(old, api.SignedOut);
+  assert.equal(api.savedToken(), session.expiresAt);
+});
+
+test("overlapping checks can confirm the same session in request order", async () => {
+  const { api } = browser({ respond: () => Response.json(session) });
+  assert.deepEqual(await Promise.all([api.verifySession(), api.verifySession()]), [session, session]);
 });
