@@ -4,7 +4,7 @@ import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, Field, Status, Textarea } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock } from "@/lib/site-auth";
 import {
-  analyzeArticle, diffMarked, sameArticle, setArticleField,
+  analyzeArticle, diffMarked, sameArticle, setArticleField, withArticle,
   type FieldKey, type MarkedSlices, type TextField,
 } from "./article-diff";
 import { standing, writing } from "./format";
@@ -21,11 +21,12 @@ function MarkedText({ slices }: { slices: MarkedSlices | null }) {
   return <p>{slices[0]}<mark>{slices[1]}</mark>{slices[2]}</p>;
 }
 
-const ChangeRow = memo(function ChangeRow({ label, repo, value, mode }: { label: string; repo: string; value: string; mode: string }) {
+/** One field, before and after. `from` and `mode` name the two sides. */
+export const ChangeRow = memo(function ChangeRow({ label, from = "Repo", repo, value, mode }: { label: string; from?: string; repo: string; value: string; mode: string }) {
   const diff = useMemo(() => diffMarked(repo, value), [repo, value]);
   return <li>
     <h3>{label}</h3>
-    <div><small>Repo</small><MarkedText slices={diff.repo} /></div>
+    <div><small>{from}</small><MarkedText slices={diff.repo} /></div>
     <div><small>{mode}</small><MarkedText slices={diff.draft} /></div>
   </li>;
 });
@@ -127,12 +128,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
 
   function write(copy: ArticleCopy | null) {
     setSaving(true);
-    return actions.save("articles/" + slug, copy, content => {
-      const next = { ...content.articles };
-      if (copy) next[slug] = copy;
-      else delete next[slug];
-      return { ...content, articles: next };
-    });
+    return actions.save("articles/" + slug, copy, content => ({ ...content, articles: withArticle(content.articles, slug, copy) }));
   }
 
   async function save() {

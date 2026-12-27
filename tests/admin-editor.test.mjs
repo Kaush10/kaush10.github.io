@@ -30,7 +30,7 @@ function client(env, jar, origin) {
     return response;
   }
 
-  const modules = { "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
+  const modules = { "@/content/article-copy.mjs": { articles }, "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
   function load(file) {
     const source = readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
@@ -41,10 +41,12 @@ function client(env, jar, origin) {
       exports, id => modules[id], window, document, fetch, storage, storage);
     return exports;
   }
-  modules["./world-data"].parseWorldContent = load("lib/world-data.ts").parseWorldContent;
+  modules["./world-data"].parseWorldContent = modules["@/lib/world-data"].parseWorldContent = load("lib/world-data.ts").parseWorldContent;
   const api = modules["@/lib/site-auth"] = load("lib/site-auth.ts");
   const { watchAccess } = load("components/auth/PasskeyLockGate.tsx");
-  return { api, watchAccess, stored, requests, document };
+  modules["./article-diff"] = load("components/admin/article-diff.ts");
+  modules["./format"] = load("components/admin/format.ts");
+  return { api, watchAccess, stored, requests, document, backup: load("components/admin/backup.ts") };
 }
 
 test("every repository article is valid unchanged, edited and reset", async () => {
@@ -196,4 +198,129 @@ test("article-diff helpers preserve structural sharing, validation and exact wor
       draft: markedLegacy(draft, repo),
     }, JSON.stringify([repo, draft]));
   }
+});
+
+/** What the Worker has, and a snapshot of it that `change` may edit. */
+async function exported() {
+  const env = memoryEnv();
+  const { api, backup } = client(env, {}, admin);
+  await api.signIn(env.ADMIN_SECRET);
+  const live = async () => ({ content: await api.request("/admin/content"), locks: await api.readAdminLocks() });
+  const { content, locks } = await live();
+  const file = change => {
+    const data = structuredClone({ version: 1, exportedAt: "2026-12-01T12:00:00.000Z", locks: { updatedAt: locks.updatedAt, routes: locks.routes },
+      content: { updatedAt: content.updatedAt, articles: content.articles, games: content.games, rack: content.playlistsConfig } });
+    change?.(data);
+    return data;
+  };
+  const parse = change => backup.parseBackup(JSON.stringify(file(change)), locks.routes);
+  return { api, backup, content, locks, live, parse };
+}
+
+test("a snapshot of the live site reads back with nothing to restore, also from before snapshots had a version", async () => {
+  const { backup, parse, content, locks } = await exported();
+  for (const change of [undefined, data => { delete data.version; }]) {
+    assert.deepEqual(backup.compare(parse(change), { content, locks }), {
+      changes: [], same: { pages: Object.keys(locks.routes).length, articles: Object.keys(articles).length }, absent: 0,
+    });
+  }
+});
+
+test("a file that isn't exactly a snapshot is refused, and the reason names the part", async () => {
+  const { backup, locks, parse } = await exported();
+  for (const text of ["", "{", "<html>"]) assert.throws(() => backup.parseBackup(text, locks.routes), /isn’t valid JSON/);
+  for (const text of ["null", "[]", "3", "{}"]) assert.throws(() => backup.parseBackup(text, locks.routes), /isn’t a console snapshot/);
+  const refused = [
+    [data => { data.version = 2; }, /version/],
+    [data => { data.exportedAt = "yesterday"; }, /export date/],
+    [data => { delete data.locks; }, /lock record/],
+    [data => { data.locks.routes = []; }, /list of pages/],
+    [data => { data.locks.routes.secret = { locked: true, note: "" }; }, /no page “secret”/],
+    [data => { data.locks.routes.about.locked = "yes"; }, /“locked”.*About/],
+    [data => { delete data.locks.routes.about.note; }, /“note”.*About/],
+    [data => { data.locks.routes.about.unwritten = true; }, /“unwritten”.*About/],
+    [data => { data.locks.routes.about.note = "x".repeat(161); }, /160 characters/],
+    [data => { data.content.articles.nope = articles.corp; }, /no article “nope”/],
+    [data => { data.content.articles = []; }, /damaged/],
+    [data => { data.content.games[0].order = "first"; }, /damaged/],
+    [data => { data.content.rack.pinned = [1]; }, /damaged/],
+    // Credentials have no place at any depth.
+    [data => { data.passkeys = []; }, /Unexpected “passkeys”/],
+    [data => { data.locks.session = "x"; }, /Unexpected “session”/],
+    [data => { data.locks.routes.about.token = "x"; }, /Unexpected “token”/],
+    [data => { data.content.cookie = "x"; }, /Unexpected “cookie”/],
+    [data => { data.content.games[0].token = "x"; }, /Unexpected “token”/],
+    [data => { data.content.rack.token = "x"; }, /Unexpected “token”/],
+  ];
+  for (const [change, reason] of refused) assert.throws(() => parse(change), reason, String(change));
+  // JSON can name a key that an object literal can't.
+  const text = JSON.stringify({ version: 1, exportedAt: "2026-12-01", locks: { updatedAt: null, routes: {} }, content: {} });
+  assert.throws(() => backup.parseBackup(text.replace('"routes":{}', '"routes":{"__proto__":{"locked":true,"note":""}}')
+    .replace('"content":{}', '"content":{"updatedAt":null,"articles":{},"games":[],"rack":{"pinned":[],"hidden":[],"order":[]}}'), locks.routes), /no page “__proto__”/);
+});
+
+test("an article is accepted exactly when the Worker would accept it", async () => {
+  const { parse } = await exported();
+  const frame = (copy, change) => ({ ...copy, frames: copy.frames.map((item, i) => i ? item : { ...item, ...change }) });
+  const edits = [
+    copy => copy,
+    ...[["title", 200], ["summary", 1500], ["lead", 5000]].flatMap(([key, limit]) =>
+      ["", " ", "x".repeat(limit), "x".repeat(limit + 1), 5, null].map(value => copy => ({ ...copy, [key]: value }))),
+    ...[["heading", 300], ["caption", 1000]].flatMap(([key, limit]) =>
+      ["", " ", "x".repeat(limit), "x".repeat(limit + 1)].map(value => copy => frame(copy, { [key]: value }))),
+    ...[[], ["x"], [""], ["x".repeat(5000), "x"], ["x".repeat(5001)], "x"].map(paragraphs => copy => frame(copy, { paragraphs })),
+    copy => frame(copy, { token: "x" }),
+    copy => ({ ...copy, token: "x" }),
+    copy => ({ ...copy, frames: copy.frames.slice(1) }),
+    copy => ({ ...copy, frames: [...copy.frames, copy.frames[0]] }),
+    copy => ({ ...copy, closing: undefined }),
+    copy => ({ ...copy, closing: { heading: "", paragraphs: ["x"] } }),
+    copy => ({ ...copy, closing: { heading: "x", paragraphs: [] } }),
+    copy => ({ ...copy, closing: { heading: "x", caption: "x", paragraphs: ["x"] } }),
+  ];
+  const verdicts = new Set();
+  // One with a closing, one without, and one whose first section has no heading in the repository.
+  for (const slug of ["corp", "cyberworlds", Object.keys(articles).find(id => articles[id].frames[0].heading === "")].filter(Boolean)) {
+    for (const edit of edits) {
+      // As it arrives, so a part set to nothing isn't there.
+      const copy = JSON.parse(JSON.stringify(edit(articles[slug])));
+      const wanted = !!valid("articles/" + slug, copy);
+      let accepted = true;
+      try { parse(data => { data.content.articles[slug] = copy; }); } catch { accepted = false; }
+      assert.equal(accepted, wanted, slug + " " + edit + JSON.stringify(copy).slice(0, 200));
+      verdicts.add(wanted);
+    }
+  }
+  assert.equal(verdicts.size, 2);
+});
+
+test("the comparison names each setting and field that differs, and writes only those", async () => {
+  const { api, backup, live, parse } = await exported();
+  const added = { ...articles.vinskal, lead: "Older lead", frames: articles.vinskal.frames.map((item, i) => i ? item : { ...item, paragraphs: item.paragraphs.slice(0, 1) }) };
+  const wanted = parse(data => {
+    data.content.articles = { vinskal: added, corp: articles.corp };
+    Object.assign(data.locks.routes.about, { locked: true, note: " Back soon " });
+    data.locks.routes["project:corp"].showOnHome = false;
+    delete data.locks.routes.links;
+  });
+  const longer = { ...added, lead: "Newer lead", frames: added.frames.map((item, i) => i ? item : { ...item, paragraphs: [...item.paragraphs, "Only live"] }) };
+  await api.send("/admin/articles/vinskal", longer, "PUT");
+  await api.send("/admin/articles/kslop", { ...articles.kslop, title: "Live title" }, "PUT");
+  const { changes, same, absent } = backup.compare(wanted, await live());
+  const total = Object.keys(articles).length;
+  assert.deepEqual(same, { pages: total + 1, articles: total - 2 });
+  assert.equal(absent, 1);
+  const [about, corp, vinskal, kslop] = ["about", "project:corp", "articles/vinskal", "articles/kslop"].map(id => changes.find(change => change.id === id));
+  assert.equal(changes.length, 4);
+  assert.equal(about.verdict, "Public → Locked");
+  assert.deepEqual(about.settings, [{ label: "Lock", live: "Off", next: "On" }]);
+  assert.deepEqual(about.texts, [{ label: "Lock note", live: "", next: "Back soon" }]);
+  assert.deepEqual(about.lock, { locked: true, note: "Back soon" });
+  assert.equal(corp.verdict, "Settings");
+  assert.deepEqual(corp.lock, { showOnHome: false });
+  assert.deepEqual(vinskal.texts, [{ label: "Lead", live: "Newer lead", next: "Older lead" }, { label: "Section 1 paragraph 2", live: "Only live", next: "" }]);
+  assert.deepEqual(vinskal.copy, added);
+  assert.equal(kslop.verdict, "Reset to repository");
+  assert.equal(kslop.copy, null);
+  assert.deepEqual(kslop.texts, [{ label: "Headline", live: "Live title", next: articles.kslop.title }]);
 });

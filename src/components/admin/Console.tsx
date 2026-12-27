@@ -104,6 +104,7 @@ function diagnostics({ auth, content, devices, locks }: Session, health: Health,
 /** What is saved on the site, to keep a copy of. It is picked by name, so nothing about passkeys or the session can come along. */
 export function snapshot({ content, locks }: Session) {
   return {
+    version: 1,
     exportedAt: new Date().toISOString(),
     locks: { updatedAt: locks.updatedAt, routes: locks.routes },
     content: { updatedAt: content.updatedAt, articles: content.articles, games: content.games, rack: content.playlistsConfig },
@@ -125,7 +126,8 @@ export default function Console({ session, actions, health, check }: { session: 
   const [routes, preview] = useOptimistic(locks.routes, merge);
   const [published, setPublished] = useState<Publish>();
   /** The one dialog that is up. */
-  const [opened, open] = useState<"palette" | "shortcuts">();
+  const [opened, open] = useState<"palette" | "shortcuts" | "import">();
+  const [importer, setImporter] = useState<typeof import("./BackupImport")>();
   const dialog = useRef<HTMLDialogElement>(null);
   // A dialog reports that it closed a moment later, when the other one may be up.
   const closed = (which: typeof opened) => () => open(current => current === which ? undefined : current);
@@ -138,11 +140,15 @@ export default function Console({ session, actions, health, check }: { session: 
   if (view === "articles" && target && Object.hasOwn(articles, target) && target !== article) pickArticle(target);
   const page = view === "pages" && Object.keys(routes).some(route => routeKey(route) === target) ? target : undefined;
 
+  async function keepLocks(changes: LockChanges) {
+    const saved = await saveLocks(changes);
+    actions.update(current => ({ locks: { ...saved, routes: { ...current.locks.routes, ...saved.routes } } }));
+  }
+
   const place: Place = (changes, message) => new Promise(done => startTransition(async () => {
     preview(changes);
     done(await actions.run(async () => {
-      const saved = await saveLocks(changes);
-      actions.update(current => ({ locks: { ...saved, routes: { ...current.locks.routes, ...saved.routes } } }));
+      await keepLocks(changes);
       return message;
     }));
   }));
@@ -159,15 +165,17 @@ export default function Console({ session, actions, health, check }: { session: 
 
   /** Reads everything again. A workspace with a draft keeps it, and so does anything that changed while this was out. */
   const latestRefresh = useRef(0);
-  const refresh = () => actions.run(async () => {
+  async function reread() {
     const attempt = ++latestRefresh.current;
     const fresh = await load(auth).catch(error => {
       if (attempt === latestRefresh.current) throw error;
     });
     if (!fresh || attempt !== latestRefresh.current) return;
     actions.update(current => refreshed(session, current, fresh));
-    return "Console data refreshed.";
-  });
+    if (!health.online) check({ ...health, online: true });
+    return fresh;
+  }
+  const refresh = () => actions.run(async () => await reread() && "Console data refreshed.");
 
   const copyDiagnostics = () => actions.run(async () => {
     const text = diagnostics(session, health, view, Object.keys(drafts).filter(id => drafts[id as View]));
@@ -180,6 +188,13 @@ export default function Console({ session, actions, health, check }: { session: 
     const data = snapshot(session);
     download(`kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2));
     return "Snapshot exported.";
+  }, "local");
+
+  /** The dialog and its checks are only fetched when they are asked for. */
+  const importBackup = () => actions.run(async () => {
+    try { setImporter(await import("./BackupImport")); }
+    catch { throw new Error("Couldn’t load the import. Check your connection and try again."); }
+    open("import");
   }, "local");
 
   const leave = () => actions.run(async () => {
@@ -201,6 +216,7 @@ export default function Console({ session, actions, health, check }: { session: 
     { group: "Do", icon: "restart", label: "Refresh console data", words: "reload sync locks passkeys", run: () => void refresh() },
     { group: "Do", icon: "copy", label: "Copy diagnostics", words: "debug status worker report", run: () => void copyDiagnostics() },
     { group: "Do", icon: "storage", label: "Export snapshot", words: "backup download json", run: () => void exportSnapshot() },
+    { group: "Do", icon: "storage", label: "Import backup…", words: "restore snapshot upload json", run: () => void importBackup() },
     { group: "Do", icon: "keyboard", label: "Show keyboard shortcuts", hint: "?", words: "keys hotkeys help", run: () => open("shortcuts") },
     { group: "Do", icon: "lock", label: "Sign out", words: "log out logout session", confirm: dropping, run: () => void leave() },
     { group: "Open", icon: "out", label: "Open kslop", hint: "/kslop/", words: "games storefront", run: () => { window.open("https://kaushrajesh.com/kslop/", "_blank", "noopener"); } },
@@ -303,7 +319,7 @@ export default function Console({ session, actions, health, check }: { session: 
     <main>
       {/* All six stay mounted, so moving around never drops an unsaved draft. */}
       <Pane id="overview" {...pane} note="What is live on kaushrajesh.com right now.">
-        <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} exportSnapshot={exportSnapshot} />
+        <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} exportSnapshot={exportSnapshot} importBackup={importBackup} />
       </Pane>
       <Pane id="pages" {...pane} note="Where each page is listed, and which ones are locked or only pictures. A change is live at once.">
         <Pages routes={routes} place={place} target={page} />
@@ -323,6 +339,8 @@ export default function Console({ session, actions, health, check }: { session: 
     </main>
     {opened === "palette" && <Palette ref={dialog} commands={commands} onClose={closed("palette")} />}
     {opened === "shortcuts" && <Shortcuts ref={dialog} onClose={closed("shortcuts")} />}
+    {opened === "import" && importer && <importer.BackupImport ref={dialog} known={locks.routes} online={health.online} actions={actions}
+      reread={reread} keepLocks={keepLocks} offline={() => check({ online: false })} onClose={closed("import")} />}
   </div>;
 }
 
