@@ -305,7 +305,7 @@ export function ResumeDrop({ href }: { href: string }) {
       </span>
       <div
         className="absolute inset-x-0 flex justify-center"
-        style={{ top: pool ? pool.y + pool.h + 18 : "auto" }}
+        style={pool ? { top: pool.y + pool.h + 18 } : { bottom: 0 }}
       >
         {/* The brackets start together and part like a scroll unrolling,
             revealing the word from its middle out, as the whole link
@@ -313,8 +313,7 @@ export function ResumeDrop({ href }: { href: string }) {
         <a
           href={href}
           download="Kaushal_Rajesh_Resume.pdf"
-          tabIndex={landed ? 0 : -1}
-          aria-hidden={!landed}
+          onFocus={() => setLanded(true)}
           aria-label="resume, December 2026"
           data-open={landed || undefined}
           className={`resume-link inline-flex min-h-11 items-center font-mono text-[12px] tracking-wider text-white/70 transition-colors hover:text-white focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white/60 ${
