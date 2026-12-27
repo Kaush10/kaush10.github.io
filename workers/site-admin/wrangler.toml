@@ -6,6 +6,7 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 ALLOWED_ORIGINS = "https://kaushrajesh.com"
 ADMIN_ORIGINS = "https://admin.kaushrajesh.com"
+ALLOW_LOCALHOST = "false"
 
 [[kv_namespaces]]
 binding = "SITE_CONTENT"

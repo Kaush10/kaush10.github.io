@@ -7,7 +7,7 @@ import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
 import { articles } from "@/content/article-copy.mjs";
 import {
-  explain, logout, readAdminLocks, readLocks, request, saveLocks, send, signIn, SignedOut, unreachable, verifySession, type Device, type Lock, type LockChanges, type RouteLocks, type SessionInfo,
+  explain, logout, readAdminLocks, readLocks, request, saveLocks, send, sessionEnded, signIn, SignedOut, unreachable, verifySession, type Device, type Lock, type LockChanges, type RouteLocks, type SessionInfo,
 } from "@/lib/site-auth";
 import { siteApi, type WorldContent } from "@/lib/world-data";
 import { Access } from "./Access";
@@ -117,6 +117,7 @@ export function Studio() {
   }, [toast]);
 
   function signOut() {
+    sessionEnded();
     setSession(undefined);
     setAuth("checking");
     setToast(undefined);

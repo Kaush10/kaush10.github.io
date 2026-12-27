@@ -1,9 +1,8 @@
 export { SiteAccess } from "./access.mjs";
-import { content, valid } from "./content.mjs";
-import { error, media, partial, readBytes, writeMedia } from "./media.mjs";
+import { content, contentKey } from "./content.mjs";
+import { error, media, mediaKey, partial, writeMedia } from "./media.mjs";
 
 const origins = list => list.split(",").map(item => item.trim()).filter(item => item.startsWith("https://"));
-const mediaKey = /^media\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
 
 async function publish(token) {
   if (!token) return Response.json({ configured: false });
@@ -28,17 +27,8 @@ async function admin(request, env, key) {
   if (!auth.ok) return auth;
   if (method === "GET" && key === "content") return Response.json(await content(kv));
   if (method === "POST" && key === "publish") return publish(env.GITHUB_PUBLISH_TOKEN);
-  if ((method === "PUT" || method === "DELETE") && mediaKey.test(key)) return writeMedia(request, kv, key);
-  if (method !== "PUT") return error(405, "Method not allowed.");
-  if (!/^(games|playlists|articles\/[a-z0-9-]+)$/.test(key)) return error(404, "Unknown resource.");
-  if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json") return error(415, "Expected JSON.");
-  const body = await readBytes(request, 256 * 1024);
-  if (!body) return error(413, "Content exceeds 256 KiB.");
-  const value = await new Response(body).json().catch(() => undefined);
-  if (!valid(key, value)) return error(400, "Invalid " + key + " content.");
-  const updatedAt = new Date().toISOString();
-  await kv.put(key, JSON.stringify({ updatedAt, value }));
-  return Response.json({ updatedAt });
+  if (method === "PUT" && mediaKey.test(key)) return writeMedia(request, kv, key);
+  return method === "PUT" ? error(404, "Unknown resource.") : error(405, "Method not allowed.");
 }
 
 async function read(request, kv, key, ctx) {
@@ -91,7 +81,9 @@ const worker = {
     }
     try {
       const accessRoute = url.pathname === "/locks" || url.pathname.startsWith("/auth/")
-        || adminRoute && /^(session$|logout$|locks$|passkeys|sessions\/)/.test(key);
+        || adminRoute && (/^(session$|logout$|locks$|passkeys|sessions\/)/.test(key)
+          || request.method === "PUT" && contentKey.test(key)
+          || request.method === "DELETE" && mediaKey.test(key));
       const response = accessRoute ? await access(env, request)
         : adminRoute ? await admin(request, env, key) : await read(request, env.SITE_CONTENT, key, ctx);
       if (privateRoute && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {

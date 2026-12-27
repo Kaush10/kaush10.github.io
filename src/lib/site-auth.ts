@@ -53,7 +53,7 @@ export async function request(path: string, options: RequestInit = {}) {
     redirect: "error", cache: "no-store", signal: AbortSignal.timeout(options.body instanceof File ? 30000 : 10000),
   });
   if (response.status === 401 && path !== "/auth/recovery") {
-    expiresAt = undefined;
+    sessionEnded();
     throw new SignedOut("Sign in again.");
   }
   const data = await response.json();
@@ -65,10 +65,15 @@ export function send(path: string, body?: unknown, method = "POST") {
   return request(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
-export async function logout() {
-  await send("/admin/logout");
+export function sessionEnded() {
+  if (!expiresAt) return;
   expiresAt = undefined;
   window.dispatchEvent(new Event("site-logout"));
+}
+
+export async function logout() {
+  await send("/admin/logout");
+  sessionEnded();
 }
 
 export function clearSession() {

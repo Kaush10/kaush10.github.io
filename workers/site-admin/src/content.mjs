@@ -1,6 +1,7 @@
 import games from "../../../src/content/games.json" with { type: "json" };
 import { articles } from "../../../src/content/article-copy.mjs";
 import { routeDefaults } from "../../../src/content/locks.mjs";
+import { error, readBytes, uploads } from "./media.mjs";
 
 const slugs = Object.keys(articles);
 const defaults = Object.fromEntries(["world", "projects", "about", "links", ...slugs.map(slug => "project:" + slug)]
@@ -10,10 +11,58 @@ const defaults = Object.fromEntries(["world", "projects", "about", "links", ...s
 export function locks(record) {
   const routes = Object.fromEntries(Object.entries(defaults).map(([route, fallback]) =>
     [route, { ...fallback, ...record?.routes[route] }]));
-  return { updatedAt: record?.updatedAt ?? null, routes };
+  // An older build must not discard saved routes it doesn't know yet.
+  return { updatedAt: record?.updatedAt ?? null, routes: { ...record?.routes, ...routes } };
 }
 
 const keys = ["locks", "games", "playlists", ...slugs.map(slug => "articles/" + slug)];
+export const contentKey = /^(games|playlists|articles\/[a-z0-9-]+)$/;
+
+export async function saveContent(request, key, kv, storage) {
+  if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json") return error(415, "Expected JSON.");
+  const body = await readBytes(request, 256 * 1024);
+  if (!body) return error(413, "Content exceeds 256 KiB.");
+  const value = await new Response(body).json().catch(() => undefined);
+  if (!valid(key, value)) return error(400, "Invalid " + key + " content.");
+  const versions = await storage.get("versions") ?? {};
+  const updatedAt = new Date().toISOString();
+  const version = crypto.randomUUID();
+  const origin = new URL(request.url).origin;
+  const previous = key === "games"
+    ? await storage.get("uploads") ?? uploads((await kv.get(key, { type: "json" }))?.value ?? [], origin)
+    : null;
+  // Record the expected version first. An interrupted write must never authorize a delete.
+  await storage.put("versions", { ...versions, [key]: version });
+  await kv.put(key, JSON.stringify({ updatedAt, value, version }));
+  if (key === "games") {
+    const next = uploads(value, origin);
+    const removed = [...previous].filter(file => !next.has(file));
+    if (removed.length) {
+      const due = Date.now() + 300_000;
+      await storage.put("prune:" + due + ":" + version, removed);
+      if ((await storage.getAlarm()) == null) await storage.setAlarm(due);
+    }
+    await storage.put("uploads", next);
+  }
+  return Response.json({ updatedAt });
+}
+
+// Run inside the same coordinator as saves. A stale KV snapshot cannot authorize deletion.
+export async function references(kv, storage) {
+  const versions = await storage.get("versions") ?? {};
+  const articlesInKV = await kv.list({ prefix: "articles/", limit: 90 });
+  if (!articlesInKV.list_complete) return;
+  const all = new Set([...keys, ...Object.keys(versions), ...articlesInKV.keys.map(item => item.name)]);
+  if (all.size > 100) return;
+  const records = await kv.get([...all], { type: "json" });
+  if (records.size !== all.size || articlesInKV.keys.some(item => !records.get(item.name))) return;
+  for (const [key, version] of Object.entries(versions)) {
+    if (records.get(key)?.version !== version) return;
+  }
+  const text = JSON.stringify([games, articles, await storage.get("locks"), ...records.values()])
+    .replace(/%([\da-f]{2})/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
+  return key => text.includes(key) || text.includes("/" + key.slice("media/".length));
+}
 
 export async function content(kv) {
   const records = await kv.get(keys, { type: "json" });

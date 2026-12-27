@@ -53,6 +53,22 @@ test("only explicit development mode admits localhost, including credentialed pr
   assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), local);
 });
 
+test("the production defaults isolate the Console and ignore HTTP origins in either list", async () => {
+  const admin = "https://admin.kaushrajesh.com";
+  const { query } = fixture({ ADMIN_ORIGINS: undefined });
+  assert.equal((await query("/locks")).status, 200);
+  assert.equal((await query("/admin/session", { auth: null, origin: admin })).status, 401);
+  assert.equal((await query("/admin/session", { auth: null })).status, 403);
+  for (const flag of [undefined, "false", "true"]) {
+    const app = fixture({ ALLOW_LOCALHOST: flag, ADMIN_ORIGINS: admin + "," + local, ALLOWED_ORIGINS: site + "," + local });
+    for (const path of ["/locks", "/content", "/auth/session", "/admin/session"]) {
+      const response = await app.query(path, { origin: local, auth: null, method: "OPTIONS" });
+      assert.equal(response.status, flag === "true" ? 204 : 403);
+      assert.equal(response.headers.get("Access-Control-Allow-Origin"), flag === "true" ? local : null);
+    }
+  }
+});
+
 test("isolated sign-in permits public gate checks and revokes only the presented session", async t => {
   const origin = "https://admin.kaushrajesh.com";
   const { query } = fixture({ ALLOWED_ORIGINS: site, ADMIN_ORIGINS: origin });
@@ -194,6 +210,46 @@ test("limits MIME and actual upload bytes even without Content-Length", async ()
   assert.equal((await send("image/png", 5 * 1024 * 1024)).status, 200);
 });
 
+test("saved replacements prune only orphan uploads, preserving shared, restored and embedded media", async t => {
+  const { env, query, put } = fixture();
+  const coordinator = env.SITE_ACCESS.getByName("kaush");
+  const kv = env.SITE_CONTENT;
+  const paths = Array.from({ length: 7 }, () => "/media/" + crypto.randomUUID());
+  const [cover, sound, shared, embedded, restored, foreign, replacement] = paths.map(path => "https://worker.example" + path);
+  for (const path of paths) {
+    const response = await query("/admin" + path, { method: "PUT", headers: { "Content-Type": "image/png" }, body: "image" });
+    assert.equal(response.status, 200);
+  }
+  const original = structuredClone(games);
+  Object.assign(original[0], { coverUrl: cover, audioSrc: sound });
+  Object.assign(original[1], { coverUrl: shared, audioSrc: embedded });
+  Object.assign(original[2], { coverUrl: restored, audioSrc: foreign.replace("worker.example", "other.example") });
+  original[3].audioSrc = shared + "?v=2";
+  await kv.put("games", JSON.stringify({ value: original }));
+  assert.equal((await query("/admin" + paths[0], { method: "DELETE" })).status, 409);
+  const changed = structuredClone(games);
+  changed[0].coverUrl = replacement;
+  changed[3].audioSrc = shared + "?v=2";
+  assert.equal((await put("games", changed)).status, 200);
+  await coordinator.alarm();
+  assert.equal((await query(paths[0])).status, 200);
+  changed[2].coverUrl = restored;
+  assert.equal((await put("games", changed)).status, 200);
+  assert.equal((await put("articles/corp", { ...articles.corp, summary: "Hear " + embedded })).status, 200);
+  const article = await kv.get("articles/corp", { type: "json" });
+  await kv.delete("articles/corp");
+  const clock = Date.now();
+  t.mock.method(Date, "now", () => clock + 301000);
+  await coordinator.alarm();
+  assert.equal((await query(paths[0])).status, 200, "a stale snapshot cannot authorize pruning");
+  await kv.put("articles/corp", JSON.stringify(article));
+  await coordinator.alarm();
+  for (const [index, path] of paths.entries()) {
+    assert.equal((await query(path)).status, index < 2 ? 404 : 200, path);
+  }
+  assert.equal((await query("/admin" + paths[3], { method: "DELETE" })).status, 409);
+});
+
 test("publish is optional and dispatches only the main deployment", async t => {
   const post = options => fixture(options).query("/admin/publish", { method: "POST" });
   assert.deepEqual(await (await post()).json(), { configured: false });
@@ -276,6 +332,46 @@ test("challenges never touch KV and a failed mirror cannot undo a revocation", a
   writes.mock.restore();
   await env.SITE_ACCESS.getByName("kaush").alarm();
   assert.deepEqual(await kv.get("passkeys", { type: "json" }), []);
+});
+
+test("a fresh coordinator imports existing keys, epoch and ten saved routes without rewriting KV", async t => {
+  const kv = memoryKV();
+  let app = fixture({ SITE_CONTENT: kv });
+  const key = device((...args) => app.query(...args));
+  assert.equal((await (await key.register()).verify()).status, 200);
+  const credentials = await kv.get("passkeys", { type: "json" });
+  const routes = Object.fromEntries([...Object.keys(articles).slice(0, 9), "archived"]
+    .map(slug => ["project:" + slug, { locked: true, note: slug }]));
+  await kv.put("locks", JSON.stringify({ updatedAt: "2026-01-01", routes }));
+  await kv.put("auth_epoch", "42");
+  app = fixture({ SITE_CONTENT: kv });
+  const storage = app.env.SITE_ACCESS.getByName("kaush").storage;
+  const writes = t.mock.method(kv, "put");
+  const miss = t.mock.method(kv, "get", async () => null);
+  assert.equal((await app.query("/locks")).status, 503);
+  assert.equal(await storage.get("passkeys"), undefined);
+  miss.mock.restore();
+  const read = async () => (await (await app.query("/locks")).json()).routes;
+  const before = await read();
+  assert.deepEqual(await storage.get("passkeys"), credentials);
+  for (const [name, route] of Object.entries(routes)) assert.deepEqual(before[name], { ...before[name], ...route });
+  const pending = await key.login({ count: 1 });
+  assert.equal(await storage.get("auth_epoch"), 42);
+  assert.equal((await storage.get("challenges"))[0].challenge, pending.options.challenge);
+  const auth = cookie(await pending.verify());
+  assert.deepEqual(await storage.get("challenges"), []);
+  assert.equal(writes.mock.callCount(), 0);
+  await kv.put("passkeys", "[]");
+  await kv.put("auth_epoch", "0");
+  await kv.put("locks", JSON.stringify({ routes: {} }));
+  assert.equal((await app.query("/auth/session", { auth })).status, 200);
+  assert.deepEqual(await read(), before);
+  assert.equal((await app.put("locks", { routes: { about: { locked: true } } })).status, 200);
+  assert.deepEqual(await read(), { ...before, about: { ...before.about, locked: true } });
+  assert.equal((await app.query("/admin/logout", { method: "POST", auth })).status, 200);
+  assert.equal((await app.query("/auth/session", { auth })).status, 401);
+  assert.equal((await app.query("/admin/session")).status, 200);
+  assert.equal((await (await key.login({ count: 2 })).verify()).status, 200);
 });
 
 test("a full challenge store preserves outstanding challenges and reclaims expired slots", async t => {
