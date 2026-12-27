@@ -10,12 +10,16 @@ import { launchChrome } from "./launch-chrome.mjs";
 const shots = process.argv[2] || ".verify-shots";
 const env = localWorker();
 const browser = await launchChrome(SOFTWARE_GL, { headless: true });
-const page = await browser.newPage({
-  viewport: { width: 1360, height: 960 }, deviceScaleFactor: 2, reducedMotion: "reduce",
-});
-page.setDefaultTimeout(12000);
+let page;
+async function setup() {
+  page = await browser.newPage({
+    viewport: { width: 1360, height: 960 }, deviceScaleFactor: 2, reducedMotion: "reduce",
+  });
+  page.setDefaultTimeout(12000);
+  page.on("pageerror", e => errors.push(e.message));
+  await page.route("**/*", handleRoute);
+}
 const errors = [];
-page.on("pageerror", e => errors.push(e.message));
 const capture = async name => {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(shots, name + "@2x.png"), timeout: 60000 });
@@ -30,9 +34,10 @@ const saved = async () => {
 let playing = false;
 let cover;
 
-await page.route("**/*", async route => {
+async function handleRoute(route) {
   const req = route.request();
   const url = new URL(req.url());
+  if (url.href === origin + "/cover.png") return route.fulfill({ contentType: "image/png", body: cover });
   if (url.origin === origin) {
     const path = resolveStaticPath("out", url.pathname);
     return route.fulfill({ path });
@@ -45,16 +50,17 @@ await page.route("**/*", async route => {
   }
   if (url.origin === "https://api.site.test:8792") {
     const playlists = ["Night shift", "After hours", "Sunday drive"].map((name, i) => ({
-      id: "list" + i, name, trackCount: 24 + i, spotifyUrl: "https://open.spotify.com/playlist/list" + i, coverUrl: cover,
+      id: "list" + i, name, description: "", trackCount: 24 + i, spotifyUrl: "https://open.spotify.com/playlist/list" + i, coverUrl: cover ? origin + "/cover.png" : null,
     }));
     return route.fulfill({ headers: { "Access-Control-Allow-Origin": origin }, json: url.pathname === "/playlists"
       ? { playlists } : { isPlaying: playing, artist: "Test artist", album: "Studio", title: "Rain",
         trackUrl: "https://open.spotify.com/track/test" } });
   }
   return route.abort();
-});
+}
 
 try {
+  await setup();
   await page.goto(origin + "/admin/");
   await page.getByLabel("Admin passphrase").waitFor();
   await capture("login");
@@ -90,9 +96,9 @@ try {
     await ac.close();
     return { image: canvas.toDataURL(), audio: Array.from(new Uint8Array(await (await data).arrayBuffer())) };
   });
-  cover = image;
+  cover = Buffer.from(image.split(",")[1], "base64");
   const uploadCover = () => page.getByLabel("Cover art").setInputFiles({
-    name: "cover.png", mimeType: "image/png", buffer: Buffer.from(image.split(",")[1], "base64"),
+    name: "cover.png", mimeType: "image/png", buffer: cover,
   });
   await uploadCover();
   await button("Remove cover art").waitFor();

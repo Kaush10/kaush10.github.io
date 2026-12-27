@@ -17,7 +17,7 @@ const shots = resolve(import.meta.dirname, "../.verify-shots");
 mkdirSync(shots, { recursive: true });
 const server = await serve(resolve(import.meta.dirname, "../out"));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await launchChrome();
+let browser;
 const errors = [];
 
 async function checkFrame(frame) {
@@ -186,10 +186,10 @@ async function redirects() {
 }
 
 try {
+  browser = await launchChrome();
   await Promise.all([verify(false), verify(true), redirects()]);
   assert.deepEqual(errors, []);
   console.log(`${2 * routes.length} route checks at 2x. No console, page, HTTP, image or overflow errors.`);
 } finally {
-  await browser.close();
-  server.close();
+  await Promise.all([server[Symbol.asyncDispose](), browser?.close()]);
 }

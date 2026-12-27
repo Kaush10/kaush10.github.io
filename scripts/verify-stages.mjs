@@ -27,7 +27,7 @@ const shots = process.argv.includes("--shots") && resolve(process.argv[process.a
 if (shots) mkdirSync(shots, { recursive: true });
 const server = await serve(resolve(import.meta.dirname, "../out"));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await launchChrome();
+let browser;
 const contrast = {};
 const pacing = {};
 
@@ -433,9 +433,9 @@ async function check() {
 }
 
 try {
+  browser = await launchChrome();
   if (shots) await shoot();
   else await check();
 } finally {
-  await browser.close();
-  server.close();
+  await Promise.all([server[Symbol.asyncDispose](), browser?.close()]);
 }

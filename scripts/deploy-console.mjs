@@ -1,38 +1,73 @@
-// Builds the site and puts /admin/ on admin.kaushrajesh.com, with only the files it loads.
-// Games and other public pages stay off that origin. `--stage` stops before the deploy.
-import { execFileSync } from "node:child_process";
-import { cpSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+// Build the Console alone on its own origin. --stage stops before deployment.
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
-const out = join(root, "out");
-const stage = join(root, "build/site-console");
-const run = (command, args, env) => execFileSync(command, args, { cwd: root, stdio: "inherit", env: { ...process.env, ...env } });
 
-run("npm", ["run", "build"], {
-  NEXT_PUBLIC_SITE_ADMIN_API_URL: "https://api.kaushrajesh.com",
-  NEXT_PUBLIC_SPOTIFY_API_URL: "https://spotify-now-playing.kaushrajesh.workers.dev",
-});
+export function stageConsole(project) {
+  const out = join(fs.realpathSync(project), "out");
+  const build = join(project, "build");
+  const stage = join(build, "site-console");
+  fs.mkdirSync(build, { recursive: true });
+  if (fs.lstatSync(build).isSymbolicLink()) throw new Error("Invalid build directory");
+  const work = fs.mkdtempSync(join(build, ".console-"));
+  const next = join(work, "next");
+  const previous = join(work, "previous");
+  const found = new Set();
 
-rmSync(stage, { recursive: true, force: true });
-cpSync(join(root, "workers/site-console/public"), stage, { recursive: true });
-const copy = path => cpSync(join(out, path), join(stage, path), { recursive: true });
-["admin", "brand/face.webp", "favicon.ico", "icon.png", "apple-icon.png"].forEach(copy);
+  // Only copy regular files from the export, never links or unrelated pages.
+  function copy(file) {
+    const source = join(out, file);
+    if (fs.realpathSync(source) !== source || !fs.statSync(source).isFile()) throw new Error("Invalid asset: " + file);
+    const target = join(next, file);
+    fs.mkdirSync(dirname(target), { recursive: true });
+    fs.copyFileSync(source, target);
+    if (!/\.(?:html|txt|js|css)$/.test(file)) return;
+    for (const [name] of fs.readFileSync(target, "utf8").matchAll(/\b(?:chunks|media)\/[\w.~-]+\.\w+/g)) {
+      const path = "_next/static/" + name;
+      if (found.has(path)) continue;
+      found.add(path);
+      copy(path);
+    }
+  }
 
-// Pages name their chunks, and chunks name more chunks and fonts.
-const found = new Set();
-function follow(file) {
-  for (const [name] of readFileSync(join(out, file), "utf8").matchAll(/\b(?:chunks|media)\/[\w.~-]+\.\w+/g)) {
-    const path = "_next/static/" + name;
-    if (found.has(path)) continue;
-    found.add(path);
-    copy(path);
-    if (/\.(?:js|css)$/.test(path)) follow(path);
+  try {
+    fs.mkdirSync(next);
+    for (const file of ["_headers", "_redirects"]) {
+      fs.copyFileSync(join(project, "workers/site-console/public", file), join(next, file));
+    }
+    ["admin/index.html", "brand/face.webp", "favicon.ico", "icon.png", "apple-icon.png"].forEach(copy);
+    for (const file of fs.readdirSync(join(out, "admin"), { recursive: true })) {
+      if (file.endsWith(".txt")) copy(join("admin", file));
+    }
+
+    // A nonempty directory cannot be replaced by a single portable rename.
+    if (fs.existsSync(stage)) fs.renameSync(stage, previous);
+    try {
+      fs.renameSync(next, stage);
+    } catch (error) {
+      if (fs.existsSync(previous)) fs.renameSync(previous, stage);
+      throw error;
+    }
+    fs.rmSync(previous, { recursive: true, force: true });
+    return found.size;
+  } finally {
+    // Preserve the backup if restoring it failed.
+    if (!fs.existsSync(previous)) fs.rmSync(work, { recursive: true, force: true });
   }
 }
-readdirSync(join(out, "admin")).forEach(file => follow("admin/" + file));
-console.log(`Staged /admin/ and ${found.size} files it loads.`);
 
-if (!process.argv.includes("--stage")) {
-  run("npx", ["--yes", "wrangler@4", "deploy", "--config", "workers/site-console/wrangler.toml"]);
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const args = process.argv.slice(2);
+  if (args.length && (args.length !== 1 || args[0] !== "--stage")) throw new Error("Usage: node scripts/deploy-console.mjs [--stage]");
+  const options = { cwd: root, stdio: "inherit", windowsHide: true };
+  execSync("npm run build", { ...options, env: {
+    ...process.env,
+    NEXT_PUBLIC_SITE_ADMIN_API_URL: "https://api.kaushrajesh.com",
+    NEXT_PUBLIC_SPOTIFY_API_URL: "https://spotify-now-playing.kaushrajesh.workers.dev",
+  } });
+  console.log("Staged /admin/ and " + stageConsole(root) + " files it loads.");
+  if (!args.length) execSync("npx --yes wrangler@4 deploy --config workers/site-console/wrangler.toml", options);
 }

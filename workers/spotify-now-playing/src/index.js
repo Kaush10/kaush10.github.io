@@ -62,13 +62,13 @@ async function cancelBody(response) {
 }
 
 async function spotify(url, init) {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(6000) });
+  const response = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(6000) });
   if (response.status === 429) {
     const retryAfter = response.headers.get("Retry-After")?.trim() || null;
     await cancelBody(response);
     throw new SpotifyError("Rate limited", {
       status: 429,
-      retryAfter,
+      retryAfter: /^\d+$/.test(retryAfter) ? retryAfter : null,
     });
   }
   if (!response.ok) {
@@ -79,23 +79,18 @@ async function spotify(url, init) {
     await cancelBody(response);
     return null;
   }
-  try {
-    return await response.json();
-  } catch {
-    throw new SpotifyError("Invalid Spotify response");
-  }
+  const data = await response.json().catch(() => null);
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new SpotifyError("Invalid Spotify response");
+  return data;
 }
 
-async function getAccessToken(env, { forceRefresh = false } = {}) {
+async function getAccessToken(env) {
   const { id, secret, refresh, key } = credentialKey(env);
-  if (!forceRefresh && hasValidToken(cachedToken, key)) {
-    return cachedToken.token;
+  if (hasValidToken(cachedToken, key)) {
+    return cachedToken;
   }
-  if (!forceRefresh && pendingToken?.key === key) {
+  if (pendingToken?.key === key) {
     return pendingToken.promise;
-  }
-  if (forceRefresh) {
-    invalidateTokenCache(key);
   }
   const generation = ++tokenGeneration;
   const promise = (async () => {
@@ -104,7 +99,7 @@ async function getAccessToken(env, { forceRefresh = false } = {}) {
       headers: { Authorization: encodeBasicAuth(id, secret) },
       body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refresh }),
     });
-    if (!auth?.access_token) throw new SpotifyError("No access token");
+    if (typeof auth?.access_token !== "string" || !/^\S+$/.test(auth.access_token)) throw new SpotifyError("No access token");
     const ttlSeconds =
       typeof auth.expires_in === "number" && Number.isFinite(auth.expires_in) && auth.expires_in > 0
         ? auth.expires_in
@@ -118,7 +113,7 @@ async function getAccessToken(env, { forceRefresh = false } = {}) {
         cachedToken = null;
       }
     }
-    return auth.access_token;
+    return entry;
   })();
   const tracked = { key, promise };
   pendingToken = tracked;
@@ -184,57 +179,47 @@ function idleResponse() {
 }
 
 async function lookup(env, path, playlistId) {
-  const { key } = credentialKey(env);
-  let token = await getAccessToken(env);
+  let entry = await getAccessToken(env);
   let refreshed = false;
 
   async function get(path) {
     try {
-      return await spotify(API + path, { headers: { Authorization: "Bearer " + token } });
+      return await spotify(API + path, { headers: { Authorization: "Bearer " + entry.token } });
     } catch (error) {
-      if (error instanceof SpotifyError && error.status === 401) {
-        if (!cachedToken || (cachedToken.key === key && cachedToken.token === token)) {
-          invalidateTokenCache(key);
-        }
-        if (!refreshed) {
-          refreshed = true;
-          token = await getAccessToken(env, { forceRefresh: true });
-          try {
-            return await spotify(API + path, { headers: { Authorization: "Bearer " + token } });
-          } catch (retryError) {
-            if (
-              retryError instanceof SpotifyError &&
-              retryError.status === 401 &&
-              (!cachedToken || (cachedToken.key === key && cachedToken.token === token))
-            ) {
-              invalidateTokenCache(key);
-            }
-            throw retryError;
-          }
-        }
-      }
-      throw error;
+      if (!(error instanceof SpotifyError) || error.status !== 401) throw error;
+      // Only the first rejection of this entry can invalidate it. Later ones join its replacement.
+      if (cachedToken === entry) invalidateTokenCache(entry.key);
+      if (refreshed) throw error;
+      refreshed = true;
+      entry = await getAccessToken(env);
+      return get(path);
     }
   }
 
   if (path !== "/") return playlists(get, env.SPOTIFY_USER_ID, playlistId);
   const current = await get("me/player/currently-playing");
+  if (current !== null && typeof current.is_playing !== "boolean") throw new SpotifyError("Invalid playback");
   if (current?.is_playing === true && current.item?.type === "track") {
     const liveTrack = formatTrack(current.item, current.progress_ms, "current");
     if (liveTrack) return liveTrack;
   }
   const recent = await get("me/player/recently-played?limit=1");
-  const recentItems = Array.isArray(recent?.items) ? recent.items : [];
-  for (const entry of recentItems) {
+  if (recent === null) return idleResponse();
+  for (const entry of pageItems(recent)) {
     const track = formatTrack(entry?.track, 0, "recent");
     if (track) return track;
   }
   return idleResponse();
 }
 
+function pageItems(page) {
+  if (!Array.isArray(page?.items)) throw new SpotifyError("Invalid Spotify page");
+  return page.items;
+}
+
 async function playlists(get, userId, id) {
-  const owner = userId || (await get("me")).id;
-  if (!owner) throw new SpotifyError("Missing profile");
+  const owner = userId || (await get("me"))?.id;
+  if (typeof owner !== "string" || !owner.trim()) throw new SpotifyError("Missing profile");
   const visible = (p) => p?.public === true && p.owner?.id === owner;
 
   if (id) {
@@ -242,7 +227,7 @@ async function playlists(get, userId, id) {
     if (!visible(info)) throw new SpotifyError("Playlist not found", { status: 404 });
     const page = await get("playlists/" + id + "/items?limit=20");
     const tracks = [];
-    for (const entry of page.items) {
+    for (const entry of pageItems(page)) {
       const item = entry?.item ?? entry?.track;
       const track = formatTrack(item, 0, "playlist");
       if (track) tracks.push({
@@ -254,19 +239,27 @@ async function playlists(get, userId, id) {
   }
 
   const result = [];
-  for (let offset = 0; ; offset += 50) {
+  const links = new Set();
+  for (let offset = 0; offset < 10000; offset += 50) {
     const page = await get("me/playlists?limit=50&offset=" + offset);
-    for (const p of page.items) {
+    for (const p of pageItems(page)) {
       if (!visible(p)) continue;
+      const trackCount = p.items?.total ?? p.tracks?.total ?? 0;
+      if (typeof p.id !== "string" || !/^[a-zA-Z0-9]+$/.test(p.id) ||
+          typeof p.name !== "string" || !p.name.trim() || typeof (p.description ?? "") !== "string" ||
+          !Number.isSafeInteger(trackCount) || trackCount < 0) throw new SpotifyError("Invalid playlist");
       result.push({
         id: p.id, name: p.name, description: p.description ?? "",
-        trackCount: p.items?.total ?? p.tracks?.total ?? 0,
+        trackCount,
         coverUrl: parseHttpsUrl(p.images?.[0]?.url),
         spotifyUrl: "https://open.spotify.com/playlist/" + p.id,
       });
     }
-    if (!page.next) return { playlists: result };
+    if (page.next == null) return { playlists: result };
+    if (typeof page.next !== "string" || !page.next || links.has(page.next)) break;
+    links.add(page.next);
   }
+  throw new SpotifyError("Invalid pagination");
 }
 
 function getEdgeCache() {
@@ -283,8 +276,8 @@ function edgeCacheKey(requestUrl, origin) {
 const worker = {
   async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin");
-    const headers = new Headers({ Vary: "Origin" });
-    if (origin && !origins.has(origin)) return new Response(null, { status: 403, headers });
+    const headers = new Headers({ Vary: "Origin", "Cache-Control": "no-store" });
+    if (origin !== null && !origins.has(origin)) return new Response(null, { status: 403, headers });
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
     let requestUrl;
     try {
@@ -344,11 +337,9 @@ const worker = {
           headers.set("Retry-After", error.retryAfter);
           if (origin) headers.set("Access-Control-Expose-Headers", "Retry-After");
         }
-        headers.set("Cache-Control", "no-store");
         return Response.json({ error: "Rate limited" }, { status: 429, headers });
       }
       if (path !== "/") {
-        headers.set("Cache-Control", "no-store");
         if (error.status === 403) {
           return Response.json({ error: "Spotify denied playlist access. Check the token scopes and app permissions.", code: "playlist_access_denied" }, { status: 403, headers });
         }

@@ -638,6 +638,14 @@ async function checkPhone(browser, origin) {
 /** No page shows a scrollbar, and every page still scrolls. Chrome hides them all when headless unless told not to. */
 async function checkScrollbars(origin) {
   const bars = await launchChrome([], { ignoreDefaultArgs: ["--hide-scrollbars"] });
+  try {
+    await checkScrollbarsInBrowser(origin, bars);
+  } finally {
+    await bars.close();
+  }
+}
+
+async function checkScrollbarsInBrowser(origin, bars) {
   const thickness = (el) => [el.offsetWidth - el.clientWidth, el.offsetHeight - el.clientHeight];
   await Promise.all(ROUTES.map(async (route) => {
     const page = await bars.newPage(DESKTOP);
@@ -660,7 +668,6 @@ async function checkScrollbars(origin) {
       if (view.some(Boolean)) problems.push(`the inspector shows a scrollbar: ${view}`);
     }
   }));
-  await bars.close();
   console.log(`scrollbars: none on ${ROUTES.join(", ")}`);
 }
 
@@ -1002,6 +1009,14 @@ async function checkReducedMotion(browser, origin) {
 // No WebGL at all: the same light in CSS, bone and orange to midnight and back.
 async function checkNoWebgl(origin) {
   const noGl = await launchChrome(["--disable-3d-apis"]);
+  try {
+    await checkNoWebglInBrowser(origin, noGl);
+  } finally {
+    await noGl.close();
+  }
+}
+
+async function checkNoWebglInBrowser(origin, noGl) {
   const flat = await noGl.newPage({ viewport: { width: 1440, height: 900 } });
   flat.on("pageerror", (err) => problems.push(`no-webgl / pageerror: ${err.message}`));
   await flat.goto(`${origin}/`, { waitUntil: "networkidle" });
@@ -1019,19 +1034,18 @@ async function checkNoWebgl(origin) {
       if (!is(colours[i])) problems.push(`no-webgl fallback at ${p}: ${is.name} fails for rgb(${colours[i]})`);
     });
   }
-  await noGl.close();
 }
 
-const server = await serve(OUT, REF_DIR);
-const origin = `http://127.0.0.1:${server.address().port}`;
 mkdirSync(SHOTS, { recursive: true });
 mkdirSync(AUDIT, { recursive: true });
 const ship = (from, to) => copyFileSync(join(SHOTS, from), join(AUDIT, to));
 for (const route of RETIRED) if (existsSync(join(OUT, route))) problems.push(`out${route} is exported but ${route} is retired`);
 for (const route of ROUTES) if (!existsSync(join(OUT, route, "index.html"))) problems.push(`out${route}index.html missing`);
-const browser = await launchChrome(["--use-angle=default", "--ignore-gpu-blocklist"]);
-
+const server = await serve(OUT, REF_DIR);
+const origin = `http://127.0.0.1:${server.address().port}`;
+let browser;
 try {
+  browser = await launchChrome(["--use-angle=default", "--ignore-gpu-blocklist"]);
   const desktop = await browser.newPage(DESKTOP);
   watch(desktop, "desktop /");
   await desktop.goto(origin, { waitUntil: "networkidle" });
@@ -1180,8 +1194,7 @@ try {
     console.log(report.filter((l) => !l.startsWith("  ")).join("\n"));
   }
 } finally {
-  await browser.close();
-  server.close();
+  await Promise.all([server[Symbol.asyncDispose](), browser?.close()]);
 }
 
 if (problems.length) {

@@ -3,24 +3,13 @@
 // No part named means all of them. The software rasteriser is the default, --gpu uses the hardware
 // and prints a frame rate. Screenshots go to .verify-shots/.
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { serve } from "./serve-export.mjs";
 import { mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { register } from "node:module";
-import { extname, isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 import { NO_GL, SOFTWARE_GL, deviceFor, isMain, settled } from "./world/capture.mjs";
 
-const types = {
-  ".html": "text/html",
-  ".js": "text/javascript",
-  ".css": "text/css",
-  ".woff2": "font/woff2",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".glb": "model/gltf-binary",
-  ".wasm": "application/wasm",
-};
 const HARDWARE_GL = ["--use-angle=default", "--ignore-gpu-blocklist"];
 /** The whole visit, models and light included, on a server that compresses nothing. */
 const MAX_TRANSFER = 9_000_000;
@@ -62,13 +51,6 @@ export function resolveStaticPath(outDir, rawUrl) {
     return null;
   }
   return candidate;
-}
-
-export function computeFps(frames, elapsedMs) {
-  if (!Number.isFinite(frames) || !Number.isFinite(elapsedMs) || frames <= 0 || elapsedMs <= 0) {
-    return 0;
-  }
-  return Math.round((frames * 1000) / elapsedMs);
 }
 
 /** Open a page that records every console, page and HTTP error, run the checks, and always close it. */
@@ -752,7 +734,7 @@ async function motion(browser, { url, errors, gpu }) {
         }
         return { count, elapsed };
       });
-      console.log("motion: overview frames/s", computeFps(count, elapsed));
+      console.log("motion: overview frames/s", Math.round(count * 1000 / elapsed));
     }
 
     const [x, y] = [viewport.width / 2, viewport.height / 2];
@@ -859,20 +841,7 @@ async function main(args) {
   checkIsolation(out);
   register("./world/ts-loader.mjs", import.meta.url);
 
-  const server = createServer((req, res) => {
-    const file = resolveStaticPath(out, req.url ?? "");
-    if (!file) {
-      res.writeHead(400).end();
-      return;
-    }
-    try {
-      const bytes = readFileSync(file);
-      res.writeHead(200, { "Content-Type": types[extname(file)] ?? "application/octet-stream" }).end(bytes);
-    } catch {
-      res.writeHead(404).end();
-    }
-  });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const server = await serve(out);
   const run = { url: `http://127.0.0.1:${server.address().port}/world/`, shots, errors: [], gpu };
   try {
     for (const name of named.length ? named : Object.keys(parts)) {
@@ -888,7 +857,7 @@ async function main(args) {
     assert.deepEqual(run.errors, []);
     console.log("World passed. Zero console, page, hydration, HTTP or WebGL errors.");
   } finally {
-    server.close();
+    await server[Symbol.asyncDispose]();
   }
 }
 

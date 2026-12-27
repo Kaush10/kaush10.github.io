@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,7 +55,6 @@ export function createProjectScaffold({
   const {
     mkdirSync: mkdir = mkdirSync,
     writeFileSync: writeFile = writeFileSync,
-    rmSync: rm = rmSync,
   } = fsOps ?? {};
 
   const { slug: validSlug, name } = parseNewProjectArgs(title === undefined ? [slug] : [slug, title]);
@@ -83,7 +82,7 @@ export function createProjectScaffold({
     writeFile(indexPath, buildProjectIndexSource(name, year), { flag: "wx" });
   } catch (error) {
     try {
-      rm(folder, { recursive: true, force: true });
+      rmdirSync(folder);
     } catch {
       // Preserve the original write error if rollback cleanup also fails.
     }
@@ -141,5 +140,5 @@ function isEntrypoint(metaUrl, argv1 = process.argv[1]) {
 
 if (isEntrypoint(import.meta.url)) {
   const exitCode = runNewProjectCli();
-  if (exitCode !== 0) process.exit(exitCode);
+  process.exitCode = exitCode;
 }

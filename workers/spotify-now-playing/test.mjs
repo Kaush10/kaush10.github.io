@@ -623,3 +623,87 @@ test("explains denied playlist access without exposing or caching upstream error
   assert.equal(res.headers.get("Cache-Control"), "no-store");
   assert.equal((await res.json()).code, "playlist_access_denied");
 });
+
+test("concurrent and late 401s share the replacement token", async t => {
+  const late = Promise.withResolvers();
+  let tokens = 0, expired = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.includes("/api/token")) return Response.json({ access_token: "token-" + ++tokens });
+    if (init.headers.Authorization === "Bearer token-1") {
+      if (++expired === 3) await late.promise;
+      return new Response(null, { status: 401 });
+    }
+    return Response.json({ item: song, is_playing: true });
+  });
+  const [first, second, third] = [query(), query(), query()];
+  assert.equal((await first).status, 200);
+  assert.equal((await second).status, 200);
+  late.resolve();
+  assert.equal((await third).status, 200);
+  assert.equal(tokens, 2);
+});
+
+test("rejects an explicitly empty Origin before contacting Spotify", async t => {
+  const upstream = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 500 }));
+  const response = await query("");
+  assert.equal(response.status, 403);
+  assert.equal(upstream.mock.calls.length, 0);
+});
+
+test("timeouts are uncached, redacted and release the shared refresh", async t => {
+  const timeout = new DOMException("private", "TimeoutError");
+  let attempts = 0;
+  t.mock.method(AbortSignal, "timeout", () => ++attempts === 1 ? AbortSignal.abort(timeout) : new AbortController().signal);
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    init.signal.throwIfAborted();
+    return Response.json(url.includes("/api/token") ? { access_token: "tok" } : { item: song, is_playing: true });
+  });
+  const failed = await query();
+  assert.equal(failed.status, 502);
+  assert.equal(failed.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual(await failed.json(), { error: "Playback unavailable" });
+  assert.equal((await query()).status, 200);
+});
+
+test("credentialed requests refuse redirects and never reflect arbitrary rate limit headers", async t => {
+  const upstream = t.mock.method(globalThis, "fetch", async () =>
+    new Response(null, { status: 429, headers: { "Retry-After": "private" } }));
+  const response = await query();
+  assert.equal(response.headers.get("Retry-After"), null);
+  assert.equal(upstream.mock.calls[0].arguments[1].redirect, "error");
+});
+
+test("malformed OAuth and recent playback data cannot become cached idle playback", async t => {
+  const replies = [
+    Response.json({ access_token: {} }),
+    Response.json({ access_token: "tok" }),
+    new Response(null, { status: 204 }),
+    Response.json({ items: "unavailable" }),
+  ];
+  t.mock.method(globalThis, "fetch", async () => replies.shift());
+  assert.equal((await query()).status, 502);
+  assert.equal(replies.length, 3);
+  assert.equal((await query()).status, 502);
+});
+
+test("rejects malformed playlist pages and repeated pagination links", async t => {
+  const list = { public: true, owner: { id: "me" }, id: "abc", name: "Rain" };
+  const pages = [{ items: "bad" }, { items: [{ ...list, name: {} }] },
+    { items: [list], next: "same" }, { items: [list], next: "same" }, { items: [] }];
+  t.mock.method(globalThis, "fetch", async url => Response.json(url.includes("/api/token")
+    ? { access_token: "tok" } : url.endsWith("/me") ? { id: "me" } : pages.shift()));
+  for (const reason of ["non-array items", "malformed public row", "pagination loop"]) {
+    const response = await query(origin, { path: "/playlists" });
+    assert.equal(response.status, 502, reason);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+  }
+  assert.equal(pages.length, 1);
+});
+
+test("rejects JSON null playback instead of caching it like a 204", async t => {
+  const replies = [Response.json({ access_token: "tok" }), Response.json(null), Response.json({ items: [] })];
+  t.mock.method(globalThis, "fetch", async () => replies.shift());
+  const response = await query();
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+});

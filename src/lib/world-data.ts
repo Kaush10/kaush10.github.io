@@ -42,11 +42,41 @@ export function mergeArticleCopy(project: Project, copy?: ArticleCopy): Project 
   };
 }
 
+const strings = (values: unknown) => Array.isArray(values) && values.every(value => typeof value === "string");
+const section = (value: ArticleCopy["closing"]) => typeof value?.heading === "string" && strings(value.paragraphs);
+
+function media(value?: string | null) {
+  if (value == null) return true;
+  if (typeof value !== "string" || !URL.canParse(value, siteApi)) return false;
+  const url = new URL(value, siteApi);
+  return url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost");
+}
+
+export function parseWorldContent(data: WorldContent) {
+  const rack = data?.playlistsConfig;
+  if (!strings(rack?.pinned) || !strings(rack?.hidden) || !strings(rack?.order)
+    || (data.updatedAt !== null && typeof data.updatedAt !== "string")
+    || !Array.isArray(data.games) || !data.games.every(game =>
+      game && strings([game.id, game.title, game.platform, game.status, game.note, game.ink, game.mark])
+      && Number.isSafeInteger(game.order) && [null, 1, 2, 3].includes(game.featuredRank)
+      && media(game.coverUrl) && media(game.audioSrc))
+    || !data.articles || typeof data.articles !== "object" || Array.isArray(data.articles)
+    || !Object.values(data.articles).every(copy => copy && strings([copy.title, copy.summary, copy.lead])
+      && Array.isArray(copy.frames) && copy.frames.every(frame => section(frame) && typeof frame.caption === "string")
+      && (copy.closing === undefined || section(copy.closing)))) {
+    throw new Error("World content unavailable.");
+  }
+  return data;
+}
+
 export async function fetchWorldContent(): Promise<WorldContent> {
   if (siteApi) {
     const response = await fetch(siteApi + "/content", { signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error("World content unavailable.");
-    return response.json();
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error("World content unavailable.");
+    }
+    return parseWorldContent(await response.json());
   }
   return {
     updatedAt: null, games: mergeGamesWithOverrides(), articles: {},
@@ -58,7 +88,12 @@ export async function fetchPublicPlaylists(): Promise<Playlist[]> {
   if (!spotifyApi) return [];
   const response = await fetch(spotifyApi + "/playlists", { signal: AbortSignal.timeout(12000) });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Spotify unavailable.");
-  if (!Array.isArray(result.playlists)) throw new Error("Invalid playlist response.");
+  if (!response.ok) throw new Error(result?.error || "Spotify unavailable.");
+  if (!Array.isArray(result?.playlists) || !result.playlists.every((list: Playlist) =>
+    typeof list?.id === "string" && /^[a-zA-Z0-9]+$/.test(list.id) && typeof list.name === "string" && list.name.trim()
+    && typeof list.description === "string" && Number.isSafeInteger(list.trackCount) && list.trackCount >= 0
+    && media(list.coverUrl) && list.spotifyUrl === "https://open.spotify.com/playlist/" + list.id)) {
+    throw new Error("Invalid playlist response.");
+  }
   return result.playlists;
 }
