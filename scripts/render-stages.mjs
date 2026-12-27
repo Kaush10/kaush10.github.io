@@ -1,6 +1,6 @@
 // Render the devices on the /work/ stages, and the pictures that fill the others:
 //
-//   node scripts/render-stages.mjs [slug ...] [--draft]
+//   node scripts/render-stages.mjs [slug ...] [--draft] [--resume]
 //
 // A game fills its stage with the first frame of its film, or with a still, and every stage carries its wordmark.
 // A device shows the first frame of its film (scripts/shoot-stages.mjs), so the film starts where the picture
@@ -8,8 +8,11 @@
 // `--light` draws the backdrops and stops there.
 // Writes public/stages/ and src/components/paper/stages.json. Needs ffmpeg, Chrome or CHROME_PATH, and
 // Blender 5.3 or BLENDER_PATH. `--draft` renders small and rough into .verify-shots/ and writes neither.
+//
+// A showcase is a film of the laptops themselves, from what scripts/shoot-stages.mjs shot for their screens. Blender draws it
+// on the graphics processor, a frame at a time into .verify-shots/. `--resume` keeps the frames that are there already.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants, setPriority, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
@@ -17,7 +20,8 @@ import { launchChrome } from "./launch-chrome.mjs";
 const root = resolve(import.meta.dirname, "..");
 const stages = join(root, "public/stages");
 const places = join(root, "src/components/paper/stages.json");
-const devices = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "kslop"];
+const devices = ["corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "kslop"];
+const showcases = ["vinskal"];
 /** Fuh You Dev! keeps its crew, and leaves out the menu to their left. */
 const scenes = {
   cyberworlds: ["public/previews/cyberworlds.mp4"],
@@ -25,11 +29,8 @@ const scenes = {
   "wirt-dash": ["public/stages/wirt-dash.mp4"],
   fuhdev: ["src/content/projects/fuhdev/title.webp", "crop=1500:1690:1370:0"],
 };
-/** The light behind each device is the horizon's, from its white heat out to rose, and its night. Vinskal stands over the limb itself. */
-const above = (outward) => `calc(220vmax ${outward < 0 ? "-" : "+"} ${Math.abs(outward)}vh)`;
+/** The light behind each device is the horizon's, from its white heat out to rose, and its night. A showcase has its own. */
 const lights = {
-  vinskal: `radial-gradient(circle at 50% calc(74vh + 220vmax), ${[["#05070d", -40], ["#081222", -13], ["#143354", -3], ["#2f6a98", -0.5], ["#d9f9ff", 0], ["#fce8c7", 0.5],
-    ["#fdbc78", 2.5], ["#ee7b3c", 8], ["#a8443a", 17], ["#54273a", 28], ["#1f1729", 42], ["#0a0d18", 60]].map(([hex, outward]) => `${hex} ${above(outward)}`)})`,
   corp: "radial-gradient(120% 90% at 42% 34%, #fffdf8, #f8f1e4 46%, #e6dac6)",
   "ridu-station": "radial-gradient(130% 100% at 24% 12%, #fdf3df, #fce0b2 34%, #fbbd7c 66%, #f0955a)",
   thorddd: "radial-gradient(90% 64% at 52% 44%, #2f6a98, #1a4a72 44%, #0d284a 78%, #071a33)",
@@ -51,24 +52,28 @@ const REMIELLE = 10;
 const args = process.argv.slice(2);
 const draft = args.includes("--draft");
 const light = args.includes("--light");
+const resume = args.includes("--resume");
 const picked = args.filter((arg) => !arg.startsWith("--"));
-const unknown = picked.find((slug) => !devices.includes(slug) && !scenes[slug]);
+const all = [...showcases, ...devices, ...Object.keys(scenes)];
+const unknown = picked.find((slug) => !all.includes(slug));
 if (unknown) throw new Error(`Unknown stage: ${unknown}`);
-const all = [...devices, ...Object.keys(scenes)];
-const wanted = devices.filter((slug) => !picked.length || picked.includes(slug));
+const among = (slugs) => slugs.filter((slug) => !picked.length || picked.includes(slug));
+const wanted = among(devices);
 
 const ffmpeg = (...options) => execFileSync("ffmpeg", ["-v", "error", "-y", ...options], { windowsHide: true, stdio: "inherit" });
 const data = (path, type) => `data:image/${type};base64,${readFileSync(join(root, path)).toString("base64")}`;
 
 const pictures = mkdtempSync(join(tmpdir(), "screens-"));
 const out = draft ? join(root, ".verify-shots/stages") : mkdtempSync(join(tmpdir(), "stages-"));
-mkdirSync(out, { recursive: true });
+/** Frames take long enough to be worth keeping. */
+const reels = draft ? out : join(root, ".verify-shots/showcase");
+for (const folder of [out, reels]) mkdirSync(folder, { recursive: true });
 for (const folder of ["marks", "light"]) mkdirSync(join(stages, folder), { recursive: true });
 
 const webp = (from, filter, to, quality) => ffmpeg("-i", from, "-frames:v", "1", "-vf", filter,
   "-c:v", "libwebp", "-quality", String(quality), "-compression_level", "6", "-preset", "picture", join(stages, to));
 if (!draft) {
-  for (const slug of all.filter((slug) => !picked.length || picked.includes(slug))) {
+  for (const slug of among(all)) {
     if (scenes[slug]) webp(join(root, scenes[slug][0]), scenes[slug][1] ?? "null", `${slug}.webp`, 88);
     const mark = join(root, "scripts/prints", `${slug}.png`);
     if (existsSync(mark)) webp(mark, `format=rgba,${WHITE.includes(slug) ? "lutrgb=r=244:g=243:b=239," : ""}scale='min(iw,560)':-1:flags=lanczos`, `marks/${slug}.webp`, 92);
@@ -86,7 +91,7 @@ async function shine() {
     await page.close();
     ffmpeg("-i", file, "-c:v", "libwebp", "-lossless", "1", "-compression_level", "6", join(stages, "light", `${name}.webp`));
   };
-  for (const slug of wanted) await draw(slug, lights[slug], ...(slug === "vinskal" ? [640, 640] : [480, 480]));
+  for (const slug of wanted) await draw(slug, lights[slug], 480, 480);
   for (const [name, image] of Object.entries(shades)) await draw(name, image, 4, 220);
   await browser.close();
 }
@@ -109,6 +114,26 @@ async function thor() {
   await browser.close();
 }
 
+const blender = (to, slugs) => new Promise((done, fail) => {
+  const child = spawn(process.env.BLENDER_PATH ?? "blender", [
+    "--background", "--factory-startup", "-noaudio", "-t", "4", "--python-exit-code", "1",
+    "--python", join(root, "assets/blender/stages.py"), "--", pictures, to, draft ? "0.4" : "1", join(root, ".verify-shots/takes"), ...slugs,
+  ], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
+  setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+  child.stdout.on("data", (text) => { for (const line of String(text).split("\n")) if (/rendered|Error|File /.test(line)) console.log(line.trim()); });
+  child.on("error", fail).on("close", (code) => (code ? fail(new Error(`Blender ${code}`)) : done()));
+});
+
+/** The picture in both sizes, and what the page has to know to lay it out. */
+function place(slug, from, format, quality) {
+  const placed = JSON.parse(readFileSync(places, "utf8"));
+  placed[slug] = JSON.parse(readFileSync(join(from, `${slug}.json`), "utf8"));
+  writeFileSync(places, JSON.stringify(placed, null, 2) + "\n");
+  for (const [width, tag] of [[2000, ""], [1000, "-1000"]]) {
+    webp(join(from, `${slug}.png`), `scale='min(iw,${width})':-2:flags=lanczos,format=${format}`, `${slug}${tag}.webp`, quality);
+  }
+}
+
 try {
   if (!draft) await shine();
   for (const slug of light ? [] : wanted) {
@@ -118,25 +143,17 @@ try {
     if (slug === "ridu-station") ffmpeg("-ss", String(REMIELLE), "-i", WALKTHROUGH, "-frames:v", "1", join(pictures, "ridu-remielle.png"));
   }
 
-  if (wanted.length && !light) await new Promise((done, fail) => {
-    const blender = spawn(process.env.BLENDER_PATH ?? "blender", [
-      "--background", "--factory-startup", "-noaudio", "-t", "4", "--python-exit-code", "1",
-      "--python", join(root, "assets/blender/stages.py"), "--", pictures, out, draft ? "0.4" : "1", ...wanted,
-    ], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
-    setPriority(blender.pid, constants.priority.PRIORITY_BELOW_NORMAL);
-    blender.stdout.on("data", (text) => { for (const line of String(text).split("\n")) if (/rendered|Error|File /.test(line)) console.log(line.trim()); });
-    blender.on("error", fail).on("close", (code) => (code ? fail(new Error(`Blender ${code}`)) : done()));
-  });
+  if (wanted.length && !light) await blender(out, wanted);
+  for (const slug of light ? [] : among(showcases)) {
+    if (!resume) rmSync(join(reels, `${slug}-plates`), { recursive: true, force: true });
+    await blender(reels, [slug]);
+    if (draft) continue;
+    copyFileSync(join(reels, `${slug}.mp4`), join(stages, `${slug}.mp4`));
+    place(slug, reels, "yuv420p", 90);
+  }
 
   if (!draft && !light) {
-    const placed = existsSync(places) ? JSON.parse(readFileSync(places, "utf8")) : {};
-    for (const slug of wanted) {
-      placed[slug] = JSON.parse(readFileSync(join(out, `${slug}.json`), "utf8"));
-      for (const [width, tag] of [[2000, ""], [1000, "-1000"]]) {
-        webp(join(out, `${slug}.png`), `scale='min(iw,${width})':-2:flags=lanczos,format=yuva420p`, `${slug}${tag}.webp`, 86);
-      }
-    }
-    writeFileSync(places, JSON.stringify(placed, null, 2) + "\n");
+    for (const slug of wanted) place(slug, out, "yuva420p", 86);
   }
 } finally {
   rmSync(pictures, { recursive: true, force: true });

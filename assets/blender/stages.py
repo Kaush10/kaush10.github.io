@@ -12,15 +12,19 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
+import film as reel  # noqa: E402
 import keyboard  # noqa: E402
 import kit  # noqa: E402
 import materials  # noqa: E402
+from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from kit import Node, Shape, box, circle, curve, inset, join, ring, rod, rounded, slab, text, tube  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 PICTURES, OUT = Path(ARGS[0]), Path(ARGS[1])
 SCALE = float(ARGS[2])
-PICKED = ARGS[3:]
+#: What scripts/shoot-stages.mjs filmed for the screens of a showcase.
+TAKES = Path(ARGS[3])
+PICKED = ARGS[4:]
 
 #: Lies on its back: +z of a slab becomes +y, and its top edge points away from the viewer.
 FLAT = {"x": -pi / 2}
@@ -98,33 +102,34 @@ def laptop(name, metal, opened=108.0):
     return [base, back, show]
 
 
-def macbook(name, opened=108.0):
-    """A 14-inch MacBook Pro M3 in Space Grey at the origin, its front edge towards the viewer. Sizes are Apple's."""
+def macbook(name, at=(0.0, 0.0, 0.0), turn=0.0, opened=108.0):
+    """A 14-inch MacBook Pro M3 in Space Black, its front edge towards the viewer. Sizes are Apple's."""
     w, d, r, high, lid = 0.3126, 0.2212, 0.0118, 0.0112, 0.0040
-    metal, foot = "space-grey", 0.0014
+    metal, foot = "space-black", 0.0014
     top = foot + high
-    base = Node("base")
+    base = Node(f"{name} base", at, (0, radians(turn), 0))
     lie = lambda shape, y=0.0: shape.rot(**FLAT).at(0, y, 0)
-    # The deck is a plate with a well for the keys, one for the trackpad and the scoop that a thumb opens it by
+    # The body is milled from one block: a well for the keys, one for the trackpad and the scoop that a thumb opens it by
     middle, deck = 0.0400, top - 0.0016
     keys, pad = rounded(0.2730, 0.1135, 0.0042, 8, 0, middle), rounded(0.1300, 0.0810, 0.0036, 8, 0, -0.0641)
-    body = rounded(w, d, r, 20)
-    scoop = kit.soften([(-0.0300, -d / 2), (-0.0205, -d / 2), (-0.0180, -d / 2 + 0.0030), (0.0180, -d / 2 + 0.0030), (0.0205, -d / 2), (0.0300, -d / 2)],
-                       [0, 0.0012, 0.0022, 0.0022, 0.0012, 0], 8)
-    plate = np.concatenate([body, scoop])
-    # The rims where the sides and the plate meet stay square, so that the two are one piece of metal
-    sides, lip = slab(body, deck - foot, 0.0010), slab(plate, 0.0016, 0.0003, [keys[::-1], pad[::-1]])
-    sides.v[3 * len(body):4 * len(body), :2] = body
-    lip.v[:len(plate), :2] = plate
-    base.add(lie(sides, foot), metal)
-    base.add(lie(lip, deck), metal)
+    quarter = np.linspace(0, pi / 2, 7)
+    under, over = 0.0034, 0.0005
+    body = kit.loft(rounded(w, d, r, 24), [*((under * (1 - sin(a)), under * (1 - cos(a))) for a in quarter),
+                                           *((over * (1 - cos(a)), high - over * (1 - sin(a))) for a in quarter)])
+    # The scoop is a spindle laid along the front edge. It thins out at both ends, so the cut fades into the edge
+    reach = np.linspace(-1, 1, 65)
+    ease = np.clip((1 - np.abs(reach)) / 0.30, 0, 1)
+    spindle = kit.lathe([(0, -0.0310), *zip(0.00284 + 0.00330 * ease * ease * (3 - 2 * ease), 0.0310 * reach), (0, 0.0310)], 96)
+    spindle = spindle.rot(z=-pi / 2).at(0, -d / 2 - 0.0024, high + 0.0015)
+    well = lambda outline: slab(outline, 0.0040).at(0, 0, high - 0.0016)
+    base.add(lie(kit.carve(body, well(keys), well(pad), spindle), foot), metal)
     # Under it, a tray that is set in so the body floats
     base.add(lie(slab(rounded(w - 0.0130, d - 0.0130, r - 0.0040, 16), 0.0012, 0.0005), foot - 0.0007), "rubber")
     for x in (-1, 1):
         for z in (-1, 1):
             base.add(rod(0.0076, foot, 32, 0.0004).at(x * 0.1240, 0, z * 0.0820), "rubber")
     base.add(lie(slab(inset(keys, 0.00005), 0.0003), deck), "well")
-    base.add(lie(slab(inset(pad, 0.00030), 0.00145, 0.00018), deck), metal, (0.92, 0.92, 0.92))
+    base.add(lie(slab(inset(pad, 0.00026), 0.00152, 0.00016), deck), "trackpad")
     # A speaker at each side of the keys, drilled in rows
     dots = np.array([(x, y) for i, x in enumerate(np.arange(-0.0052, 0.0053, 0.0013)) for y in np.arange(-0.0535 + 0.00065 * (i % 2), 0.0536, 0.0013)])
     dot = circle(0.00036, 8)
@@ -132,46 +137,31 @@ def macbook(name, opened=108.0):
     for side in (-1, 1):
         base.add(lie(drill.at(side * 0.1462, middle, 0), top), "mesh")
     keyboard_14(base, lie, deck + 0.0003, middle)
-    ports(base, metal, w, foot + high * 0.46)
+    ports(base, metal, w, foot + high * 0.50)
     # The barrel of the hinge, in the gap between the lid and the deck
     base.add(rod(0.0034, 0.2500, 32, 0.0006).rot(z=pi / 2).at(0.1250, top - 0.0010, -d / 2 + 0.0032), "well")
 
     # The lid turns about the hinge. A black sheet of glass runs to a thin edge of metal
-    back = Node("lid", (0, top - 0.0002, -d / 2 + 0.0032), (radians(90 - opened), 0, 0))
-    tall, edge, bezel = 0.2150, 0.0013, 0.0038
-    back.add(slab(rounded(w, tall, [0.0030, r, r, 0.0030], 20), lid, 0.0008).at(0, tall / 2 + 0.0008, -lid), metal)
-    back.add(slab(rounded(w - 2 * edge, tall - 2 * edge, [0.0020, r - edge, r - edge, 0.0020], 20), 0.0005, 0.00025).at(0, tall / 2 + 0.0008, -0.00022), "glass-black")
-    # The panel is 1512 by 982 points: the menu bar at either side of the notch, and the 1512 by 945 below it that the film fills
+    back = Node(f"{name} lid", (0, top - 0.0002, -d / 2 + 0.0032), (radians(90 - opened), 0, 0), base)
+    tall, edge, bezel = 0.2150, 0.0010, 0.0036
+    rim, face = 0.0016, 0.0004
+    back.add(kit.loft(rounded(w, tall, [0.0030, r, r, 0.0030], 24), [*((rim * (1 - sin(a)), rim * (1 - cos(a))) for a in quarter),
+                                                                   *((face * (1 - cos(a)), lid - face * (1 - sin(a))) for a in quarter)]).at(0, tall / 2 + 0.0008, -lid), metal)
+    back.add(slab(rounded(w - 2 * edge, tall - 2 * edge, [0.0020, r - edge, r - edge, 0.0020], 24), 0.0004, 0.00015).at(0, tall / 2 + 0.0008, -0.0003), "obsidian")
+    # The panel is 1512 by 982 points and lit from edge to edge, with the notch cut into the top of it
     wide = w - 2 * (edge + bezel)
     point = wide / 1512
-    ceiling = tall + 0.0008 - edge - bezel
-    front = 0.00030
-    bar = 37 * point
-    lights = rounded(wide, bar, [0, 0.0062, 0.0062, 0], 16)
-    back.add(slab(lights, 0.00002, back=False).at(0, ceiling - bar / 2, front), "menubar")
-    notch = kit.soften([(-104 * point, bar / 2), (-94 * point, bar / 2 - 4 * point), (-94 * point, -bar / 2 + 4 * point), (94 * point, -bar / 2 + 4 * point), (94 * point, bar / 2 - 4 * point), (104 * point, bar / 2)],
+    high_panel, ceiling, front = 982 * point, tall + 0.0008 - edge - bezel, 0.00012
+    show = Node(f"panel:{name}", (0, ceiling - high_panel / 2, front), parent=back)
+    show.add(pane(wide, high_panel, [0, 0.0062, 0.0062, 0]), f"panel:{name}")
+    SCREENS[name] = (wide, high_panel, 0)
+    half, deep = 93 * point, 32 * point
+    notch = kit.soften([(-half - 6 * point, 0.0002), (-half, -5 * point), (-half, -deep), (half, -deep), (half, -5 * point), (half + 6 * point, 0.0002)],
                        [0, 5 * point, 10 * point, 10 * point, 5 * point, 0], 10)
-    back.add(slab(notch, 0.00002, back=False).at(0, ceiling - bar / 2, front + 0.00003), "notch")
-    # Behind the glass of the notch: the camera in its ring, and the light beside it
-    back.add(slab(circle(0.00150, 40), 0.00001, back=False).at(0, ceiling - bar / 2 + 1.5 * point, front + 0.00006), "lens-ring")
-    back.add(slab(circle(0.00112, 40), 0.00001, back=False).at(0, ceiling - bar / 2 + 1.5 * point, front + 0.00008), "lens")
-    back.add(slab(circle(0.00036, 20), 0.00001, back=False).at(-0.00014, ceiling - bar / 2 + 1.5 * point + 0.00016, front + 0.00010), "glint")
-    write = lambda words, x, align, bold=0.0: back.add(text(words, 9.6 * point, bold, align).at((x - 756) * point, ceiling - bar / 2, front + 0.00005), "menu")
-    write("Vinskal", 26, "LEFT", 0.012)
-    for words, x in (("File", 94), ("Edit", 134), ("View", 176), ("Go", 222), ("Window", 256), ("Help", 326)):
-        write(words, x, "LEFT")
-    write("Sat 9:41 AM", 1484, "RIGHT")
-    # A battery, and the arcs of the wireless mark
-    cell = rounded(24 * point, 11.5 * point, 3.4 * point, 6)
-    at = lambda shape, x: back.add(shape.at((x - 756) * point, ceiling - bar / 2, front + 0.00005), "menu")
-    at(slab(cell, 0.00001, 0, [inset(cell, 1.3 * point)[::-1]], back=False), 1376)
-    at(slab(rounded(15 * point, 7 * point, 1.8 * point, 5, -2 * point), 0.00001, back=False), 1376)
-    at(slab(rounded(1.6 * point, 4.4 * point, 0.7 * point, 4), 0.00001, back=False), 1390)
-    for near, far in ((0, 3.2), (5.4, 7.8), (10, 12.4)):
-        sweep = np.linspace(radians(45), radians(135), 14)
-        fan = [*[(far * cos(a), far * sin(a)) for a in sweep], *([(near * cos(a), near * sin(a)) for a in sweep[::-1]] if near else [(0, 0)])]
-        at(slab(np.array(fan) * point + (0, -5.6 * point), 0.00001, back=False), 1342)
-    show = screen(name, wide, wide / 1.6, 0.0, (0, ceiling - bar - wide / 3.2, front), parent=back)
+    back.add(slab(notch, 0.00002, back=False).at(0, ceiling, front + 0.00002), "obsidian")
+    # Behind the glass of the notch: the camera in its ring
+    for k, (size, part, shift) in enumerate(((0.00140, "lens-ring", 0), (0.00100, "lens", 0), (0.00030, "glint", 0.00016))):
+        back.add(slab(circle(size, 40), 0.00001, back=False).at(-shift, ceiling - deep / 2 + shift, front + 0.00002 * (k + 2)), part)
     return [base, back, show]
 
 
@@ -343,10 +333,10 @@ def thor(top, bottom, at, turn, opened=152.0):
 EXTRA = {
     # name: (base colour, roughness, metalness)
     "graphite-metal": ((0.052, 0.052, 0.058), 0.40, 1.0),
-    # Anodised aluminium: a mid grey with a breath of blue, blasted fine enough to hold a soft highlight
-    "space-grey": ((0.200, 0.205, 0.217), 0.36, 1.0),
-    "glass-black": ((0.0035, 0.0035, 0.0040), 0.07, 0.0),
-    "notch": ((0.0012, 0.0012, 0.0014), 0.16, 0.0),
+    # Anodised nearly to black, and blasted fine enough to draw a light out into a long soft edge
+    "space-black": ((0.070, 0.071, 0.077), 0.33, 1.0),
+    "trackpad": ((0.064, 0.065, 0.071), 0.30, 1.0),
+    "obsidian": ((0.0016, 0.0016, 0.0019), 0.06, 0.0),
     "lens-ring": ((0.012, 0.012, 0.014), 0.22, 0.0),
     "touch-id": ((0.10, 0.10, 0.105), 0.25, 1.0),
     "gold": ((0.62, 0.42, 0.16), 0.35, 1.0),
@@ -366,6 +356,8 @@ EXTRA = {
 
 #: Black plastic that keeps its black under a light from behind.
 DULL = ("key", "well", "mesh")
+#: Milled metal. Its edges catch the light along a radius too fine to model.
+MILLED = ("space-black", "trackpad")
 
 
 def surface(made, name):
@@ -391,7 +383,20 @@ def dress(names, glow):
     made = {}
     for name in names:
         nodes, links, shader = surface(made, name)
-        if name.startswith("screen:"):
+        if name.startswith("panel:"):
+            # Black, without a reflection, that says where it is in the picture. What is on it is laid in later, and lights the deck meanwhile
+            shader.inputs["Base Color"].default_value = (*EXTRA["obsidian"][0], 1)
+            shader.inputs["Roughness"].default_value = EXTRA["obsidian"][1]
+            shader.inputs["Specular IOR Level"].default_value = 0
+            out, value = nodes.new("ShaderNodeOutputAOV"), nodes.new("ShaderNodeValue")
+            out.aov_name, value.outputs[0].default_value = name[6:], 1
+            links.new(value.outputs[0], out.inputs["Value"])
+            ray, dim = nodes.new("ShaderNodeLightPath"), nodes.new("ShaderNodeMath")
+            dim.operation = "SUBTRACT"
+            dim.inputs[0].default_value = 1
+            links.new(ray.outputs["Is Camera Ray"], dim.inputs[1])
+            links.new(dim.outputs[0], shader.inputs["Emission Strength"])
+        elif name.startswith("screen:"):
             picture = nodes.new("ShaderNodeTexImage")
             picture.image = bpy.data.images.load(str(PICTURES / f"{name[7:]}.png"))
             picture.interpolation, picture.extension = "Cubic", "EXTEND"
@@ -409,6 +414,10 @@ def dress(names, glow):
             shader.inputs["Metallic"].default_value = metal
             if name in DULL:
                 shader.inputs["Specular IOR Level"].default_value = 0.12
+            if name in MILLED:
+                round_ = nodes.new("ShaderNodeBevel")
+                round_.samples, round_.inputs["Radius"].default_value = 6, 0.00035
+                links.new(round_.outputs["Normal"], shader.inputs["Normal"])
     return made
 
 
@@ -518,6 +527,181 @@ def scene(slug, nodes, size, view, lights, ground=None, glow=None, live=None, wo
     print("rendered", slug, flush=True)
 
 
+#: How much of the time between two frames the shutter is open.
+SHUTTER = 0.5
+
+
+def gpu():
+    """Cycles draws a film on the graphics processor, or on the processor where there is none that it knows."""
+    if "cycles" not in bpy.context.preferences.addons:
+        bpy.ops.preferences.addon_enable(module="cycles")
+    chosen = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("METAL", "OPTIX", "CUDA", "HIP"):
+        try:
+            chosen.compute_device_type = kind
+        except TypeError:
+            continue
+        chosen.refresh_devices()
+        for device in chosen.devices:
+            device.use = device.type == kind
+        # A kernel cut to fit the scene draws a little faster, once it has taken minutes to compile
+        chosen.kernel_optimization_level = "OFF"
+        return "GPU"
+    return "CPU"
+
+
+def engine(stage, size):
+    stage.render.engine = "CYCLES"
+    stage.cycles.device = gpu()
+    stage.cycles.samples, stage.cycles.use_adaptive_sampling, stage.cycles.adaptive_threshold = 48 if SCALE == 1 else 32, True, 0.02
+    stage.cycles.use_denoising, stage.cycles.denoising_use_gpu = True, True
+    stage.cycles.denoising_prefilter, stage.cycles.denoising_quality = "FAST", "BALANCED"
+    stage.cycles.max_bounces, stage.cycles.sample_clamp_indirect = 5, 4.0
+    stage.cycles.caustics_reflective = stage.cycles.caustics_refractive = False
+    stage.render.film_transparent = True
+    stage.view_settings.view_transform = "Standard"
+    stage.render.resolution_x = stage.render.resolution_y = size
+    stage.render.resolution_percentage = 100
+
+
+def settle(t):
+    """From 0 to 1: away gently, then a long time coming to rest."""
+    s = 1 - (1 - t) ** 1.7
+    return s ** 3 * (s * (6 * s - 15) + 10)
+
+
+def showcase(slug, size, seconds, poses, rests, wakes, takes, lights, sky, crf, world=0.02):
+    """One unbroken take of two laptops, `front` and `beside`. Between the `rests`, [(from, to, pose), ...], they and the camera are on the move.
+
+    A pose is where the camera is (eye, aim, lens) and where each laptop is (at, turn, opened). Poses that a rest names
+    after its own bend the way there towards them. `wakes` are what shines from each screen onto the metal around it, and how
+    far the picture on it is faded up: [(second, shine, level), ...].
+    """
+    size = round(size * SCALE)
+    macs = ("front", "beside")
+    count = round(seconds * reel.FPS)
+    flat_ = lambda pose: np.concatenate([np.ravel(value) for value in (*pose["camera"], *pose["front"], *pose["beside"])]).astype(float)
+    def state(frame):
+        """Everything that moves, as one row of numbers."""
+        t = frame / reel.FPS
+        after = next((rest for rest in rests if rest[1] >= t), (seconds, seconds, rests[0][2]))
+        before = max((rest for rest in rests if rest[0] <= t), key=lambda rest: rest[0])
+        ease = settle((t - before[1]) / (after[0] - before[1])) if t > before[1] else 0
+        way = [flat_(poses[name]) for name in (before[2], *after[3:], after[2])]
+        while len(way) > 1:
+            way = [a * (1 - ease) + b * ease for a, b in zip(way, way[1:])]
+        return np.append(way[0], [np.interp(t, [key[0] for key in wakes[name]], [key[k] for key in wakes[name]]) for name in macs for k in (1, 2)])
+
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    stage = bpy.context.scene
+    nodes = {name: macbook(name) for name in macs}
+    everything = [node for name in macs for node in nodes[name]]
+    made = dress(list(dict.fromkeys(name for node in everything for _, name, _ in node.parts)), {"glint": ((0.05, 0.09, 0.22), 1.0)})
+    for node in everything:
+        kit.build(node, made)
+    for light in lights:
+        softbox(*light)
+    camera((0, 0, 1), (0, 0, 0), 50)
+    lookout = stage.camera
+    lookout.rotation_mode = "QUATERNION"
+    shine = {name: next(n for n in made[f"panel:{name}"].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Emission Color"] for name in macs}
+    stage.world = bpy.data.worlds.new("studio")
+    stage.world.use_nodes = True
+    next(n for n in stage.world.node_tree.nodes if n.type == "BACKGROUND").inputs["Color"].default_value = (world, world, world * 1.1, 1)
+
+    def pose(row):
+        """Puts everything in its place."""
+        eye, aim, lens = row[0:3], row[3:6], row[6]
+        lookout.location, lookout.data.lens = place(eye), lens
+        lookout.rotation_quaternion = (place(aim) - place(eye)).to_track_quat("-Z", "Y")
+        for name, (x, y, z, yaw, opened, light, _) in zip(macs, (np.append(row[7:12], row[17:19]), np.append(row[12:17], row[19:21]))):
+            base, lid, _ = nodes[name]
+            base.thing.location, base.thing.rotation_mode, base.thing.rotation_euler = place((x, y, z)), "XYZ", (0, 0, radians(yaw))
+            lid.thing.rotation_mode, lid.thing.rotation_euler = "XYZ", (radians(90 - opened), 0, 0)
+            shine[name].default_value = (light, light * 1.02, light * 1.03, 1)
+
+    def corners():
+        """Where the four corners of each screen are in the frame, in pixels."""
+        bpy.context.view_layer.update()
+        quads = []
+        for name in macs:
+            w, h, _ = SCREENS[name]
+            panel = nodes[name][2].thing.matrix_world
+            seen = [world_to_camera_view(stage, lookout, panel @ kit.Vector((x * w / 2, 0, y * h / 2))) for x, y in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
+            quads.append([(at.x * size, (1 - at.y) * size) for at in seen])
+        return np.array(quads)
+
+    # A frame that is like the one before it is drawn once. A draft draws each rest, and nothing between them
+    rows = [state(frame) for frame in range(count)]
+    same = [0]
+    for frame in range(1, count):
+        same.append(same[-1] if np.allclose(rows[frame], rows[same[-1]], atol=1e-7) else frame)
+    frames = [round((a + b) / 2 * reel.FPS) for a, b, *_ in rests] if SCALE < 1 else range(count)
+    drawn = sorted({same[frame] for frame in frames})
+
+    for frame in range(-1, count + 1):
+        pose(state(frame % count))
+        for thing, what in [(lookout, "location"), (lookout, "rotation_quaternion"), (lookout.data, "lens"),
+                            *((shine[name], "default_value") for name in macs),
+                            *((nodes[name][k].thing, what) for name in macs for k, what in ((0, "location"), (0, "rotation_euler"), (1, "rotation_euler")))]:
+            thing.keyframe_insert(what, frame=frame)
+
+    engine(stage, size)
+    for name in macs:
+        aov = bpy.context.view_layer.aovs.add()
+        aov.name, aov.type = name, "VALUE"
+    stage.render.use_motion_blur, stage.render.motion_blur_shutter = True, SHUTTER
+    stage.render.image_settings.media_type = "MULTI_LAYER_IMAGE"
+    stage.render.image_settings.file_format = "OPEN_EXR_MULTILAYER"
+    stage.render.image_settings.exr_codec = "DWAA"
+
+    quads = {}
+    for frame in frames:
+        moving = same.count(same[frame]) == 1
+        opens = np.linspace(-SHUTTER / 2, SHUTTER / 2, 7) if moving else [0]
+        if same[frame] not in quads:
+            seen = []
+            for shift in opens:
+                stage.frame_set(frame + (-1 if shift < 0 else 0), subframe=shift % 1)
+                seen.append(corners())
+            quads[same[frame]] = np.array(seen)
+    plates = OUT / f"{slug}-plates"
+    plates.mkdir(exist_ok=True)
+    for done, frame in enumerate(drawn, 1):
+        path = plates / f"{frame:04}.exr"
+        if not path.exists():
+            stage.render.filepath = str(path)
+            stage.frame_set(frame)
+            bpy.ops.render.render(write_still=True)
+        print(f"rendered {slug} {done}/{len(drawn)}", flush=True)
+    levels = [dict(zip(macs, row[[18, 20]])) for row in rows]
+    playing = {name: (TAKES / f"{slug}-{name}.mkv", start) for name, start in takes.items()}
+    pairs = [(frame, same[frame]) for frame in frames]
+    # Around the middle of the frame, what the hardware keeps to at rest. Close up the desk may run out of it, but never the screen
+    edges = []
+    for a, b, name, *_ in rests:
+        frame = same[round((a + b) / 2 * reel.FPS)]
+        if name == "close":
+            edges.append(quads[frame][0, 0] / size)
+        else:
+            rows_, columns = np.nonzero(reel.plate(plates / f"{frame:04}.exr", macs)[1][..., 0] > 0.9)
+            edges.append(np.array([(columns.min(), rows_.min()), (columns.max() + 1, rows_.max() + 1)]) / size)
+        print(f"rendered {name} {np.round([edges[-1].min(0), edges[-1].max(0)], 3).tolist()}", flush=True)
+    across, down = 2 * np.abs(np.concatenate(edges) - 0.5).max(0)
+    (OUT / f"{slug}.json").write_text(json.dumps({"across": round(across, 4), "down": round(down, 4)}))
+    if SCALE < 1:
+        reel.cut(slug, size, pairs, plates, quads, levels, playing, sky, lambda frame, picture: reel.save(OUT / f"{slug}-{frame:04}.png", picture))
+        return
+    encoder = reel.encoder(OUT / f"{slug}.mp4", size, crf)
+    def show(frame, picture):
+        if not frame:
+            reel.save(OUT / f"{slug}.png", picture)
+        encoder.stdin.write(picture.tobytes())
+    reel.cut(slug, size, pairs, plates, quads, levels, playing, sky, show)
+    encoder.stdin.close()
+    assert encoder.wait() == 0
+
+
 def feather(path, share):
     """Leave no shadow where the picture ends: the faint shade that covers all of the ground goes, and the rest fades out. The device keeps its edges. Returns how far off centre it stands."""
     picture = bpy.data.images.load(path)
@@ -574,17 +758,36 @@ def thor_scene():
     return turned([*display("thorddd", "graphite-metal", 0.62, 0.150, 10), *handheld, wedge, lead], 8)
 
 
-KEY, COOL, WARM = (1.0, 0.98, 0.95), (0.80, 0.90, 1.0), (1.0, 0.82, 0.62)
+KEY, COOL, WARM, SKY = (1.0, 0.98, 0.95), (0.80, 0.90, 1.0), (1.0, 0.82, 0.62), (0.93, 0.96, 1.0)
 
 STAGES = {
-    # Space Grey against the night: a warm rim and a cool one along its edges, and a wide soft light that the deck gives back.
-    # The film lies flat on the panel, so the glass shines on its black border alone.
-    "vinskal": lambda: scene(
-        "vinskal", lambda: turned(macbook("vinskal"), 13), (2000, 1400),
-        ((0, 0.270, 1.30), (0.006, 0.094, 0), 122),
-        [((-0.62, 0.42, -0.30), (0, 0.10, 0), (0.20, 0.9), 17, WARM), ((0.66, 0.42, -0.22), (0, 0.10, 0), (0.20, 0.9), 16, COOL),
-         ((0, 0.85, -0.60), (0, 0.02, 0), (1.4, 0.5), 13, COOL), ((-0.45, 0.85, 0.65), (0, 0, 0.05), (0.9, 0.9), 6, (0.93, 0.96, 1.0))],
-        ("floor", 0), glow={"menubar": ((0.0030, 0.0036, 0.0055), 1.0), "menu": ((0.72, 0.73, 0.76), 1.0), "glint": ((0.05, 0.09, 0.22), 1.0)}, live="vinskal", rims=2),
+    # Space Black against the night, over the limb of the planet. The sky's own colours rim the laptops.
+    "vinskal": lambda: showcase(
+        "vinskal", 1920, 17.8,
+        poses={
+            "hero": {"camera": ((0, 0.260, 1.18), (0, 0.0965, 0), (76,)), "front": ((0, 0, 0), (17,), (108,)), "beside": ((0.62, 0, 0.10), (-46,), (52,))},
+            "light": {"camera": ((0, 0.370, 1.50), (0.0185, 0.0750, -0.05), (71,)), "front": ((-0.074, 0.022, -0.14), (18,), (108,)), "beside": ((0.066, -0.020, 0.13), (-20,), (106,))},
+            # They go round each other, wide enough apart to pass
+            "part": {"camera": ((0, 0.420, 2.00), (0, 0.0800, -0.05), (71,)), "front": ((-0.24, 0.030, -0.18), (-6,), (108,)), "beside": ((0.24, -0.030, 0.18), (6,), (106,))},
+            "pass": {"camera": ((0, 0.420, 2.00), (0, 0.0800, -0.05), (71,)), "front": ((-0.24, -0.030, 0.18), (-6,), (108,)), "beside": ((0.24, 0.030, -0.18), (6,), (106,))},
+            "dark": {"camera": ((0, 0.370, 1.50), (-0.0200, 0.0680, -0.05), (68,)), "front": ((-0.066, -0.020, 0.13), (20,), (108,)), "beside": ((0.074, 0.022, -0.14), (-18,), (106,))},
+            "close": {"camera": ((-0.03, 0.190, 0.62), (0.028, 0.1080, -0.05), (56,)), "front": ((0, 0, 0), (-14,), (108,)), "beside": ((0.62, 0.022, -0.30), (-40,), (106,))},
+        },
+        rests=[(0, 1.3, "hero"), (3.3, 6.9, "light"), (8.8, 10.9, "dark", "part", "pass"), (12.9, 15.9, "close")],
+        wakes={
+            "front": [(0, 0.03, 1), (14.63, 0.03, 1), (14.82, 0.55, 1), (17.3, 0.55, 1), (17.8, 0.03, 1)],
+            "beside": [(0, 0, 0), (1.6, 0, 0), (2.4, 0.6, 1), (12.8, 0.6, 1), (12.9, 0, 0)],
+        },
+        takes={"front": -reel.FADE, "beside": 1.6},
+        # A rim from each side, a wide sheet over the decks, and two strips below the viewer's eye that draw the front edges
+        lights=[((-0.72, 0.30, -0.42), (0, 0.08, 0), (0.26, 1.1), 13, WARM), ((0.72, 0.34, -0.38), (0, 0.09, 0), (0.24, 1.1), 22, COOL),
+                ((-0.34, 0.98, -0.26), (0, 0.02, 0.04), (0.7, 0.40), 15, SKY), ((-0.20, 1.05, 0.40), (0, 0, 0.08), (1.2, 0.35), 5, SKY),
+                ((0.52, -0.17, 0.80), (0, 0, 0.10), (0.9, 0.10), 2.6, SKY), ((-0.55, -0.17, 0.78), (0, 0, 0.05), (0.8, 0.10), 2.2, (1.0, 0.92, 0.84))],
+        # The limb, how far the planet's middle is below it, and the colours from its night side out into the sky. Both ends are
+        # the stage's own black, so that a tall stage shows no edge above or below the film
+        sky=(0.665, 1.6, [(-0.235, "#05070e"), (-0.10, "#081222"), (-0.023, "#143354"), (-0.004, "#2f6a98"), (0, "#d9f9ff"), (0.004, "#fce8c7"),
+                         (0.019, "#fdbc78"), (0.06, "#ee7b3c"), (0.13, "#a8443a"), (0.215, "#54273a"), (0.32, "#1f1729"), (0.46, "#05070e")]),
+        crf=26),
     "corp": lambda: scene(
         "corp", lambda: turned(display("corp", "aluminium"), -15), (2000, 1700),
         ((0, 0.330, 1.75), (0, 0.218, 0), 106),

@@ -14,6 +14,7 @@ blender --background --factory-startup --python-exit-code 1 --python assets/blen
 - `materials.py`: every surface and its texture, drawn in code.
 - `room.py`, `furniture.py`, `desk.py`, `rig.py`, `keyboard.py`, `music.py`, `games.py`: one file per model.
 - `stages.py`: the laptop, display, phones and handheld on `/work/`, rendered by `scripts/render-stages.mjs`. `screens/` holds the first frame of each film, and ThorDDD's two wallpapers.
+- `film.py`: puts the light and the screens into a film of the laptops themselves, which `stages.py` draws for Vinskal.
 - `build.py`: bakes six light sources apart from each other, so that the page can recolour them, and exports.
 
 What stands on a side wall is a child of a frame called `music` or `games`, with x along the wall and z out of it. `src/components/world/studio.ts` finds moving parts by the names given here.
