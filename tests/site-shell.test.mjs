@@ -153,6 +153,18 @@ describe("The horizon under a hard hand", { concurrency: 3 }, () => {
 });
 
 describe("/about/", { concurrency: 3 }, () => {
+  test("Tab reaches the résumé from the social links before the paper lands", async t => {
+    const page = await open(t, "/about/", { viewport: { width: 320, height: 568 } });
+    await page.getByRole("link", { name: "LinkedIn" }).focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await page.getByRole("link", { name: "GitHub" }).evaluate(link => link.matches(":focus-visible")));
+    await page.keyboard.press("Tab");
+    const resume = page.locator("a[download]");
+    assert.ok(await resume.evaluate(link => link.matches(":focus-visible")));
+    assert.equal(await resume.evaluate(link => getComputedStyle(link).opacity), "1");
+    assert.notEqual(await resume.evaluate(link => getComputedStyle(link).outlineStyle), "none");
+  });
+
   for (const [width, height] of [[1440, 900], [1194, 834], [390, 844]]) for (const theme of ["dark", "light"]) {
     test(`shows its heading, the date and the bio's first lines above the fold at ${width}x${height}, ${theme}`, async t => {
       const page = await open(t, "/about/", { viewport: { width, height } });

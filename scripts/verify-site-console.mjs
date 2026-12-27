@@ -659,8 +659,11 @@ async function regressions() {
       await caption.fill("Updated caption");
 
       await page.locator("#article h2").first().click();
+      // Help must still work with a draft open and the network gone.
+      await page.route("**/*.js", route => route.abort());
       await page.keyboard.press("?");
       await sheet.waitFor();
+      assert.equal(await caption.inputValue(), "Updated caption");
       await page.keyboard.press("Control+s");
       assert.equal(articlePuts, 0);
 

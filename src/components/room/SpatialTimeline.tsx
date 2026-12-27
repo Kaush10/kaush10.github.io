@@ -269,7 +269,7 @@ export function SpatialTimeline({ resumeHref }: { resumeHref: string }) {
               >
                 <SpineNode className={side.node} />
                 <div className="entry-dim">
-                  <p className="font-mono text-[11px] tracking-widest text-white/40 uppercase">
+                  <p className="font-mono text-[11px] tracking-widest text-white/60 uppercase">
                     {entry.label}{" "}
                     <span className="whitespace-nowrap">[{entry.period}]</span>
                   </p>
