@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useOptimistic, useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, Field, Status, Textarea } from "@/components/console/ui";
@@ -12,9 +12,15 @@ import type { Actions } from "./Studio";
 const defaults: Record<string, ArticleCopy> = articles;
 const same = (a: ArticleCopy, b: ArticleCopy) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Every field's text, in one order for both copies of an article. */
-const texts = ({ title, summary, lead, frames, closing }: ArticleCopy) => [title, summary, lead,
-  ...frames.flatMap(({ heading, caption, paragraphs }) => [heading, caption, ...paragraphs]), ...(closing ? [closing.heading, ...closing.paragraphs] : [])];
+/** Only headings that are empty in the repository can be saved empty. */
+function fields({ title, summary, lead, frames, closing }: ArticleCopy, base: ArticleCopy) {
+  const text = (value: string, limit: number, optional = false) => ({ value, limit, optional });
+  const section = (part: NonNullable<ArticleCopy["closing"]>, original: typeof part) =>
+    [text(part.heading, 300, original.heading === ""), ...part.paragraphs.map(p => text(p, 5000))];
+  return [text(title, 200), text(summary, 1500), text(lead, 5000),
+    ...frames.flatMap((frame, i) => [text(frame.caption, 1000), ...section(frame, base.frames[i])]),
+    ...(closing ? section(closing, base.closing!) : [])];
+}
 
 type Props = {
   slug: string; saved: Record<string, ArticleCopy>; routes: Record<string, Lock>; place: Place; actions: Actions; mark(dirty: boolean): void;
@@ -22,6 +28,7 @@ type Props = {
 
 export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Props) {
   const [drafts, setDrafts] = useState<Record<string, ArticleCopy | undefined>>({});
+  const [saving, setSaving] = useOptimistic(false);
   /** What a reset took off the site, until the next one. */
   const [removed, setRemoved] = useState<{ slug: string; copy: ArticleCopy }>();
 
@@ -34,8 +41,12 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
   const draft = drafts[slug] ?? live;
   const dirty = unsaved(slug);
   useDirty(Object.keys(drafts).some(unsaved), mark);
-  const original = texts(base);
-  const edited = texts(draft).filter((text, i) => text !== original[i]).length;
+  if (drafts[slug] && !dirty && !saving) setDrafts({ ...drafts, [slug]: undefined });
+  const original = fields(base, base);
+  const current = fields(draft, base);
+  const edited = current.filter(({ value }, i) => value !== original[i]?.value).length;
+  const missing = current.some(({ value, optional }) => !value.trim() && !(optional && value === ""));
+  const long = current.find(({ value, limit }) => value.length > limit);
   // A Worker deployed before this article was added would refuse it.
   const known = "project:" + slug in routes;
   const unwritten = !!routes["project:" + slug]?.unwritten;
@@ -50,6 +61,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
   }
 
   function write(copy: ArticleCopy | null) {
+    setSaving(true);
     return actions.save("articles/" + slug, copy, content => {
       const next = { ...content.articles };
       if (copy) next[slug] = copy;
@@ -67,7 +79,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
 
   async function reset() {
     if (override && !await write(null)) return;
-    keep();
+    setDrafts(current => current[slug] === drafts[slug] ? { ...current, [slug]: undefined } : current);
     setRemoved(override && { slug, copy: override });
   }
 
@@ -108,7 +120,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
         </Status>
         {edited > 0 && <Badge>{edited} of {original.length} fields edited</Badge>}
         {removed?.slug === slug && !dirty && <Button variant="ghost" onClick={() => { keep(removed.copy); setRemoved(undefined); }}>Undo reset</Button>}
-        <ConfirmButton confirm="Confirm reset" disabled={!override && !dirty} action={reset}>Reset to Default</ConfirmButton>
+        <ConfirmButton confirm="Confirm reset" disabled={saving || (!override && !dirty)} action={reset}>Reset to Default</ConfirmButton>
       </div>
       {known && <div className="mode" data-unwritten={unwritten || undefined}>
         <div>
@@ -141,7 +153,8 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
       </div>
     </Card>
   </div>
-  {dirty && <SaveBar verb="Save article" discard={keep} save={save}
-    problem={!known ? "Deploy the Worker before saving this article" : texts(draft).some(text => !text.trim()) && "Fill every field"} />}
+  {dirty && <SaveBar verb="Save article" discard={keep} save={save} saving={saving}
+    problem={!known ? "Deploy the Worker before saving this article" : missing ? "Fill every required field"
+      : !!long && `Shorten the field to ${long.limit} characters`} />}
   </>;
 }

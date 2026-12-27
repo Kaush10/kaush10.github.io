@@ -9,12 +9,12 @@ export function useDirty(dirty: boolean, mark: (dirty: boolean) => void) {
 }
 
 /** Stands at the bottom of a workspace while its draft differs from what is saved. ⌘S presses its Save. */
-export function SaveBar({ verb, problem, discard, save }: {
-  verb: string; problem?: string | false; discard(): void; save(): Promise<unknown>;
+export function SaveBar({ verb, problem, discard, save, saving }: {
+  verb: string; problem?: string | false; discard(): void; save(): Promise<unknown>; saving: boolean;
 }) {
   return <div className="savebar" role="group" aria-label="Unsaved changes">
     <Status tone={problem ? "red" : "amber"} role={problem ? "alert" : undefined}>{problem || "Unsaved changes"}</Status>
     <ConfirmButton confirm="Confirm discard" action={async () => discard()}>Discard</ConfirmButton>
-    <Button variant="primary" data-save disabled={!!problem} action={save}>{verb}<kbd aria-hidden>{shortcut("S")}</kbd></Button>
+    <Button variant="primary" data-save disabled={saving || !!problem} action={save}>{verb}<kbd aria-hidden>{shortcut("S")}</kbd></Button>
   </div>;
 }

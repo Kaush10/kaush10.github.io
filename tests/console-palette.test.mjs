@@ -6,7 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import ts from "typescript";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
-import { admin, api, localWorker, serve } from "../scripts/site-admin-harness.mjs";
+import { admin, api, authenticator, localWorker, serve } from "../scripts/site-admin-harness.mjs";
+import { articles } from "../src/content/article-copy.mjs";
 
 const require = createRequire(import.meta.url);
 const root = resolve(import.meta.dirname, "..");
@@ -116,6 +117,77 @@ const elsewhere = (page, path, body) => page.evaluate(async ([url, body]) => {
   if (!ok) throw new Error("Refused");
 }, [api + path, JSON.stringify(body)]);
 
+async function command(page, query) {
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Go to or do" }).fill(query);
+  await page.keyboard.press("Enter");
+  await page.locator("dialog").waitFor({ state: "detached" });
+}
+
+test("every article saves and resets from the editor, including empty section and closing headings", async t => {
+  const { page, env } = await signedIn(t);
+  await show(page, "articles");
+  const summary = page.getByLabel("Summary");
+  const reset = page.getByRole("button", { name: "Reset to Default", exact: true });
+  for (const [slug, base] of Object.entries(articles)) {
+    await page.locator(".articles .item").getByText(base.title, { exact: true }).click();
+    await page.locator("#article").getByRole("heading", { name: base.title, exact: true }).waitFor();
+    await summary.fill("Changed summary");
+    assert.ok(await page.getByRole("button", { name: "Save article" }).isEnabled(), slug);
+    await page.keyboard.press("Control+s");
+    await page.locator(".articles .savebar").waitFor({ state: "detached" });
+    const saved = () => env.SITE_CONTENT.get("articles/" + slug, { type: "json" });
+    assert.deepEqual((await saved()).value, { ...base, summary: "Changed summary" }, slug);
+    await reset.click();
+    await page.getByRole("button", { name: "Confirm reset" }).click();
+    await page.getByRole("button", { name: "Undo reset" }).waitFor();
+    assert.equal((await saved()).value, null, slug);
+    assert.equal(await summary.inputValue(), base.summary);
+  }
+});
+
+test("reset clears the override without dropping text entered during the request", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  const summary = page.getByLabel("Summary");
+  await summary.fill("First edit");
+  await page.keyboard.press("Control+s");
+  await said(page, "Saved. Live within a minute.");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  const release = Promise.withResolvers();
+  await page.route(api + "/admin/articles/corp", async route => { await release.promise; await route.fallback(); });
+  await page.getByRole("button", { name: "Reset to Default", exact: true }).click();
+  const reset = page.waitForResponse(api + "/admin/articles/corp");
+  await page.getByRole("button", { name: "Confirm reset" }).click();
+  await summary.fill("New draft");
+  release.resolve();
+  assert.ok((await reset).ok());
+  await said(page, "Saved. Live within a minute.");
+  await page.getByRole("button", { name: "Reset to Default", exact: true }).waitFor();
+  await page.locator("#article").getByText("Unsaved changes").waitFor();
+  assert.equal(await summary.inputValue(), "New draft");
+});
+
+test("the editor enforces required fields, exact empty headings and Worker length limits", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  const save = page.getByRole("button", { name: "Save article" });
+  for (const [label, limit] of [["Headline", 200], ["Summary", 1500], ["Lead", 5000], ["Section 1 caption", 1000],
+    ["Section 1 heading", 300], ["Closing heading", 300], ["Closing paragraph 1", 5000]]) {
+    const field = page.getByLabel(label, { exact: true });
+    for (const invalid of [" ", "x".repeat(limit + 1)]) {
+      await field.fill(invalid);
+      assert.ok(await save.isDisabled(), label);
+    }
+    await field.fill("x".repeat(limit));
+    assert.ok(await save.isEnabled(), label);
+  }
+  await page.locator(".articles .item").getByText(articles.cyberworlds.title).click();
+  await page.locator("#article").getByRole("heading", { name: articles.cyberworlds.title }).waitFor();
+  await page.getByLabel("Section 1 heading").fill("");
+  assert.ok(await save.isDisabled());
+});
+
 test("the palette opens from the keyboard, and closing it gives the focus back", async t => {
   const { page, palette } = await signedIn(t);
   await page.getByRole("link", { name: "Manage pages" }).focus();
@@ -180,6 +252,101 @@ test("the palette finds locked pages and passkeys, and a jump beats a filter tha
   await page.waitForFunction(() => document.activeElement.id === "pages/cyberworlds");
 });
 
+test("a jump to a page starts the next search in the visible All filter", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  await page.getByRole("button", { name: /^Locked/ }).click();
+  await command(page, "corp");
+  await page.waitForFunction(() => document.activeElement.id === "pages/corp");
+  await page.getByLabel("Find a page").fill("about");
+  await page.waitForURL("**/#pages");
+  assert.deepEqual(await page.locator(".route").evaluateAll(rows => rows.map(row => row.id)), ["pages/about"]);
+});
+
+test("unknown hashes fall back safely and hidden panes release focus without checkVisibility", async t => {
+  const { page } = await signedIn(t);
+  await page.getByRole("link", { name: "Manage pages" }).focus();
+  await page.evaluate(() => { delete Element.prototype.checkVisibility; location.hash = "articles/constructor"; });
+  await title(page, "Articles").waitFor();
+  assert.equal(await focused(page), "Articles");
+  await page.evaluate(() => { location.hash = "toString"; });
+  await title(page, "Overview").waitFor();
+});
+
+test("navigation while the palette is open hands focus to the new target", async t => {
+  const { page, palette } = await signedIn(t);
+  await page.keyboard.press("Control+k");
+  await palette.waitFor();
+  await page.evaluate(() => { location.hash = "pages/corp"; });
+  await title(page, "Pages").waitFor();
+  await palette.waitFor({ state: "detached" });
+  assert.equal(await focused(page), "pages/corp");
+});
+
+test("a refresh keeps a concurrent article save and picks up other article edits", async t => {
+  const { page } = await signedIn(t);
+  await elsewhere(page, "/admin/articles/cyberworlds", { ...articles.cyberworlds, summary: "Remote" });
+  await show(page, "articles");
+  const release = Promise.withResolvers();
+  const read = page.waitForResponse(api + "/admin/content");
+  await page.route(api + "/admin/passkeys", async route => { await release.promise; await route.fallback(); });
+  await command(page, "refresh");
+  await read;
+  const summary = page.getByLabel("Summary");
+  await summary.fill("Local");
+  await page.keyboard.press("Control+s");
+  await said(page, "Saved. Live within a minute.");
+  release.resolve();
+  await said(page, "Console data refreshed.");
+  assert.equal(await summary.inputValue(), "Local");
+  await page.locator(".articles .item").getByText(articles.cyberworlds.title).click();
+  await page.locator("#article").getByRole("heading", { name: articles.cyberworlds.title }).waitFor();
+  assert.equal(await summary.inputValue(), "Remote");
+});
+
+test("a refresh that overlaps a lock save still updates the device list", async t => {
+  const { page, devices } = await signedIn(t);
+  devices.pop();
+  await show(page, "pages");
+  const release = Promise.withResolvers();
+  const read = page.waitForResponse(api + "/admin/locks");
+  await page.route(api + "/admin/passkeys", async route => { await release.promise; await route.fallback(); });
+  await command(page, "refresh");
+  await read;
+  const lock = page.getByRole("switch", { name: "Lock About" });
+  await lock.click();
+  await said(page, "About is locked.");
+  release.resolve();
+  await said(page, "Console data refreshed.");
+  assert.equal(await lock.isChecked(), true);
+  assert.equal(await page.locator(".passkey").count(), 2);
+});
+
+test("the latest refresh wins even when an older request completes first", async t => {
+  const { page, devices } = await signedIn(t);
+  const replies = [Promise.withResolvers(), Promise.withResolvers()];
+  let index = 0;
+  await page.route(api + "/admin/passkeys", async route => {
+    const reply = replies[index++];
+    const passkeys = devices.slice(index);
+    await reply.promise;
+    await route.fulfill({ headers: { "Access-Control-Allow-Origin": admin, "Access-Control-Allow-Credentials": "true" }, json: { passkeys } });
+  });
+  await show(page, "access");
+  for (let i = 0; i < replies.length; i++) {
+    const started = page.waitForRequest(api + "/admin/passkeys");
+    await command(page, "refresh");
+    await started;
+  }
+  const first = page.waitForResponse(api + "/admin/passkeys");
+  replies[0].resolve();
+  await first;
+  assert.equal(await page.locator(".toast").textContent(), "");
+  replies[1].resolve();
+  await page.locator(".passkey").nth(1).waitFor({ state: "detached" });
+  assert.equal(await page.locator(".passkey strong").innerText(), "Backup key");
+});
+
 test("refresh takes what changed elsewhere and keeps a draft", async t => {
   const { page, devices } = await signedIn(t);
   await show(page, "rack");
@@ -201,6 +368,67 @@ test("refresh takes what changed elsewhere and keeps a draft", async t => {
   await show(page, "rack");
   assert.equal(await page.getByRole("button", { name: "Pinned", exact: true }).count(), 1);
   assert.equal(await page.locator(".rack .savebar").count(), 0);
+});
+
+test("undoing edits by hand leaves games, articles and the rack free to refresh", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "games");
+  const name = page.getByLabel("Title", { exact: true });
+  const original = await name.inputValue();
+  await name.fill("Draft");
+  await name.fill(original);
+  await show(page, "articles");
+  await page.getByLabel("Summary").fill("Draft");
+  await page.getByLabel("Summary").fill(articles.corp.summary);
+  await show(page, "rack");
+  await page.getByRole("button", { name: "Pin", exact: true }).first().click();
+  await page.getByRole("button", { name: "Pinned", exact: true }).click();
+  assert.equal(await page.locator(".savebar").count(), 0);
+  const games = await page.evaluate(async url => (await (await fetch(url, { credentials: "include" })).json()).games, api + "/admin/content");
+  games[0].title = "From another tab";
+  await elsewhere(page, "/admin/games", games);
+  await elsewhere(page, "/admin/articles/corp", { ...articles.corp, summary: "Fresh summary" });
+  await elsewhere(page, "/admin/playlists", { pinned: ["list1"], hidden: [], order: [] });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.equal(await page.locator(".savebar").count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Pinned" }).count(), 1);
+  await show(page, "games");
+  assert.equal(await name.inputValue(), games[0].title);
+  await show(page, "articles");
+  assert.equal(await page.getByLabel("Summary").inputValue(), "Fresh summary");
+});
+
+test("a game edit that returns to the old title while saving is still a new draft", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "games");
+  const name = page.getByLabel("Title", { exact: true });
+  const old = await name.inputValue();
+  const release = Promise.withResolvers();
+  await page.route(api + "/admin/games", async route => { await release.promise; await route.fallback(); });
+  await name.fill("Saving now");
+  const started = page.waitForRequest(api + "/admin/games");
+  await page.keyboard.press("Control+s");
+  await started;
+  await name.fill(old);
+  release.resolve();
+  await said(page, "Saved. Live within a minute.");
+  assert.equal(await name.inputValue(), old);
+  assert.ok(await page.locator(".games .savebar").isVisible());
+});
+
+test("a failed rack save keeps the edit available for discard", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "rack");
+  await page.route(api + "/admin/playlists", route => route.abort());
+  await page.getByRole("button", { name: "Pin", exact: true }).first().click();
+  await page.keyboard.press("Control+s");
+  await page.locator(".toast [data-failed]").waitFor();
+  const pinned = page.getByRole("button", { name: "Pinned", exact: true });
+  assert.equal(await pinned.count(), 1);
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Confirm discard" }).click();
+  await pinned.waitFor({ state: "detached" });
 });
 
 test("games and the rack save from the keyboard, discard, and go on from what was saved", async t => {
@@ -237,6 +465,18 @@ test("games and the rack save from the keyboard, discard, and go on from what wa
   assert.equal(await pins.count(), 1);
 });
 
+test("copying diagnostics while offline leaves the Worker offline", async t => {
+  const { page } = await signedIn(t);
+  await page.route(api + "/locks", route => route.abort());
+  await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+  const status = page.locator(".stats").getByText("Offline");
+  await status.waitFor();
+  await command(page, "diag");
+  await said(page, "Diagnostics copied.");
+  assert.ok(await status.isVisible());
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Worker: offline$/m);
+});
+
 test("diagnostics are copied without the names or ids of passkeys", async t => {
   const { page } = await signedIn(t);
   await page.keyboard.press("Control+k");
@@ -251,14 +491,68 @@ test("diagnostics are copied without the names or ids of passkeys", async t => {
   assert.doesNotMatch(text, /Desk PC|iPhone|Backup|aaaaaaaa/);
 });
 
+test("passkey commands distinguish namesakes and keep a valid selection when results shrink", async t => {
+  const { page, devices, palette, selected } = await signedIn(t);
+  devices[1].label = devices[2].label = "Tablet";
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  devices.pop();
+  const release = Promise.withResolvers();
+  await page.route(api + "/admin/passkeys", async route => { await release.promise; await route.fallback(); });
+  await command(page, "refresh");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("tablet");
+  await page.keyboard.press("End");
+  const hints = await palette.locator("code").allTextContents();
+  release.resolve();
+  await palette.getByText("1 found").waitFor();
+  assert.equal(await selected.count(), 1);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement.id === "access/bbbbbbbb2222");
+  assert.match(hints[0], /bbbbbbbb/);
+  assert.match(hints[1], /cccccccc/);
+});
+
+test("renaming the signing passkey keeps the session and revoking it clears the target and signs out", async t => {
+  const { page, env } = await open(t);
+  await page.unroute(api + "/admin/passkeys");
+  await authenticator(await page.context().newCDPSession(page));
+  const button = name => page.getByRole("button", { name, exact: true });
+  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await button("Sign in").click();
+  await button("Register Passkey on This Device").click();
+  await said(page, "Passkey registered. Use it to sign in next time.");
+  await button("Sign out").click();
+  await button("Sign in with Passkey").click();
+  await page.getByText("Signed in with a passkey", { exact: true }).waitFor();
+  await command(page, "this session");
+  await button("Rename").click();
+  await page.getByLabel("Passkey name").fill("Renamed");
+  await button("Save").click();
+  await page.getByText(/^Signed in with Renamed until/).waitFor();
+  await button("Revoke").click();
+  await button("Confirm").click();
+  await page.getByLabel("Admin passphrase").waitFor();
+  assert.equal(new URL(page.url()).hash, "#access");
+});
+
 test("signing out from the palette asks again only when it would drop a draft", async t => {
   const { page, palette, selected } = await signedIn(t);
   await show(page, "articles");
   await page.getByLabel("Summary").fill("A draft.");
   await page.keyboard.press("Control+k");
   await page.keyboard.type("sign out");
-  await page.keyboard.press("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
   await selected.getByText("Drop drafts and sign out").waitFor();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await selected.locator("span").first().innerText(), "Sign out");
+  await page.keyboard.press("Enter");
+  await palette.getByRole("combobox").fill("sign out ");
+  await selected.getByText("Sign out", { exact: true }).waitFor();
+  await page.keyboard.press("Enter");
   // Moving away takes it back.
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Home");

@@ -81,6 +81,7 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
   const id = useId();
   const results = find(commands, query);
   const flat = results.flatMap(group => group.commands);
+  if (picked && picked >= flat.length) pick(0);
 
   useEffect(() => { ref.current!.showModal(); }, [ref]);
   useEffect(() => { list.current!.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [picked, query]);
@@ -90,8 +91,12 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
     arm(false);
   }
 
-  function run(command: Command) {
-    if (command.confirm && !armed) return arm(true);
+  function run(index: number) {
+    const command = flat[index];
+    if (command.confirm && (!armed || picked !== index)) {
+      setPicked(index);
+      return arm(true);
+    }
     ref.current!.close();
     command.run();
   }
@@ -99,7 +104,7 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
   function key(event: KeyboardEvent) {
     const steps: Record<string, number> = { ArrowDown: picked + 1, ArrowUp: picked - 1, Home: 0, End: flat.length - 1 };
     if (event.nativeEvent.isComposing || !flat.length) return;
-    if (event.key === "Enter") run(flat[picked]);
+    if (event.key === "Enter" && !event.repeat) run(picked);
     else if (event.key in steps) pick((steps[event.key] + flat.length) % flat.length);
     else return;
     event.preventDefault();
@@ -112,7 +117,7 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
       <input role="combobox" aria-label="Go to or do" aria-expanded aria-autocomplete="list" aria-controls={id}
         aria-activedescendant={flat.length ? `${id}-${picked}` : undefined} placeholder="Go to or do" autoFocus
         autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go"
-        value={query} onChange={event => { setQuery(event.target.value); pick(0); }} onKeyDown={key} />
+        value={query} onChange={event => { setQuery(event.target.value); pick(0); }} onKeyDown={key} onBlur={() => arm(false)} />
       <small role="status">{query.trim() && `${flat.length} found`}</small>
       <Button square variant="ghost" aria-label="Close" onClick={() => ref.current!.close()}><Icon name="close" /></Button>
     </div>
@@ -123,7 +128,7 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
           const index = flat.indexOf(command);
           return <div role="option" id={`${id}-${index}`} key={index} aria-selected={index === picked}
             data-armed={(armed && index === picked) || undefined}
-            onMouseMove={() => { if (index !== picked) pick(index); }} onClick={() => run(command)}>
+            onMouseMove={() => { if (index !== picked) pick(index); }} onClick={() => run(index)}>
             <Icon name={command.icon} /><span>{armed && index === picked ? command.confirm : command.label}</span>
             {command.hint && <code>{command.hint}</code>}
             {index === picked && <Badge>↵</Badge>}
