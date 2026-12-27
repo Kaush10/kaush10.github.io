@@ -215,6 +215,18 @@ try {
   await crossing.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await scene.waitFor({ state: "attached" });
   assert.equal(await crossing.evaluate(() => window.sameDocument), true);
+  await button(recovery, "Sign out").click();
+  await button(recovery, "Sign in with Passkey").waitFor();
+  await crossing.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await gate(crossing);
+  assert.equal(await scene.count(), 0);
+  assert.equal(await crossing.evaluate(() => window.sameDocument), true);
+  await recovery.getByText("Use admin passphrase").click();
+  await recovery.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await button(recovery, "Sign in").click();
+  await button(recovery, "Sign out").waitFor();
+  await crossing.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await scene.waitFor({ state: "attached" });
   await crossing.getByRole("link", { name: "Home" }).click();
   await crossing.locator(".acts").waitFor();
   assert.equal(await crossing.evaluate(() => window.sameDocument), true);

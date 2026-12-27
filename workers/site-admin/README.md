@@ -10,7 +10,7 @@ The static site reads public content from one Worker backed by Workers KV. One S
 4. Deploy the Worker before rebuilding the site. Set the GitHub Actions variables `NEXT_PUBLIC_SITE_ADMIN_API_URL` and `NEXT_PUBLIC_SPOTIFY_API_URL` to the HTTPS Worker roots. Build the public site and Console with the same admin API URL. Keep secrets out of public variables.
 5. Sign in on the admin host with the recovery passphrase. Choose **Access & Passkeys**, then **Register Passkey**. Passkeys belong to the hostname where you enrolled them. Enroll again when moving to the admin host.
 
-The public site's Console entrance redirects to the first admin origin. A locked page opens that Console in a separate tab and checks the session again when you return. The old GitHub editor is gone. Loading the site removes the old browser credentials. Revoke any previously issued editor tokens at GitHub, since clearing storage cannot invalidate copies.
+The public site's Console entrance redirects to the first admin origin. A locked page opens that Console in a separate tab. It checks the session on return, on focus and once a minute while unlocked and visible. The old GitHub editor is gone. Loading the site removes the old browser credentials. Revoke any previously issued editor tokens at GitHub, since clearing storage cannot invalidate copies.
 
 ## Sessions and limits
 
@@ -32,7 +32,7 @@ The Durable Object imports credentials, the session epoch and locks from KV on f
 
 Each route's record also says where the site lists it. Rooms have `showInNav`. Projects have `showOnHome` for the strip on the front page and `showInProjects` for Work, the previous and next project, and the monitor in World. A project also has `unwritten`. When it is on, the page shows the title, summary, pictures and captions, and leaves out the lead and the sections. Wirt Dash and Fuh You Dev Tycoon start that way. A field that a save leaves out keeps its value, and a record without one uses the default. **Pages** in the Console sets all of them. Public pages read them from `/locks`, start from the defaults in `src/content/locks.mjs` until it answers, and follow changes when their tab comes back into view.
 
-World, Cyberworlds and Fuh You Dev Tycoon start locked, as listed in `src/content/locks.mjs`. Fuh You Dev Tycoon also starts out of both project lists. Hiding a page takes its entries away but leaves its address working, so lock it as well to keep visitors out. Neither affects a game's own page, such as `/fuhdev/`. Other routes start public. Until a lock has been saved, the site uses the list it was built with, so a new default works before the Worker is redeployed. After that the saved locks decide. If the configured Worker cannot confirm access, the routes on that list show Retry and the others open, even if previously locked in the Console. Locks and visibility control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
+World, Cyberworlds and Fuh You Dev Tycoon start locked, as listed in `src/content/locks.mjs`. Fuh You Dev Tycoon also starts out of both project lists. Hiding a page takes its entries away but leaves its address working, so lock it as well to keep visitors out. Neither affects a game's own page, such as `/fuhdev/`. Other routes start public. Until a lock has been saved, the site uses the list it was built with, so a new default works before the Worker is redeployed. After that the saved locks decide. If the Worker cannot confirm access, the page follows its last known lock in this tab, falling back to the bundled default on a cold visit. A locked page shows Retry. Locks and visibility control the interface only. Exported data, static files, and public Worker responses remain accessible. Without the API, the export renders the bundled site directly.
 
 ## API
 
@@ -58,10 +58,10 @@ Public reads allow requests without an Origin header. Use JSON for content and r
 | PUT /admin/articles/:slug | Send a complete copy object matching the project's frames and closing section, or null to remove the override. |
 | PUT /admin/playlists | Send pinned, hidden and order as arrays of Spotify IDs. Pins and hidden IDs are mutually exclusive. |
 | PUT /admin/media/:key | Accepts WebP, PNG, JPEG, MP3, Ogg, WebM audio or MP4 audio up to 5 MiB. Returns the public URL. |
-| DELETE /admin/media/:key | Removes the asset and returns its URL. |
+| DELETE /admin/media/:key | Removes an unused asset and returns its URL. Returns 409 if the file may still be in use. |
 | POST /admin/publish | Requests a Pages build when configured. |
 
-All saved content and uploaded files are public. Uploads use fresh keys. Replacing or discarding an upload leaves the old file in KV until deleted. Remove references before deleting a file. KV propagation and caches in other regions can delay updates.
+All saved content and uploaded files are public. The editor requests deletion of discarded draft uploads. Saving games schedules removed cover and audio URLs for a check after five minutes. Only UUID files on the same Worker qualify. The coordinator serializes saves and deletions, checks KV versions against the latest writes and scans games, articles, playlists and locks before removing up to 16 files per alarm. An incomplete or stale read delays cleanup for up to a day, then leaves the files in place. After an interrupted write, save that record again to restore the version match. Closing the tab with an unsaved draft can leave its uploads in KV.
 
 ## Verify locally
 
@@ -74,4 +74,4 @@ node tests/site-auth.test.mjs
 npx tsc --noEmit
 ```
 
-For local development, set `ALLOW_LOCALHOST="true"` and a separate development `ADMIN_SECRET` in an ignored `.dev.vars` beside the Worker configuration. Run `npx wrangler dev --local --config workers/site-admin/wrangler.toml --port 8793`. Use `http://localhost:3000` for the frontend and `http://localhost:8793` for its API. Only this explicit flag admits the localhost frontend, even if an origin list contains it. Leave the flag unset in production.
+For local development, set `ALLOW_LOCALHOST="true"` and a separate development `ADMIN_SECRET` in an ignored `.dev.vars` beside the Worker configuration. Run `npx wrangler dev --local --config workers/site-admin/wrangler.toml --port 8793`. Use `http://localhost:3000` for the frontend and `http://localhost:8793` for its API. Only this explicit flag admits the localhost frontend, even if an origin list contains it. Keep the production default of `"false"`.

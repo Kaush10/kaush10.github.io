@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { Badge, Button, Card, ConfirmButton, Field, Input, Select, Status, Textarea } from "@/components/console/ui";
 import { request } from "@/lib/site-auth";
@@ -22,6 +22,8 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   const [selected, select] = useState(games[0].id);
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const drafts = useRef(new Map<string, string>());
   const editor = useRef<HTMLElement>(null);
   const game = games.find(g => g.id === selected)!;
   const duplicate = new Set(games.map(g => g.mark)).size !== games.length;
@@ -33,6 +35,19 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();
   const found = games.filter(g => `${g.title} ${g.platform} ${g.status}`.toLowerCase().includes(text));
+
+  // Once saved, a file belongs to the Worker. Only discard uploads from this draft.
+  useEffect(() => {
+    if (saving || uploading) return;
+    const uses = (list: Game[], url: string) => list.some(g => g.coverUrl === url || g.audioSrc === url);
+    for (const [url, path] of drafts.current) {
+      if (uses(saved, url)) drafts.current.delete(url);
+      else if (!uses(games, url)) {
+        drafts.current.delete(url);
+        void request(path, { method: "DELETE" }).catch(() => {});
+      }
+    }
+  }, [games, saved, saving, uploading]);
 
   function edit(patch: Partial<Game>) {
     update(current => current.map(g => g.id === selected ? { ...g, ...patch } : g));
@@ -66,7 +81,9 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
     setUploading(key);
     await actions.run(async () => {
       if (file.size > 5 * 1024 * 1024) throw new Error("Choose a file up to 5 MiB.");
-      const { url } = await request("/admin/media/" + crypto.randomUUID(), { method: "PUT", body: file });
+      const path = "/admin/media/" + crypto.randomUUID();
+      const { url } = await request(path, { method: "PUT", body: file });
+      drafts.current.set(url, path);
       edit({ [key]: url });
       return "Uploaded. Save the games to keep it.";
     });
@@ -75,7 +92,10 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
 
   async function save() {
     const next = games.map((g, order) => ({ ...g, order }));
-    if (!await actions.save("games", next, content => ({ ...content, games: next }))) return;
+    setSaving(true);
+    const ok = await actions.save("games", next, content => ({ ...content, games: next }));
+    setSaving(false);
+    if (!ok) return;
     // What was typed while it saved is a draft of its own.
     update(current => current === games ? next : current);
     setSaved(next);
@@ -121,10 +141,14 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
         {media.map(({ key, label, accept, note }) => <div className="media" key={key}>
           {key === "coverUrl" && (game.coverUrl ? <Image unoptimized width={48} height={58} src={game.coverUrl} alt="Game cover" /> : <Mark game={game} />)}
           <Field label={label}>
-            <input type="file" accept={accept} disabled={!!uploading} onChange={event => upload(key, event.target.files?.[0])} />
+            <input type="file" accept={accept} disabled={!!uploading} onChange={event => {
+              void upload(key, event.target.files?.[0]);
+              event.target.value = "";
+            }} />
             <small>{uploading === key ? "Uploading…" : note}</small>
           </Field>
           {key === "audioSrc" && game.audioSrc && <audio controls src={game.audioSrc} />}
+          {game[key] && <Button disabled={!!uploading} onClick={() => edit({ [key]: null })}>Remove {label.toLowerCase()}</Button>}
         </div>)}
       </Card>
     </div>

@@ -1,5 +1,21 @@
 const types = new Set(["image/webp", "image/png", "image/jpeg", "audio/mpeg", "audio/ogg", "audio/webm", "audio/mp4"]);
 const limit = 5 * 1024 * 1024;
+export const mediaKey = /^media\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
+
+// Only files issued by the game editor on this Worker are automatic candidates.
+export function uploads(games, origin) {
+  const keys = new Set();
+  for (const { coverUrl, audioSrc } of games) {
+    for (const src of [coverUrl, audioSrc]) {
+      if (!src || !URL.canParse(src)) continue;
+      const url = new URL(src);
+      if (url.origin === origin && /^\/media\/[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(url.pathname)) {
+        keys.add(url.pathname.slice(1));
+      }
+    }
+  }
+  return keys;
+}
 
 export function error(status, message) {
   return Response.json({ error: message }, { status });
@@ -21,16 +37,12 @@ export async function readBytes(request, max) {
 
 export async function writeMedia(request, kv, key) {
   const url = new URL("/" + key, request.url).href;
-  if (request.method === "DELETE") {
-    await kv.delete(key);
-  } else {
-    const type = request.headers.get("Content-Type")?.split(";")[0].trim();
-    if (!types.has(type)) return error(415, "Unsupported media format.");
-    const bytes = await readBytes(request, limit);
-    if (!bytes) return error(413, "Media must be at most 5 MiB.");
-    if (!bytes.size) return error(400, "Empty file.");
-    await kv.put(key, await bytes.arrayBuffer(), { metadata: { type, size: bytes.size } });
-  }
+  const type = request.headers.get("Content-Type")?.split(";")[0].trim();
+  if (!types.has(type)) return error(415, "Unsupported media format.");
+  const bytes = await readBytes(request, limit);
+  if (!bytes) return error(413, "Media must be at most 5 MiB.");
+  if (!bytes.size) return error(400, "Empty file.");
+  await kv.put(key, await bytes.arrayBuffer(), { metadata: { type, size: bytes.size } });
   return Response.json({ url });
 }
 

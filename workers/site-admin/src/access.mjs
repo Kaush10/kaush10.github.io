@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { locks as registry } from "./content.mjs";
-import { error, readBytes } from "./media.mjs";
+import { contentKey, locks as registry, references, saveContent } from "./content.mjs";
+import { error, mediaKey, readBytes } from "./media.mjs";
 import { assertion, check, clientData, hash, registration, user } from "./webauthn.mjs";
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -65,10 +65,19 @@ export class SiteAccess {
 
   async get(key, fallback) {
     const saved = await this.storage.get(key);
-    if (saved !== undefined) return saved;
-    const initial = await this.env.SITE_CONTENT.get(key, { type: "json" }) ?? fallback;
-    await this.storage.put(key, initial);
-    return initial;
+    if (saved != null) return saved;
+    const kv = this.env.SITE_CONTENT;
+    const initial = await kv.get(key, { type: "json" });
+    if (initial == null) {
+      // Never initialize an empty store over an indexed but not yet readable record.
+      const listing = await kv.list({ prefix: key, limit: 1 });
+      if (listing.keys.some(item => item.name === key) || (!listing.keys.length && !listing.list_complete)) {
+        throw new Error("Access record unavailable");
+      }
+    }
+    const value = initial ?? fallback;
+    if (value != null) await this.storage.put(key, value);
+    return value;
   }
 
   async put(key, value) {
@@ -76,16 +85,35 @@ export class SiteAccess {
     try {
       await this.env.SITE_CONTENT.put(key, JSON.stringify(value));
     } catch {
+      await this.storage.put("mirror:" + key, true);
       await this.storage.setAlarm(Date.now() + 60000);
     }
   }
 
   alarm() {
     return this.ctx.blockConcurrencyWhile(async () => {
-      for (const key of ["passkeys", "auth_epoch", "locks"]) {
-        const value = await this.storage.get(key);
-        if (value !== undefined) await this.env.SITE_CONTENT.put(key, JSON.stringify(value));
+      const storage = this.storage;
+      const kv = this.env.SITE_CONTENT;
+      const mirrors = await storage.list({ prefix: "mirror:" });
+      for (const name of mirrors.keys()) {
+        const key = name.slice("mirror:".length);
+        await kv.put(key, JSON.stringify(await storage.get(key)));
+        await storage.delete(name);
       }
+      const queue = await storage.list({ prefix: "prune:", limit: 2 });
+      const [name, next] = queue.keys();
+      if (!name) return;
+      const due = Number(name.split(":")[1]);
+      if (due > Date.now()) return storage.setAlarm(due);
+      const used = await references(kv, storage);
+      if (!used && Date.now() < due + 86_400_000) return storage.setAlarm(Date.now() + 300_000);
+      const files = queue.get(name);
+      for (const file of files.splice(0, 16)) {
+        if (used && !used(file)) await kv.delete(file);
+      }
+      if (files.length) await storage.put(name, files);
+      else await storage.delete(name);
+      if (files.length || next) await storage.setAlarm(Date.now() + 60_000);
     });
   }
 
@@ -155,6 +183,16 @@ export class SiteAccess {
       }
     }
 
+    const key = pathname.startsWith("/admin/") && pathname.slice("/admin/".length);
+    if (request.method === "PUT" && contentKey.test(key)) {
+      return saveContent(request, key, this.env.SITE_CONTENT, this.storage);
+    }
+    if (request.method === "DELETE" && mediaKey.test(key)) {
+      const used = await references(this.env.SITE_CONTENT, this.storage);
+      if (!used || used(key)) return error(409, "Media may still be in use.");
+      await this.env.SITE_CONTENT.delete(key);
+      return json({ url: new URL("/" + key, request.url).href });
+    }
     if (action === "POST /admin/sessions/revoke-all") {
       await this.put("auth_epoch", epoch + 1);
       return withCookie({ revoked: true });

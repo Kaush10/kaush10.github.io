@@ -86,3 +86,24 @@ test("returning to a locked page checks the cookie after sign-in and revocation 
   await consoleTab.api.logout();
   assert.equal((await visible()).adminOrigin, admin);
 });
+
+test("a visible protected page re-locks when its session expires without a tab change", async t => {
+  const env = memoryEnv();
+  const jar = {};
+  const consoleTab = client(env, jar, admin);
+  const page = client(env, jar, site);
+  const session = await consoleTab.api.signIn(env.ADMIN_SECRET);
+  let tick;
+  const schedule = setTimeout;
+  t.mock.method(globalThis, "setTimeout", (callback, delay, ...args) => {
+    if (delay !== 60_000) return schedule(callback, delay, ...args);
+    tick = callback;
+  });
+  let next = Promise.withResolvers();
+  t.after(page.watchAccess("world", state => next.resolve(state)));
+  assert.equal(await next.promise, "open");
+  next = Promise.withResolvers();
+  t.mock.method(Date, "now", () => Date.parse(session.expiresAt));
+  tick();
+  assert.equal((await next.promise).adminOrigin, admin);
+});

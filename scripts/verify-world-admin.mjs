@@ -4,14 +4,12 @@ import { join } from "node:path";
 import { resolveStaticPath } from "./verify-world.mjs";
 import { SOFTWARE_GL, settled } from "./world/capture.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
-import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
+import { admin as origin, api, localWorker } from "./site-admin-harness.mjs";
 import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots";
-const origin = "http://localhost:3000";
-const env = memoryEnv({ ALLOW_LOCALHOST: "true" });
-const api = process.env.NEXT_PUBLIC_SITE_ADMIN_API_URL || "http://localhost:8791";
-const browser = await launchChrome(SOFTWARE_GL);
+const env = localWorker();
+const browser = await launchChrome(SOFTWARE_GL, { headless: true });
 const page = await browser.newPage({
   viewport: { width: 1360, height: 960 }, deviceScaleFactor: 2, reducedMotion: "reduce",
 });
@@ -45,7 +43,7 @@ await page.route("**/*", async route => {
     return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers),
       body: Buffer.from(await response.arrayBuffer()) });
   }
-  if (url.origin === "http://localhost:8792") {
+  if (url.origin === "https://api.site.test:8792") {
     const playlists = ["Night shift", "After hours", "Sunday drive"].map((name, i) => ({
       id: "list" + i, name, trackCount: 24 + i, spotifyUrl: "https://open.spotify.com/playlist/list" + i, coverUrl: cover,
     }));
@@ -93,9 +91,14 @@ try {
     return { image: canvas.toDataURL(), audio: Array.from(new Uint8Array(await (await data).arrayBuffer())) };
   });
   cover = image;
-  await page.getByLabel("Cover art").setInputFiles({
+  const uploadCover = () => page.getByLabel("Cover art").setInputFiles({
     name: "cover.png", mimeType: "image/png", buffer: Buffer.from(image.split(",")[1], "base64"),
   });
+  await uploadCover();
+  await button("Remove cover art").waitFor();
+  const discarded = page.waitForResponse(response => response.request().method() === "DELETE" && response.url().includes("/media/"));
+  await uploadCover();
+  assert.equal((await discarded).status(), 200);
   await page.getByAltText("Game cover").evaluate(img => img.decode());
   await page.getByLabel("Hover audio").setInputFiles({
     name: "hover.webm", mimeType: "audio/webm", buffer: Buffer.from(audio),
@@ -114,6 +117,10 @@ try {
   await page.getByRole("heading", { level: 1, name: "World Games" }).waitFor();
   await page.getByRole("button", { name: /^DL Deadlock/ }).click();
   await capture("games");
+  await button("Remove hover audio").click();
+  await button("Save games").click();
+  await saved();
+  assert.equal((await read()).games[1].audioSrc, null);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   await capture("mobile");
@@ -121,6 +128,9 @@ try {
   await open("Articles");
   await page.getByLabel("Headline").fill("Corp Studio");
   await page.getByLabel("Summary").fill("A workspace for daily priorities.");
+  for (const field of ["Section 1 heading", "Section 2 heading", "Closing heading"]) {
+    await page.getByLabel(field, { exact: true }).fill(field);
+  }
   await page.getByLabel("Section 1 paragraph 1").fill("A revised first paragraph.");
   await page.evaluate(() => window.scrollTo(0, 0));
   await capture("article");
@@ -151,6 +161,7 @@ try {
   await page.getByRole("switch", { name: "Lock World", checked: true }).click();
   await page.getByRole("switch", { name: "Lock World", checked: false }).waitFor();
   await button("Sign out").click();
+  await page.getByLabel("Admin passphrase").waitFor();
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   console.log("Sign-in, media playback, ordering, ranks, copy and playlists passed.");
   assert.match(readFileSync("out/work/corp/index.html", "utf8"), /<title>Corp · Kaush Rajesh<\/title>/);
