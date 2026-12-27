@@ -5,9 +5,10 @@ import { useRef, type ReactNode } from "react";
 
 // One frame runs the whole page, so it reads as one bordered sheet: two rails
 // from the hero's header rule to the closing rule, and a header rule with
-// something at its centre for each section. It draws itself in order: a rule
-// out from its centre, then its labels, and in the hero the rails down from
-// the rule's ends. The motion is all CSS (see "Page frame" in room.css).
+// something at its centre for each section. A small square marks every crossing,
+// as on the stages at /work/. It draws itself in order: a rule out from its
+// centre, then the squares and labels at its ends, and in the hero the rails
+// down from there. The motion is all CSS (see "Page frame" in room.css).
 
 /** The frame's side rails. The hero's length traces downward on entry, and the rest is already there below it. */
 export function FrameRails() {
@@ -21,7 +22,7 @@ export function FrameRails() {
 
 /**
  * A section's header rule, spanning rail to rail with something at its centre
- * (usually a dot). It draws outward from the centre the first time it's seen.
+ * (usually a FrameNode). It draws outward from the centre the first time it's seen.
  * `index` and `label` are set small under each end, like a page header.
  */
 export function FrameRule({
@@ -47,6 +48,8 @@ export function FrameRule({
       className={`frame-rule pointer-events-none absolute inset-x-[var(--frame-x)] ${place} h-px`}
     >
       <span aria-hidden className="frame-line" />
+      <i aria-hidden className="frame-cross -left-0.5" />
+      <i aria-hidden className="frame-cross -right-0.5" />
       <div aria-hidden className="frame-label left-3">
         {index}
       </div>
@@ -62,16 +65,7 @@ export function FrameRule({
   );
 }
 
-/** A dot for the centre of a rule. `lamp` is the hero's, which comes up with the scene; `ring` is unlit. */
-export function FrameDot({ variant }: { variant: "lamp" | "ring" }) {
-  return (
-    <span
-      className={`block rounded-full ${
-        {
-          lamp: "frame-lamp",
-          ring: "size-[calc(var(--frame-dot)*0.42)] border border-white/25 bg-black",
-        }[variant]
-      }`}
-    />
-  );
+/** The square at the centre of a rule: `frame-lamp` comes up with the scene, `spot-lamp` with the bio, and `frame-hollow` is unlit. */
+export function FrameNode({ className, children }: { className: string; children?: ReactNode }) {
+  return <span className={`frame-node ${className}`}>{children}</span>;
 }
