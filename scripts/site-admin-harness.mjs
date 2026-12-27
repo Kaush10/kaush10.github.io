@@ -13,7 +13,10 @@ export function localWorker() {
 }
 
 // The browser supplies Origin and cookies. Only the storage behind SiteAccess is in memory.
+// Playwright WebKit's synthetic route.fulfill drops Set-Cookie headers, so mirror them into the
+// context's real cookie jar on WebKit while letting WebKit decide when to send Cookie headers.
 export function serve(page, env) {
+  const isWebKit = page.context().browser()?.browserType().name() === "webkit";
   return page.route("**/*", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -21,10 +24,36 @@ export function serve(page, env) {
       return route.fulfill({ path: resolveStaticPath("out", url.pathname) });
     }
     if (url.origin === api) {
+      const headers = { ...await request.allHeaders() };
+      if (isWebKit && !headers.cookie && request.method() !== "OPTIONS" && url.pathname !== "/locks") {
+        const stored = await page.context().cookies(url.href);
+        if (stored.length) headers.cookie = stored.map(({ name, value }) => `${name}=${value}`).join("; ");
+      }
       const response = await worker.fetch(new Request(url, {
-        method: request.method(), headers: await request.allHeaders(), body: request.postDataBuffer(),
+        method: request.method(), headers, body: request.postDataBuffer(),
       }), env);
-      return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
+      const resHeaders = Object.fromEntries(response.headers);
+      if (isWebKit) {
+        const setCookie = response.headers.get("set-cookie");
+        if (setCookie) {
+          delete resHeaders["set-cookie"];
+          const [pair, ...attrs] = setCookie.split(/;\s*/);
+          const eq = pair.indexOf("=");
+          const name = pair.slice(0, eq);
+          const value = pair.slice(eq + 1);
+          const maxAge = attrs.find(attr => /^max-age=/i.test(attr));
+          const sameSite = attrs.find(attr => /^samesite=/i.test(attr))?.split("=")[1];
+          if (maxAge && Number(maxAge.split("=")[1]) <= 0) {
+            await page.context().clearCookies({ name, domain: url.hostname });
+          } else {
+            await page.context().addCookies([{
+              name, value, url: url.origin, httpOnly: true, secure: true,
+              ...(sameSite ? { sameSite } : {}),
+            }]);
+          }
+        }
+      }
+      return route.fulfill({ status: response.status, headers: resHeaders, body: Buffer.from(await response.arrayBuffer()) });
     }
     if (url.origin === "https://api.site.test:8792") return route.fulfill({ headers: { "Access-Control-Allow-Origin": request.headers().origin }, json: {
       playlists: ["Night shift", "After hours", "Sunday drive"].map((name, i) => ({
