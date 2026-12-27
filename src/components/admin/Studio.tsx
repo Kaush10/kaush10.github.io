@@ -19,6 +19,7 @@ import { Overview, runs, type Publish } from "./Overview";
 import { Pages, type Place } from "./Pages";
 import { pageCommands, Palette, shortcut, type Command } from "./Palette";
 import { RackEditor } from "./RackEditor";
+import { Shortcuts } from "./Shortcuts";
 
 const views = {
   overview: { title: "Overview", icon: "overview" },
@@ -203,13 +204,34 @@ function diagnostics({ auth, content, devices, locks }: Session, health: Health,
   ].join("\n");
 }
 
+/** What is saved on the site, to keep a copy of. It is picked by name, so nothing about passkeys or the session can come along. */
+function snapshot({ content, locks }: Session) {
+  return {
+    exportedAt: new Date().toISOString(),
+    locks: { updatedAt: locks.updatedAt, routes: locks.routes },
+    content: { updatedAt: content.updatedAt, articles: content.articles, games: content.games, rack: content.playlistsConfig },
+  };
+}
+
+function download(name: string, text: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  link.download = name;
+  link.click();
+  // Safari reads the file after the click.
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
 function Console({ session, actions, health, check }: { session: Session; actions: Actions; health: Health; check(health: Health): void }) {
   const [view, target] = useHash();
   const { auth, content, devices, locks } = session;
   const [routes, preview] = useOptimistic(locks.routes, merge);
   const [published, setPublished] = useState<Publish>();
-  const [searching, search] = useState(false);
-  const palette = useRef<HTMLDialogElement>(null);
+  /** The one dialog that is up. */
+  const [opened, open] = useState<"palette" | "shortcuts">();
+  const dialog = useRef<HTMLDialogElement>(null);
+  // A dialog reports that it closed a moment later, when the other one may be up.
+  const closed = (which: typeof opened) => () => open(current => current === which ? undefined : current);
   /** The workspaces that hold a draft. */
   const [drafts, setDrafts] = useState<Partial<Record<View, boolean>>>({});
   const unsaved = Object.values(drafts).some(Boolean);
@@ -257,6 +279,12 @@ function Console({ session, actions, health, check }: { session: Session; action
     return "Diagnostics copied.";
   }, "local");
 
+  const exportSnapshot = () => actions.run(async () => {
+    const data = snapshot(session);
+    download(`kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2));
+    return "Snapshot exported.";
+  }, "local");
+
   const leave = () => actions.run(async () => {
     await logout();
     actions.signOut();
@@ -275,6 +303,8 @@ function Console({ session, actions, health, check }: { session: Session; action
     { group: "Do", icon: "key", label: "Register a passkey", words: "face id touch id", run: () => go("access/register") },
     { group: "Do", icon: "restart", label: "Refresh console data", words: "reload sync locks passkeys", run: () => void refresh() },
     { group: "Do", icon: "copy", label: "Copy diagnostics", words: "debug status worker report", run: () => void copyDiagnostics() },
+    { group: "Do", icon: "storage", label: "Export snapshot", words: "backup download json", run: () => void exportSnapshot() },
+    { group: "Do", icon: "keyboard", label: "Show keyboard shortcuts", hint: "?", words: "keys hotkeys help", run: () => open("shortcuts") },
     { group: "Do", icon: "lock", label: "Sign out", words: "log out logout session", confirm: dropping, run: () => void leave() },
     { group: "Open", icon: "out", label: "Open kslop", hint: "/kslop/", words: "games storefront", run: () => { window.open("https://kaushrajesh.com/kslop/", "_blank", "noopener"); } },
     { group: "Open", icon: "out", label: "Open build history", hint: "GitHub", words: "publish deploy actions", run: () => { window.open(runs, "_blank", "noopener"); } },
@@ -303,7 +333,7 @@ function Console({ session, actions, health, check }: { session: Session; action
     return () => events.abort();
   }, []);
 
-  useLayoutEffect(() => { palette.current?.close(); }, [view, target]);
+  useLayoutEffect(() => { dialog.current?.close(); }, [view, target]);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     // Nothing has the focus, or what had it left with its workspace, so the new one's title takes it.
@@ -313,16 +343,22 @@ function Console({ session, actions, health, check }: { session: Session; action
   useEffect(() => { reveal(view, target); }, [view, target]);
 
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    if (event.altKey) return;
+    if (!event.metaKey && !event.ctrlKey) {
+      const typing = (event.target as Element).closest("input, textarea, select, [contenteditable]");
+      if (event.key === "?" && !typing && !dialog.current) open("shortcuts");
+      return;
+    }
+    if (event.shiftKey) return;
     const key = event.key.toLowerCase();
     if (key === "k") {
       event.preventDefault();
-      if (palette.current) palette.current.close();
-      else search(true);
+      dialog.current?.close();
+      if (opened !== "palette") open("palette");
     } else if (key === "s") {
       // Never the browser's own "save page", whether or not there is anything to save.
       event.preventDefault();
-      if (!palette.current) document.querySelector<HTMLElement>(".pane:not([hidden]) [data-save]")?.click();
+      if (!dialog.current) document.querySelector<HTMLElement>(".pane:not([hidden]) [data-save]")?.click();
     }
   });
   useEffect(() => {
@@ -337,7 +373,7 @@ function Console({ session, actions, health, check }: { session: Session; action
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsaved]);
 
-  const pane = { view, search: () => search(true) };
+  const pane = { view, search: () => open("palette") };
   // Overview says when all is well. Everywhere else only needs to know when it isn't.
   const offline = !health.online && <Status tone="red">Offline</Status>;
   return <div className="console">
@@ -345,7 +381,7 @@ function Console({ session, actions, health, check }: { session: Session; action
       <Button square variant="ghost" aria-label="Menu" popoverTarget="console-nav"><Icon name="menu" /></Button>
       <strong>Site Console</strong>
       {offline}
-      <Button square variant="ghost" aria-label="Go to or do" onClick={() => search(true)}><Icon name="search" /></Button>
+      <Button square variant="ghost" aria-label="Go to or do" onClick={() => open("palette")}><Icon name="search" /></Button>
     </div>
     <aside id="console-nav" popover="auto">
       <HomeMark className="brand"><span>Site Console<small>kaushrajesh.com</small></span></HomeMark>
@@ -370,7 +406,7 @@ function Console({ session, actions, health, check }: { session: Session; action
     <main>
       {/* All six stay mounted, so moving around never drops an unsaved draft. */}
       <Pane id="overview" {...pane} note="What is live on kaushrajesh.com right now.">
-        <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} />
+        <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} exportSnapshot={exportSnapshot} />
       </Pane>
       <Pane id="pages" {...pane} note="Where each page is listed, and which ones are locked or only pictures. A change is live at once.">
         <Pages routes={routes} place={place} target={page} />
@@ -388,7 +424,8 @@ function Console({ session, actions, health, check }: { session: Session; action
         <RackEditor initial={content.playlistsConfig} actions={actions} mark={mark("rack")} />
       </Pane>
     </main>
-    {searching && <Palette ref={palette} commands={commands} onClose={() => search(false)} />}
+    {opened === "palette" && <Palette ref={dialog} commands={commands} onClose={closed("palette")} />}
+    {opened === "shortcuts" && <Shortcuts ref={dialog} onClose={closed("shortcuts")} />}
   </div>;
 }
 
