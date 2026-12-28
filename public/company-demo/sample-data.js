@@ -29,7 +29,7 @@ export function createSampleData(start = Date.now()) {
     picture: true, status: "active", threadId: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
     unread: 0, mailSent: 0, working: false, tokens: 16_000 + 900 * i, compactions: 0,
   }));
-  const data = { start, now: start, elapsed: 0, people, crew: 5, priorities: [], tickets: [], releases: [], runs: [], run: null,
+  const data = { start, now: start, elapsed: 0, people, crew: 6, priorities: [], tickets: [], releases: [], runs: [], run: null,
     chats: new Map(people.map(p => [p.id, []])), conversations: [], touched: new Set(), receipts: new Map(), replies: new Map() };
   buildPast(data, new Set(takes.map(take => take.slug)));
   openShow(data);
@@ -119,7 +119,7 @@ function incidents(data) {
     const [ticket] = row.tickets, fixed = data.releases.findLast(next => next.at > row.at && next.outcome === "shipped" && next.tickets[0] === ticket);
     const attempts = data.releases.filter(next => next.tickets[0] === ticket && next.at >= row.at);
     return { id: "incident-" + row.releaseId + row.at, title: row.outcome === "rolled back" ? `${ticket.project} went back to ${row.restored}` : `${ticket.title}: the release stopped`,
-      since: row.at, resolvedAt: fixed?.at, detail: row.outcome === "rolled back" ? "The health check opens the app as a returning reader. Their highlight was gone, so the line put the previous version back." : `${row.failedTests.length} older browser tests ran out of time on a busy build machine. The previous version stayed live.`,
+      since: row.at, resolvedAt: fixed?.at, detail: row.why,
       changes: [ticket], repair: fixed && ticket, attempts };
   });
 }

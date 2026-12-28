@@ -13,11 +13,14 @@ export const lessons = [
   { ticket: "long-notebook-load", lesson: "1230 of 1253 ms went on waiting for three pages in a row.", guard: "Time the first rows and the last rows separately." },
   { ticket: "keep-last-open-notebook", lesson: "A saved scroll offset points at rows that haven’t loaded yet.", guard: "Reload on row 51 with 1200 ms for each page." },
   { ticket: "restore-drill", lesson: "One changed word in a published page takes a reader’s highlight away.", guard: "Keep a fingerprint of every published page." },
+  { ticket: "copy-with-page", lesson: "A browser can refuse the clipboard, and the button said Copied anyway.", guard: "Block the clipboard, press Copy and look for the text to copy by hand." },
+  { ticket: "jump-to-a-month", lesson: "The list went to the right month and the keyboard stayed behind.", guard: "Press Tab after every jump and read where it lands." },
+  { ticket: "find-a-station", lesson: "A test file that passes says nothing about the screen it was added to.", guard: "Refuse a release until the whole suite has run on that commit." },
 ];
 
 // Requests that began with something the team noticed. The rest came from you.
 export const found = new Set(["overnight-service-day", "undo-removed-highlight", "reading-list-spacing", "page-count-line", "narrow-notebook-review", "notes-original-order",
-  "duplicate-announcements", "trains-past-four", "short-title-after-page-one", "open-a-saved-place", "fewer-tests-than-before", "name-the-night", "larger-text-in-saved-places"]);
+  "duplicate-announcements", "trains-past-four", "short-title-after-page-one", "open-a-saved-place", "fewer-tests-than-before", "name-the-night", "larger-text-in-saved-places", "clocks-go-forward"]);
 
 // Letters that handed work on, with the reason.
 export const handovers = [
@@ -27,4 +30,5 @@ export const handovers = [
   ["S62-1-service-day", "The hours around midnight need their own pass"],
   ["S75-3-check-the-shared-link", "Someone who hasn’t seen the link should try it"],
   ["S66-1-place-after-reload", "The cause is known. The fix is a builder’s"],
+  ["S59-7-break-the-month-jump", "Someone who didn’t build it should try to get lost"],
 ];
