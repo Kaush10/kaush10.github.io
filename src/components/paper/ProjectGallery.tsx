@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Arrow } from "@/components/Arrow";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { EASE, useViewportVideo } from "./motion";
@@ -350,8 +351,8 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
               <button ref={zoomButton} type="button" onClick={() => toggleZoom()}>{zoom ? "Fit" : "1:1"}</button>
               {screens.length > 1 && (
                 <>
-                  <button type="button" aria-label="Previous screen" onClick={() => select(index - 1)}>←</button>
-                  <button type="button" aria-label="Next screen" onClick={() => select(index + 1)}>→</button>
+                  <button type="button" aria-label="Previous screen" onClick={() => select(index - 1)}><Arrow direction="left" /></button>
+                  <button type="button" aria-label="Next screen" onClick={() => select(index + 1)}><Arrow /></button>
                 </>
               )}
             </div>

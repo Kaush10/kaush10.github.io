@@ -1,3 +1,4 @@
+import { Arrow } from "@/components/Arrow";
 import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { PaperFrame } from "@/components/paper/PaperPage";
@@ -71,7 +72,7 @@ function LinksContent() {
                         </svg>
                         {label}
                       </span>
-                      <span className={detail}>{note}{href && <> <span aria-hidden>{external ? "↗" : "→"}</span></>}</span>
+                      <span className={detail}>{note}{href && <> <span><Arrow direction={external ? "out" : "right"} /></span></>}</span>
                     </>
                   );
                   return (

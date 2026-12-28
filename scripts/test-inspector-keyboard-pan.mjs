@@ -42,7 +42,7 @@ const runtime = `
     return cache[id].exports;
   }
   const React = ${react};
-  const modules = { react: React, "motion/react": ${motion}, "next/image": { default: "img" }, "./motion": { glide: {} } };
+  const modules = { react: React, "motion/react": ${motion}, "next/image": { default: "img" }, "@/components/Arrow": { Arrow: () => null }, "./motion": { glide: {} } };
   const require = name => modules[name];
 `;
 

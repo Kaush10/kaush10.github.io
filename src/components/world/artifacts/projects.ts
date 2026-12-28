@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ARROW } from "@/components/Arrow";
 import type { Entry } from "../catalog";
 import type { MusicTrack } from "../music";
 import { STOPS, artifacts, stopLabel, type StopId } from "../plaques";
@@ -67,9 +68,10 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
     return null;
   }
 
-  function button(pen: Pen, x: number, y: number, words: string, name: string, solid: boolean) {
+  function button(pen: Pen, x: number, y: number, words: string, arrow: "right" | "out", name: string, solid: boolean) {
     pen.font = `500 27px ${type.sans}`;
-    const width = pen.measureText(words).width + 56;
+    const end = x + 28 + pen.measureText(words).width;
+    const width = end - x + 70;
     const on = hovered === name;
     pen.fillStyle = solid ? (on ? "#ffffff" : INK) : on ? "#ffffff22" : "#ffffff10";
     pen.fillRect(x, y, width, 68);
@@ -77,6 +79,13 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
     pen.textBaseline = "middle";
     pen.fillText(words, x + 28, y + 35);
     pen.textBaseline = "alphabetic";
+    pen.save();
+    pen.translate(end + 14, y + 20);
+    pen.scale(28 / ARROW.size, 28 / ARROW.size);
+    pen.strokeStyle = pen.fillStyle;
+    pen.lineWidth = ARROW.stroke;
+    pen.stroke(new Path2D(ARROW[arrow]));
+    pen.restore();
     areas.push({ x, y, width, height: 68, name });
     return x + width + 16;
   }
@@ -160,8 +169,8 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
     pen.textAlign = "right";
     pen.fillText(entry.meta, WIDTH - 64, 836);
     pen.textAlign = "left";
-    const next = button(pen, left, 972, `${entry.cta}  →`, `go:${entry.href}`, true);
-    if (entry.link) button(pen, next, 972, `${entry.link.label}  ↗`, `go:${entry.link.href}`, false);
+    const next = button(pen, left, 972, entry.cta, "right", `go:${entry.href}`, true);
+    if (entry.link) button(pen, next, 972, entry.link.label, "out", `go:${entry.link.href}`, false);
     texture.needsUpdate = true;
   }
 

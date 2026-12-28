@@ -170,18 +170,17 @@ test("act 2 lists about, world and links, with a lock on world", async t => {
   const page = await open(t, "/");
   await page.keyboard.press("PageDown");
   const rows = await page.locator('[data-act="2"] li a').evaluateAll(links => links.map(a => [
-    a.getAttribute("href"), ...[...a.children].map(el => el.tagName === "svg" ? "lock" : el.textContent),
+    a.getAttribute("href"), ...[...a.children].map(el => el.tagName === "svg" ? "lock" : el.querySelector("svg") ? "arrow" : el.textContent),
   ]));
   assert.deepEqual(rows, [
-    ["/about/", "01", "About & Resume", "background & timeline", "→"],
+    ["/about/", "01", "About & Resume", "background & timeline", "arrow"],
     ["/world/", "02", "World", "3D studio", "lock"],
-    ["/links/", "03", "Links", "profiles & resume", "→"],
+    ["/links/", "03", "Links", "profiles & resume", "arrow"],
   ]);
 });
 
 for (const width of [390, 320]) test(`the horizon's last heading and its button share one row at ${width}`, async t => {
   const page = await open(t, "/", { ...PHONE, viewport: { width, height: 844 }, reducedMotion: "reduce" });
-  assert.equal(await page.locator(".act-three-footer p").isVisible(), false);
   const { lines, heading, button } = await page.evaluate(() => {
     const box = el => { const { left, right, top, height } = el.getBoundingClientRect(); return { left, right, middle: top + height / 2 }; };
     const words = document.createRange();
@@ -191,6 +190,132 @@ for (const width of [390, 320]) test(`the horizon's last heading and its button 
   assert.equal(lines, 1);
   assert.ok(Math.abs(heading.middle - button.middle) < 2, `the heading is at ${heading.middle}, the button at ${button.middle}`);
   assert.ok(heading.left >= 16 && heading.right + 12 <= button.left && button.right <= width - 16, JSON.stringify({ heading, button }));
+});
+
+/** Opens the horizon in act 3, and waits until it stands still. */
+async function openActThree(t, options = DESKTOP) {
+  const page = await open(t, "/", options);
+  if (!options.hasTouch) await page.mouse.move(700, 200);
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => {
+    const { opacity, transform } = getComputedStyle(document.querySelector('[data-act="3"]'));
+    return opacity === "1" && Math.abs(new DOMMatrix(transform).f) < .01;
+  });
+  return page;
+}
+/** Waits until the heading over the previews, and its link, are all there or all gone. */
+const headingIs = (page, shown) => page.waitForFunction(shown => [...document.querySelectorAll(".preview-heading > *")].every(el => {
+  const { opacity, translate } = getComputedStyle(el);
+  return opacity === (shown ? "1" : "0") && (!shown || translate === "none" || parseFloat(translate.split(" ")[1] ?? 0) === 0);
+}), shown);
+const cardRects = page => page.locator(".previews li").evaluateAll(cards => cards.map(card => {
+  const { x, y, width, height } = card.getBoundingClientRect();
+  return [x, y, width, height];
+}));
+const seeMore = page => page.getByRole("link", { name: "see more" });
+
+test("act 3 ends on its heading and its button, with nothing between them", async t => {
+  const page = await openActThree(t);
+  assert.equal(await page.getByText("Demos, source code, profiles, and my resume.").count(), 0);
+  assert.deepEqual(await page.locator(".act-three-footer > *").allInnerTexts(), ["Elsewhere & links", "View links"]);
+});
+
+for (const path of ["/", "/work/", "/work/vinskal/", "/work/corp/demo/", "/links/", "/about/", "/world/"]) test(`${path} draws its arrows, and none is a font's`, async t => {
+  const page = await open(t, path);
+  assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /[←→]/);
+});
+
+for (const [path, reducedMotion] of [["/", "no-preference"], ["/about/", "no-preference"], ["/", "reduce"]]) test(`the rail's thumb on ${path} is a square that stretches into a bar with the scroll, with motion ${reducedMotion}`, async t => {
+  const page = await open(t, path, { ...DESKTOP, reducedMotion });
+  const { square, tallest } = await page.evaluate(async () => {
+    const thumb = document.querySelector("[data-rail-thumb]");
+    const shape = () => {
+      const [y, x, radius] = getComputedStyle(thumb).clipPath.match(/[\d.]+(?=px)/g).map(Number);
+      return { width: thumb.offsetWidth - 2 * x, height: thumb.offsetHeight - 2 * y, radius };
+    };
+    const square = shape();
+    let tallest = square;
+    const bottom = document.documentElement.scrollHeight - innerHeight;
+    for (let i = 1; i <= 30; i++) {
+      scrollTo({ top: bottom * i / 30, behavior: "instant" });
+      await new Promise(requestAnimationFrame);
+      if (shape().height > tallest.height) tallest = shape();
+    }
+    return { square, tallest };
+  });
+  assert.deepEqual(square, { width: 7, height: 7, radius: 1 });
+  if (reducedMotion === "reduce") assert.deepEqual(tallest, square);
+  else assert.ok(tallest.height > 12 && tallest.width < 5 && tallest.radius === 1, JSON.stringify(tallest));
+  // It comes back to rest as a square.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === "inset(3.5px 0px round 1px)");
+});
+
+describe("The heading over the previews", { concurrency: 3 }, () => {
+  for (const reducedMotion of ["no-preference", "reduce"]) test(`comes with the pointer and goes with it, and no card moves, with motion ${reducedMotion}`, async t => {
+    const page = await openActThree(t, { ...DESKTOP, reducedMotion });
+    await headingIs(page, false);
+    const cards = await cardRects(page);
+    // From above, there is nothing there to hit.
+    const { x, y, width, height } = await page.locator(".preview-heading").boundingBox();
+    assert.equal(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".preview-heading"), [x + width - 20, y + height / 2]), false);
+
+    // On a card, and on the empty paper beside the last heading.
+    for (const [left, top] of [[300, 600], [700, 870]]) {
+      await page.mouse.move(left, top);
+      await headingIs(page, true);
+      assert.deepEqual(await cardRects(page), cards);
+      await page.mouse.move(700, 200);
+      await headingIs(page, false);
+      assert.deepEqual(await cardRects(page), cards);
+    }
+
+    // Leaving the act takes it along, even when the pointer never moves.
+    await page.mouse.move(700, 870);
+    await headingIs(page, true);
+    await page.keyboard.press("PageUp");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-act="3"]')).opacity === "0");
+    await headingIs(page, false);
+
+    await page.keyboard.press("End");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-act="3"]')).pointerEvents === "auto");
+    await page.mouse.move(300, 600);
+    await headingIs(page, true);
+    await seeMore(page).click();
+    await page.waitForURL(origin + "/work/");
+  });
+
+  test("comes with the keyboard, and a click on an arrow does not keep it", async t => {
+    const page = await openActThree(t);
+    await page.getByRole("button", { name: "Next preview" }).click();
+    await page.mouse.move(700, 200);
+    await headingIs(page, false);
+
+    await page.keyboard.press("Shift+Tab");
+    await headingIs(page, true);
+    await page.locator(".preview-link").first().focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await seeMore(page).evaluate(link => link === document.activeElement), true);
+    await headingIs(page, true);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(origin + "/work/");
+  });
+
+  for (const options of [PHONE, { ...PHONE, viewport: { width: 320, height: 568 } }, { ...PHONE, viewport: { width: 844, height: 390 } }, TABLET])
+    test(`is always there without a mouse, clear of the light and the cards, at ${options.viewport.width}`, async t => {
+      const page = await openActThree(t, options);
+      await headingIs(page, true);
+      const [heading, link, card] = await Promise.all([".preview-heading h2", ".preview-heading a", ".preview-card"].map(selector => page.locator(selector).first().boundingBox()));
+      assert.ok(heading.x + heading.width + 8 <= link.x && link.x + link.width <= options.viewport.width - 16, JSON.stringify({ heading, link }));
+      assert.ok(Math.max(heading.y + heading.height, link.y + link.height) + 8 <= card.y, JSON.stringify({ heading, link, card }));
+      // The paper just over the words is still paper.
+      const colourAt = await pixels(page);
+      for (let x = heading.x; x <= link.x + link.width; x += 4) {
+        const colour = colourAt(x, heading.y - 2);
+        assert.ok(light(colour) > 690, `the light reaches the heading at ${x}: ${colour}`);
+      }
+      await seeMore(page).tap();
+      await page.waitForURL(origin + "/work/");
+    });
 });
 
 for (const path of ["/", "/about/"]) test(`${path} has its rail on a desktop, and none on a phone`, async t => {
@@ -307,17 +432,17 @@ describe("/links/", () => {
     const { width } = options.viewport;
     const sections = await page.locator("main section").evaluateAll(all => all.map(section => ({
       heading: section.querySelector("h2").innerText,
-      links: [...section.querySelectorAll("li > *")].map(link => [...link.innerText.split(/\n+/), link.getAttribute("href"), link.target]),
+      links: [...section.querySelectorAll("li > *")].map(link => [...link.innerText.trim().split(/\n+/), link.getAttribute("href"), link.target]),
     })));
     assert.deepEqual(sections, [
       { heading: "01Career", links: [
-        ["LinkedIn", "work history ↗", "https://www.linkedin.com/in/kaushrajesh", "_blank"],
-        ["Resume", "PDF →", "/Kaushal_Rajesh_Resume.pdf", ""],
+        ["LinkedIn", "work history", "https://www.linkedin.com/in/kaushrajesh", "_blank"],
+        ["Resume", "PDF", "/Kaushal_Rajesh_Resume.pdf", ""],
       ] },
       { heading: "02Public", links: [
-        ["GitHub", "code ↗", "https://github.com/Kaush10", "_blank"],
-        ["X", "@kaushreverse ↗", "https://x.com/kaushreverse", "_blank"],
-        ["Instagram", "@kaushrajesh ↗", "https://www.instagram.com/kaushrajesh/", "_blank"],
+        ["GitHub", "code", "https://github.com/Kaush10", "_blank"],
+        ["X", "@kaushreverse", "https://x.com/kaushreverse", "_blank"],
+        ["Instagram", "@kaushrajesh", "https://www.instagram.com/kaushrajesh/", "_blank"],
         ["Steam", "backlog", null, undefined],
       ] },
     ]);

@@ -2,6 +2,7 @@
 
 import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { Arrow } from "@/components/Arrow";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
 import { ScrollRail } from "@/components/ScrollRail";
@@ -261,7 +262,7 @@ function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActPro
                 <span aria-hidden>0{i + 1}</span>
                 <span>{title}</span>
                 <span>{note}</span>
-                {href === "/world/" ? <Lock /> : <span aria-hidden>→</span>}
+                {href === "/world/" ? <Lock /> : <span><Arrow /></span>}
               </RoomLink>
             </li>
           ))}
@@ -287,7 +288,6 @@ function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & 
         <h2 className="horizon-display">
           <span>Elsewhere</span> <span>&amp; links</span>
         </h2>
-        <p>Demos, source code, profiles, and my resume.</p>
         <a href="/links/">View links</a>
       </div>
     </motion.div>

@@ -1,7 +1,7 @@
 import { type MotionValue, motion, useSpring, useTransform, useVelocity } from "motion/react";
 import type { ComponentProps } from "react";
 
-/** Scroll speed, in rail lengths per second, that stretches the pill from a bar on its tick into a droplet. */
+/** Scroll speed, in rail lengths per second, that stretches the pill from a square on its tick to twice its height. */
 const FULL_SPEED = 1.1;
 
 type Stop = { label: string; /** Shown beside the stop when it is pointed at. */ name?: string };
@@ -24,10 +24,10 @@ export function ScrollRail({ stops, progress, reduceMotion, onSeek, showCue = tr
   const cue = useTransform(progress, [0, 0.05], [0.6, 0]);
   const velocity = useVelocity(progress);
   const speed = useSpring(useTransform(velocity, Math.abs), { stiffness: 320, damping: 40, mass: 0.5 });
-  // The pill is cut out of its 12x13 box: a bar 12x3 at rest, a droplet 4.5x13 at speed.
+  // The pill is cut out of its 7x14 box: a square 7x7 at rest, a bar 4x14 at speed.
   const clipPath = useTransform(speed, (v) => {
     const stretch = reduceMotion ? 0 : 1 - (1 - Math.min(1, Math.abs(v) / FULL_SPEED)) ** 2;
-    return `inset(${(1 - stretch) * 5}px ${stretch * 3.75}px round 7px)`;
+    return `inset(${(1 - stretch) * 3.5}px ${stretch * 1.5}px round 1px)`;
   });
 
   return (

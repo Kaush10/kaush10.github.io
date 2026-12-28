@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Arrow } from "@/components/Arrow";
 import { HomeMark } from "@/components/HomeMark";
 import { useRooms, useShown } from "@/components/useShown";
 import { createGameThemes } from "./artifacts/game-themes";
@@ -419,7 +420,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
         </ol>
         <div className="pager">
           <button type="button" aria-label={stopLabel(neighbour(stop, -1))} onClick={() => go(neighbour(stop, -1))}>
-            <span aria-hidden>←</span>
+            <Arrow direction="left" />
           </button>
           <p>
             <span aria-hidden className="number">
@@ -428,7 +429,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
             {stopLabel(stop)}
           </p>
           <button type="button" aria-label={stopLabel(neighbour(stop, 1))} onClick={() => go(neighbour(stop, 1))}>
-            <span aria-hidden>→</span>
+            <Arrow />
           </button>
         </div>
       </nav>

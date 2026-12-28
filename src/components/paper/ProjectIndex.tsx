@@ -1,5 +1,6 @@
 "use client";
 
+import { Arrow } from "@/components/Arrow";
 import { useReducedMotion } from "@/components/useReducedMotion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useWorldContent } from "@/components/useWorldContent";
@@ -207,7 +208,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
               <span className="specimen-title">
                 {title} {draft && <span className="font-mono text-xs tracking-normal">[draft]</span>}
               </span>
-              <span aria-hidden className="specimen-arrow">→</span>
+              <span className="specimen-arrow"><Arrow /></span>
               <span className="specimen-meta">{category} / {year}</span>
               <span className="sr-only">{summary}</span>
             </a>

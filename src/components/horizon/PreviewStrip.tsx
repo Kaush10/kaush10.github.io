@@ -1,5 +1,6 @@
 import { type MotionValue, useMotionValueEvent } from "motion/react";
 import Image from "next/image";
+import { Arrow } from "@/components/Arrow";
 import { useWarmImages } from "@/components/paper/LiveStages";
 import { ProjectStage } from "@/components/paper/ProjectStage";
 import { useCanHover } from "@/components/room/MorphLink";
@@ -45,43 +46,51 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
 
   return (
     <div className="preview-space">
-      <ul ref={list} className="previews" data-end={edges.end} onKeyDown={(event) => {
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-        const links = Array.from(event.currentTarget.querySelectorAll("a"));
-        const index = links.findIndex(link => link === event.target);
-        if (index < 0) return;
-        event.preventDefault();
-        links[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
-      }} aria-label="Selected work">
-        {previews.map(({ slug, title, stageTone, night }) => (
-          <li key={slug} data-stage-tone={stageTone}>
-            <a
-              className="preview-link"
-              href={`/work/${slug}/`}
-              onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(slug); }}
-              onPointerLeave={() => setHovered(undefined)}
-              onFocus={event => {
-                if (!event.currentTarget.matches(":focus-visible")) return;
-                setHovered(undefined);
-                setFocused(slug);
-              }}
-              onBlur={() => setFocused(undefined)}
-            >
-              <span className="preview-card" data-active={slug === playing} style={night ? undefined : { background: daylightGradient(daylight.indexOf(slug), daylight.length) }}>
-                <Image className="preview-print" src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading="eager" decoding="async" fetchPriority="low" unoptimized />
-                {canHover && <ProjectStage slug={slug} title={title} active={slug === playing} sizes="(orientation: portrait) 74vw, 36vw" />}
-              </span>
-              <span className="preview-caption">
-                <span>{title}</span> <span aria-hidden>→</span>
-              </span>
-            </a>
-          </li>
-        ))}
-      </ul>
+      <div className="preview-row">
+        <div className="preview-heading">
+          <h2 id="selected-work" className="horizon-display">Selected work</h2>
+          <a href="/work/" aria-label="See more selected work">
+            <span>see more</span> <span><Arrow /></span>
+          </a>
+        </div>
+        <ul ref={list} className="previews" data-end={edges.end} onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          const links = Array.from(event.currentTarget.querySelectorAll("a"));
+          const index = links.findIndex(link => link === event.target);
+          if (index < 0) return;
+          event.preventDefault();
+          links[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
+        }} aria-labelledby="selected-work">
+          {previews.map(({ slug, title, stageTone, night }) => (
+            <li key={slug} data-stage-tone={stageTone}>
+              <a
+                className="preview-link"
+                href={`/work/${slug}/`}
+                onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(slug); }}
+                onPointerLeave={() => setHovered(undefined)}
+                onFocus={event => {
+                  if (!event.currentTarget.matches(":focus-visible")) return;
+                  setHovered(undefined);
+                  setFocused(slug);
+                }}
+                onBlur={() => setFocused(undefined)}
+              >
+                <span className="preview-card" data-active={slug === playing} style={night ? undefined : { background: daylightGradient(daylight.indexOf(slug), daylight.length) }}>
+                  <Image className="preview-print" src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading="eager" decoding="async" fetchPriority="low" unoptimized />
+                  {canHover && <ProjectStage slug={slug} title={title} active={slug === playing} sizes="(orientation: portrait) 74vw, 36vw" />}
+                </span>
+                <span className="preview-caption">
+                  <span>{title}</span> <span><Arrow /></span>
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
       {!(edges.start && edges.end) && (
         <div className="preview-controls">
-          <button type="button" disabled={edges.start} aria-label="Previous preview" onClick={() => advance(-1)}>←</button>
-          <button type="button" disabled={edges.end} aria-label="Next preview" onClick={() => advance(1)}>→</button>
+          <button type="button" disabled={edges.start} aria-label="Previous preview" onClick={() => advance(-1)}><Arrow direction="left" /></button>
+          <button type="button" disabled={edges.end} aria-label="Next preview" onClick={() => advance(1)}><Arrow /></button>
         </div>
       )}
     </div>

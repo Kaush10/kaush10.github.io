@@ -309,6 +309,94 @@ body:has(.acts) {
   align-items: center;
   min-width: 0;
 }
+/* As tall as the cards and their captions. */
+.preview-row {
+  position: relative;
+  min-width: 0;
+}
+/* Stands on the cards without taking any room from them. Its bottom edge is
+   theirs, and the words come up over it like the horizon does. */
+.preview-heading {
+  --stand: clamp(12px, 1.25vw, 20px);
+  position: absolute;
+  z-index: 1;
+  bottom: 100%;
+  left: var(--m);
+  display: flex;
+  align-items: baseline;
+  gap: clamp(12px, 1.1vw, 18px);
+  padding-bottom: var(--stand);
+  clip-path: inset(-16px -16px 0);
+  white-space: nowrap;
+}
+.preview-heading > * {
+  transition: opacity 0.45s, translate 0.7s var(--ease), color 0.3s;
+}
+.preview-heading h2 {
+  font-size: clamp(1.4rem, 1.95vw, 2.1rem);
+}
+.preview-heading a {
+  position: relative;
+  color: #65645f;
+  font-size: clamp(13px, 0.95vw, 15px);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  /* A beat behind the heading. */
+  transition-delay: 0.07s, 0.07s, 0s;
+}
+/* Room for a finger. */
+.preview-heading a::before {
+  content: "";
+  position: absolute;
+  inset: -16px -12px;
+}
+.preview-heading a > span {
+  position: relative;
+  display: inline-block;
+  transition: translate 0.5s var(--ease);
+}
+.preview-heading a > :last-child {
+  margin-left: 2px;
+}
+.preview-heading a > :first-child::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -4px;
+  height: 1px;
+  background: currentColor;
+  scale: 0 1;
+  transform-origin: left;
+  transition: scale 0.5s var(--ease);
+}
+.preview-heading a:is(:hover, :focus-visible) {
+  color: var(--ink);
+}
+.preview-heading a:is(:hover, :focus-visible) > :first-child::after {
+  scale: 1;
+}
+/* With a mouse it waits until the pointer is in the act, or the keyboard is in the row.
+   Until then it can't be hit from above. It leaves faster than it comes. */
+@media (hover: hover) and (pointer: fine) {
+  .act-three:not(:hover) .preview-space:not(:has(:focus-visible)) .preview-heading {
+    pointer-events: none;
+    & > * {
+      opacity: 0;
+      transition: opacity 0.2s, translate 0.35s cubic-bezier(0.4, 0, 0.6, 1);
+      @media (prefers-reduced-motion: no-preference) {
+        translate: 0 calc(100% + var(--stand));
+      }
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview-heading a:is(:hover, :focus-visible) > :last-child {
+    translate: 4px;
+  }
+  .preview-heading a:active > :last-child {
+    translate: 7px;
+    transition-duration: 0.15s;
+  }
+}
 /* The row bleeds off the left edge of the screen, and stops at the rail's
    margin on the right. Its padding is room for the cards' shadows. */
 .previews {
@@ -376,7 +464,7 @@ body:has(.acts) {
   .preview-link:is(:hover, :focus-visible) .preview-card {
     translate: 0 -5px;
   }
-  .preview-link:is(:hover, :focus-visible) .preview-caption :last-child {
+  .preview-link:is(:hover, :focus-visible) .preview-caption > :last-child {
     translate: 5px;
   }
 }
@@ -418,7 +506,7 @@ body:has(.acts) {
 .preview-link:is(:hover, :focus-visible) .preview-caption {
   opacity: 1;
 }
-.preview-caption :last-child {
+.preview-caption > :last-child {
   font: 0.62em/1 var(--font-sans), system-ui, sans-serif;
   color: var(--ink-soft);
   transition: translate 0.5s var(--ease);
@@ -468,7 +556,7 @@ body:has(.acts) {
 
 .act-three-footer {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: clamp(20px, 2.4vw, 40px);
   padding-inline: var(--m);
@@ -478,12 +566,6 @@ body:has(.acts) {
 }
 .act-three-footer .horizon-display > span {
   display: inline;
-}
-.act-three-footer p {
-  color: #65645f;
-  font-size: clamp(13px, 1.05vw, 16px);
-  line-height: 1.45;
-  letter-spacing: -0.01em;
 }
 .act-three-footer a {
   display: grid;
@@ -514,15 +596,11 @@ body:has(.acts) {
 }
 @media (max-width: 767px) {
   .act-three-footer {
-    grid-template-columns: 1fr auto;
     gap: 16px;
   }
   .act-three-footer .horizon-display {
     font-size: clamp(1.4rem, 7.2vw, 2.2rem);
     white-space: nowrap;
-  }
-  .act-three-footer p {
-    display: none;
   }
   .act-three-footer a {
     white-space: nowrap;
