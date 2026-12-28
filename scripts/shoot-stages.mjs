@@ -2,8 +2,8 @@
 //
 //   node scripts/shoot-stages.mjs [slug ...] [--look]
 //
-// The web products are filmed from their public demos, a frame at a time, so a slow
-// machine films as smoothly as a fast one. Ridu Station is cut from its walkthrough,
+// The web products are filmed from their public demos, and SeoulWalk from its redesign in scripts/seoulwalk/,
+// a frame at a time, so a slow machine films as smoothly as a fast one. Ridu Station is cut from its walkthrough,
 // and only from Today, Agents and Codex. Wirt Dash is cut from its preview, closer in
 // and under the HUD. `--look` saves the first frame of each scene
 // to .verify-shots/ and films nothing. VINSKAL_DEMO_URL films another build of that demo.
@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
@@ -32,6 +33,7 @@ const rnr = "https://www.rnrcustomhomes.com";
 const thock = "https://thockco.com";
 const kslop = "https://kaushrajesh.com/kslop";
 const corp = "/company-demo/index.html#/apps/company";
+const seoulwalk = pathToFileURL(join(root, "scripts/seoulwalk/index.html"));
 
 /**
  * `scroll` is how far the scene travels, in the page or in the first thing on it that scrolls. Without it nothing is
@@ -63,6 +65,13 @@ const films = {
   "thock-co": [
     { url: thock, ready: "see the boards", seconds: 3.4, scroll: [0, 760] },
     { url: `${thock}/builds/bauer-lite`, ready: "sound test", seconds: 3, scroll: [0, 420] },
+  ],
+  // Let go of the statue and pick it up again, hear what a Haetae is, then say where home is before Naver opens.
+  seoulwalk: [
+    { url: `${seoulwalk}#walk`, ready: "Following you", seconds: 4.2, cues: [[1.1, "click", ".chip button"], [2.5, "click", "button.pin"]] },
+    { url: `${seoulwalk}#ask`, ready: "Fix the words", seconds: 4, cues: [[-0.5, "click", ".pause"], [-0.2, "click", ".pause"]] },
+    { url: `${seoulwalk}#home`, ready: "Naver Map will search for", seconds: 4.6,
+      cues: [[-1, "click", ".english button"], [0.7, "type", "A guesthouse near Bukchon Hanok Village"], [2.3, "press", "Enter"]] },
   ],
   kslop: [
     { url: `${kslop}/`, ready: "Drive I-90 into Chicago", seconds: 4, cues: [[0, "press", "ArrowRight"], [1.4, "press", "ArrowRight"]] },
@@ -122,6 +131,8 @@ const RIDU = [[5, 8.8], [15, 18.8], [0, 3.7]];
  * The film is as large as a sharp display draws it and no larger, as browsers shrink films roughly.
  */
 const WEB = "scale=1200:750:flags=lanczos:in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709";
+/** A phone instead of a laptop, at the size and the scale it is filmed. Its film is as large as Ridu Station's. */
+const phones = { seoulwalk: [{ width: 392, height: 852 }, 2] };
 const previews = (name) => join(root, "public/previews", `${name}.mp4`);
 /** slug: the clips, then what is done to each of them. */
 const cuts = {
@@ -298,8 +309,8 @@ const browser = await launchChrome();
 try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   for (const slug of Object.keys(films).filter(wanted)) {
-    const clips = await Promise.all(films[slug].map((scene, i) => shoot(browser, origin, join(reels, `${slug}-${i}.mkv`), scene)));
-    if (!look) await cut(slug, clips, WEB);
+    const clips = await Promise.all(films[slug].map((scene, i) => shoot(browser, origin, join(reels, `${slug}-${i}.mkv`), scene, ...(phones[slug] ?? []))));
+    if (!look) await cut(slug, clips, phones[slug] ? WEB.replace("1200:750", "552:1200") : WEB);
   }
   for (const slug of Object.keys(takes).filter(wanted)) {
     await Promise.all(Object.entries(takes[slug]).map(([screen, scene]) => shoot(browser, origin, join(screens, `${slug}-${screen}.mkv`), scene, TAKE, 1.5)));

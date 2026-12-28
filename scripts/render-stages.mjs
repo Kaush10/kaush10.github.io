@@ -20,7 +20,7 @@ import { launchChrome } from "./launch-chrome.mjs";
 const root = resolve(import.meta.dirname, "..");
 const stages = join(root, "public/stages");
 const places = join(root, "src/components/paper/stages.json");
-const devices = ["corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "kslop"];
+const devices = ["corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "kslop"];
 const showcases = ["vinskal"];
 /** Fuh You Dev! keeps its crew, and leaves out the menu to their left. */
 const scenes = {
@@ -36,6 +36,7 @@ const lights = {
   thorddd: "radial-gradient(90% 64% at 52% 44%, #2f6a98, #1a4a72 44%, #0d284a 78%, #071a33)",
   "rr-custom-homes": "linear-gradient(168deg, #f7f0e3, #ecdcc0 58%, #d3b78c)",
   "thock-co": "radial-gradient(90% 66% at 46% 40%, #6d2a62, #3a1640 46%, #180b20 88%)",
+  seoulwalk: "radial-gradient(130% 100% at 24% 12%, #fbe9e2, #f4c6b8 36%, #e3988c 70%, #c97a76)",
   kslop: "radial-gradient(84% 62% at 50% 42%, #2c4257, #182635 44%, #0c131c 80%, #080c13)",
 };
 /** Over a game: 220px from the top for the rooms' links, and a third from the bottom for the wordmark. */
@@ -48,6 +49,8 @@ const WHITE = ["vinskal", "thock-co"];
 /** What is on a second screen, next to the one with the film. */
 const WALKTHROUGH = join(root, "public/previews/ridu-iphone-walkthrough.mp4");
 const REMIELLE = 10;
+/** SeoulWalk's second phone, from scripts/render-seoulwalk.mjs, without the label and the bezel it has in the article. */
+const ROUTE = join(root, "src/content/projects/seoulwalk/route.webp");
 
 const args = process.argv.slice(2);
 const draft = args.includes("--draft");
@@ -141,6 +144,7 @@ try {
     // The page laps the film over the edge of the screen, so the picture is cropped by the same amount. Without this the first frame jumps.
     else ffmpeg("-i", join(root, "assets/blender/screens", `${slug}.webp`), "-vf", "format=rgb24,crop=iw/1.006:ih/1.006", join(pictures, `${slug}.png`));
     if (slug === "ridu-station") ffmpeg("-ss", String(REMIELLE), "-i", WALKTHROUGH, "-frames:v", "1", join(pictures, "ridu-remielle.png"));
+    if (slug === "seoulwalk") ffmpeg("-i", ROUTE, "-vf", "format=rgb24,crop=784:1704:18:118", join(pictures, "seoulwalk-route.png"));
   }
 
   if (wanted.length && !light) await blender(out, wanted);

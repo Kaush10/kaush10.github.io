@@ -1,0 +1,34 @@
+{
+  "title": "SeoulWalk",
+  "summary": "A map-first mobile tour guide for Gyeongbokgung Palace that keeps uncertainty visible and hands off directions to Naver Map.",
+  "lead": "Google Maps lacks normal walking directions in Korea, and Naver Map breaks on English searches and romanized place names. In spring 2026 at Yonsei University, Hwi Joo Park built the FastAPI backend, ChromaDB retrieval, and routing pipeline for SeoulWalk. I designed the UI, built the Expo React Native app, and ran the study.",
+  "frames": [
+    {
+      "heading": "",
+      "caption": "Numbered stops, checked before saving.",
+      "paragraphs": [
+        "In the prototype we tested in Seoul, visitors picked stops, hours, and a budget, then reviewed and reordered a validated timeline before saving. Tapping a waypoint on the Leaflet map attached a removable chip above the chat box so a vague \"this\" pointed to your chosen landmark. Each question routed to palace RAG, Tavily search, Naver geocoding, or a map snapshot."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "The Korean name, shown before Naver.",
+      "paragraphs": [
+        "Six people tested that build: two in lab sessions, two walking at Gyeongbokgung Palace and Gwanghwamun, and two in a situated simulation. Admitting limits built credibility, and testers treated \"Open in Naver\" as sensible delegation. Still, map and chat fought for space. One field tester tried tapping static base-map icons instead of our overlays, and an early handoff turned \"go home\" into a literal Korean search for \"jip\"."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Photo, transcript, and spoken answer.",
+      "paragraphs": [
+        "Walking also killed typing. Stationary testers typed fine, while voice and photo queries fit better on the move. Early testers still hit slow voice responses, confusing hold-to-talk controls, and an unclear location icon, and field use punished shifting sheet heights."
+      ]
+    }
+  ],
+  "closing": {
+    "heading": "",
+    "paragraphs": [
+      "The screens here are a labeled post-study redesign drawn from those notes, separate from the Yonsei prototype. They mute the base map so only SeoulWalk's pins and your dot carry color, lock each sheet to one height, label active location, and preview the local query before opening Naver Map."
+    ]
+  }
+}

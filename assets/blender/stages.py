@@ -799,6 +799,12 @@ STAGES = {
         ((0, 0.005, 0.62), (0.003, 0, 0), 122),
         [((-0.24, 0.42, 0.62), (0, 0, 0), (0.60, 0.60), 7.0, KEY), ((-0.55, 0.05, 0.05), (0, 0, 0), (0.12, 0.7), 4.5, WARM), ((0.55, 0.15, 0.10), (0, 0, 0), (0.12, 0.7), 4.0, KEY)],
         ("wall", -0.105), live="ridu-station", world=0.45, soft=0.09),
+    "seoulwalk": lambda: scene(
+        "seoulwalk", lambda: [*phone("seoulwalk-route", (0.0385, 0.0100, -0.050), (radians(-4), radians(16), radians(-5))),
+                              *phone("seoulwalk", (-0.0215, -0.0060, 0.012), (radians(-5), radians(24), radians(4)))], (1700, 1900),
+        ((0, 0.005, 0.62), (0.003, 0, 0), 122),
+        [((-0.24, 0.42, 0.62), (0, 0, 0), (0.60, 0.60), 7.0, KEY), ((-0.55, 0.05, 0.05), (0, 0, 0), (0.12, 0.7), 4.5, WARM), ((0.55, 0.15, 0.10), (0, 0, 0), (0.12, 0.7), 4.0, KEY)],
+        ("wall", -0.105), live="seoulwalk", world=0.45, soft=0.09),
     # Black on blue, so the rims are the drawing. The sticks light themselves.
     "thorddd": lambda: scene(
         "thorddd", thor_scene, (2000, 2240),

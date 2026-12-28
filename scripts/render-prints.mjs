@@ -25,6 +25,7 @@ const covers = [
   { slug: "thorddd", drawing: [318, -34, -34], text: "ThorDDD" },
   { slug: "rr-custom-homes", drawing: [330, -44, -18], mark: 86, text: "Custom<br>Homes" },
   { slug: "thock-co", drawing: [322, -62, -22], mark: 240 },
+  { slug: "seoulwalk", drawing: [294, -32, 15], text: "Seoul&#8202;Walk" },
   { slug: "cyberworlds", drawing: [322, -49, -20], mark: 236, night: [0.62, 0.02] },
   { slug: "nightline-90", drawing: [322, -49, -20], mark: 200, night: [0.26, 0.02] },
   { slug: "wirt-dash", drawing: [300, -56, -14], mark: 152, night: [0.02, 0.62] },

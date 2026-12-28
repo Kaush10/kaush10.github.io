@@ -498,7 +498,7 @@ test("diagnostics are copied without the names or ids of passkeys", async t => {
   await said(page, "Diagnostics copied.");
   const text = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(text, /^Section: overview$/m);
-  assert.match(text, /^Locks: 3 of 15, saved never$/m);
+  assert.match(text, /^Locks: 3 of 16, saved never$/m);
   assert.match(text, /^Passkeys: 3$/m);
   assert.match(text, /^Unsaved: none$/m);
   assert.doesNotMatch(text, /Desk PC|iPhone|Backup|aaaaaaaa/);
@@ -751,8 +751,8 @@ test("a snapshot holds the saved locks and content, and nothing about passkeys o
 test("each filter narrows at once, counts what is left, and clears back into its field", async t => {
   const { page } = await signedIn(t);
   const cases = [
-    { view: "overview", label: "Filter pages", rows: ".routes > li", total: 15, query: "locked", left: 3, count: "3 of 15", none: "No page matches “zzz”." },
-    { view: "pages", label: "Find a page", rows: ".route", total: 15, query: "locked", left: 3, count: "2 of 11", none: "No page matches “zzz”. Show all pages" },
+    { view: "overview", label: "Filter pages", rows: ".routes > li", total: 16, query: "locked", left: 3, count: "3 of 16", none: "No page matches “zzz”." },
+    { view: "pages", label: "Find a page", rows: ".route", total: 16, query: "locked", left: 3, count: "2 of 12", none: "No page matches “zzz”. Show all pages" },
     { view: "access", label: "Find a passkey", rows: ".passkey", total: 3, query: "never used", left: 1, count: "1 of 3", none: "No passkey matches “zzz”." },
     { view: "games", label: "Find a game", rows: ".entry", query: "zenless", left: 1, count: /^1 of \d+$/, none: "No game matches “zzz”." },
     { view: "rack", label: "Find a playlist", rows: ".playlist", total: 3, query: "sun", left: 1, count: "1 of 3", none: "No playlist matches “zzz”." },
@@ -780,7 +780,7 @@ test("each filter narrows at once, counts what is left, and clears back into its
   await page.getByLabel("Find a page").fill("corp");
   await page.getByText("No locked page matches “corp”.").waitFor();
   await page.getByRole("button", { name: "Show all pages" }).click();
-  assert.equal(await page.locator(".route").count(), 15);
+  assert.equal(await page.locator(".route").count(), 16);
   assert.equal(await focused(page), "Find a page");
 });
 
@@ -831,7 +831,7 @@ test("importing a snapshot shows every change first, writes only those once conf
   await dialog.getByText("5 changes to restore").waitFor();
   assert.deepEqual(new Map(await rows(page)), new Map([["About", "Public → Locked"], ["Links", "Public → Unlisted"],
     [articles.corp.title + " article", "1 field"], [articles.vinskal.title + " article", "1 field"], [articles.kslop.title + " article", "Reset to repository"]]));
-  await dialog.getByText(`Already the same: 13 pages, 8 articles, ${games.length} games, and the CD rack.`).waitFor();
+  await dialog.getByText(`Already the same: 14 pages, 9 articles, ${games.length} games, and the CD rack.`).waitFor();
   const reset = dialog.locator("details").filter({ hasText: "Reset to repository" });
   assert.deepEqual(await reset.locator("p").allTextContents(), ["Changed elsewhere", articles.kslop.title]);
   assert.deepEqual(await dialog.locator("details").filter({ hasText: "Back soon" }).locator("dl").allTextContents(), ["LockOff → On"]);
@@ -939,19 +939,19 @@ test("a restore and a refresh update an empty Pages search without losing its fi
   const finder = page.locator(".finder");
   await finder.getByRole("button", { name: /^Locked/ }).click();
   const count = finder.getByRole("status");
-  assert.equal(await count.innerText(), "0 of 15");
+  assert.equal(await count.innerText(), "0 of 16");
   await startImport(page);
   await pick(page, data);
   const dialog = importer(page);
   await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
   await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
-  assert.equal(await count.innerText(), "1 of 15");
+  assert.equal(await count.innerText(), "1 of 16");
   assert.ok(await page.getByRole("switch", { name: "Lock About" }).isChecked());
   await elsewhere(page, "/admin/locks", { routes: { about: { locked: false } } });
   await command(page, "refresh");
   await said(page, "Console data refreshed.");
-  assert.equal(await count.innerText(), "0 of 15");
+  assert.equal(await count.innerText(), "0 of 16");
   await page.getByText("No locked page matches “about”.").waitFor();
 });
 
@@ -1072,7 +1072,7 @@ test("the games and the rack show what changes, and the editors have it as soon 
   const rack = dialog.getByRole("region", { name: "CD Rack" });
   await rack.getByText("Sunday drive · Night shift · After hours").waitFor();
   assert.deepEqual(await rack.locator("dl > div").allTextContents(), ["Sunday driveVisible → Pinned", "Night shiftVisible → Hidden"]);
-  await dialog.getByText(`Already the same: 13 pages, 9 articles, and ${games.length - 3} games.`).waitFor();
+  await dialog.getByText(`Already the same: 14 pages, 10 articles, and ${games.length - 3} games.`).waitFor();
   const sent = writes(page);
   await press(10);
   await dialog.getByText("Backup restored. Live within a minute.").waitFor();
@@ -1227,11 +1227,11 @@ test("the route filters combine with the search, count every page, and never mov
   const before = await boxes();
   const ids = () => page.locator(".route").evaluateAll(all => all.map(row => row.id.slice("pages/".length)).sort());
   for (const [name, query, left, count] of [
-    ["Locked", "", ["cyberworlds", "fuhdev", "world"], "3 of 15"],
-    ["Locked", "cyber", ["cyberworlds"], "1 of 15"],
-    ["Public", "/work/corp", ["corp"], "1 of 15"],
-    ["Public", "about", ["about"], "1 of 15"],
-    ["Public", "cyberworlds", [], "0 of 15"],
+    ["Locked", "", ["cyberworlds", "fuhdev", "world"], "3 of 16"],
+    ["Locked", "cyber", ["cyberworlds"], "1 of 16"],
+    ["Public", "/work/corp", ["corp"], "1 of 16"],
+    ["Public", "about", ["about"], "1 of 16"],
+    ["Public", "cyberworlds", [], "0 of 16"],
   ]) {
     await field.fill(query);
     await chip(name).click();
@@ -1244,7 +1244,7 @@ test("the route filters combine with the search, count every page, and never mov
   await page.getByRole("button", { name: "Show all pages" }).click();
   assert.equal(await focused(page), "Find a page");
   assert.equal(await chip("All").getAttribute("aria-pressed"), "true");
-  assert.equal(await total.innerText(), "15");
+  assert.equal(await total.innerText(), "16");
   assert.deepEqual(await boxes(), before);
   // A page that stops matching stays until the filter is used again.
   await chip("Locked").click();

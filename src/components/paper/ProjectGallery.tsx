@@ -8,6 +8,9 @@ import { EASE, useViewportVideo } from "./motion";
 
 type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { unwritten?: boolean; children?: ReactNode };
 
+/** Where a picture that has a `narrow` one shows it. */
+const NARROW = "(max-width: 699px)";
+
 const number = (n: number) => String(n).padStart(2, "0");
 
 function inline(text: string) {
@@ -180,7 +183,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
 
   const screen = index === null ? null : screens[index];
 
-  function plate({ image, alt, video }: ProductScreen, position: number) {
+  function plate({ image, narrow, alt, video }: ProductScreen, position: number) {
     if (video) return <Clip {...{ video, image, alt }} />;
     const aboveFold = position === 0 && !demo;
     return (
@@ -194,15 +197,18 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
           open(position, event.currentTarget);
         }}
       >
-        <Image
-          src={image}
-          alt={alt}
-          unoptimized
-          loading={aboveFold ? "eager" : "lazy"}
-          decoding="async"
-          fetchPriority={aboveFold ? "high" : "low"}
-          className="h-auto w-full"
-        />
+        <picture>
+          {narrow && <source media={NARROW} srcSet={narrow.src} width={narrow.width} height={narrow.height} />}
+          <Image
+            src={image}
+            alt={alt}
+            unoptimized
+            loading={aboveFold ? "eager" : "lazy"}
+            decoding="async"
+            fetchPriority={aboveFold ? "high" : "low"}
+            className="h-auto w-full"
+          />
+        </picture>
       </button>
     );
   }
@@ -319,7 +325,10 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
                 if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) select(index - Math.sign(dx));
               }}
             >
-              <Image src={screen.image} alt={screen.alt} loading="eager" unoptimized draggable={false} />
+              <picture className="contents">
+                {screen.narrow && <source media={NARROW} srcSet={screen.narrow.src} width={screen.narrow.width} height={screen.narrow.height} />}
+                <Image src={screen.image} alt={screen.alt} loading="eager" unoptimized draggable={false} />
+              </picture>
             </div>
             <div className="inspector-bar">
               <p aria-live="polite">{screen.caption}</p>

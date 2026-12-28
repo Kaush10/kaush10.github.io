@@ -193,7 +193,7 @@ test("Wirt Dash gallery clips play inline, keep their posters and stop for reduc
 });
 
 test("all exported articles match their editable copy and frame order, and unwritten ones leave the prose out", () => {
-  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "nightline-90", "kslop", "cyberworlds", "wirt-dash", "fuhdev"]) {
+  for (const slug of ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "nightline-90", "kslop", "cyberworlds", "wirt-dash", "fuhdev"]) {
     const copy = JSON.parse(readFileSync(new URL(`../src/content/projects/${slug}/copy.json`, import.meta.url)));
     const page = readFileSync(new URL(`../out/work/${slug}/index.html`, import.meta.url), "utf8")
       .replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&quot;", '"');

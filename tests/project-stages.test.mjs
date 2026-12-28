@@ -8,7 +8,7 @@ import { serve } from "../scripts/serve-export.mjs";
 import { routeDefaults } from "../src/content/locks.mjs";
 
 const out = resolve(import.meta.dirname, "../out");
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
 /** This one has an article, and is in no list until the Console says otherwise. */
 const articles = [...slugs, "fuhdev"];
 const copy = Object.fromEntries(articles.map(slug =>
@@ -296,8 +296,8 @@ describe("Project index", { concurrency: 2 }, () => {
     await page.mouse.wheel(0, 2000);
     await fades(1, 0);
     assert.deepEqual(await box(preview), stage);
-    const last = await box(page.locator(".specimen-label").last());
-    assert.ok(last[1] + last[3] <= 900, `the last row ends at ${last[1] + last[3]}`);
+    const last = await page.locator(".specimen-label").last().evaluate(el => Math.round(el.getBoundingClientRect().bottom));
+    assert.ok(last <= 900, `the last row ends at ${last}`);
     // Turned on past the end, the wheel doesn't start on the page.
     await page.mouse.wheel(0, 400);
     await page.waitForTimeout(300);
