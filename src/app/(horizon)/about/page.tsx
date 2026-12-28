@@ -98,7 +98,7 @@ function RoomContent() {
           </p>
         </div>
 
-        <nav aria-label="Links" className="mt-10 md:mt-12">
+        <nav aria-label="Links" className="mt-16 md:mt-14">
           <ul className="bio-links">
             {links.map((link) => (
               <li key={link.label}>

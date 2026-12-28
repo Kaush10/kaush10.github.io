@@ -58,7 +58,8 @@ export function RoomRail() {
     const measure = () => {
       const end = root.scrollHeight - window.innerHeight;
       starts.set(STOPS.map(({ id }, i) => {
-        const top = id ? document.getElementById(id)!.getBoundingClientRect().top + window.scrollY : i && end;
+        const part = id && document.getElementById(id)!;
+        const top = part ? part.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(part).scrollMarginTop) : i && end;
         return Math.min(top, end);
       }));
     };

@@ -13,6 +13,9 @@
   --frame-top: 7.1svh;
   --frame-line: rgb(255 255 255 / 0.17);
   --node: #f4f3ef;
+  /* The two spotlights: cool daylight, against the paper white of the rest. */
+  --light: 214 229 250;
+  --filament: #dfeafa;
   /* The hero is a band, not a screen, so the bio's first lines show under it. */
   --hero: 62svh;
 }
@@ -356,87 +359,88 @@ html[data-theme="light"] .frame-boba {
 
 /* ---- Bio spotlight ----------------------------------------------------
  * The bio is a step down from the hero, and its rule is the lip. BioSpotlight
- * sets data-lit on .spot once the reader has scrolled to it. Then the lamp,
- * its halo, its beam and the words all flicker on together (lamp-warm); the
- * beam unrolls as it does, and the words take a little longer to come up.
+ * sets data-lit on .spot while the reader is down in it. Then the lamp, its
+ * halo, its beam and the words catch together (lamp-warm); the beam unrolls as
+ * it does. Back at the top of the page they fade out again.
  * Everything animates opacity and transform only.
  */
 
 .spot {
   overflow-x: clip;
+  /* The lower floor, a shade off black so the lip has something to shade. */
+  --floor: rgb(17 19 23);
+  --shade: rgb(0 0 0 / 0.95);
+  --drop: 0 9px 7px 1px var(--shade);
 }
-/* The hero's rails fall into shade as they reach the lip. */
+/* On white paper the step is all shadow. This is inverted, so white is dark. */
+html[data-theme="light"] .spot {
+  --floor: transparent;
+  --shade: rgb(214 229 250 / 0.13);
+}
+/* The shadow the lip casts down onto the bio, its light and the rails. */
 .spot::before {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
+  inset: calc(var(--frame-top) + 1px) var(--frame-x) auto;
   z-index: 6;
-  height: var(--frame-top);
-  background: linear-gradient(transparent, rgb(0 0 0 / 0.85));
+  height: 30px;
+  background: linear-gradient(var(--shade) 15%, transparent);
   pointer-events: none;
 }
 .spot > .frame-rule {
   z-index: 6;
 }
-/* The lamp and the squares at the ends of the lip stand proud of it, and shade what is above them. */
+/* The squares hang below the rule, so their shadows fall further. */
 .spot .frame-cross {
-  box-shadow: 0 -7px 8px 2px #000;
+  box-shadow: var(--drop);
 }
 
 /* `--dark` is how lit a thing is before the lamp comes on. */
 @keyframes lamp-warm {
   0% { opacity: var(--dark, 0); }
-  9% { opacity: calc(var(--dark, 0) + 0.55 * (1 - var(--dark, 0))); }
-  15% { opacity: calc(var(--dark, 0) + 0.08 * (1 - var(--dark, 0))); }
-  26% { opacity: calc(var(--dark, 0) + 0.75 * (1 - var(--dark, 0))); }
-  32% { opacity: calc(var(--dark, 0) + 0.25 * (1 - var(--dark, 0))); }
-  46% { opacity: calc(var(--dark, 0) + 0.95 * (1 - var(--dark, 0))); }
-  54% { opacity: calc(var(--dark, 0) + 0.65 * (1 - var(--dark, 0))); }
-  80%, 100% { opacity: 1; }
+  38% { opacity: calc(var(--dark, 0) + 0.7 * (1 - var(--dark, 0))); }
+  56% { opacity: calc(var(--dark, 0) + 0.5 * (1 - var(--dark, 0))); }
+  100% { opacity: 1; }
 }
 :is(.spot-filament, .spot-halo, .spot-wash, .spot-grain, .spot-beam),
 .spot-light::before {
   opacity: 0;
+  transition: opacity 0.6s ease;
 }
 .spot-text :is(p, li) {
   --dark: 0.5;
   opacity: var(--dark);
+  transition: opacity 0.6s ease;
 }
 .spot[data-lit] :is(.spot-filament, .spot-halo, .spot-wash, .spot-grain, .spot-beam),
 .spot[data-lit] .spot-light::before {
-  animation: lamp-warm 0.9s linear forwards;
+  opacity: 1;
+  transition: none;
+  animation: lamp-warm 0.48s ease-out;
 }
 .spot[data-lit] .spot-text :is(p, li) {
-  animation: lamp-warm 1.4s linear 0.08s both;
+  opacity: 1;
+  transition: none;
+  animation: lamp-warm 0.6s ease-out;
 }
 
-/* Lamp: a dark square under a hood, with a filament that flickers on. The hood
-   shades the top of it, and the light it gives off is .spot-light's. */
+/* Lamp: a dark square, with a filament that comes on. */
 .spot-lamp {
   background: #18181a;
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.22),
-    0 -8px 10px 4px #000;
-}
-.spot-lamp::after {
-  content: "";
-  position: absolute;
-  inset: -4px -4px auto;
-  height: 4px;
-  background: #1c1c1f;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.24);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22), var(--drop);
 }
 .spot-filament {
-  background: linear-gradient(rgb(244 243 239 / 0.4), var(--node) 45%);
+  background: var(--filament);
 }
 
 /* What the lamp throws. The box starts at the rule and cuts off anything above
    it. Inside, each layer is a gradient that reaches nothing before the box's
-   other edges. */
+   other edges. The floor is painted here too, between the rails. */
 .spot-light {
   position: absolute;
   inset: var(--frame-top) 0 0;
   overflow: clip;
+  background: linear-gradient(var(--floor), transparent) 50% 0 / calc(100% - 2 * var(--frame-x)) no-repeat;
   pointer-events: none;
 }
 /* The rule catches the light either side of the lamp. */
@@ -445,7 +449,7 @@ html[data-theme="light"] .frame-boba {
   position: absolute;
   inset: 0 0 auto;
   height: 1px;
-  background: radial-gradient(closest-side, rgb(255 255 255 / 0.6), transparent 80%);
+  background: radial-gradient(closest-side, rgb(var(--light) / 0.24), transparent 80%);
 }
 .spot-halo {
   position: absolute;
@@ -456,10 +460,10 @@ html[data-theme="light"] .frame-boba {
   translate: -50% -50%;
   background: radial-gradient(
     closest-side,
-    rgb(255 255 255 / calc(0.5 * var(--glow))),
-    rgb(255 255 255 / calc(0.2 * var(--glow))) 6%,
-    rgb(255 255 255 / calc(0.1 * var(--glow))) 18%,
-    rgb(255 255 255 / calc(0.03 * var(--glow))) 50%,
+    rgb(var(--light) / calc(0.1 * var(--glow))),
+    rgb(var(--light) / calc(0.055 * var(--glow))) 12%,
+    rgb(var(--light) / calc(0.028 * var(--glow))) 30%,
+    rgb(var(--light) / calc(0.008 * var(--glow))) 60%,
     transparent
   );
 }
@@ -526,15 +530,15 @@ html[data-theme="light"] .frame-boba {
   inset: 0;
   background: conic-gradient(
     from 180deg at 50% 0,
-    rgb(255 255 255 / calc(0.17 * var(--glow))),
-    rgb(255 255 255 / calc(0.145 * var(--glow))) 9deg,
-    rgb(255 255 255 / calc(0.08 * var(--glow))) 20deg,
-    rgb(255 255 255 / calc(0.025 * var(--glow))) 32deg,
+    rgb(var(--light) / calc(0.05 * var(--glow))),
+    rgb(var(--light) / calc(0.042 * var(--glow))) 9deg,
+    rgb(var(--light) / calc(0.024 * var(--glow))) 20deg,
+    rgb(var(--light) / calc(0.007 * var(--glow))) 32deg,
     transparent 44deg 316deg,
-    rgb(255 255 255 / calc(0.025 * var(--glow))) 328deg,
-    rgb(255 255 255 / calc(0.08 * var(--glow))) 340deg,
-    rgb(255 255 255 / calc(0.145 * var(--glow))) 351deg,
-    rgb(255 255 255 / calc(0.17 * var(--glow)))
+    rgb(var(--light) / calc(0.007 * var(--glow))) 328deg,
+    rgb(var(--light) / calc(0.024 * var(--glow))) 340deg,
+    rgb(var(--light) / calc(0.042 * var(--glow))) 351deg,
+    rgb(var(--light) / calc(0.05 * var(--glow)))
   );
   mask-image: radial-gradient(
     ellipse 48% 92% at 50% 0,
@@ -546,48 +550,12 @@ html[data-theme="light"] .frame-boba {
   );
   transform: scaleY(0.3);
   transform-origin: 50% 0;
-  transition: transform 1.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Rolls back up once it has faded. */
+  transition: opacity 0.6s ease, transform 0s 0.6s;
 }
 .spot[data-lit] .spot-beam {
   transform: none;
-}
-
-/* Dust in the beam at three depths. BioSpotlight
-   moves the layers for parallax, so they're positioned without transforms.
-   --a scales each speck's drift: near dust drifts further and looks bigger. */
-.spot-dust {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: min(72rem, 100%);
-  height: 84%;
-  margin-left: calc(min(72rem, 100%) / -2);
-  opacity: 0;
-  transition: opacity 0.4s ease;
-  will-change: transform;
-}
-.spot-dust span,
-.resume-dust span {
-  position: absolute;
-  border-radius: 9999px;
-  background: #fff;
-  animation: mote-drift 14s ease-in-out infinite alternate;
-}
-.spot-dust-far { --a: 0.6; }
-.spot-dust-far span { width: 1.5px; height: 1.5px; }
-.spot-dust-mid { --a: 1; }
-.spot-dust-mid span { width: 2.5px; height: 2.5px; }
-.spot-dust-near { --a: 2.2; }
-.spot-dust-near span { width: 5px; height: 5px; filter: blur(1.5px); }
-.spot[data-lit] .spot-dust { transition: opacity 2.4s ease 1s; }
-.spot[data-lit] .spot-dust-far { opacity: 0.85; }
-.spot[data-lit] .spot-dust-mid { opacity: 1; }
-.spot[data-lit] .spot-dust-near { opacity: 0.45; }
-@keyframes mote-drift {
-  0% { transform: translate(0, 0); opacity: 0.15; }
-  35% { transform: translate(calc(7px * var(--a)), calc(-12px * var(--a))); opacity: 0.7; }
-  70% { transform: translate(calc(-5px * var(--a)), calc(6px * var(--a))); opacity: 0.3; }
-  100% { transform: translate(calc(3px * var(--a)), calc(16px * var(--a))); opacity: 0.6; }
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 /* The pool where the beam lands: on the paragraphs, a little wider than they are. */
@@ -602,18 +570,18 @@ html[data-theme="light"] .frame-boba {
 .spot-wash {
   background: radial-gradient(
     var(--pool),
-    rgb(255 255 255 / calc(0.06 * var(--glow))),
-    rgb(255 255 255 / calc(0.047 * var(--glow))) 30%,
-    rgb(255 255 255 / calc(0.022 * var(--glow))) 60%,
-    rgb(255 255 255 / calc(0.006 * var(--glow))) 82%,
+    rgb(var(--light) / calc(0.02 * var(--glow))),
+    rgb(var(--light) / calc(0.016 * var(--glow))) 30%,
+    rgb(var(--light) / calc(0.007 * var(--glow))) 60%,
+    rgb(var(--light) / calc(0.002 * var(--glow))) 82%,
     transparent
   );
 }
 /* The wall's grain, seen only in the pool. It also breaks up the steps a
    gradient this faint would show. */
 .spot-grain {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.4 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mask-image: radial-gradient(var(--pool), rgb(0 0 0 / 0.075), rgb(0 0 0 / 0.03) 55%, transparent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .84 0 0 0 0 .9 0 0 0 0 .98 0 0 0 1.4 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mask-image: radial-gradient(var(--pool), rgb(0 0 0 / 0.03), rgb(0 0 0 / 0.012) 55%, transparent);
 }
 
 /* Already lit where nothing can flicker it on, or nothing should. */
@@ -653,17 +621,17 @@ html[data-theme="light"] .frame-boba {
 .resume-filament {
   position: absolute;
   inset: 0;
-  background: #ece9e3;
+  background: var(--filament);
   box-shadow:
-    0 0 10px 2px rgb(255 255 255 / calc(0.5 * var(--glow))),
-    0 0 46px 8px rgb(255 255 255 / calc(0.1 * var(--glow)));
+    0 0 10px 2px rgb(var(--light) / calc(0.5 * var(--glow))),
+    0 0 46px 8px rgb(var(--light) / calc(0.1 * var(--glow)));
   opacity: 0;
 }
 .resume-drop.is-lit .resume-filament,
 .resume-drop.is-lit .resume-beam,
 .resume-drop.is-lit .resume-spot,
 .resume-drop.is-lit .resume-pool {
-  animation: lamp-warm 0.9s linear forwards;
+  animation: lamp-warm 0.48s ease-out forwards;
 }
 .resume-beam {
   transform: translateX(-50%);
@@ -677,20 +645,20 @@ html[data-theme="light"] .frame-boba {
   clip-path: polygon(48.5% 0, 51.5% 0, 100% 100%, 0 100%);
   background: linear-gradient(
     to bottom,
-    rgb(255 255 255 / 0.05),
-    rgb(255 255 255 / 0.04) 30%,
-    rgb(255 255 255 / 0.028) 80%,
-    rgb(255 255 255 / 0.012)
+    rgb(var(--light) / 0.05),
+    rgb(var(--light) / 0.04) 30%,
+    rgb(var(--light) / 0.028) 80%,
+    rgb(var(--light) / 0.012)
   );
 }
 .resume-spot {
   /* The spotlight's pool on the ground: evenly lit, soft rim. */
   background: radial-gradient(
     closest-side,
-    rgb(255 255 255 / 0.11),
-    rgb(255 255 255 / 0.09) 50%,
-    rgb(255 255 255 / 0.05) 75%,
-    rgb(255 255 255 / 0.015) 92%,
+    rgb(var(--light) / 0.11),
+    rgb(var(--light) / 0.09) 50%,
+    rgb(var(--light) / 0.05) 75%,
+    rgb(var(--light) / 0.015) 92%,
     transparent
   );
   opacity: 0;
@@ -700,12 +668,24 @@ html[data-theme="light"] .frame-boba {
      with no rim, so it reads as lit ground seen at a low angle. */
   background: radial-gradient(
     closest-side,
-    rgb(255 255 255 / 0.04),
-    rgb(255 255 255 / 0.022) 40%,
-    rgb(255 255 255 / 0.008) 70%,
+    rgb(var(--light) / 0.04),
+    rgb(var(--light) / 0.022) 40%,
+    rgb(var(--light) / 0.008) 70%,
     transparent
   );
   opacity: 0;
+}
+.resume-dust span {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgb(var(--light));
+  animation: mote-drift 14s ease-in-out infinite alternate;
+}
+@keyframes mote-drift {
+  0% { transform: translate(0, 0); opacity: 0.15; }
+  35% { transform: translate(calc(7px * var(--a)), calc(-12px * var(--a))); opacity: 0.7; }
+  70% { transform: translate(calc(-5px * var(--a)), calc(6px * var(--a))); opacity: 0.3; }
+  100% { transform: translate(calc(3px * var(--a)), calc(16px * var(--a))); opacity: 0.6; }
 }
 .resume-dust {
   width: 0;
@@ -784,12 +764,31 @@ html[data-theme="light"] .frame-boba {
 }
 @media (max-width: 767px) {
   .spot {
-    padding: calc(var(--frame-top) + 3.5rem) calc(var(--frame-x) + 1.25rem) 1.5rem;
+    padding: calc(var(--frame-top) + 5.75rem) var(--frame-x) 0;
+  }
+  .spot-text {
+    max-width: none;
+  }
+  .spot-text > :not(nav) {
+    padding-inline: max(1.25rem, 50% - 18.9rem);
+  }
+  /* The links close the bio. The rails and the "02" rule are the bar's other
+     three sides, so it draws only its top and its middle. */
+  .bio-links {
+    border-width: 1px 0 0;
+    padding-inline: 1px;
+  }
+  .bio-links a {
+    padding-inline: 1.25rem;
   }
   /* The spine is the frame's left rail. The list starts at the "02" rule, so the
      light sets off from the square at that rule's end. It sits over .frame-rails. */
   #archive-page {
-    padding-top: var(--frame-top);
+    padding-top: 0;
+    scroll-margin-top: var(--frame-top);
+  }
+  #archive-page > .frame-rule {
+    top: 0;
   }
   #archive {
     --spine: -1rem;

@@ -42,6 +42,30 @@ const pillAt = (page, place) => page.waitForFunction(place => {
   return Math.abs((p.top + p.height / 2 - r.top) / r.height - place) < .01;
 }, place);
 
+const jump = (page, top) => page.evaluate(top => scrollTo({ top, behavior: "instant" }), top);
+
+/** Reads the screen: a function from a place on the page, in CSS px, to its colour. */
+async function pixels(page) {
+  const shot = (await page.screenshot({ scale: "css" })).toString("base64");
+  const reader = await browser.newPage();
+  const { width, url } = await reader.evaluate(async shot => {
+    const image = await createImageBitmap(await (await fetch("data:image/png;base64," + shot)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context.drawImage(image, 0, 0);
+    const file = new FileReader();
+    file.readAsDataURL(new Blob([context.getImageData(0, 0, image.width, image.height).data]));
+    await new Promise(done => { file.onload = done; });
+    return { width: image.width, url: file.result };
+  }, shot);
+  await reader.close();
+  const data = Buffer.from(url.split(",")[1], "base64");
+  return (x, y) => {
+    const at = 4 * (Math.round(y) * width + Math.round(x));
+    return [...data.subarray(at, at + 3)];
+  };
+}
+const light = colour => colour[0] + colour[1] + colour[2];
+
 describe("Icons", () => {
   test("the favicon is the face, at 16, 32 and 48px", async () => {
     const icon = Buffer.from(await (await fetch(origin + "/favicon.ico")).arrayBuffer());
@@ -192,7 +216,8 @@ describe("/about/", { concurrency: 3 }, () => {
     const settled = top => page.waitForFunction(top => Math.abs(scrollY - (top ?? document.documentElement.scrollHeight - innerHeight)) < 2, top);
     await near(0);
 
-    const archive = await page.locator("#archive-page").evaluate(el => el.getBoundingClientRect().top + scrollY);
+    // A stop leaves its part's rule 7.1% down the screen.
+    const archive = await page.locator("#archive-page .frame-line").evaluate(el => el.getBoundingClientRect().top + scrollY - .071 * innerHeight);
     const stop = name => rail.getByRole("button", { name, exact: true });
     await (options.hasTouch ? stop("Archive").tap() : stop("Archive").click());
     await settled(archive);
@@ -230,13 +255,105 @@ describe("/about/", { concurrency: 3 }, () => {
     assert.equal(await lit(), false, "the lamp came on by itself");
     await rail("0");
 
-    await page.evaluate(() => scrollTo({ top: document.querySelector("#about").offsetTop, behavior: "instant" }));
+    const bio = await page.locator("#about").evaluate(el => el.offsetTop);
+    await jump(page, bio);
     await rail("1");
     await rail("0");
     await page.waitForTimeout(1200);
     assert.equal(await lit(), true, "the lamp never came on");
     await page.keyboard.press("Tab");
     await rail("1");
+
+    // Part of the way up it stays on. At the very top it fades, and does not flicker on its way.
+    await jump(page, 40);
+    await page.waitForTimeout(700);
+    assert.equal(await lit(), true, "the lamp went off before the top");
+    const fade = await page.evaluate(async () => {
+      const halo = document.querySelector(".spot-halo");
+      const seen = [];
+      scrollTo({ top: 0, behavior: "instant" });
+      for (const start = performance.now(); performance.now() - start < 1000;) {
+        await new Promise(requestAnimationFrame);
+        seen.push(Number(getComputedStyle(halo).opacity));
+      }
+      return seen;
+    });
+    assert.equal(fade.at(-1), 0, "the lamp stayed on at the top");
+    assert.ok(fade.some(opacity => opacity > .1 && opacity < .9), "the lamp cut out");
+    assert.ok(fade.every((opacity, i) => !i || opacity <= fade[i - 1]), `the lamp flickered off: ${fade}`);
+    assert.equal(await page.locator(".spot-text p").first().evaluate(el => getComputedStyle(el).opacity), "0.5");
+
+    await jump(page, bio);
+    await page.waitForTimeout(900);
+    assert.equal(await lit(), true, "the lamp came on only once");
+  });
+
+  for (const options of [DESKTOP, PHONE]) test(`the bio sits in the shadow of its rule, and its light is cool and stays below it, at ${options.viewport.width}`, async t => {
+    const page = await open(t, "/about/", options);
+    const bio = await page.locator("#about").evaluate(el => el.offsetTop);
+    const { width } = options.viewport;
+    await jump(page, 40);
+    await page.waitForTimeout(1500);
+    const { rule, left, right } = await page.locator("#about .frame-line").evaluate(el => {
+      const { top, left, right } = el.getBoundingClientRect();
+      return { rule: Math.round(top), left, right };
+    });
+    const before = await pixels(page);
+    for (const x of [left + 60, width * .35, width * .65, right - 60]) {
+      const [lip, fall, floor] = [4, 16, 45].map(y => light(before(x, rule + y)));
+      assert.ok(lip < fall && fall < floor && floor - lip > 25, `no shadow under the rule at ${x}: ${[lip, fall, floor]}`);
+      assert.equal(light(before(x, rule - 12)), 0, `shade above the rule at ${x}`);
+    }
+    for (const [name, x, beside] of [["left", left + 3, left + 14], ["centre", width / 2, width / 2 + 24], ["right", right - 4, right - 15]]) {
+      assert.ok(light(before(x, rule + 13)) < light(before(beside, rule + 13)), `the ${name} square casts no shadow`);
+    }
+
+    await jump(page, bio);
+    await page.waitForTimeout(700);
+    await jump(page, 40);
+    await page.waitForTimeout(1500);
+    const after = await pixels(page);
+    for (let y = rule - 40; y < rule - 6; y++) for (let x = 0; x < width; x += 3) {
+      const [a, b] = [before(x, y), after(x, y)];
+      assert.ok(a.every((channel, i) => Math.abs(channel - b[i]) <= 1), `light above the rule at ${x},${y}: ${a} to ${b}`);
+    }
+    const [dark, beam, lamp] = [before(width / 2, rule + 45), after(width / 2, rule + 45), after(width / 2, rule)];
+    assert.ok(light(beam) > light(dark), "the lamp lights nothing");
+    assert.ok(beam[0] < 60, `the beam glares: ${beam}`);
+    for (const colour of [beam, lamp]) assert.ok(colour[2] > colour[0], `a warm light: ${colour}`);
+  });
+
+  test("the resume and its lamp are cool", async t => {
+    const page = await open(t, "/about/", { ...DESKTOP, reducedMotion: "reduce" });
+    await page.locator(".resume-drop").scrollIntoViewIfNeeded();
+    await page.locator("a[download][data-open]").waitFor();
+    await page.waitForTimeout(300);
+    const [lamp, pool] = await page.locator(".resume-lamp, .resume-spot").evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()).sort((a, b) => a.width - b.width));
+    const at = await pixels(page);
+    const sheet = at(pool.left + pool.width / 2, pool.top + pool.height / 2);
+    assert.ok(light(sheet) > 200, `no sheet in the light: ${sheet}`);
+    for (const [r, , b] of [sheet, at(lamp.left + 4, lamp.top + 4)]) assert.ok(b - r >= 6, `warm: ${r} red, ${b} blue`);
+  });
+
+  for (const width of [390, 320, 740]) test(`the bio's links close its frame at ${width}`, async t => {
+    const page = await open(t, "/about/", { ...PHONE, viewport: { width, height: 844 } });
+    const { bar, rails, rule, cells, borders, scroll } = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      const style = getComputedStyle(document.querySelector(".bio-links"));
+      return {
+        bar: box(".bio-links"),
+        rails: [box(".frame-rails > span:first-child").left, box(".frame-rails > span:last-child").right],
+        rule: box("#archive-page .frame-line").top,
+        cells: [...document.querySelectorAll(".bio-links a")].map(el => el.getBoundingClientRect().height),
+        borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
+        scroll: document.documentElement.scrollWidth,
+      };
+    });
+    assert.ok(Math.abs(bar.left - rails[0]) < 1 && Math.abs(bar.right - rails[1]) < 1, `the bar runs ${bar.left} to ${bar.right}, the rails are at ${rails}`);
+    assert.ok(Math.abs(bar.bottom - rule) < 1, `the bar ends at ${bar.bottom}, the rule is at ${rule}`);
+    assert.deepEqual(borders, ["1px", "0px", "0px", "0px"]);
+    assert.ok(cells.every(height => height >= 44), `cells ${cells}`);
+    assert.equal(scroll, width);
   });
 
   test("the bio is already lit on a deep link, under reduced motion and without scripts", async t => {
