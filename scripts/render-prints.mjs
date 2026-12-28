@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HANGING_BODY, HANGING_PLUME } from "../src/components/horizon/horizon-optics.ts";
 import { launchChrome } from "./launch-chrome.mjs";
+import { missingInk } from "./print-ink.mjs";
 
 const COVER = { width: 425, height: 274 };
 /** Every third stop: the finer ones show as faint bands at this size. */
@@ -77,6 +78,11 @@ const browser = await launchChrome(["--disable-gpu"]);
 async function print(entry, index) {
   const page = await browser.newPage({ viewport: COVER, deviceScaleFactor: 4 });
   await page.setContent(sheet(entry, index));
+  // A new browser can paint the light a frame before the drawing and the wordmark.
+  await page.evaluate(async () => {
+    await Promise.all([document.fonts.ready, ...[...document.images].map(image => image.decode())]);
+    await new Promise(painted => requestAnimationFrame(() => requestAnimationFrame(painted)));
+  });
   const png = await page.screenshot();
   const webp = await page.evaluate(async data => {
     const image = new Image();
@@ -88,6 +94,8 @@ async function print(entry, index) {
     canvas.getContext("2d").drawImage(image, 0, 0);
     return canvas.toDataURL("image/webp", .94).split(",")[1];
   }, png.toString("base64"));
+  const missing = await missingInk(page, "data:image/webp;base64," + webp);
+  if (missing.length) throw new Error(`${entry.slug} rendered without its ${missing.join(" or ")}. The print was not replaced.`);
   writeFileSync(join(import.meta.dirname, "../public/prints", `${entry.slug}.webp`), Buffer.from(webp, "base64"));
   await page.close();
 }
