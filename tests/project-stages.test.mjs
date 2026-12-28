@@ -427,6 +427,24 @@ describe("Project index", { concurrency: 2 }, () => {
     assert.ok(await focused(rows.first()));
   });
 
+  test("Home and End keep the stage on the focused row as the list moves under the mouse", async t => {
+    const page = await open(t, "/work/", { reduced: true });
+    const rows = page.locator(".specimen-label");
+    await rows.nth(2).hover();
+    await rows.first().focus();
+    for (const [key, row] of [["End", rows.last()], ["Home", rows.first()]]) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(180);
+      assert.ok(await focused(row));
+      assert.ok(await row.evaluate(el => el.closest("li").dataset.active === "true"));
+      if (key === "End") {
+        await page.setViewportSize({ width: 720, height: 900 });
+        await page.waitForFunction(() => document.activeElement.getBoundingClientRect().bottom <= innerHeight + 1);
+        await page.setViewportSize({ width: 1440, height: 900 });
+      }
+    }
+  });
+
   test("every category shows Kaush's titles and summaries unchanged", async t => {
     const page = await open(t, "/work/", { reduced: true });
     const seen = [];

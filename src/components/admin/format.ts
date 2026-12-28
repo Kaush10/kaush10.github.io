@@ -2,6 +2,15 @@ import { articles } from "@/content/article-copy.mjs";
 import type { Tone } from "@/components/console/ui";
 import { lockPath, type Lock, type Placement } from "@/lib/site-auth";
 
+// One compact record per article, plus games, rack and room for locks and metadata.
+export const recordLimit = 256 * 1024;
+export const fileLimit = (Object.keys(articles).length + 3) * recordLimit;
+
+export function snapshotText(data: object) {
+  const pretty = JSON.stringify(data, null, 2);
+  return new Blob([pretty]).size <= fileLimit ? pretty : JSON.stringify(data);
+}
+
 const titles: Record<string, string> = {
   projects: "Work",
   ...Object.fromEntries(Object.entries(articles).map(([slug, copy]) => ["project:" + slug, copy.title])),

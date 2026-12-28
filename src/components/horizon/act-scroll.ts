@@ -32,6 +32,7 @@ type Grip = { id: number; x: number; y: number; rail: Rail | null; state: "press
  */
 export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMotion: boolean, fromDark: boolean) {
   const progress = useMotionValue(fromDark ? 0.5 : 0);
+  const arrival = useRef(fromDark);
   const goTo = useRef<(act: Act) => void>(() => {});
   const goDark = useRef<() => void>(() => {});
 
@@ -43,7 +44,10 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     /** The scroll as last put or heard of. */
     let known = window.scrollY;
     const engine = new ActEngine(length, known);
-    if (fromDark) engine.at = 1;
+    // Changing motion preferences rewires input without replaying the entrance.
+    let arriving = arrival.current && !reduceMotion;
+    arrival.current = false;
+    if (arriving) engine.at = 1;
     const show = () => progress.set(engine.at / LAST_ACT);
     show();
 
@@ -89,7 +93,6 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     let grip: Grip | null = null;
     /** The last press was a drag. */
     let dragged = false;
-    let arriving = fromDark;
     let quiet = 0;
     const cancelQuiet = () => {
       clearTimeout(quiet);
@@ -227,7 +230,7 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       cancelQuiet();
       cancelAnimationFrame(frame);
     };
-  }, [progress, reduceMotion, fromDark, trackRef]);
+  }, [progress, reduceMotion, trackRef]);
 
   return {
     progress,

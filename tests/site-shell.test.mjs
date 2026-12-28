@@ -147,8 +147,24 @@ for (const options of [DESKTOP, PHONE, { ...PHONE, viewport: { width: 320, heigh
       await page.keyboard.press(key);
       await shows(names);
       await workAt(place);
+      assert.ok(await page.evaluate(() => !document.activeElement.closest("[data-act]")));
     }
   });
+
+test("turning on reduced motion in Act 2 releases the wheel and keeps Work in the corner", async t => {
+  const page = await open(t, "/");
+  await page.keyboard.press("PageDown");
+  await pillAt(page, .5);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await pillAt(page, .5);
+  const nav = page.getByRole("navigation", { name: "Rooms" });
+  assert.deepEqual(await nav.getByRole("link").allInnerTexts(), ["work"]);
+  assert.ok(await page.evaluate(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: 120, cancelable: true }))));
+  await page.keyboard.press("End");
+  await pillAt(page, 1);
+  assert.deepEqual(await nav.getByRole("link").allInnerTexts(), ["work", "about", "world", "links"]);
+});
 
 test("act 2 lists about, world and links, with a lock on world", async t => {
   const page = await open(t, "/");
@@ -753,7 +769,8 @@ describe("An article edited in the Console", { concurrency: 3 }, () => {
     await page.route("**/content", async route => {
       const json = {
         updatedAt: "2026-12-28T00:00:00.000Z", games: [], playlistsConfig: { pinned: [], hidden: [], order: [] },
-        articles: { corp: { ...articles.corp, title: "Corp, edited", summary: worker.text, lead: worker.text } },
+        articles: { corp: { ...articles.corp, title: "Corp, edited", summary: worker.text, lead: worker.text,
+          frames: [{ ...articles.corp.frames[0], paragraphs: [worker.text, worker.text] }] } },
       };
       if (worker.hold) await new Promise(release => worker.held.push(release));
       await route.fulfill({ headers, json });
@@ -781,6 +798,26 @@ describe("An article edited in the Console", { concurrency: 3 }, () => {
     assert.equal(await text.innerText(), "First edit.");
     await show(page, true);
     await text.getByText("Second edit.", { exact: true }).waitFor();
+    if (!unwritten) {
+      const chapters = page.locator("section.chapter");
+      assert.deepEqual(await chapters.first().locator("p").allTextContents(), ["Second edit.", "Second edit."]);
+      assert.equal(await chapters.nth(5).locator("figcaption").textContent(), articles.corp.frames[5].caption);
+    }
+  });
+
+  test("a visible window refreshes on focus and keeps its last edit through an offline read", async t => {
+    const { page, worker } = await edited(t, "/work/corp/", "First edit.", true);
+    const summary = page.locator(".unwritten-summary");
+    await summary.getByText("First edit.", { exact: true }).waitFor();
+    const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.route("**/content", route => route.abort("internetdisconnected"), { times: 1 });
+    const failed = page.waitForEvent("requestfailed", req => req.url().endsWith("/content"));
+    await focus();
+    await failed;
+    assert.equal(await summary.innerText(), "First edit.");
+    worker.text = "Back online.";
+    await focus();
+    await summary.getByText("Back online.", { exact: true }).waitFor();
   });
 
   test("a slow answer doesn't undo a newer one", async t => {

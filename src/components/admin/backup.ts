@@ -3,7 +3,7 @@ import { lockPath, type ListOrder, type Lock } from "@/lib/site-auth";
 import { parseWorldContent, type Game, type Rack, type WorldContent } from "@/lib/world-data";
 import { valid, validOrder } from "../../../workers/site-admin/src/content.mjs";
 import { analyzeArticle, sameArticle, withArticle, withDefaults } from "./article-diff";
-import { placesOf, routeTitle, standing } from "./format";
+import { placesOf, recordLimit, routeTitle, standing } from "./format";
 import type { ArticleCopy, FullArticle } from "./github-publish";
 import type { Session } from "./Studio";
 
@@ -13,12 +13,10 @@ type Routes = Record<string, Lock>;
 /** What a snapshot brings back. */
 export type Backup = { exportedAt: string; routes: Routes; order: Partial<ListOrder>; articles: Record<string, ArticleCopy>; games: Game[]; rack: Rack };
 
-export const fileLimit = 2 * 1024 * 1024;
-// The Worker's own limits for one lock note and one content write.
 const noteLimit = 160;
 
 function checkSize(value: unknown, label: string) {
-  if (new Blob([JSON.stringify(value)]).size > 256 * 1024) throw new Error(`${label} is larger than 256 KiB.`);
+  if (new Blob([JSON.stringify(value)]).size > recordLimit) throw new Error(`${label} is larger than 256 KiB.`);
 }
 
 const timestamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
@@ -135,13 +133,10 @@ function compareArticle(slug: string, live?: ArticleCopy, saved?: ArticleCopy): 
   const before = live && withDefaults(live, base);
   const next = saved ? withDefaults(saved, base) : base;
   const copy = saved && !sameArticle(next, base) ? saved : null;
-  if (copy ? before && sameArticle(before, next) : !live) return;
+  if (saved && before && sameArticle(before, next)) return;
+  if (!copy && !live) return;
   const shown = before ?? base;
-  const texts = [
-    ...analyzeArticle(next, shown).edited.map(({ label, repo = "", value }) => ({ label, live: repo, next: value })),
-    // Paragraphs that only the live text has.
-    ...analyzeArticle(shown, next).edited.filter(field => field.repo === undefined).map(({ label, value }) => ({ label, live: value, next: "" })),
-  ];
+  const texts = analyzeArticle(next, shown).edited.map(({ label, repo = "", value }) => ({ label, live: repo, next: value }));
   const title = base.title + " article";
   return {
     id: "articles/" + slug, section: "articles", title, data: copy,

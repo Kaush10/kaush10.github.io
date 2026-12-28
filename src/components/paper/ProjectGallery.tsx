@@ -251,7 +251,7 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
           <div data-reveal className="chapter-copy">
             {section.heading && <h2><span aria-hidden>{number(i + 1)} / </span>{section.heading}</h2>}
             <div className="space-y-5">
-              {section.paragraphs.map(text => <p key={text}>{inline(text)}</p>)}
+              {section.paragraphs.map((text, j) => <p key={j}>{inline(text)}</p>)}
             </div>
           </div>
           {frames[i] && (

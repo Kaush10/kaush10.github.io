@@ -73,8 +73,12 @@ export async function content(kv) {
     locks: locks(records.get("locks")),
     games: (records.get("games")?.value ?? games).map(game => ({ coverUrl: null, audioSrc: null, ...game })),
     articles: Object.fromEntries(slugs.flatMap(slug => {
-      const copy = records.get("articles/" + slug)?.value;
-      return copy ? [[slug, copy]] : [];
+      const key = "articles/" + slug;
+      const record = records.get(key);
+      if (record == null || record.value === null) return [];
+      // A damaged override must not look like a reset or become an unrestorable snapshot.
+      if (!valid(key, record.value)) throw new Error("Invalid saved article.");
+      return [[slug, record.value]];
     })),
     playlistsConfig: records.get("playlists")?.value ?? { pinned: [], hidden: [], order: [] },
   };

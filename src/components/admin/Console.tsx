@@ -10,7 +10,7 @@ import {
 } from "@/lib/site-auth";
 import { Access } from "./Access";
 import { ArticleEditor } from "./ArticleEditor";
-import { dateTime, routeKey } from "./format";
+import { dateTime, routeKey, snapshotText } from "./format";
 import { GameEditor } from "./GameEditor";
 import { bringIntoView } from "./Order";
 import { Overview, runs, type Publish } from "./Overview";
@@ -187,7 +187,7 @@ export default function Console({ session, projects, actions, health, check }: {
 
   const exportSnapshot = () => actions.run(async () => {
     const data = snapshot(session);
-    download(`kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`, JSON.stringify(data, null, 2));
+    download(`kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`, snapshotText(data));
     return "Snapshot exported.";
   }, "local");
 

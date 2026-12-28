@@ -1,10 +1,11 @@
 "use client";
 
-import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react";
+import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
 import { ScrollRail } from "@/components/ScrollRail";
+import { useReducedMotion } from "@/components/useReducedMotion";
 import { warmHero } from "@/components/room/UnicornHero";
 import { useOrdered, useRooms, useShown } from "@/components/useShown";
 import { lockRoute } from "@/lib/site-auth";
@@ -26,17 +27,22 @@ const STOPS = [{ label: "Act 1: Kaush Rajesh" }, { label: "Act 2: about and work
  */
 export function HorizonShell({ previews }: { previews: Preview[] }) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion() ?? false;
+  const reduceMotion = useReducedMotion();
   // From /about/ the horizon opens in its own eclipse, and the words wait for the light.
-  const fromDark = useCrossed() && !reduceMotion;
+  const crossed = useCrossed();
+  const [fromDark] = useState(crossed && !reduceMotion);
   const { progress, goTo, goDark } = useActScroll(trackRef, reduceMotion, fromDark);
   const width = useFrameWidth();
   const presence = useMotionValue(fromDark ? 0 : 1);
   useEffect(() => {
     if (!fromDark) return;
+    if (reduceMotion) {
+      presence.set(1);
+      return;
+    }
     const arrival = animate(presence, 1, { delay: 0.55, duration: 0.6 });
     return () => arrival.stop();
-  }, [fromDark, presence]);
+  }, [fromDark, presence, reduceMotion]);
 
   /** The way to /about/: the words go out as the eclipse closes over whichever act this is. */
   const leave = async () => {
@@ -203,6 +209,16 @@ function ActOne({ progress }: Pick<ActProps, "progress">) {
   );
 }
 
+/** Tab can bring an act into view, but Enter must never follow a link left behind. */
+function useReleaseFocus(opacity: MotionValue<number>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useMotionValueEvent(opacity, "change", value => {
+    const active = document.activeElement;
+    if (!value && active instanceof HTMLElement && ref.current?.contains(active)) active.blur();
+  });
+  return ref;
+}
+
 /** Act 2's index: where to go from the eclipse. */
 const INDEX = [
   { title: "About & Resume", note: "background & timeline", href: ABOUT },
@@ -226,12 +242,13 @@ function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActPro
   const { start, end } = ECLIPSE;
   const near = useTransform(progress, [start, start + 0.024, end - 0.024, end], [0, 1, 1, 0]);
   const opacity = useTransform(() => near.get() * presence.get());
+  const ref = useReleaseFocus(opacity);
   const y = useTransform(progress, [start, 0.5, end], [28, 0, -28]);
   const pointerEvents = useTransform(opacity, (o) => (o > 0.6 ? "auto" : "none"));
   const shown = useShown("showInNav");
 
   return (
-    <motion.div data-act="2" style={{ opacity, y: reduceMotion ? 0 : y }} className="act-two">
+    <motion.div ref={ref} data-act="2" style={{ opacity, y: reduceMotion ? 0 : y }} className="act-two">
       <h2 className="horizon-display">
         <span>Brain &amp; cognitive science at UIUC.</span>
         <span>Founding designer at Vinskal.</span>
@@ -257,13 +274,14 @@ function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActPro
 function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & { previews: Preview[]; onFocusLink: () => void }) {
   // The work comes up from below as one sheet, right behind the horizon.
   const opacity = useTransform(progress, [0.66, 0.78], [0, 1]);
+  const ref = useReleaseFocus(opacity);
   const y = useTransform(progress, [0.66, 1], ["44lvh", "0lvh"]);
   const pointerEvents = useTransform(progress, (p) => (p > 0.85 ? "auto" : "none"));
   const shown = useShown("showOnHome");
   const ordered = useOrdered("home", previews);
 
   return (
-    <motion.div data-act="3" style={{ opacity, y: reduceMotion ? 0 : y, pointerEvents }} className="act-three" onFocus={onFocusLink}>
+    <motion.div ref={ref} data-act="3" style={{ opacity, y: reduceMotion ? 0 : y, pointerEvents }} className="act-three" onFocus={onFocusLink}>
       <PreviewStrip previews={ordered.filter(({ slug }) => shown(`project:${slug}`))} progress={progress} />
       <div className="act-three-footer">
         <h2 className="horizon-display">

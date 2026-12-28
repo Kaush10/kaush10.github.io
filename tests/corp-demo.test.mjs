@@ -178,6 +178,7 @@ test("the show keeps to its seats, delivers its mail, compacts, rolls back once 
   }, 900);
   assert.ok(seen.sending && seen.compacted);
   const { history, live, incidents } = await api("ships");
+  assert.equal(new Set(history.map(row => row.releaseId)).size, history.length, "retrying a commit keeps both attempts in history");
   const { restored, commit, tickets: [{ project }] } = seen.rolledBack;
   const earlier = history.slice(history.findIndex(row => row.commit === commit) + 1);
   assert.equal(earlier.find(row => row.tickets[0].project === project).commit, restored, "that product’s previous version came back");

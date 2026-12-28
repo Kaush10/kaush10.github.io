@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { fetchPublicPlaylists, fetchWorldContent, mergeGamesWithOverrides, siteApi, type Game, type Playlist, type Rack } from "@/lib/world-data";
+import { useEffect, useMemo, useState } from "react";
+import { useWorldContent } from "@/components/useWorldContent";
+import { fetchPublicPlaylists, mergeGamesWithOverrides, type Game, type Playlist, type Rack } from "@/lib/world-data";
 import { hasFeed } from "./music";
 import { artifacts } from "./plaques";
 
@@ -111,24 +112,22 @@ const bundledGames = mergeGamesWithOverrides();
 
 /** Games and playlists. The bundled ones are there at once, saved ones replace them when they arrive. */
 export function useCatalog() {
-  const [games, setGames] = useState<Game[]>(bundledGames);
-  const [discs, setDiscs] = useState<Disc[]>(previewDiscs);
+  const saved = useWorldContent();
+  const overrides = saved?.games;
+  const rack = saved === undefined ? undefined : saved?.playlistsConfig ?? null;
+  const [lists, setLists] = useState<Playlist[]>([]);
   useEffect(() => {
+    if (!hasFeed) return;
     let gone = false;
-    const content = siteApi ? fetchWorldContent().catch(() => null) : Promise.resolve(null);
-    void content.then((saved) => {
-      if (!gone && saved?.games?.length) setGames(mergeGamesWithOverrides(saved.games));
-    });
-    if (hasFeed) {
-      void Promise.all([fetchPublicPlaylists().catch(() => []), content]).then(([lists, saved]) => {
-        const real = arrange(lists, saved?.playlistsConfig ?? { pinned: [], hidden: [], order: [] });
-        if (!gone && real.length) setDiscs(real);
-      });
-    }
-    return () => {
-      gone = true;
-    };
+    fetchPublicPlaylists().then(rows => { if (!gone) setLists(rows); }).catch(() => {});
+    return () => { gone = true; };
   }, []);
+  const games = useMemo(() => overrides?.length ? mergeGamesWithOverrides(overrides) : bundledGames, [overrides]);
+  const discs = useMemo(() => {
+    if (rack === undefined) return previewDiscs;
+    const real = arrange(lists, rack ?? { pinned: [], hidden: [], order: [] });
+    return real.length ? real : previewDiscs;
+  }, [lists, rack]);
   return { games, discs };
 }
 

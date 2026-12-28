@@ -17,7 +17,10 @@ test("rejects broken game, article and rack records and recovers on the next rea
     { ...content, playlistsConfig: { ...content.playlistsConfig, order: "abc" } },
     content,
   ];
-  t.mock.method(globalThis, "fetch", async () => Response.json(replies.shift()));
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    assert.equal(options.cache, "no-store");
+    return Response.json(replies.shift());
+  });
   for (const field of ["games", "articles", "playlistsConfig"]) await assert.rejects(fetchWorldContent(), /World content unavailable/, field);
   assert.deepEqual(await fetchWorldContent(), content);
 });

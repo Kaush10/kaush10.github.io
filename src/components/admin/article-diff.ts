@@ -167,6 +167,10 @@ export function analyzeArticle(draft: FullArticle, base: FullArticle): ArticleAn
         fieldKey: paragraphPrefix + i,
       }));
     }
+    for (let i = draftSection.paragraphs.length; i < repoSection.paragraphs.length; i++) {
+      totalFields++;
+      edited.push({ label: `${name} paragraph ${i + 1}`, repo: repoSection.paragraphs[i], value: "" });
+    }
     return { name, texts };
   };
 

@@ -160,7 +160,7 @@ export function release(data, ticket, row) {
   trail.push({ at, ...(live ? { text: "Release is live", tone: "done" } : back ? { text: `${row.restored} is live again`, tone: "back" } : { text: "Release stopped", tone: "stall" }) });
   const record = {
     at, startedAt: at - ms, queuedAt: at - ms - row.wait, ms, commit, outcome, from: ticket.owner, tickets: [ticket], model: ticket.owner.brain.model,
-    releaseId: "release-" + commit, message: row.message, why: row.why, trail, restored: row.restored, failedTests: failures,
+    releaseId: `release-${commit}-${at}`, message: row.message, why: row.why, trail, restored: row.restored, failedTests: failures,
     failedStep: row.failedStep && phase[row.failedStep][0], steps: Object.entries(steps).map(([step, ms]) => ({ step: phase[step][0], ms })),
     phases: Object.fromEntries(Object.entries(steps).map(([step, ms]) => [phase[step][1], ms])),
     checks: { lane: "full", status: failures.length ? "failed" : "passed", testCount: row.total, failures, newFailures: failures },

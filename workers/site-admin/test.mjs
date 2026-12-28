@@ -162,6 +162,28 @@ test("rejects duplicate or missing ranks, duplicate IDs, invalid media and incon
   }
 });
 
+test("missing frames and damaged stored articles cannot pass for a reset", async () => {
+  const { put, query, env } = fixture();
+  const key = "articles/corp";
+  const empty = { ...articles.corp, frames: [], links: [] };
+  assert.equal((await put(key, empty)).status, 200);
+  const invalid = await put(key, { ...empty, frames: undefined });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.headers.get("Cache-Control"), "no-store");
+  assert.equal(invalid.headers.get("Access-Control-Allow-Origin"), site);
+  assert.deepEqual((await (await query("/content")).json()).articles.corp, empty);
+
+  await env.SITE_CONTENT.put(key, JSON.stringify({ value: { ...empty, frames: [...articles.corp.frames, articles.corp.frames[0]] } }));
+  for (const path of ["/content", "/admin/content"]) {
+    const response = await query(path);
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal(response.headers.get("Access-Control-Allow-Origin"), site);
+  }
+  await put(key, null);
+  assert.deepEqual((await (await query("/content")).json()).articles, {});
+});
+
 test("an article's links are optional, and lead only to https:// or this site", async () => {
   const { put, query } = fixture();
   const save = links => put("articles/vinskal", { ...articles.vinskal, links });

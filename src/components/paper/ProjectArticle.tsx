@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import type { Project } from "@/content/projects";
 import { mergeArticleCopy } from "@/lib/world-data";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
-import { useArticles } from "@/components/useArticles";
+import { useWorldContent } from "@/components/useWorldContent";
 import { useUnwritten } from "@/components/useShown";
 
 const CorpStage = dynamic(() => import("@/components/paper/CorpStage").then((m) => m.CorpStage));
@@ -14,7 +14,7 @@ const DeviceStage = dynamic(() => import("@/components/paper/DeviceStage").then(
 
 /** The case study. An unwritten one has the same pictures and none of the text around them. */
 export function ProjectArticle({ project, slug }: { project: Project; slug: string }) {
-  const copy = useArticles()[slug];
+  const copy = useWorldContent()?.articles[slug];
   const unwritten = useUnwritten(slug);
   const { title, role, year, summary, links, specs, hero, frames, plates, draft, demo, lead, closing, stageTone } = mergeArticleCopy(project, copy);
   const details = { Role: role, Scope: specs.scope, Year: year };
