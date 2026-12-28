@@ -707,9 +707,9 @@ async function checkGlow(browser, origin) {
   await still.close();
 }
 
-// Every act fits every screen: nothing overflows, is cut off, collides, or sits under the rail.
+// Every act fits every screen: nothing overflows, is cut off, collides, or sits under the rail or the scroll cue.
 async function checkFit(browser, origin) {
-  const sizes = [[320, 568], [390, 844], [844, 390], [768, 1024], [1024, 768], [1920, 1080], [2560, 1440]];
+  const sizes = [[320, 568], [390, 664], [390, 844], [667, 375], [844, 390], [768, 1024], [1024, 768], [1920, 1080], [2560, 1440]];
   await Promise.all(sizes.map(async ([width, height]) => {
     const label = `${width}x${height}`;
     const touch = Math.min(width, height) < 768;
@@ -731,10 +731,12 @@ async function checkFit(browser, origin) {
           const b = range.getBoundingClientRect();
           return [
             meet(b, box(".act-rail")) && `"${el.textContent}" is under the rail`,
+            meet(b, box(".scroll-cue")) && `"${el.textContent}" is under the scroll cue`,
             (b.left < 0 || b.right > innerWidth || b.top < 0 || b.bottom > innerHeight) && `"${el.textContent}" is cut off`,
           ];
         });
         const overflow = document.documentElement.scrollWidth - innerWidth;
+        if (box(".scroll-cue").bottom > innerHeight) found.push("the scroll cue is cut off");
         if (act === 2) for (const line of document.querySelectorAll(".act-two h2 > span")) {
           if (line.offsetHeight > 1.5 * parseFloat(getComputedStyle(line).fontSize)) found.push(`"${line.textContent}" wraps`);
         }

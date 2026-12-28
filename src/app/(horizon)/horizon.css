@@ -13,6 +13,8 @@
      content can run right up to it. A phone on its side keeps clear of its
      notch and corners. */
   --m: max(clamp(20px, 2.85vw, 56px), env(safe-area-inset-left), env(safe-area-inset-right));
+  /* The act rail's height. The scroll cue hangs from its foot. */
+  --act-rail: clamp(88px, 13svh, 128px);
   /* The header sits in the band of night that hangs at the top of act 3. */
   --header: 6lvh;
   /* How far the scroll travels from one act to the next. A finger moves the
@@ -611,7 +613,57 @@ body:has(.acts) {
 
 .act-rail {
   --rail: var(--m);
-  height: clamp(88px, 13svh, 128px);
+  height: var(--act-rail);
+}
+
+/* Below the rail, or where the rail would be on a phone, with light drawing down
+   its hairline and draining out. It is 85px long, and stays 11px clear of the
+   bottom of the shortest screens. */
+.scroll-cue {
+  position: absolute;
+  top: min(50svh + var(--act-rail) / 2 + 26px, 100svh - 96px);
+  right: calc(var(--m) / 2);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  translate: 50%;
+  font: 9px/1 var(--font-mono), monospace;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  writing-mode: vertical-rl;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.scroll-cue::after {
+  content: "";
+  width: 1px;
+  height: 32px;
+  background: color-mix(in srgb, currentColor 36%, transparent);
+}
+.scroll-cue::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: 1px;
+  height: 32px;
+  background: currentColor;
+  transform-origin: top;
+  transform: scaleY(0);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-cue::before {
+    will-change: transform;
+    animation: horizon-cue 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  }
+}
+@keyframes horizon-cue {
+  0% { transform: translateY(0) scaleY(0); }
+  50% { transform: translateY(0) scaleY(1); }
+  100% { transform: translateY(32px) scaleY(0); }
 }
 
 @media (orientation: portrait) {
