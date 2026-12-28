@@ -36,7 +36,7 @@ function play({ context, master }: Rig, clip: AudioBuffer) {
 }
 
 /** The theme that is wanted. `stop` arrives once its clip has loaded and sounds. */
-type OnAir = { mark: string; stop?: () => void };
+type OnAir = { mark: string; request: AbortController; stop?: () => void };
 
 export type ThemeState = {
   /** The case that is pulled out, by mark. It holds its theme until it goes back. */
@@ -65,7 +65,8 @@ export function createGameThemes(clips: Record<string, string>) {
   let audio: Rig | null = null;
   let broken = false;
   let current: OnAir | null = null;
-  const loaded = new Map<string, Promise<AudioBuffer | null>>();
+  const loaded = new Map<string, AudioBuffer>();
+  let finishFade: (() => void) | undefined;
   const listeners = new Set<() => void>();
 
   function publish(change: Partial<ThemeState> = {}) {
@@ -76,51 +77,78 @@ export function createGameThemes(clips: Record<string, string>) {
     listeners.forEach((listener) => listener());
   }
 
+  function close(context: AudioContext) {
+    context.onstatechange = null;
+    void context.close().catch(() => {});
+    if (audio?.context === context) audio = null;
+  }
+
   /** Open the audio device if the browser lets us, and wake it if it sleeps. */
   function open() {
     if (!audio && !broken && allowed()) {
+      let context: AudioContext | undefined;
       try {
-        audio = build(new AudioContext());
-        audio.context.onstatechange = () => publish();
+        context = new AudioContext();
+        audio = build(context);
+        audio.context.onstatechange = () => context?.state === "running" ? sync() : publish();
       } catch {
+        if (context) close(context);
         broken = true;
       }
     }
-    if (audio && audio.context.state !== "running") void audio.context.resume().catch(() => {});
+    const context = audio?.context;
+    if (context && context.state !== "running") void context.resume().catch(() => {
+      if (audio?.context !== context || context.state === "running") return;
+      stop();
+      close(context);
+      publish();
+    });
     return audio;
   }
 
-  function load({ context }: Rig, mark: string) {
-    let clip = loaded.get(mark);
-    if (!clip) {
-      clip = fetch(clips[mark])
-        .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
-        .then((bytes) => context.decodeAudioData(bytes))
-        .catch(() => {
-          loaded.delete(mark);
-          return null;
-        });
-      loaded.set(mark, clip);
+  function stop() {
+    current?.request.abort();
+    current?.stop?.();
+    current = null;
+  }
+
+  async function start(rig: Rig, mine: OnAir) {
+    const { mark, request: { signal } } = mine;
+    try {
+      let clip = loaded.get(mark);
+      if (!clip) {
+        const response = await fetch(clips[mark], { signal });
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => {});
+          throw new Error("Clip unavailable");
+        }
+        const bytes = await response.arrayBuffer();
+        signal.throwIfAborted();
+        clip = await rig.context.decodeAudioData(bytes);
+        signal.throwIfAborted();
+        loaded.set(mark, clip);
+      }
+      mine.stop = play(rig, clip);
+    } catch {
+      if (current !== mine) return;
+      current = null;
+      if (loaded.has(mark)) close(rig.context);
     }
-    return clip;
+    publish();
   }
 
   /** Put on air what the state asks for. */
   function sync() {
     const wanted = state.muted ? null : (state.selected ?? hovered);
-    const mark = wanted && clips[wanted] ? wanted : null;
+    const mark = wanted && Object.hasOwn(clips, wanted) ? wanted : null;
     if (mark !== (current?.mark ?? null)) {
-      current?.stop?.();
-      current = null;
-      const rig = mark && open();
-      if (rig) {
-        const mine: OnAir = { mark };
-        current = mine;
-        void load(rig, mark).then((clip) => {
-          if (!clip || current !== mine) return;
-          mine.stop = play(rig, clip);
-          publish();
-        });
+      stop();
+      if (mark) {
+        const rig = audio ?? open();
+        if (rig?.context.state === "running") {
+          current = { mark, request: new AbortController() };
+          void start(rig, current);
+        }
       }
     }
     publish();
@@ -131,6 +159,24 @@ export function createGameThemes(clips: Record<string, string>) {
     hovered = null;
   }
 
+  function leave() {
+    forget();
+    stop();
+    publish({ selected: null, pointed: null });
+    if (!audio) return;
+    const { context } = audio;
+    audio = null;
+    context.onstatechange = null;
+    finishFade?.();
+    const timer = setTimeout(finish, FADED * 1000);
+    function finish() {
+      clearTimeout(timer);
+      finishFade = undefined;
+      close(context);
+    }
+    finishFade = finish;
+  }
+
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -138,12 +184,16 @@ export function createGameThemes(clips: Record<string, string>) {
     },
     state: () => state,
     /** Saved clips replace the bundled ones. A clip that is on air plays on if it is still the same file. */
-    stock(next: Record<string, string>) {
-      for (const mark of loaded.keys()) if (clips[mark] !== next[mark]) loaded.delete(mark);
-      if (current && clips[current.mark] !== next[current.mark]) {
-        current.stop?.();
-        current = null;
+    stock(next: Record<string, string>, marks?: string[]) {
+      if (marks) {
+        if (state.selected && !marks.includes(state.selected)) publish({ selected: null });
+        if ((state.pointed && !marks.includes(state.pointed)) || (hovered && !marks.includes(hovered))) {
+          forget();
+          publish({ pointed: null });
+        }
       }
+      for (const mark of loaded.keys()) if (clips[mark] !== next[mark]) loaded.delete(mark);
+      if (current && clips[current.mark] !== next[current.mark]) stop();
       clips = next;
       sync();
     },
@@ -174,15 +224,11 @@ export function createGameThemes(clips: Record<string, string>) {
       sync();
     },
     /** Put everything back, fade out and give the audio device up. The next visit starts afresh. */
-    leave() {
-      forget();
-      publish({ selected: null, pointed: null });
-      sync();
-      if (!audio) return;
-      const { context } = audio;
-      audio = null;
-      context.onstatechange = null;
-      setTimeout(() => void context.close().catch(() => {}), FADED * 1000);
+    leave,
+    dispose() {
+      leave();
+      finishFade?.();
+      loaded.clear();
     },
   };
 }

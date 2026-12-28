@@ -52,19 +52,27 @@ const section = (value: ArticleCopy["closing"]) => typeof value?.heading === "st
 
 function media(value?: string | null) {
   if (value == null) return true;
-  if (typeof value !== "string" || !URL.canParse(value, siteApi)) return false;
-  const url = new URL(value, siteApi);
+  if (typeof value !== "string" || !value.trim() || value.length > 2048) return false;
+  if (!value.startsWith("/") && !URL.canParse(value)) return false;
+  const base = "https://kaushrajesh.com";
+  if (!URL.canParse(value, base)) return false;
+  const url = new URL(value, base);
   return url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost");
 }
+
+const unique = (values: string[]) => new Set(values).size === values.length;
 
 export function parseWorldContent(data: WorldContent) {
   const rack = data?.playlistsConfig;
   if (!strings(rack?.pinned) || !strings(rack?.hidden) || !strings(rack?.order)
     || (data.updatedAt !== null && typeof data.updatedAt !== "string")
-    || !Array.isArray(data.games) || !data.games.every(game =>
+    || !Array.isArray(data.games) || data.games.length > 200 || !data.games.every(game =>
       game && strings([game.id, game.title, game.platform, game.status, game.note, game.ink, game.mark])
+      && /^[a-z0-9-]+$/.test(game.id) && game.title.trim() && game.mark.trim() && game.mark.length <= 3
+      && /^#[a-f0-9]{6}$/i.test(game.ink)
       && Number.isSafeInteger(game.order) && [null, 1, 2, 3].includes(game.featuredRank)
       && media(game.coverUrl) && media(game.audioSrc))
+    || !unique(data.games.map(game => game.mark)) || !unique(data.games.map(game => game.id))
     || !data.articles || typeof data.articles !== "object" || Array.isArray(data.articles)
     || !Object.values(data.articles).every(copy => copy && strings([copy.title, copy.summary, copy.lead])
       && (copy.links === undefined || validLinks(copy.links))
@@ -90,15 +98,16 @@ export async function fetchWorldContent(): Promise<WorldContent> {
   };
 }
 
-export async function fetchPublicPlaylists(): Promise<Playlist[]> {
+export async function fetchPublicPlaylists(signal?: AbortSignal): Promise<Playlist[]> {
   if (!spotifyApi) return [];
-  const response = await fetch(spotifyApi + "/playlists", { signal: AbortSignal.timeout(12000) });
+  const response = await fetch(spotifyApi + "/playlists", { signal: signal ?? AbortSignal.timeout(12000) });
   const result = await response.json();
   if (!response.ok) throw new Error(result?.error || "Spotify unavailable.");
   if (!Array.isArray(result?.playlists) || !result.playlists.every((list: Playlist) =>
     typeof list?.id === "string" && /^[a-zA-Z0-9]+$/.test(list.id) && typeof list.name === "string" && list.name.trim()
     && typeof list.description === "string" && Number.isSafeInteger(list.trackCount) && list.trackCount >= 0
-    && media(list.coverUrl) && list.spotifyUrl === "https://open.spotify.com/playlist/" + list.id)) {
+    && media(list.coverUrl) && list.spotifyUrl === "https://open.spotify.com/playlist/" + list.id)
+    || !unique(result.playlists.map((list: Playlist) => list.id))) {
     throw new Error("Invalid playlist response.");
   }
   return result.playlists;

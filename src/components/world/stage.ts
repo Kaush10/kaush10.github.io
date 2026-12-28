@@ -22,6 +22,7 @@ import { loadStudio } from "./studio";
 
 export type Stage = Awaited<ReturnType<typeof mount>>;
 export type StageEvents = {
+  fail(): void;
   /** Something was clicked while the camera was elsewhere, or a station was picked on the strip display. */
   pick(id: StopId): void;
   /** The pointer is over a station the camera is not on. */
@@ -72,34 +73,56 @@ export async function mount(
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
-  const compact = isPortrait({ width: canvas.clientWidth, height: canvas.clientHeight });
   const type = typefaces();
   const scene = new THREE.Scene();
-  const [studio] = await Promise.all([loadStudio(scene), readyType(type)]);
+  const [studio] = await Promise.all([loadStudio(scene, signal), readyType(type)]);
   if (signal?.aborted) {
     studio.dispose();
     signal.throwIfAborted();
   }
   const { materials } = studio;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, context });
-  renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
-    const logs = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)];
-    throw new Error(`Could not compile a studio shader: ${logs.filter(Boolean).join("\n")}`);
-  };
+  const resources: { dispose?(): void }[] = [];
+  function keep<T extends { dispose?(): void }>(resource: T) {
+    resources.push(resource);
+    return resource;
+  }
+
+  function setup() {
+    const renderer = keep(new THREE.WebGLRenderer({ canvas, context }));
+    renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+      const logs = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)];
+      throw new Error(`Could not compile a studio shader: ${logs.filter(Boolean).join("\n")}`);
+    };
+    const post = keep(createPost(renderer, 4));
+    const mirror = keep(createMirror(renderer, scene, materials));
+    const compact = isPortrait({ width: canvas.clientWidth, height: canvas.clientHeight });
+    const reflections = keep(createReflections(renderer, scene, materials, compact ? 128 : 256));
+    const light = darkness();
+    const city = keep(createCity([0, 1, 2].map((row) => studio.face(`city-${row}`)), light));
+    const screens = keep(projects(studio, entries, type, { project: events.project, visit: events.visit, go: events.pick, refresh }));
+    const table = keep(music(studio, type, { ...events, refresh }));
+    const wall = keep(games(studio, type, events.themes, { refresh, browse: events.browse }));
+    const typing = keep(keyboard(studio));
+    const parts: Record<ArtifactId, Part> = { projects: screens, keyboard: typing, rig: keep(rig(studio)), music: table, games: wall };
+    return { renderer, post, mirror, reflections, light, city, screens, table, wall, typing, parts };
+  }
+
+  function release() {
+    studio.dispose();
+    for (const resource of resources.reverse()) resource.dispose?.();
+  }
+
+  let room;
+  try {
+    room = setup();
+  } catch (error) {
+    release();
+    throw error;
+  }
+  const { renderer, post, mirror, reflections, light, city, screens, table, wall, typing, parts } = room;
   const camera = new THREE.PerspectiveCamera(26, 1, 0.05, 16);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const post = createPost(renderer, 4);
-  const mirror = createMirror(renderer, scene, materials);
-  const reflections = createReflections(renderer, scene, materials, compact ? 128 : 256);
-  const light = darkness();
-  const city = createCity([0, 1, 2].map((row) => studio.face(`city-${row}`)), light);
-
-  const screens = projects(studio, entries, type, { project: events.project, visit: events.visit, go: events.pick, refresh });
-  const table = music(studio, type, { ...events, refresh });
-  const wall = games(studio, type, events.themes, { refresh, browse: events.browse });
-  const typing = keyboard(studio);
-  const parts: Record<ArtifactId, Part> = { projects: screens, keyboard: typing, rig: rig(studio), music: table, games: wall };
   const all = Object.values(parts);
   const targets = all.flatMap((part) => part.targets);
   const owner = new Map<THREE.Object3D, Target>();
@@ -119,7 +142,7 @@ export async function mount(
   const pull = { yaw: 0, pitch: 0 };
   let stop: StopId = "overview";
   let cover: Cover = { top: 0, right: 0, bottom: 0 };
-  let drag: { x: number; y: number; moved: boolean } | null = null;
+  let drag: { id: number; x: number; y: number; moved: boolean } | null = null;
   let released = 0;
   let hovered: ArtifactId | null = null;
   let frameId = 0;
@@ -132,6 +155,8 @@ export async function mount(
   let built = false;
   let settled = false;
   let disposed = false;
+  let away = false;
+  let overPart = false;
   let quality: Quality = BEST;
   let mood: Mood | undefined;
   // The share of each mood in the room, smoothed like the camera.
@@ -147,14 +172,8 @@ export async function mount(
     observer.disconnect();
     listeners.abort();
     unsubscribe();
-    all.forEach((part) => part.dispose?.());
-    scene.traverse((object) => object instanceof THREE.Mesh && object.geometry.dispose());
-    city.dispose();
-    studio.dispose();
-    mirror.dispose();
-    reflections.dispose();
-    post.dispose();
-    renderer.dispose();
+    cancelDrag();
+    release();
   }
 
   function goal(): Rail {
@@ -221,13 +240,24 @@ export async function mount(
   }
 
   function draw(time: number) {
+    try {
+      render(time);
+    } catch (error) {
+      dispose();
+      console.error(error);
+      events.fail();
+    }
+  }
+
+  function render(time: number) {
     frameId = 0;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    if (!built || disposed || document.hidden || !width || !height) {
+    if (!built || disposed || away || document.hidden || context.isContextLost() || !width || !height) {
       last = 0;
       return;
     }
+    if (!last) fit();
     // The last frame before a rest is posed like a reduced-motion one, so nothing freezes halfway.
     const still = reduced.matches || (!playing && time - woken > REST_AFTER_MS);
     const elapsed = last ? Math.max(0, time - last) / 1000 : 0;
@@ -277,9 +307,10 @@ export async function mount(
   }
 
   function fit() {
+    const compact = isPortrait({ width: canvas.clientWidth, height: canvas.clientHeight });
     const scale = pixelRatio(quality.tier, Math.min(devicePixelRatio, compact ? 1.75 : 2));
     const [width, height] = [canvas.clientWidth, canvas.clientHeight].map((side) => Math.floor(side * scale));
-    if (canvas.width === width && canvas.height === height) return;
+    if (post.picture.width === width && post.picture.height === height && canvas.width === width && canvas.height === height) return;
     renderer.setDrawingBufferSize(width, height, 1);
     post.size(width, height);
     mirror.size(width, height);
@@ -287,12 +318,7 @@ export async function mount(
 
   function refresh() {
     woken = performance.now();
-    if (built && !frameId && !disposed && !document.hidden) frameId = requestAnimationFrame(draw);
-  }
-
-  /** The pointer moves the camera, except under reduced motion. */
-  function stir() {
-    if (!reduced.matches) refresh();
+    if (built && !frameId && !disposed && !away && !document.hidden) frameId = requestAnimationFrame(draw);
   }
 
   function resize() {
@@ -300,18 +326,27 @@ export async function mount(
     frameId = 0;
     last = 0;
     woken = performance.now();
-    if (!built || !canvas.clientWidth || !canvas.clientHeight || document.hidden) return;
-    fit();
+    if (!built || disposed || away || !canvas.clientWidth || !canvas.clientHeight || document.hidden) return;
     draw(performance.now());
   }
 
+  function cancelDrag(event?: PointerEvent) {
+    if (!drag || (event && event.pointerId !== drag.id)) return;
+    const { id } = drag;
+    drag = null;
+    released = performance.now();
+    canvas.style.cursor = "";
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+
   canvas.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button !== 0) return;
-    drag = { x: event.clientX, y: event.clientY, moved: false };
+    if (drag || !event.isPrimary || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
   }, options);
   canvas.addEventListener("pointermove", (event) => {
     if (drag) {
+      if (event.pointerId !== drag.id) return;
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
       if (!drag.moved && Math.hypot(dx, dy) < 6) return;
@@ -331,14 +366,13 @@ export async function mount(
     const here = found?.stop === stop ? found.hit : null;
     const pressable = stop !== "overview" && parts[stop].hover?.(here);
     setHover(found && found.stop !== stop ? found.stop : null, pressable || (found && !here) ? "pointer" : "grab");
-    if (reduced.matches && here) refresh();
-    else stir();
+    if (!reduced.matches || here || overPart) refresh();
+    overPart = Boolean(here);
   }, options);
   canvas.addEventListener("pointerup", (event) => {
-    const click = drag && !drag.moved;
-    drag = null;
-    released = performance.now();
-    canvas.style.cursor = "";
+    if (!drag || event.pointerId !== drag.id) return;
+    const click = !drag.moved;
+    cancelDrag();
     if (!click) return;
     const found = hitAt(event.clientX, event.clientY);
     if (!found) return;
@@ -346,22 +380,37 @@ export async function mount(
     else events.pick(found.stop);
     refresh();
   }, options);
-  canvas.addEventListener("pointercancel", () => {
-    drag = null;
-    released = performance.now();
-  }, options);
+  canvas.addEventListener("pointercancel", cancelDrag, options);
+  canvas.addEventListener("lostpointercapture", cancelDrag, options);
+  function blur() {
+    cancelDrag();
+    typing.silence();
+  }
+  window.addEventListener("blur", blur, options);
   // Not `pointerleave`: that comes after React has told the label that the pointer entered it.
   canvas.addEventListener("pointerout", () => {
     parallax.set(0, 0);
     setHover(null, "");
     if (stop !== "overview") parts[stop].hover?.(null);
-    stir();
+    if (!reduced.matches || overPart) refresh();
+    overPart = false;
   }, options);
+  function watchDensity() {
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
+      watchDensity();
+      resize();
+    }, { ...options, once: true });
+  }
+  watchDensity();
   window.addEventListener("resize", resize, options);
-  document.addEventListener("visibilitychange", () => {
+  function visibility() {
+    if (away || document.hidden) blur();
     adopt(BEST);
     resize();
-  }, options);
+  }
+  window.addEventListener("pagehide", () => { away = true; visibility(); }, options);
+  window.addEventListener("pageshow", () => { away = false; visibility(); }, options);
+  document.addEventListener("visibilitychange", visibility, options);
   reduced.addEventListener("change", refresh, options);
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -371,9 +420,16 @@ export async function mount(
     adopt(BEST);
     pass(MOODS[0], Infinity);
     renderer.setRenderTarget(post.picture);
-    const ready = renderer.compileAsync(scene, camera);
+    // Three's compileAsync keeps polling disposed materials after an abort.
+    renderer.compile(scene, camera);
     renderer.setRenderTarget(null);
-    await ready;
+    const parallel = context.getExtension("KHR_parallel_shader_compile");
+    while (parallel && !context.isContextLost() && renderer.info.programs?.some(
+      ({ program }) => !context.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR),
+    )) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      signal?.throwIfAborted();
+    }
     signal?.throwIfAborted();
     built = true;
     resize();
@@ -385,6 +441,9 @@ export async function mount(
   return {
     focus(next: StopId, nextCover: Cover) {
       if (next !== stop) {
+        cancelDrag();
+        if (stop === "keyboard") typing.silence();
+        overPart = false;
         Object.assign(pull, { yaw: 0, pitch: 0 });
         if (stop !== "overview") parts[stop].hover?.(null);
       }

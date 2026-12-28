@@ -1,5 +1,5 @@
 // Drive the exported /world/ in headless Chrome. Needs `npm run build` first.
-//   node scripts/verify-world.mjs [desktop] [mobile] [zones] [fallback] [motion] [keys] [moods] [--gpu]
+//   node scripts/verify-world.mjs [desktop] [mobile] [zones] [fallback] [motion] [keys] [moods] [lifecycle] [--gpu]
 // No part named means all of them. The software rasteriser is the default, --gpu uses the hardware
 // and prints a frame rate. Screenshots go to .verify-shots/.
 import assert from "node:assert/strict";
@@ -297,7 +297,7 @@ async function zones(browser, { url, shots, errors }) {
     await arrived(page, "projects");
     const tabs = page.locator(".plaque .tabs button");
     const names = await tabs.allTextContents();
-    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "Cyberworlds", "NIGHTLINE 90", "kslop", "About"]);
+    assert.deepEqual(names, ["Ridu Station", "Thock & Co.", "ThorDDD", "Vinskal", "Corp", "R&R Custom Homes", "Wirt Dash", "SeoulWalk", "Cyberworlds", "NIGHTLINE 90", "kslop", "About"]);
     for (const [i, name] of names.entries()) {
       await tabs.nth(i).click();
       assert.equal(await title.textContent(), name);
@@ -319,7 +319,7 @@ async function zones(browser, { url, shots, errors }) {
     await page.keyboard.press("ArrowDown");
     assert.equal(await title.textContent(), names[(names.indexOf(picked) + 1) % names.length]);
     await shoot(page, "projects");
-    console.log("zones: eleven entries by tab, by key and on the monitor");
+    console.log(`zones: ${names.length} entries by tab, by key and on the monitor`);
 
     await page.keyboard.press("4");
     await arrived(page, "music");
@@ -804,7 +804,134 @@ async function motion(browser, { url, errors, gpu }) {
   });
 }
 
-const parts = { desktop, mobile, zones, fallback, keys, moods, motion };
+async function lifecycle(browser, { url, errors }) {
+  const options = { viewport: { width: 390, height: 600 }, reducedMotion: "reduce" };
+  await withPage(browser, options, errors, async (page) => {
+    // Hold the parallel shader check open and lose the context while it is pending.
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype;
+      const { getExtension, getProgramParameter, drawArrays } = gl;
+      window.bitmaps = new Set();
+      const decode = window.createImageBitmap;
+      window.createImageBitmap = async (...args) => {
+        const image = await decode(...args);
+        bitmaps.add(image);
+        return image;
+      };
+      gl.getExtension = function (name) {
+        if (!location.search && !window.loss && name === "KHR_parallel_shader_compile") return { COMPLETION_STATUS_KHR: 0x91b1 };
+        return getExtension.call(this, name);
+      };
+      gl.getProgramParameter = function (program, key) {
+        if (key === 0x91b1 && !location.search && !window.loss) {
+          window.loss = this.getExtension("WEBGL_lose_context");
+          setTimeout(() => loss.loseContext(), 0);
+          return false;
+        }
+        return getProgramParameter.call(this, program, key);
+      };
+      window.draws = 0;
+      window.failDraw = location.search === "?fail-setup";
+      const failure = new Error("Interrupted draw");
+      const report = console.error;
+      console.error = (...args) => {
+        if (args[0] === failure) window.reported = true;
+        else report(...args);
+      };
+      gl.drawArrays = function (...args) {
+        if (window.failDraw) throw failure;
+        window.draws++;
+        return drawArrays.apply(this, args);
+      };
+      window.audio = [];
+      const media = window.matchMedia;
+      window.matchMedia = query => {
+        const list = media(query);
+        if (query.startsWith("(resolution:")) window.density = list;
+        return list;
+      };
+      window.AudioContext = class extends AudioContext {
+        constructor() { super(); audio.push(this); }
+      };
+    });
+    await page.goto(url + "#keyboard");
+    await page.locator(".directory").waitFor();
+    await frames(page);
+    const releasedImages = () => page.evaluate(() => bitmaps.size && [...bitmaps].every(image => !image.width));
+    assert(await releasedImages(), "embedded images released");
+    await page.evaluate(() => loss.restoreContext());
+    await arrived(page, "keyboard");
+
+    // Headless device emulation changes devicePixelRatio without sending the monitor change event.
+    const density = ratio => page.evaluate(value => {
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, value });
+      window.density.dispatchEvent(new Event("change"));
+    }, ratio);
+    const pixels = width => page.waitForFunction(w => document.querySelector("canvas").width === w, width);
+    await density(2);
+    await pixels(Math.floor(390 * 1.75));
+    await page.setViewportSize({ width: 720, height: 450 });
+    await pixels(1440);
+    await density(1);
+    await pixels(720);
+    const draws = () => page.evaluate(() => window.draws);
+    const { shotFor } = await import("../src/components/world/shots.ts");
+    const center = (await projector(page, "keyboard"))(shotFor("keyboard", page.viewportSize()).target);
+    await findPressable(page, [center]);
+    const hovered = await draws();
+    await page.locator("canvas").dispatchEvent("pointerout");
+    await frames(page);
+    assert(await draws() > hovered, "clearing a hover redraws under reduced motion");
+    await page.keyboard.down("a");
+    await page.keyboard.press("Meta");
+    const released = await page.evaluate(() =>
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyA", cancelable: true })));
+    assert(released, "Meta already released the held key");
+    await page.keyboard.up("a");
+    await page.mouse.move(100, 160);
+    await page.mouse.down();
+    await page.locator("canvas").evaluate(el => el.dispatchEvent(new PointerEvent("pointerup", { pointerId: 17 })));
+    await page.mouse.move(135, 160);
+    const cursor = () => page.locator("canvas").evaluate(el => el.style.cursor);
+    assert.equal(await cursor(), "grabbing");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.mouse.move(180, 160);
+    assert.notEqual(await cursor(), "grabbing");
+    await page.mouse.up();
+    assert(await page.evaluate(() => audio.length && audio.every(context => context.state === "closed")));
+
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+    const paused = await draws();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await frames(page);
+    assert.equal(await draws(), paused);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await frames(page);
+    assert(await draws() > paused);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await frames(page);
+    const still = await draws();
+    await frames(page);
+    assert.equal(await draws(), still);
+    console.log("lifecycle: shader interruption, bitmap release, restoration, DPR, input, audio, page cache and live motion");
+
+    // The context has already recovered when the directory takes over.
+    const old = await page.locator("canvas").elementHandle();
+    await old.evaluate(el => el.dispatchEvent(new Event("webglcontextlost", { cancelable: true })));
+    await old.waitForElementState("hidden");
+    await arrived(page, "keyboard");
+    await page.evaluate(() => { window.failDraw = true; window.dispatchEvent(new Event("resize")); });
+    for (const phase of ["resize", "setup"]) {
+      if (phase === "setup") await page.goto(url + "?fail-setup");
+      await page.locator(".directory").waitFor();
+      assert(await page.evaluate(() => window.reported), phase);
+      assert(await releasedImages(), phase);
+    }
+    console.log("lifecycle: failed setup and later draws release images and open the directory");
+  });
+}
+
+const parts = { desktop, mobile, zones, fallback, keys, moods, motion, lifecycle };
 
 /** The studio's code may load on /world/ only. */
 function checkIsolation(out) {

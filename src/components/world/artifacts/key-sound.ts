@@ -121,24 +121,35 @@ export function createKeySound() {
     voices.push(voice);
   }
 
+  function silence() {
+    voices.length = 0;
+    void audio?.context.close().catch(() => {});
+    audio = null;
+  }
+
   return {
+    silence,
     /** Call from the key or pointer event itself: browsers unlock audio only on a gesture. */
     strike(strike: Strike) {
       if (mute) return;
+      let context: AudioContext | undefined;
       try {
-        audio ??= build(new AudioContext());
-        if (audio.context.state !== "running") void audio.context.resume().catch(() => {});
+        context = audio?.context ?? new AudioContext();
+        audio ??= build(context);
+        if (context.state !== "running") void context.resume().catch(() => {
+          if (context === audio?.context) silence();
+        });
         if (voices.length >= VOICES) voices.shift()?.sources.forEach((source) => source.stop());
         start(strike, audio);
       } catch {
+        if (!audio) void context?.close().catch(() => {});
+        silence();
         mute = true;
       }
     },
     dispose() {
       mute = true;
-      voices.length = 0;
-      void audio?.context.close().catch(() => {});
-      audio = null;
+      silence();
     },
   };
 }

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { loadImage } from "./artifacts/print";
 import { createMaterials, type Zone } from "./materials";
 
 const FOLDER = "/world/models/";
@@ -20,8 +21,9 @@ function ancestry(object: THREE.Object3D) {
   return names;
 }
 
-async function sheet(name: string) {
-  const texture = await new THREE.TextureLoader().loadAsync(`${FOLDER}${name}.webp`);
+async function sheet(name: string, signal?: AbortSignal) {
+  const texture = new THREE.Texture(await loadImage(`${FOLDER}${name}.webp`, signal));
+  texture.needsUpdate = true;
   // glTF counts v from the top.
   texture.flipY = false;
   texture.colorSpace = THREE.NoColorSpace;
@@ -31,24 +33,46 @@ async function sheet(name: string) {
 }
 
 /** Load every model and sort it into a few merged meshes and the parts that move. */
-export async function loadStudio(scene: THREE.Scene) {
-  const draco = new DRACOLoader().setDecoderPath("/world/draco/").preload();
+export async function loadStudio(scene: THREE.Scene, parent?: AbortSignal) {
+  parent?.throwIfAborted();
+  const requests = new AbortController();
+  const { signal } = requests;
+  const cancel = () => requests.abort(parent?.reason);
+  parent?.addEventListener("abort", cancel, { once: true });
+  const draco = new DRACOLoader().setDecoderPath("/world/draco/");
   const loader = new GLTFLoader().setDRACOLoader(draco);
-  try {
-    const [a, b, ...files] = await Promise.all([
-      sheet("light-a"), sheet("light-b"), ...FILES.map((name) => loader.loadAsync(`${FOLDER}${name}.glb`)),
-    ]);
-    const materials = createMaterials({ a, b });
-    const meshes = files.flatMap(({ scene: root }) => {
-      root.updateMatrixWorld(true);
-      const found: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
-      root.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
-        materials.learn(object.material);
-        found.push(object);
-      });
-      return found;
+  const bitmaps = new Set<ImageBitmap>();
+  const closeImages = () => bitmaps.forEach((image) => image.close());
+  const models = FILES.map(async (name) => {
+    const response = await fetch(`${FOLDER}${name}.glb`, { signal });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error(`Could not load ${name}`);
+    }
+    const bytes = await response.arrayBuffer();
+    signal.throwIfAborted();
+    const { scene: root } = await loader.parseAsync(bytes, FOLDER);
+    root.updateMatrixWorld(true);
+    const meshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+    // A glTF image can belong to several textures. Texture.dispose only frees its GPU copy.
+    root.traverse((mesh) => {
+      if (!(mesh instanceof THREE.Mesh)) return;
+      meshes.push(mesh);
+      for (const value of Object.values(mesh.material)) {
+        if (value instanceof THREE.Texture && value.image?.close) bitmaps.add(value.image);
+      }
     });
+    return { root, meshes };
+  });
+  const loads = [sheet("light-a", signal), sheet("light-b", signal), ...models] as const;
+  // A sibling parse can still start a decoder worker after the first rejection.
+  const drained = Promise.allSettled(loads).then(() => draco.dispose());
+  try {
+    const [a, b, ...files] = await Promise.all(loads);
+    signal.throwIfAborted();
+    const materials = createMaterials({ a, b });
+    const meshes = files.flatMap((file) => file.meshes);
+    for (const mesh of meshes) materials.learn(mesh.material);
 
     const blank = new THREE.MeshBasicMaterial({ color: 0x000000 });
     const piles = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -78,7 +102,7 @@ export async function loadStudio(scene: THREE.Scene) {
       pile.forEach((geometry) => geometry.dispose());
       scene.add(mesh);
     }
-    files.forEach(({ scene: root }) => scene.add(root));
+    files.forEach(({ root }) => scene.add(root));
 
     return {
       materials,
@@ -95,12 +119,20 @@ export async function loadStudio(scene: THREE.Scene) {
         return found as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
       },
       dispose() {
+        scene.traverse((object) => {
+          if (object instanceof THREE.Mesh && !(object instanceof THREE.BatchedMesh)) object.geometry.dispose();
+        });
         blank.dispose();
         materials.dispose();
+        closeImages();
       },
     };
+  } catch (error) {
+    cancel();
+    void drained.then(closeImages);
+    throw error;
   } finally {
-    draco.dispose();
+    parent?.removeEventListener("abort", cancel);
   }
 }
 export type Studio = Awaited<ReturnType<typeof loadStudio>>;

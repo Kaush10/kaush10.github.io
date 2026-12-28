@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useWorldContent } from "@/components/useWorldContent";
-import { fetchPublicPlaylists, mergeGamesWithOverrides, type Game, type Playlist, type Rack } from "@/lib/world-data";
-import { hasFeed } from "./music";
+import { fetchPublicPlaylists, mergeGamesWithOverrides, siteApi, type Game, type Playlist, type Rack } from "@/lib/world-data";
+import { createTimeoutSignal, hasFeed } from "./music";
 import { artifacts } from "./plaques";
 
 export type { Game };
@@ -74,7 +74,7 @@ export function plainText(html: string) {
     .replace(/<[^>]*>/g, "")
     .replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(\w+));/gi, (whole, decimal, hex, name) => {
       const code = decimal ? Number(decimal) : hex ? parseInt(hex, 16) : 0;
-      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : (names[name] ?? whole);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : Object.hasOwn(names, name) ? names[name] : whole;
     })
     .trim();
 }
@@ -102,32 +102,47 @@ export function arrange(lists: Playlist[], rack: Rack): Disc[] {
 export async function fetchTracks(id: string, signal: AbortSignal): Promise<Track[]> {
   const root = process.env.NEXT_PUBLIC_SPOTIFY_API_URL?.replace(/\/+$/, "");
   const response = await fetch(`${root}/playlists/${encodeURIComponent(id)}/tracks`, { signal });
-  if (!response.ok) throw new Error("Tracks unavailable");
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error("Tracks unavailable");
+  }
   const { tracks } = await response.json();
   if (!Array.isArray(tracks)) throw new Error("Invalid tracks");
-  return tracks.flatMap(({ title, artist } = {}) => (typeof title === "string" && typeof artist === "string" ? [{ title, artist }] : []));
+  return tracks.flatMap((track) => typeof track?.title === "string" && typeof track.artist === "string"
+    ? [{ title: track.title, artist: track.artist }] : []);
 }
 
 const bundledGames = mergeGamesWithOverrides();
+
+/** Both the rack and a disc's songs belong to the view that requested them. */
+export function requestList<T>(read: (signal: AbortSignal) => Promise<T[]>, show: (rows: T[]) => void) {
+  const controller = new AbortController();
+  const { signal, cleanup } = createTimeoutSignal(controller.signal, 12000);
+  read(signal).then(rows => {
+    if (!signal.aborted) show(rows);
+  }, () => {}).finally(cleanup);
+  return () => controller.abort();
+}
+
+/** A configured rack may hide playlists. Wait for its first good read. */
+export function discsFor(lists: Playlist[], rack?: Rack) {
+  if (siteApi && !rack) return previewDiscs;
+  const real = arrange(lists, rack ?? { pinned: [], hidden: [], order: [] });
+  return real.length ? real : previewDiscs;
+}
 
 /** Games and playlists. The bundled ones are there at once, saved ones replace them when they arrive. */
 export function useCatalog() {
   const saved = useWorldContent();
   const overrides = saved?.games;
-  const rack = saved === undefined ? undefined : saved?.playlistsConfig ?? null;
+  const rack = saved?.playlistsConfig;
   const [lists, setLists] = useState<Playlist[]>([]);
   useEffect(() => {
     if (!hasFeed) return;
-    let gone = false;
-    fetchPublicPlaylists().then(rows => { if (!gone) setLists(rows); }).catch(() => {});
-    return () => { gone = true; };
+    return requestList(fetchPublicPlaylists, setLists);
   }, []);
   const games = useMemo(() => overrides?.length ? mergeGamesWithOverrides(overrides) : bundledGames, [overrides]);
-  const discs = useMemo(() => {
-    if (rack === undefined) return previewDiscs;
-    const real = arrange(lists, rack ?? { pinned: [], hidden: [], order: [] });
-    return real.length ? real : previewDiscs;
-  }, [lists, rack]);
+  const discs = useMemo(() => discsFor(lists, rack), [lists, rack]);
   return { games, discs };
 }
 

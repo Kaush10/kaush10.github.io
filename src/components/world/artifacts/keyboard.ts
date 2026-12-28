@@ -12,7 +12,7 @@ type Key = { code: string; x: number; z: number; width: number; rest: THREE.Matr
 type Motion = { held: boolean; /** Seconds a tap still keeps the key down. */ hold: number; down: boolean; depth: number; speed: number };
 
 /** The Halo65. Every cap is its own model, drawn together, and pressed from the page or from a real keyboard. */
-export function keyboard({ part, face, materials }: Studio): Part {
+export function keyboard({ part, face, materials }: Studio): Part & { silence(): void } {
   const board = part("keyboard");
   const nodes = board.children.filter(({ name }) => name.startsWith("key-"));
   const pieces = new Map<THREE.Material, { geometry: THREE.BufferGeometry; key: number }[]>();
@@ -129,6 +129,10 @@ export function keyboard({ part, face, materials }: Studio): Part {
 
   return {
     targets: [{ object: reach, stop: "keyboard" }],
+    silence() {
+      for (const key of state) key.held = key.down = false;
+      sound.silence();
+    },
     tick({ dt, stop }) {
       for (const ring of rings) ring.z = Math.min(10, ring.z + (dt === Infinity ? 10 : dt));
       // A key released in another window never reports it.
@@ -149,8 +153,6 @@ export function keyboard({ part, face, materials }: Studio): Part {
     },
     hover: (hit) => Boolean(hit),
     key(code, down) {
-      // macOS drops the key-up of anything held together with Command.
-      if (!down && code.startsWith("Meta")) release();
       const index = keys.findIndex((key) => key.code === code);
       if (index < 0 || /^(Escape|Arrow(Left|Right)|Tab)$/.test(code)) return false;
       const key = state[index];

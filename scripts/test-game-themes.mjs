@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 
 register("./world/ts-loader.mjs", import.meta.url);
 const { createGameThemes } = await import("../src/components/world/artifacts/game-themes.ts");
+const { createKeySound } = await import("../src/components/world/artifacts/key-sound.ts");
 const { default: games } = await import("../src/content/games.json");
 
 /** Enough of WebAudio to count what sounds. Time moves only with `wait`. */
@@ -239,6 +240,86 @@ describe("game theme player", () => {
 });
 
 describe("game themes when audio is not available", () => {
+  it("retries a failed preview when the same case is selected", async () => {
+    const fetch = globalThis.fetch;
+    globalThis.fetch = async () => ({ ok: false });
+    themes.hover("DL");
+    await wait(200);
+    globalThis.fetch = fetch;
+    themes.select("DL");
+    await loads();
+    assert.deepEqual(sounding(), ["/a.mp3"]);
+  });
+
+  it("releases failed audio graphs and recovers from a rejected start", async () => {
+    globalThis.AudioContext = class extends FakeContext {
+      createGain() { throw new Error("gain unavailable"); }
+      createDynamicsCompressor() { throw new Error("compressor unavailable"); }
+    };
+    createKeySound().strike({});
+    createGameThemes(CLIPS).unlock();
+    assert.equal(FakeContext.all.length, 2);
+    assert.deepEqual(live(), []);
+    globalThis.AudioContext = class extends FakeContext {
+      createBufferSource() { return { ...super.createBufferSource(), start() { throw new Error("start refused"); } }; }
+    };
+    themes.select("DL");
+    await loads();
+    assert.equal(themes.state().playing, null);
+    assert.deepEqual(live(), []);
+    globalThis.AudioContext = FakeContext;
+    themes.unlock();
+    await loads();
+    assert.deepEqual(sounding(), ["/a.mp3"]);
+  });
+
+  it("does not queue a preview in a blocked context or revive it on resume", async () => {
+    globalThis.AudioContext = class extends FakeContext {
+      state = "suspended";
+      resume = async () => { throw new Error("blocked"); };
+    };
+    themes.select("DL");
+    await loads();
+    assert.equal(FakeContext.all[0].sources.size, 0);
+    assert.deepEqual(live(), []);
+    globalThis.AudioContext = FakeContext;
+    themes.unlock();
+    await loads();
+    assert.deepEqual(sounding(), ["/a.mp3"]);
+  });
+
+  it("aborts replaced clips, ignores late decodes and clears pending fades on teardown", async () => {
+    const decoded = Promise.withResolvers();
+    let pending;
+    globalThis.AudioContext = class extends FakeContext {
+      decodeAudioData = async (name) => name === "/a.mp3" ? decoded.promise : { name };
+    };
+    globalThis.fetch = async (url, { signal }) => {
+      pending ??= signal;
+      return { ok: true, arrayBuffer: async () => url };
+    };
+    themes.select("DL");
+    await loads();
+    themes.stock({ DL: "/new.mp3" });
+    assert.equal(pending.aborted, true);
+    decoded.resolve({ name: "obsolete" });
+    await loads();
+    assert.deepEqual(sounding(), ["/new.mp3"]);
+    themes.leave();
+    themes.dispose();
+    assert.deepEqual(live(), []);
+  });
+
+  it("keeps a silent game selected but releases a removed game for the next preview", async () => {
+    themes.select("DL");
+    themes.stock({ FN: "/b.mp3" }, ["DL", "FN"]);
+    assert.equal(themes.state().selected, "DL");
+    themes.stock({ FN: "/b.mp3" }, ["FN"]);
+    themes.hover("FN");
+    await wait(200);
+    assert.deepEqual(sounding(), ["/b.mp3"]);
+  });
+
   it("fetches and opens nothing before the first gesture, then plays what is under the pointer", async () => {
     activation(false);
     themes.hover("DL");

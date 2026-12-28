@@ -34,14 +34,22 @@ export type Typefaces = ReturnType<typeof typefaces>;
 
 /** Canvas text never waits for a web font, so ask for each face before the first drawing. */
 export const readyType = ({ serif, sans, mono }: Typefaces) =>
-  Promise.all([`400 40px ${serif}`, `400 24px ${sans}`, `500 24px ${sans}`, `400 20px ${mono}`].map((font) => document.fonts.load(font)));
+  Promise.allSettled([`400 40px ${serif}`, `400 24px ${sans}`, `500 24px ${sans}`, `400 20px ${mono}`].map((font) => document.fonts.load(font)));
 
-export async function loadImage(url: string) {
+export async function loadImage(url: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = url;
-  await image.decode();
-  return image;
+  const cancel = () => image.removeAttribute("src");
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    await image.decode();
+    signal?.throwIfAborted();
+    return image;
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
 }
 
 /** Fill a box with an image and crop what does not fit, from the top edge down. */
