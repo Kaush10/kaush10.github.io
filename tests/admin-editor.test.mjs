@@ -109,6 +109,86 @@ test("returning to a locked page checks the cookie after sign-in and revocation 
   assert.equal((await visible()).adminOrigin, admin);
 });
 
+test("a gate without any mounted children ignores a public response from before the tab hid", async t => {
+  const page = client(memoryEnv(), {}, site);
+  const pending = Promise.withResolvers();
+  const fetch = worker.fetch.bind(worker);
+  let reads = 0;
+  t.mock.method(worker, "fetch", (request, env) => ++reads === 1 ? pending.promise : fetch(request, env));
+  const first = Promise.withResolvers();
+  t.after(page.watchAccess("world", first.resolve));
+  for (const hidden of [true, false]) {
+    page.document.hidden = hidden;
+    page.document.dispatchEvent(new Event("visibilitychange"));
+  }
+  pending.resolve(Response.json({ updatedAt: "2026-12-01", routes: { world: { locked: false, note: "" } } }));
+  assert.equal((await first.promise).adminOrigin, admin);
+  assert.equal(page.api.liveRoutes().world.locked, true);
+});
+
+test("a failed session check offers a retry on a locked page", async t => {
+  const page = client(memoryEnv(), {}, site);
+  const fetch = worker.fetch.bind(worker);
+  t.mock.method(worker, "fetch", (request, env) => request.url.endsWith("/auth/session")
+    ? Response.json({}, { status: 503 }) : fetch(request, env));
+  const first = Promise.withResolvers();
+  t.after(page.watchAccess("world", first.resolve));
+  assert.deepEqual(await first.promise, { auth: "offline" });
+});
+
+test("sign-out remembers a lock just saved from the page when the public check fails", async t => {
+  const env = memoryEnv();
+  const { api, watchAccess } = client(env, {}, admin);
+  await api.signIn(env.ADMIN_SECRET);
+  await api.saveLocks({ world: { locked: false } });
+  let next = Promise.withResolvers();
+  t.after(watchAccess("world", state => next.resolve(state)));
+  assert.equal(await next.promise, "open");
+  await api.saveLock(api.savedToken(), "world", { locked: true });
+  const fetch = worker.fetch.bind(worker);
+  t.mock.method(worker, "fetch", (request, env) => new URL(request.url).pathname === "/locks"
+    ? Response.json({}, { status: 503 }) : fetch(request, env));
+  next = Promise.withResolvers();
+  await api.logout();
+  assert.deepEqual(await next.promise, { auth: "offline" });
+});
+
+for (const readFirst of [false, true]) test(`a late unlock cannot undo a newer lock read ${readFirst ? "before" : "after"} it arrives`, async t => {
+  const env = memoryEnv();
+  const jar = {};
+  const page = client(env, jar, admin);
+  const other = client(env, jar, admin);
+  await page.api.signIn(env.ADMIN_SECRET);
+  const accepted = Promise.withResolvers();
+  const unlock = Promise.withResolvers();
+  const read = Promise.withResolvers();
+  const fetch = worker.fetch.bind(worker);
+  t.mock.method(worker, "fetch", async (request, env) => {
+    const response = await fetch(request, env);
+    if (request.method === "PUT" && !(await response.clone().json()).routes.world.locked) {
+      accepted.resolve();
+      await unlock.promise;
+    }
+    if (new URL(request.url).pathname === "/locks") await read.promise;
+    return response;
+  });
+  const saving = page.api.saveLock(page.api.savedToken(), "world", { locked: false });
+  await accepted.promise;
+  await other.api.saveLocks({ world: { locked: true } });
+  await other.api.logout();
+  const first = Promise.withResolvers();
+  t.after(page.watchAccess("world", first.resolve));
+  if (readFirst) {
+    read.resolve();
+    await page.api.readLocks();
+  }
+  unlock.resolve();
+  await saving;
+  read.resolve();
+  assert.notEqual(await first.promise, "open");
+  assert.equal(page.api.liveRoutes().world.locked, true);
+});
+
 test("a visible protected page re-locks when its session expires without a tab change", async t => {
   const env = memoryEnv();
   const jar = {};

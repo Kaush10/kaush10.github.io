@@ -36,21 +36,6 @@ export function ButtonLink({ variant, square, className, children, ...props }: C
   return <a {...props} {...look({ variant, square })} className={cx(styles.button, className)}><span>{children}</span></a>;
 }
 
-const DISARM_MS = 4000;
-
-/** Asks once more, in place. It disarms by itself when left alone. */
-export function ConfirmButton({ confirm, action, children, ...props }: ButtonProps & { confirm: string; action: () => Promise<unknown> }) {
-  const [armed, arm] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => arm(false), DISARM_MS);
-    return () => clearTimeout(timer);
-  }, [armed]);
-  return <Button variant="danger" {...props} data-armed={armed || undefined} onBlur={() => arm(false)}
-    onClick={() => arm(true)}
-    action={armed ? () => { arm(false); return action(); } : undefined}>{armed ? confirm : children}</Button>;
-}
-
 const COPIED_MS = 1600;
 
 export function CopyButton({ text, label }: { text: string; label: string }) {

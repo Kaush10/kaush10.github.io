@@ -1,7 +1,7 @@
 "use client";
 
 import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
-import { type ComponentProps, useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
@@ -222,35 +222,47 @@ function ScrollCue({ progress, width, presence, reduceMotion }: InkProps & Pick<
   const near = useActTwo(progress);
   const second = useMotionValue(0);
   const opacity = useTransform(() => presence.get() * (first.get() + near.get() * second.get()));
+  const fade = useEffectEvent((show: boolean) => {
+    animate(second, show ? 0.6 : 0, { duration: reduceMotion ? 0 : show ? 0.4 : 0.2 });
+  });
 
   useEffect(() => {
     let staying = false;
-    const check = () => {
-      const stays = near.get() === 1 && presence.get() === 1 && !document.hidden;
-      if (stays === staying) return;
-      staying = stays;
-      if (stays) animate(second, [0, 0.6], { delay: 0.7, duration: reduceMotion ? 0 : 0.4 });
-      else animate(second, 0, { duration: reduceMotion ? 0 : 0.2 });
-    };
-    // Time spent in another tab, or in the back-forward cache, doesn't count.
-    const restart = () => {
+    let timer: number;
+    const reset = () => {
+      clearTimeout(timer);
       second.jump(0);
       staying = false;
-      check();
+    };
+    const check = () => {
+      if (!near.get() || !presence.get() || document.hidden) return reset();
+      const stays = near.get() === 1 && presence.get() === 1;
+      if (stays === staying) return;
+      staying = stays;
+      if (stays) {
+        second.jump(0);
+        timer = window.setTimeout(() => fade(true), 700);
+      } else {
+        clearTimeout(timer);
+        fade(false);
+      }
     };
     check();
     const stops = [near.on("change", check), presence.on("change", check)];
     const controller = new AbortController();
     const { signal } = controller;
-    document.addEventListener("visibilitychange", restart, { signal });
+    document.addEventListener("visibilitychange", check, { signal });
+    window.addEventListener("pagehide", reset, { signal });
     // It also fires at the end of an ordinary load, which can be long after someone has got to act 2.
-    window.addEventListener("pageshow", (e) => { if (e.persisted) restart(); }, { signal });
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) { reset(); check(); }
+    }, { signal });
     return () => {
       stops.forEach((stop) => stop());
       controller.abort();
-      second.jump(0);
+      reset();
     };
-  }, [near, presence, second, reduceMotion]);
+  }, [near, presence, second]);
 
   return <motion.span aria-hidden style={{ color, opacity }} className="scroll-cue">scroll</motion.span>;
 }

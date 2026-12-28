@@ -148,23 +148,30 @@ function current<T extends RouteLocks>(locks: T): T {
 let live: RouteLocks | undefined;
 const followers = new Set<() => void>();
 let reading: Promise<Locks> | undefined;
+export function invalidateLocks() {
+  reading = undefined;
+}
+function publish<T extends RouteLocks>(locks: T, before: RouteLocks | undefined): T {
+  // Only order overlapping responses. A later read can legitimately return the defaults.
+  if (live !== before && live?.updatedAt && (!locks.updatedAt || locks.updatedAt < live.updatedAt)) return { ...locks, ...live };
+  live = locks;
+  followers.forEach(changed => changed());
+  return locks;
+}
 /** A page's gate, nav and lists ask at the same time, and share one answer. */
 export function readLocks(): Promise<Locks> {
   if (reading) return reading;
+  const before = live;
   const pending = request("/locks").then((data): Locks => {
     const locks = current<Locks>(data);
-    if (reading === pending) {
-      live = locks;
-      followers.forEach(changed => changed());
-    }
-    return locks;
+    return reading === pending ? publish(locks, before) : locks;
   }).finally(() => { if (reading === pending) reading = undefined; });
   return reading = pending;
 }
 export const liveRoutes = () => live?.routes;
 export const liveOrder = () => live?.order;
 const refresh = () => {
-  if (document.hidden) reading = undefined;
+  if (document.hidden) invalidateLocks();
   else readLocks().catch(() => {});
 };
 export function followRoutes(changed: () => void) {
@@ -209,7 +216,10 @@ export function saveLocks(changes: LockChanges, order?: Partial<ListOrder>, revi
 }
 
 // Keep the quick sheet's call signatures without forwarding its hint as a credential.
-export const saveLock = (_hint: string, route: string, lock: Partial<Lock>) => saveLocks({ [route]: lock });
+export async function saveLock(_hint: string, route: string, lock: Partial<Lock>) {
+  const before = live;
+  return publish(current(await saveLocks({ [route]: lock })), before);
+}
 export const verifySession: (hint?: string) => Promise<SessionInfo> = async () => {
   const version = sessionVersion;
   const check = ++nextCheck;

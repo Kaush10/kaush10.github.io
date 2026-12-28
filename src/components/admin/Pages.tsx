@@ -1,7 +1,8 @@
 import { useRef, useState, type MouseEvent } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, CopyButton, Count, cx, Input, Search, Status, Switch } from "@/components/console/ui";
+import { ConfirmButton } from "@/components/console/ConfirmButton";
+import { Badge, Button, ButtonLink, Card, Choice, Choices, CopyButton, Count, cx, Input, Search, Status, Switch } from "@/components/console/ui";
 import { routeDefaults } from "@/content/locks.mjs";
 import { inOrder, lockPath, publicPage, type ListOrder, type Lock, type LockChanges } from "@/lib/site-auth";
 import { fits, isHidden, isProject, matches, placesOf, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
@@ -26,20 +27,15 @@ type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
 
 /** `target` is a page that a link pointed at. A filter that would leave it out gives way. `edited` holds the articles whose saved text is live. */
-export function Pages({ routes, order, projects: slugs, edited, place: save, target, mark }: {
-  routes: Routes; order: ListOrder; projects: string[]; edited: object; place: Place; target?: string; mark(dirty: boolean): void;
+export function Pages({ routes, saved, order, projects: slugs, edited, place: save, target, mark }: {
+  routes: Routes; saved: Routes; order: ListOrder; projects: string[]; edited: object; place: Place; target?: string; mark(dirty: boolean): void;
 }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
-  useDirty(Object.keys(notes).length > 0, mark);
-  function draft(route: string, value: string, saved = false) {
-    setNotes(current => {
-      if (saved && current[route] !== value) return current;
-      const next = { ...current };
-      if (saved || value === routes[route].note) delete next[route];
-      else next[route] = value;
-      return next;
-    });
-  }
+  // An optimistic note can still be refused, or edited again before the save finishes.
+  const settled = (route: string, note: string) => note === saved[route].note && note === routes[route].note;
+  const drafts = Object.entries(notes).filter(([route, note]) => saved[route] && !settled(route, note));
+  useDirty(drafts.some(([route, note]) => !settled(route, note.trim())), mark);
+  if (drafts.length !== Object.keys(notes).length) setNotes(Object.fromEntries(drafts));
   const [searching, look] = useState<{ filter: Filter; query: string; kept: string[]; wideAt?: string }>({ filter: "All", query: "", kept: [] });
   const { filter, query, kept, wideAt } = searching;
   const search = useRef<HTMLInputElement>(null);
@@ -61,9 +57,16 @@ export function Pages({ routes, order, projects: slugs, edited, place: save, tar
     location.replace("#pages/" + key);
   }
   // Keep a row under the hand that edits it. Other rows follow refreshes and restores.
-  const place: Place = (changes, message) => {
+  function keep(keys: string[]) {
     look(wide ? { ...searching, wideAt: target }
-      : { filter, query, kept: shown.filter(route => kept.includes(route) || Object.hasOwn(changes, route)) });
+      : { filter, query, kept: shown.filter(route => kept.includes(route) || keys.includes(route)) });
+  }
+  function draft(route: string, note: string) {
+    if (!kept.includes(route)) keep([route]);
+    setNotes(current => ({ ...current, [route]: note }));
+  }
+  const place: Place = (changes, message) => {
+    keep(Object.keys(changes));
     return save(changes, message);
   };
   const count = (test: (route: string, lock: Lock, edited: object) => boolean | undefined) => all.filter(route => test(route, routes[route], edited)).length;
@@ -149,7 +152,7 @@ function ListCard({ id, list, note, routes, projects, order, save }: {
 }
 
 function Row({ route, lock, place, current, edited, note, draft, leave }: {
-  route: string; lock: Lock; place: Place; current: boolean; edited: boolean; note: string; draft(route: string, value: string, saved?: boolean): void;
+  route: string; lock: Lock; place: Place; current: boolean; edited: boolean; note: string; draft(route: string, value: string): void;
   leave(event: MouseEvent, key: string): void;
 }) {
   const title = routeTitle(route);
@@ -179,11 +182,10 @@ function Row({ route, lock, place, current, edited, note, draft, leave }: {
       <CopyButton text={publicPage(route)} label={`Copy ${title} URL`} />
       <ButtonLink square variant="ghost" href={publicPage(route)} target="_blank" rel="noreferrer" aria-label={`Open ${title}`} title="Open live page"><Icon name="out" /></ButtonLink>
     </div>
-    {lock.locked && <form action={async () => {
-      if (await set({ note }, "Lock note saved.")) draft(route, note, true);
-    }}>
+    {lock.locked && <form action={async () => { await set({ note }, "Lock note saved."); }}>
       <Input aria-label={title + " lock note"} placeholder="Add a note for visitors" maxLength={160}
-        value={note} onChange={event => draft(route, event.target.value)} />
+        value={note} onChange={event => draft(route, event.target.value)}
+        onBlur={() => { if (note !== note.trim()) draft(route, note.trim()); }} />
       {note.trim() === lock.note ? <span className="saved">{lock.note && <><Icon name="check" />Saved</>}</span> : <Button type="submit">Save</Button>}
     </form>}
   </li>;

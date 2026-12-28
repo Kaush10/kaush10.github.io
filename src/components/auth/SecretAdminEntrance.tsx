@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
+import { usePathname } from "next/navigation";
 import { openConsole, savedToken } from "@/lib/site-auth";
 import "./entrance.css";
 
@@ -40,6 +41,7 @@ function tapped() {
  * press has lasted 350ms.
  */
 export function SecretAdminEntrance() {
+  const path = usePathname();
   const [press, setPress] = useState<{ x: number; y: number }>();
   const [open, setOpen] = useState(false);
   const enter = useEffectEvent(() => {
@@ -81,6 +83,9 @@ export function SecretAdminEntrance() {
       if (tapped()) trigger();
     }, options);
     window.addEventListener("pointercancel", release, options);
+    window.addEventListener("blur", release, { signal: controller.signal });
+    window.addEventListener("pagehide", release, options);
+    window.addEventListener("site-logout", () => setOpen(false), options);
     window.addEventListener("click", event => {
       if (!swallow) return;
       swallow = false;
@@ -102,7 +107,7 @@ export function SecretAdminEntrance() {
       release();
       controller.abort();
     };
-  }, []);
+  }, [path]);
 
   return <>
     {press && <svg className="entrance-ring" viewBox="0 0 72 72" style={{ left: press.x, top: press.y }} aria-hidden>

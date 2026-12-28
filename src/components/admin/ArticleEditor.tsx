@@ -2,7 +2,8 @@ import { Fragment, memo, useCallback, useMemo, useOptimistic, useState } from "r
 import { articles } from "@/content/article-copy.mjs";
 import { validLinks } from "@/content/article-links.mjs";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, Field, Status, Textarea } from "@/components/console/ui";
+import { ConfirmButton } from "@/components/console/ConfirmButton";
+import { Badge, Button, ButtonLink, Card, Choice, Choices, Field, Status, Textarea } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock } from "@/lib/site-auth";
 import {
   analyzeArticle, diffMarked, sameArticle, setArticleField, withArticle, withDefaults,

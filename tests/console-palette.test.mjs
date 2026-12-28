@@ -1875,6 +1875,8 @@ for (const engine of ["chromium", "webkit"]) {
         await page.keyboard.press(modifier + "+ArrowDown");
         assert.equal(await focused(page), "Overview", modifier);
       }
+      await links.first().dispatchEvent("keydown", { key: "ArrowDown", isComposing: true });
+      assert.equal(await focused(page), "Overview");
       const current = links.and(page.locator("[aria-current=page]"));
       assert.deepEqual([await current.allInnerTexts(), await page.evaluate(() => location.hash)], [["Overview"], ""]);
 
@@ -2140,6 +2142,77 @@ for (const engine of ["chromium", "webkit"]) {
     });
   }
 
+  test(`Escape and a pending save cancel an armed reset (${engine})`, async t => {
+    const { page } = await signedIn(t, undefined, { engine });
+    await show(page, "articles");
+    await page.getByLabel("Summary").fill("A draft");
+    const reset = page.getByRole("button", { name: /Reset to Default|Confirm reset/ });
+    await reset.click();
+    await page.keyboard.press("Control+s");
+    await said(page, "Saved. Live within a minute.");
+    assert.equal(await reset.textContent(), "Reset to Default");
+    await reset.press("Enter");
+    await page.keyboard.press("Escape");
+    assert.equal(await reset.textContent(), "Reset to Default");
+  });
+
+  test(`discard needs a separate press (${engine})`, async t => {
+    const { page } = await signedIn(t, undefined, { engine });
+    await show(page, "articles");
+    const summary = page.getByLabel("Summary");
+    await summary.fill("Keep this draft");
+    const discard = page.locator(".articles .savebar button").first();
+    await discard.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    assert.deepEqual(await discard.allTextContents(), ["Confirm discard"]);
+    assert.equal(await summary.inputValue(), "Keep this draft");
+    await page.keyboard.press("Enter");
+    await discard.waitFor({ state: "detached" });
+  });
+
+  for (const reopen of [false, true]) test(`a late rename keeps a newer edit in the ${reopen ? "reopened" : "same"} form (${engine})`, async t => {
+    const { page, devices } = await signedIn(t, undefined, { engine });
+    await show(page, "access");
+    const held = Promise.withResolvers();
+    await page.route(api + "/admin/passkeys/*", async route => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      await held.promise;
+      await route.fulfill({ headers: cors, json: { passkeys: [{ ...devices[0], label: "First name" }] } });
+    });
+    const rename = page.getByRole("button", { name: "Rename" }).first();
+    const field = page.getByLabel("Passkey name");
+    await rename.click();
+    await field.fill("First name");
+    await Promise.all([page.waitForRequest(r => r.method() === "PATCH"), field.press("Enter")]);
+    if (reopen) {
+      await field.press("Escape");
+      await rename.click();
+    }
+    await field.fill("Second name");
+    held.resolve();
+    await said(page, "Passkey renamed.");
+    assert.equal(await focused(page), "Passkey name");
+    assert.equal(await field.inputValue(), "Second name");
+    await field.press("Escape");
+    assert.equal(await page.locator(".passkey strong").first().innerText(), "First name");
+  });
+
+  test(`a refused rename keeps the attempted name for retry (${engine})`, async t => {
+    const { page } = await signedIn(t, undefined, { engine });
+    await show(page, "access");
+    await page.route(api + "/admin/passkeys/*", route => route.request().method() === "PATCH"
+      ? route.fulfill({ headers: cors, status: 500, json: { error: "Rename refused" } }) : route.fallback());
+    await page.getByRole("button", { name: "Rename" }).first().click();
+    const field = page.getByLabel("Passkey name");
+    await field.fill("New name");
+    await field.press("Enter");
+    await said(page, "Rename refused");
+    await page.locator(".passkey [data-pending]").waitFor({ state: "detached" });
+    assert.equal(await field.inputValue(), "New name");
+  });
+
   test(`a slow check can't overwrite a newer one, and leaving stops it (${engine})`, async t => {
     const { page, env } = await open(t, undefined, { engine });
     const held = Promise.withResolvers();
@@ -2259,6 +2332,80 @@ test("a discarded game draft stays discarded when its cover upload finishes", as
   assert.equal(await title.inputValue(), original);
   assert.equal(await page.locator(".games .savebar").count(), 0);
   assert.equal(deleted.length, 1);
+});
+
+test("a trailing space in a saved lock note does not mark Pages unsaved", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  const note = page.getByLabel("World lock note");
+  await note.fill(await note.inputValue() + " ");
+  assert.equal(await page.locator('#console-nav [aria-label="Unsaved changes"]').count(), 0);
+  await elsewhere(page, "/admin/locks", { routes: { world: { note: "From another tab" } } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.equal(await note.inputValue(), "From another tab");
+});
+
+test("reverting a lock note while its save is pending keeps the unsaved warning", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  const note = page.getByLabel("World lock note");
+  const original = await note.inputValue();
+  const dot = page.locator('#console-nav [href="#pages"] [aria-label="Unsaved changes"]');
+  const held = Promise.withResolvers();
+  await page.route(api + "/admin/locks", async route => {
+    if (route.request().method() === "PUT") await held.promise;
+    await route.fallback();
+  });
+  await note.fill("Back soon");
+  await dot.waitFor();
+  await Promise.all([page.waitForRequest(r => r.method() === "PUT"), note.press("Enter")]);
+  await note.fill(original);
+  const warned = await dot.isVisible();
+  held.resolve();
+  await said(page, "Lock note saved.");
+  assert.ok(warned);
+  assert.equal(await note.inputValue(), original);
+  assert.ok(await dot.isVisible());
+});
+
+test("a refresh releases a matching lock note for later updates", async t => {
+  const { page, palette } = await signedIn(t);
+  await show(page, "pages");
+  const note = page.getByLabel("World lock note");
+  const dot = page.locator('#console-nav [href="#pages"] [aria-label="Unsaved changes"]');
+  await note.fill("Back soon");
+  await dot.waitFor();
+  await elsewhere(page, "/admin/locks", { routes: { world: { note: "Back soon" } } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  await page.keyboard.press("Control+k");
+  await palette.getByRole("combobox").fill("draft");
+  assert.deepEqual(await palette.getByRole("option").allInnerTexts(), []);
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "detached" });
+  await elsewhere(page, "/admin/locks", { routes: { world: { note: "Later" } } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.equal(await note.inputValue(), "Later");
+});
+
+test("Edited keeps a row while its lock note is being edited", async t => {
+  const { page } = await signedIn(t);
+  await elsewhere(page, "/admin/articles/cyberworlds", articles.cyberworlds);
+  await command(page, "refresh");
+  await show(page, "pages");
+  const edited = page.getByRole("button", { name: /^Edited/ });
+  await edited.click();
+  const note = page.getByLabel("Cyberworlds lock note");
+  await note.fill("New draft");
+  await elsewhere(page, "/admin/articles/cyberworlds", null);
+  await command(page, "refresh");
+  await edited.getByText("0").waitFor();
+  assert.ok(await note.isVisible());
+  assert.equal(await note.inputValue(), "New draft");
+  await edited.click();
+  await page.getByText("No edited page matches").waitFor();
 });
 
 test("filtering Pages keeps an unsaved lock note until it is saved", async t => {
