@@ -495,7 +495,7 @@ test("undoing edits by hand leaves games, articles and the rack free to refresh"
   await command(page, "refresh");
   await said(page, "Console data refreshed.");
   assert.equal(await page.locator(".savebar").count(), 0);
-  assert.equal(await page.getByRole("button", { name: "Pinned" }).count(), 1);
+  assert.equal(await page.getByRole("button", { name: "Pinned", exact: true }).count(), 1);
   await show(page, "games");
   assert.equal(await name.inputValue(), games[0].title);
   await show(page, "articles");
@@ -782,7 +782,7 @@ test("the shortcuts sheet opens from ? and the palette, never from a field, and 
   await page.keyboard.press("?");
   await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
   assert.match(await sheet.locator("dl").textContent(),
-    /^Command palette(⌘|Ctrl )KSave active editor(⌘|Ctrl )SKeyboard shortcuts\?Close dialogEsc$/);
+    /^Command palette(⌘|Ctrl )KSave active editor(⌘|Ctrl )SSidebar links↑↓HomeEndOpen Console from site(⌘⇧|Ctrl Shift )\.Keyboard shortcuts\?Close dialogEsc$/);
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
   assert.equal(await focused(page), "Manage pages");
@@ -844,6 +844,7 @@ test("each filter narrows at once, counts what is left, and clears back into its
     { view: "overview", label: "Filter pages", rows: ".routes > li", total: 16, query: "locked", left: 3, count: "3 of 16", none: "No page matches “zzz”." },
     { view: "pages", label: "Find a page", rows: ".route", total: 16, query: "locked", left: 3, count: "2 of 12", none: "No page matches “zzz”. Show all pages" },
     { view: "access", label: "Find a passkey", rows: ".passkey", total: 3, query: "never used", left: 1, count: "1 of 3", none: "No passkey matches “zzz”." },
+    { view: "articles", label: "Find an article", rows: ".item", total: 12, query: "tycoon", left: 1, count: "1 of 12", none: "No article matches “zzz”." },
     { view: "games", label: "Find a game", rows: ".entry", query: "zenless", left: 1, count: /^1 of \d+$/, none: "No game matches “zzz”." },
     { view: "rack", label: "Find a playlist", rows: ".playlist", total: 3, query: "sun", left: 1, count: "1 of 3", none: "No playlist matches “zzz”." },
   ];
@@ -2081,6 +2082,209 @@ for (const engine of ["chromium", "webkit"]) {
       assert.deepEqual(await names(), ["After hours", "Sunday drive", "Night shift"]);
       assert.equal(await page.getByRole("button", { name: "Pinned", exact: true }).count(), 2);
       assert.ok(await page.locator(".rack .savebar").isVisible());
+    });
+
+    test(`the article list narrows by search and pill, keeps the open one through its edits, and gives way to a link (${engine}, ${label})`, async t => {
+      const { page } = await signedIn(t, options, { engine });
+      const count = Object.keys(articles).length;
+      await elsewhere(page, "/admin/articles/kslop", { ...articles.kslop, summary: "Saved on the site" });
+      await command(page, "refresh");
+      await said(page, "Console data refreshed.");
+      await show(page, "articles");
+      const list = page.locator(".articles .split > :first-child");
+      const pill = name => list.getByRole("group", { name: "Filter" }).getByRole("button", { name, exact: true });
+      const shown = () => list.locator(".item > :first-child").allInnerTexts();
+      const total = list.getByRole("status").filter({ hasText: /^\d+( of \d+)?$/ });
+      const field = page.getByLabel("Find an article");
+      const summary = page.getByLabel("Summary", { exact: true });
+      const corp = articles.corp.title, kslop = articles.kslop.title;
+      const titles = await shown();
+      assert.equal(titles.length, count);
+      assert.equal(await total.innerText(), String(count));
+      for (const name of [`All ${count}`, "Edited 1", "Unsaved 0", "Pics only 2"]) assert.equal(await pill(name).count(), 1, name);
+      assert.equal(await wide(page), 0);
+      if (options && engine === "chromium") assert.deepEqual(await small(page), []);
+
+      // The title and the slug both answer.
+      for (const [query, slug] of [["TYCOON", "fuhdev"], ["fuhdev", "fuhdev"], ["rr-custom", "rr-custom-homes"]]) {
+        await field.fill(query);
+        assert.deepEqual(await shown(), [articles[slug].title], query);
+        assert.equal(await total.innerText(), `1 of ${count}`);
+      }
+      await pill("Edited 1").click();
+      await list.getByText("No edited article matches “rr-custom”.", { exact: true }).waitFor();
+      await field.fill("");
+      assert.deepEqual(await shown(), [kslop]);
+
+      // Picking a row leaves the filter alone. Its reset takes it out of Edited, but not from under the hand.
+      await list.getByRole("button", { name: kslop }).click();
+      await page.locator("#article").getByRole("heading", { level: 2, name: kslop }).waitFor();
+      await page.getByRole("button", { name: "Reset to Default" }).click();
+      await page.getByRole("button", { name: "Confirm reset" }).click();
+      await pill("Edited 0").waitFor();
+      assert.deepEqual(await shown(), [kslop]);
+      await pill("Edited 0").click();
+      await list.getByText("No edited article matches.", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => location.hash), "#articles");
+
+      // A link to an article that the filter leaves out shows the whole list, also when it is the one already open.
+      await command(page, "edit kslop article");
+      await pill(`All ${count}`).and(page.locator("[aria-pressed=true]")).waitFor();
+      assert.deepEqual(await shown(), titles);
+      await field.fill("vinskal");
+      assert.deepEqual(await shown(), [articles.vinskal.title]);
+      await show(page, "pages");
+      await page.getByRole("link", { name: "Edit Corp article" }).click();
+      await list.getByRole("button", { name: corp, pressed: true }).waitFor();
+      assert.equal(await field.inputValue(), "");
+      assert.deepEqual(await shown(), titles);
+
+      // A draft stays listed through its save, and goes once the filter is used again.
+      await summary.fill("A draft");
+      await pill("Unsaved 1").click();
+      assert.deepEqual(await shown(), [corp]);
+      await page.keyboard.press("Control+s");
+      await pill("Unsaved 0").waitFor();
+      assert.deepEqual(await shown(), [corp]);
+      await summary.fill("Another draft");
+      await summary.fill("A draft");
+      await pill("Unsaved 0").waitFor();
+      assert.deepEqual(await shown(), [corp]);
+      // A link that the filter already shows leaves it on.
+      await command(page, "edit corp article");
+      assert.equal(await pill("Unsaved 0").getAttribute("aria-pressed"), "true");
+
+      await pill("Pics only 2").click();
+      assert.deepEqual(await shown(), [articles["wirt-dash"].title, articles.fuhdev.title].sort((a, b) => titles.indexOf(a) - titles.indexOf(b)));
+      await list.getByRole("button", { name: articles.fuhdev.title }).click();
+      await page.locator(".mode").getByRole("button", { name: "Article", exact: true }).click();
+      await pill("Pics only 1").waitFor();
+      assert.equal((await shown()).length, 2);
+      assert.equal(await wide(page), 0);
+    });
+
+    test(`the rack narrows by pill, keeps a row that was just toggled, and only reorders whole (${engine}, ${label})`, async t => {
+      const { page } = await signedIn(t, options, { engine });
+      await elsewhere(page, "/admin/playlists", { pinned: ["list0"], hidden: ["list2"], order: [] });
+      await command(page, "refresh");
+      await said(page, "Console data refreshed.");
+      const narrows = async ([pinned, hidden, visible]) => {
+        const pane = page.locator(".rack");
+        const pill = name => pane.getByRole("group", { name: "Filter" }).getByRole("button", { name, exact: true });
+        const names = () => pane.locator(".playlist strong").allInnerTexts();
+        const arrows = pane.locator(".order");
+        const field = page.getByLabel("Find a playlist");
+        await pane.locator(".playlist").nth(2).waitFor();
+        for (const name of ["All 3", "Pinned 1", "Hidden 1", "Visible 2"]) assert.equal(await pill(name).count(), 1, name);
+        assert.equal(await arrows.count(), 3);
+        assert.equal(await wide(page), 0);
+        if (options && engine === "chromium") assert.deepEqual(await small(page), []);
+        await pill("Visible 2").click();
+        assert.deepEqual(await names(), [pinned, visible]);
+        assert.equal(await arrows.count(), 0);
+
+        // Hiding a row leaves it, and the keyboard, where they were.
+        const row = pane.locator(".playlist").filter({ hasText: visible });
+        await row.getByRole("button", { name: "Visible", exact: true }).press("Enter");
+        await pill("Hidden 2").waitFor();
+        assert.deepEqual(await names(), [pinned, visible]);
+        assert.equal(await focused(page), "Hidden");
+        await pill("Hidden 2").click();
+        assert.deepEqual((await names()).sort(), [hidden, visible].sort());
+        await row.getByRole("button", { name: "Pin", exact: true }).click();
+        assert.equal((await names()).length, 2);
+        await field.fill(hidden.toUpperCase());
+        assert.deepEqual(await names(), [hidden]);
+        await pill("Pinned 2").click();
+        await pane.getByText(`No pinned playlist matches “${hidden.toUpperCase()}”.`, { exact: true }).waitFor();
+        await field.fill("");
+        assert.deepEqual((await names()).sort(), [pinned, visible].sort());
+        assert.equal(await arrows.count(), 0);
+        await pill("All 3").click();
+        assert.equal(await arrows.count(), 3);
+        await page.getByRole("button", { name: "Discard" }).click();
+        await page.getByRole("button", { name: "Confirm discard" }).click();
+        await page.locator(".rack .savebar").waitFor({ state: "detached" });
+      };
+      await show(page, "rack");
+      await narrows(["Night shift", "Sunday drive", "After hours"]);
+
+      // The saved IDs narrow the same way while Spotify is down.
+      await elsewhere(page, "/admin/playlists", { pinned: ["list0"], hidden: ["list2"], order: ["list0", "list1", "list2"] });
+      await spotify(page, 502);
+      await page.reload();
+      await page.locator(".rack .banner").waitFor();
+      await narrows(["list0", "list2", "list1"]);
+      assert.equal(await page.locator(".rack .banner").count(), 1);
+    });
+
+    test(`the games narrow by pill, a changed slot keeps its row, and Add game starts at an empty Title (${engine}, ${label})`, async t => {
+      const { page } = await signedIn(t, options, { engine });
+      await show(page, "games");
+      const list = page.locator(".games .split > :first-child");
+      const pill = name => list.getByRole("group", { name: "Filter" }).getByRole("button", { name, exact: true });
+      const names = () => list.locator(".item > span:nth-child(2)").allInnerTexts();
+      const arrows = list.locator(".order");
+      const slot = page.locator(".ranks select").first();
+      const all = await names();
+      const front = games.filter(game => game.featuredRank).map(game => game.title);
+      const [first, second] = [1, 2].map(rank => games.find(game => game.featuredRank === rank));
+      const other = games.findLast(game => !game.featuredRank);
+      assert.equal(await arrows.count(), all.length);
+      assert.equal(await wide(page), 0);
+      if (options && engine === "chromium") assert.deepEqual(await small(page), []);
+
+      await pill(`Featured ${front.length}`).click();
+      assert.deepEqual((await names()).sort(), front.toSorted());
+      assert.equal(await arrows.count(), 0);
+      // The one that gives up its slot stays beside the one that takes it.
+      await slot.selectOption(other.id);
+      assert.deepEqual((await names()).sort(), [...front, other.title].sort());
+      await pill(`Featured ${front.length}`).click();
+      assert.deepEqual((await names()).sort(), [second.title, ...front.filter(name => ![first.title, second.title].includes(name)), other.title].sort());
+      await pill(`Unfeatured ${all.length - front.length}`).click();
+      await slot.selectOption(first.id);
+      assert.ok((await names()).includes(first.title));
+      // Picking a row only takes the keyboard to the row.
+      await list.getByRole("button", { name: other.title }).press("Enter");
+      await page.locator(".games .split > :last-child").getByRole("heading", { name: other.title }).waitFor();
+      assert.ok((await focused(page)).includes(other.title));
+
+      // A new title no longer answers to the search, but its row stays.
+      const field = page.getByLabel("Find a game");
+      const name = page.getByLabel("Title", { exact: true });
+      await field.fill(other.title);
+      await name.fill("Renamed");
+      assert.deepEqual(await names(), ["Renamed"]);
+      await field.fill("zzz");
+      await list.getByText("No unfeatured game matches “zzz”.", { exact: true }).waitFor();
+
+      await page.getByRole("button", { name: "Add game" }).click();
+      assert.equal(await name.evaluate(el => el === document.activeElement), true);
+      await page.keyboard.type("Brand new");
+      assert.equal(await name.inputValue(), "Brand new");
+      const { y } = await name.boundingBox();
+      assert.ok(y > 0 && y < page.viewportSize().height, `Title at ${y}`);
+      assert.equal(await field.inputValue(), "");
+      assert.equal(await pill(`All ${all.length + 1}`).getAttribute("aria-pressed"), "true");
+      assert.equal((await names()).at(-1), "Brand new");
+      assert.equal(await arrows.count(), all.length + 1);
+    });
+
+    test(`the shortcuts sheet names every shortcut for its keyboard and fits (${engine}, ${label})`, async t => {
+      for (const [userAgent, meta, shift] of [["Macintosh; Intel Mac OS X 10_15_7", "⌘", "⌘⇧."], ["Windows NT 10.0; Win64; x64", "Ctrl ", "Ctrl Shift ."]]) {
+        const { page } = await signedIn(t, { ...options, userAgent: `Mozilla/5.0 (${userAgent})` }, { engine });
+        await page.keyboard.press("?");
+        const sheet = page.locator(".shortcuts");
+        await sheet.waitFor();
+        assert.deepEqual(await sheet.locator("dl > div").evaluateAll(rows => rows.map(row => [...row.querySelectorAll("dt, dd > *")].map(el => el.textContent))), [
+          ["Command palette", meta + "K"], ["Save active editor", meta + "S"], ["Sidebar links", "↑", "↓", "Home", "End"],
+          ["Open Console from site", shift], ["Keyboard shortcuts", "?"], ["Close dialog", "Esc"],
+        ]);
+        assert.deepEqual(await sheet.evaluate(el => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight,
+          new Set([...el.querySelectorAll("dl > div")].map(row => row.offsetHeight)).size]), [0, 0, 1]);
+        assert.equal(await wide(page), 0);
+      }
     });
 
     test(`a project's row opens its article, Back returns to the row, and a live override shows (${engine}, ${label})`, async t => {

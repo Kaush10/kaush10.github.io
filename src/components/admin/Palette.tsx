@@ -6,7 +6,8 @@ import { lockPath, publicPage, type Lock, type LockChanges } from "@/lib/site-au
 import { fits, isProject, presets, routeKey, routeTitle, standing, state, writing, type Preset } from "./format";
 
 /** Only for what renders after sign-in: the exported page can't know the keyboard. */
-export const shortcut = (key: string) => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl ") + key;
+export const shortcut = (key: string, shift = false) =>
+  (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" + (shift ? "⇧" : "") : "Ctrl " + (shift ? "Shift " : "")) + key;
 
 export type Command = {
   group: "Go to" | "Do" | "Open"; icon: IconName; label: string; hint?: string;

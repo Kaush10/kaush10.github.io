@@ -7,9 +7,9 @@ import { launchChrome, launchWebKit } from "./launch-chrome.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens`, `entrance`, `visibility`, `order`, `unwritten`, `links`, `services`, `drafts` or `regressions` runs only that part. */
+/** `screens`, `entrance`, `visibility`, `order`, `unwritten`, `links`, `services`, `drafts`, `filters` or `regressions` runs only that part. */
 const part = process.argv[3];
-if (part && !["screens", "entrance", "visibility", "order", "unwritten", "links", "services", "drafts", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
+if (part && !["screens", "entrance", "visibility", "order", "unwritten", "links", "services", "drafts", "filters", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -1071,9 +1071,72 @@ async function drafts(engine, screen) {
   await close();
 }
 
+/** The pills over the articles, the rack and the games, a new game's Title, and the shortcuts sheet. */
+async function filters(engine, screen) {
+  const env = localWorker();
+  const put = (key, value) => env.SITE_CONTENT.put(key, JSON.stringify({ updatedAt: new Date().toISOString(), version: "1", value }));
+  await put("articles/kslop", { ...articles.kslop, summary: "A small storefront for games made in a weekend." });
+  await put("playlists", { pinned: ["list0"], hidden: ["list2"], order: [] });
+  const { page, button, shoot, go, signIn, close } = await open(env, screen, { engine });
+  const shot = name => shoot(`${engine}-${name}`);
+  const press = async name => {
+    await page.getByRole("group", { name: "Filter" }).getByRole("button", { name, exact: true }).click();
+    await page.mouse.move(0, 0);
+  };
+  await signIn();
+
+  await go("Articles");
+  await shot("filters-articles");
+  await page.getByLabel("Summary", { exact: true }).fill("A draft.");
+  await press("Unsaved 1");
+  const listed = () => page.locator(".articles .item > :first-child").allInnerTexts();
+  assert.deepEqual(await listed(), [articles.corp.title]);
+  await shot("filters-articles-unsaved");
+  await press("Edited 1");
+  assert.deepEqual(await listed(), [articles.kslop.title]);
+  await page.evaluate(() => { location.hash = "articles/vinskal"; });
+  await page.getByRole("button", { name: `All ${Object.keys(articles).length}`, exact: true, pressed: true }).waitFor();
+  assert.equal((await listed()).length, Object.keys(articles).length);
+
+  await go("CD Rack");
+  const playlists = page.locator(".playlist strong");
+  await playlists.nth(2).waitFor();
+  await shot("filters-rack");
+  await press("Pinned 1");
+  await button("Pinned").click();
+  await press("Pinned 0");
+  assert.equal(await playlists.count(), 0);
+  await shot("filters-rack-none");
+  await press("Visible 2");
+  await button("Visible").first().click();
+  assert.deepEqual(await playlists.allInnerTexts(), ["Night shift", "After hours"]);
+  assert.equal(await page.locator(".rack .order").count(), 0);
+  await shot("filters-rack-kept");
+
+  await go("World Games");
+  await shot("filters-games");
+  await press("Featured 3");
+  assert.equal(await page.locator(".games .item").count(), 3);
+  assert.equal(await page.locator(".games .order").count(), 0);
+  await shot("filters-games-featured");
+  await page.evaluate(() => scrollTo(0, 0));
+  await button("Add game").click();
+  const name = page.getByLabel("Title", { exact: true });
+  assert.equal(await name.evaluate(el => el === document.activeElement), true);
+  await shot("filters-games-add");
+  await page.keyboard.type("Brand new");
+  assert.equal(await name.inputValue(), "Brand new");
+
+  await page.getByRole("heading", { level: 1, name: "World Games" }).click();
+  await page.keyboard.press("?");
+  await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
+  await shot("filters-shortcuts");
+  await close();
+}
+
 const each = check => Promise.all(Object.keys(screens).map(check));
 try {
-  if (!part || ["links", "drafts", "regressions"].includes(part)) webkitBrowser = await launchWebKit();
+  if (!part || ["links", "drafts", "filters", "regressions"].includes(part)) webkitBrowser = await launchWebKit();
   // Run one group at a time so screenshot work cannot stall a held request past its deadline.
   if (!part || part === "screens") {
     await each(withoutPasskeys);
@@ -1110,6 +1173,10 @@ try {
   if (!part || part === "drafts") {
     await Promise.all(["chromium", "webkit"].flatMap(engine => ["desktop", "iphone"].map(screen => drafts(engine, screen))));
     console.log("In Chromium and WebKit, Overview said when it checked, Pages narrowed to its live override, both drafts showed in the menu and ⌘K, and Escape called off a rename.");
+  }
+  if (!part || part === "filters") {
+    await Promise.all(["chromium", "webkit"].flatMap(engine => ["desktop", "iphone"].map(screen => filters(engine, screen))));
+    console.log("In Chromium and WebKit, the articles, the rack and the games narrowed by pill and kept the row just changed, a link beat a filter, and Add game started at its Title.");
   }
   if (!part || part === "entrance") {
     await each(entrance);

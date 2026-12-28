@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import Image from "next/image";
 import { ConfirmButton } from "@/components/console/ConfirmButton";
 import { Badge, Button, Card, Count, Field, Input, Search, Select, Status, Textarea } from "@/components/console/ui";
 import { request, SignedOut } from "@/lib/site-auth";
 import { mergeGamesWithOverrides, siteApi, type Game } from "@/lib/world-data";
+import { useNarrow } from "./Narrow";
 import { bringIntoView, moveItem, Order } from "./Order";
 import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
@@ -33,7 +35,6 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   const [draft, update] = useState<Game[]>();
   const games = draft ?? saved;
   const [selected, select] = useState(games[0].id);
-  const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState<string>();
   const target = useRef<string | null>(null);
   const [saving, setSaving] = useOptimistic(false);
@@ -48,8 +49,11 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   const dirty = !!draft && !sameGames(draft, saved);
   if (draft && !dirty && !saving) update(undefined);
   useDirty(dirty, mark);
-  const text = query.trim().toLowerCase();
-  const found = games.filter(g => `${g.title} ${g.platform} ${g.status}`.toLowerCase().includes(text));
+  const { found, ...list } = useNarrow(games, {
+    idOf: g => g.id,
+    words: g => `${g.title} ${g.platform} ${g.status}`,
+    filters: { Featured: g => !!g.featuredRank, Unfeatured: g => !g.featuredRank },
+  });
 
   // Once saved, a file belongs to the Worker. Only discard uploads from this draft.
   useEffect(() => {
@@ -71,18 +75,22 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   }, [actions, games, saved, saving, uploading]);
 
   function edit(patch: Partial<Game>) {
+    list.keep(game.id);
     update((current = saved) => current.map(g => g.id === game.id ? { ...g, ...patch } : g));
   }
 
   function add() {
     const id = crypto.randomUUID();
-    update([...games, {
-      id, title: "", platform: "PC", status: "In rotation", mark: "", ink: "#c9ed49",
-      note: "", order: games.length, featuredRank: null,
-    }]);
-    select(id);
-    setQuery("");
+    flushSync(() => {
+      update([...games, {
+        id, title: "", platform: "PC", status: "In rotation", mark: "", ink: "#c9ed49",
+        note: "", order: games.length, featuredRank: null,
+      }]);
+      select(id);
+      list.widen();
+    });
     bringIntoView(editor.current!);
+    editor.current!.querySelector("input")!.focus();
   }
 
   async function remove() {
@@ -94,6 +102,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
 
   function feature(rank: Game["featuredRank"], id: string) {
     const previous = games.find(g => g.id === id)!.featuredRank;
+    list.keep(...games.filter(g => g.id === id || g.featuredRank === rank).map(g => g.id));
     update(games.map(g => g.id === id ? { ...g, featuredRank: rank }
       : g.featuredRank === rank ? { ...g, featuredRank: previous } : g));
   }
@@ -143,14 +152,14 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
     </Card>
     <div className="split">
       <Card title="All games" aside={<Count found={found.length} of={games.length} />}>
-        <div className="within"><Search label="Find a game" value={query} onChange={setQuery} /></div>
+        <div className="within"><Search label="Find a game" value={list.query} onChange={list.search} />{list.pills}</div>
         <ul>{found.map((g, i) => <li className="entry" key={g.id}>
           <button className="item" aria-pressed={g === game} onClick={() => { select(g.id); bringIntoView(editor.current!); }}>
             <Mark game={g} /><span>{g.title || "Untitled"}</span>{g.featuredRank && <Badge>#{g.featuredRank}</Badge>}
           </button>
-          {!text && <Order name={g.title} index={i} count={games.length} move={to => update(moveItem(games, i, to))} />}
+          {list.whole && <Order name={g.title} index={i} count={games.length} move={to => update(moveItem(games, i, to))} />}
         </li>)}</ul>
-        {!found.length && <p className="empty">No game matches “{query}”.</p>}
+        {!found.length && <p className="empty">{list.none("game")}</p>}
       </Card>
       <Card ref={editor} key={game.id} title={game.title || "New game"}
         aside={<ConfirmButton confirm="Confirm delete" disabled={games.length <= 3} action={remove}>Delete game</ConfirmButton>}>
