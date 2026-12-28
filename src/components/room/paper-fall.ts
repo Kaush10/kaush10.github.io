@@ -142,11 +142,11 @@ function paperTexture(anisotropy: number) {
   canvas.width = W;
   canvas.height = H;
   const c = canvas.getContext("2d")!;
-  c.fillStyle = "#a9a59d";
+  c.fillStyle = "#a3a8af";
   c.fillRect(0, 0, W, H);
   const m = W * 0.1;
   const bar = (x: number, y: number, w: number, h: number, shade: number) => {
-    c.fillStyle = `rgb(${shade} ${shade} ${shade + 2})`;
+    c.fillStyle = `rgb(${shade} ${shade + 2} ${shade + 6})`;
     c.fillRect(x, y, w, h);
   };
   let y = m;
@@ -158,7 +158,7 @@ function paperTexture(anisotropy: number) {
   for (let section = 0; section < 4; section++) {
     bar(m, y, W * 0.24, 11, 95); // section heading
     y += 20;
-    c.fillStyle = "rgb(190 190 192)";
+    c.fillStyle = "rgb(186 191 198)";
     c.fillRect(m, y, W - 2 * m, 1.5); // rule under it
     y += 16;
     const items = section === 0 ? 2 : 3;
@@ -194,7 +194,7 @@ function paperTexture(anisotropy: number) {
     const y0 = random() * H;
     const len = 6 + random() * 18;
     const a = random() * Math.PI;
-    c.strokeStyle = `rgb(${random() < 0.5 ? "120 118 112" : "235 232 226"} / ${(0.05 + random() * 0.08).toFixed(3)})`;
+    c.strokeStyle = `rgb(${random() < 0.5 ? "112 117 124" : "226 231 238"} / ${(0.05 + random() * 0.08).toFixed(3)})`;
     c.beginPath();
     c.moveTo(x, y0);
     c.lineTo(x + Math.cos(a) * len, y0 + Math.sin(a) * len);
@@ -203,7 +203,7 @@ function paperTexture(anisotropy: number) {
   const edge = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.55);
   // Edges a shade lighter, like a drawn sheet catching the light, not a rendered one.
   edge.addColorStop(0, "rgb(255 255 255 / 0)");
-  edge.addColorStop(1, "rgb(200 196 188 / 0.25)");
+  edge.addColorStop(1, "rgb(190 196 205 / 0.25)");
   c.fillStyle = edge;
   c.fillRect(0, 0, W, H);
 
@@ -235,8 +235,8 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
 
-  // The spotlight, straight down from above with a soft edge, and only a trace of room light.
-  const spot = new THREE.SpotLight("#fff2e2", 22, 20, 0.36, 0.85, 1.4);
+  // The spotlight, cool and straight down from above with a soft edge, and only a trace of room light.
+  const spot = new THREE.SpotLight("#e4edfa", 22, 20, 0.36, 0.85, 1.4);
   spot.position.set(0, 7.5, 0.15);
   spot.target.position.set(0, 0, 0);
   spot.castShadow = true;
@@ -247,7 +247,7 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
   spot.shadow.camera.near = 2;
   spot.shadow.camera.far = 12;
   scene.add(spot, spot.target);
-  const ambient = new THREE.AmbientLight("#ffffff", 0.06);
+  const ambient = new THREE.AmbientLight("#e4edfa", 0.06);
   scene.add(ambient);
 
   // Ground: invisible except for the shadow falling on it. The shadow is
