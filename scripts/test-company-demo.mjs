@@ -68,7 +68,7 @@ test("Corp uses the fictional roster and ticket queue throughout a release", asy
   assert.deepEqual([...steps].sort(), ["build", "going live", "tests"]);
 });
 
-test("snapshot sync rejects linked destinations before writing any asset", t => {
+test("snapshot sync writes a fresh export and rejects linked destinations before replacing it", t => {
   const project = fs.mkdtempSync(join(import.meta.dirname, "sync-test-"));
   t.after(() => fs.rmSync(project, { recursive: true, force: true }));
   function write(path, text = "") {
@@ -81,12 +81,16 @@ test("snapshot sync rejects linked destinations before writing any asset", t => 
     "public/app.css", "public/app-loading.css", "public/company-how.css", "public/company-model-controls.js",
     "public/company-compaction.js", "public/apps/company/icon-192.png"]) write("source/" + file);
   write("public/company-demo/app.js");
+  const sync = () => spawnSync(process.execPath, ["scripts/sync-company-demo.mjs", "source"], { cwd: project, windowsHide: true, encoding: "utf8" });
+  const initial = sync();
+  assert.equal(initial.status, 0, initial.stderr);
+  fs.renameSync(join(project, "public/company-demo/vendor/static"), join(project, "outside"));
   write("public/company-demo/vendor/ds/kaushos.css", "previous");
   write("outside/app.css", "untouched");
   fs.symlinkSync(join(project, "outside"), join(project, "public/company-demo/vendor/static"), "junction");
-  const run = spawnSync(process.execPath, ["scripts/sync-company-demo.mjs", "source"], { cwd: project, windowsHide: true, encoding: "utf8" });
+  const run = sync();
   assert.equal(readFileSync(join(project, "outside/app.css"), "utf8"), "untouched");
   assert.equal(readFileSync(join(project, "public/company-demo/vendor/ds/kaushos.css"), "utf8"), "previous");
-  assert.match(run.stderr, /linked|outside/i);
+  assert.match(run.stderr, /^Error: Linked asset in the demo snapshot\r?$/m);
   assert.notEqual(run.status, 0);
 });

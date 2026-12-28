@@ -243,3 +243,15 @@ test("a non-page bookmark falls back to Chat and malformed links stay in the dem
   assert.ok(blocked);
   assert.deepEqual(errors, []);
 });
+
+test("switching scenes dismisses the phone ticket panel before changing history", async t => {
+  const { frame, button } = await stage(t, { mobile: true });
+  await button("Work").click();
+  await frame.locator("[data-corp-new]:visible").click();
+  const panel = frame.locator("dialog.k-new-panel");
+  await panel.waitFor();
+  await button("Chat").click();
+  await frame.locator("textarea[data-say]").waitFor();
+  await panel.waitFor({ state: "detached", timeout: 2000 });
+  assert.equal(await frame.evaluate(() => window.companyDemoLocation.pathname), "/apps/company/S59");
+});

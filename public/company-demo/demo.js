@@ -198,6 +198,13 @@ document.addEventListener("click", event => {
 let selection;
 function applyPreview() {
   if (!app || !selection) return;
+  // The panel owns a history entry and consumes the popstate that dismisses it.
+  const panel = document.querySelector("dialog.k-panel[open]");
+  if (panel) {
+    panel.addEventListener("close", applyPreview, { once: true });
+    panel.dispatchEvent(new Event("cancel", { cancelable: true }));
+    return;
+  }
   const path = selection;
   selection = null;
   if (path !== currentLocation().pathname) {

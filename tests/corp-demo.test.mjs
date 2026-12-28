@@ -270,13 +270,24 @@ test("every picture and page the show mentions is in the export", async () => {
   for (const id of shown) assert.ok(pages.has(id + ".html"), id);
 });
 
-test("stopping an opening turn frees the seat for later rounds", async () => {
-  const { api, play } = workspace();
-  const { person } = await api("people/S59/chat");
-  const first = (await api("runs")).runs[0].id;
-  await api("threads/" + person.threadId + "/stop", {});
+test("stopping an opening turn frees the seat and releases colleagues waiting on it", async () => {
+  for (const id of ["S59", "S60"]) {
+    const { api, play } = workspace();
+    const { person } = await api("people/" + id + "/chat");
+    const first = (await api("runs")).runs[0].id;
+    await api("threads/" + person.threadId + "/stop", {});
+    play(900);
+    assert.notEqual((await api("runs")).runs[0].id, first, person.name);
+  }
+});
+
+test("cancelling a ticket retires its question before the next round", async () => {
+  const { api, until, play, openAsk } = workspace();
+  const ask = await until("Jules's question", () => openAsk("S61"));
+  await api("work/" + ask.ticket.id + "/cancel", {});
+  assert.equal(await openAsk("S61"), undefined);
   play(900);
-  assert.notEqual((await api("runs")).runs[0].id, first);
+  assert.ok((await api("/api/inbox")).needsYou.every(row => row.id !== ask.ticket.id));
 });
 
 test("a visitor reply just before dispatch leaves the helpers attached to the new turn", async t => {

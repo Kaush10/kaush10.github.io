@@ -37,7 +37,7 @@ async function copy(file) {
   }
   let content = await readFile(origin, "utf8");
   const dependencies = new Set();
-  const relative = value => posix.normalize(posix.join(posix.dirname(file), value));
+  const dependency = value => posix.normalize(posix.join(posix.dirname(file), value));
   if (file.endsWith(".js")) {
     const parsed = ts.createSourceFile(file, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
     const edits = [];
@@ -46,7 +46,7 @@ async function copy(file) {
         const parent = node.parent;
         const imported = (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) && parent.moduleSpecifier === node
           || ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword;
-        if (imported && node.text.startsWith(".")) dependencies.add(relative(node.text));
+        if (imported && node.text.startsWith(".")) dependencies.add(dependency(node.text));
         if (imported && /^\/(?:static|ds)\//.test(node.text)) dependencies.add(node.text.slice(1));
       }
       if (ts.isPropertyAccessExpression(node)) {
@@ -67,7 +67,7 @@ async function copy(file) {
   } else {
     content = content.replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, value] of content.matchAll(/(?:@import\s+(?:url\()?|url\()\s*["']?(\.[\w/.-]+)/g)) {
-      dependencies.add(relative(value));
+      dependencies.add(dependency(value));
     }
   }
 

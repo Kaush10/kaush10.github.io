@@ -88,6 +88,7 @@ export function wake(data, ticket) {
 export function setAside(data, ticket) {
   const act = data.show.acts.find(row => row.ticket === ticket && engaged(row));
   if (!act || act.on === "release") return;
+  if (act.ask) settleAsk(data, act.ask.id);
   Object.assign(act, { state: "ready", on: null, until: null, due: data.now });
   if (act.p.working) finish(data, act.p);
 }
@@ -146,7 +147,7 @@ const plays = {
   await(data, act, slug, text) {
     const other = data.show.acts.find(row => row.slug === slug && row.ticket.stage === "working"), words = other && `${other.p.name.split(" ")[0]}’s release`;
     if (!other) return finish(data, act.p, text);
-    pause(data, act, "colleague", () => !engaged(other) || other.ticket.stage === "shipped", words, text);
+    pause(data, act, "colleague", () => other.p.paused || !engaged(other) || other.ticket.stage === "shipped", words, text);
     act.p.wait = { on: words, wake: "release" };
   },
   plan(data, { p }, ...texts) {
