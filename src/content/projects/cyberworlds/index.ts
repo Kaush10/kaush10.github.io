@@ -13,10 +13,6 @@ export const cyberworlds = {
   role: "Game design & development",
   year: "2026",
   specs: { scope: "Headless simulation, realm data, Three.js rendering, Blender pipeline, and WebAudio score" },
-  links: [
-    { label: "Play Cyberworlds", href: "https://kaushrajesh.com/cyberworlds/" },
-    { label: "Source", href: "https://github.com/Kaush10/cyberworlds" },
-  ],
   hero: { image: title, alt: "The Voyager faces a tilted disc of green glass rising out of the sea at sunrise in The Glass Meridian." },
   frames: [
     { ...copy.frames[0], image: soar, alt: "The Voyager glides above the clouds toward the suspended towers of The Alabaster Zenith." },

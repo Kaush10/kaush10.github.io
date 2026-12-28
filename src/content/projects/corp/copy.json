@@ -1,6 +1,7 @@
 {
   "title": "Corp",
   "summary": "A multi-agent workspace I built to run coding agents, track tickets, and stage verified releases.",
+  "links": [],
   "lead": "Corp is where I run my coding agents. I usually have several going at once, and I kept losing track of who was working, who was stuck and who was waiting on me. So I built one place where they pick up work, hand it to each other and report back.",
   "frames": [
     {

@@ -1,19 +1,21 @@
-import { memo, useCallback, useMemo, useOptimistic, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useOptimistic, useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
+import { validLinks } from "@/content/article-links.mjs";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, Field, Status, Textarea } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock } from "@/lib/site-auth";
 import {
-  analyzeArticle, diffMarked, sameArticle, setArticleField, withArticle,
-  type FieldKey, type MarkedSlices, type TextField,
+  analyzeArticle, diffMarked, sameArticle, setArticleField, withArticle, withLinks,
+  type ArticleAnalysis, type FieldKey, type MarkedSlices, type TextField,
 } from "./article-diff";
 import { standing, writing } from "./format";
-import type { ArticleCopy } from "./github-publish";
+import type { ArticleCopy, FullArticle } from "./github-publish";
+import { LinksEditor } from "./LinksEditor";
 import type { Place } from "./Pages";
 import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
 
-const defaults: Record<string, ArticleCopy> = articles;
+const defaults: Record<string, FullArticle> = articles;
 const articleEntries = Object.entries(defaults);
 
 function MarkedText({ slices }: { slices: MarkedSlices | null }) {
@@ -31,7 +33,7 @@ export const ChangeRow = memo(function ChangeRow({ label, from = "Repo", repo, v
   </li>;
 });
 
-const ChangesPanel = memo(function ChangesPanel({ edited, dirty }: { edited: TextField[]; dirty: boolean }) {
+const ChangesPanel = memo(function ChangesPanel({ edited, dirty }: { edited: ArticleAnalysis["edited"]; dirty: boolean }) {
   const [open, setOpen] = useState(false);
   const mode = dirty ? "Draft" : "Live";
   return <details className="changes" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
@@ -75,28 +77,27 @@ type Props = {
 };
 
 export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Props) {
-  const [drafts, setDrafts] = useState<Record<string, ArticleCopy | undefined>>({});
+  const [drafts, setDrafts] = useState<Record<string, FullArticle | undefined>>({});
   const [saving, setSaving] = useOptimistic(false);
   /** What a reset took off the site, until the next one. */
-  const [removed, setRemoved] = useState<{ slug: string; copy: ArticleCopy }>();
+  const [removed, setRemoved] = useState<{ slug: string; copy: FullArticle }>();
 
   const base = defaults[slug];
   // The site ignores an override that no longer has the article's sections.
-  const liveCopy = useCallback((id: string) => (
-    saved[id]?.frames.length === defaults[id].frames.length ? saved[id] : defaults[id]
-  ), [saved]);
+  const lives = useMemo(() => Object.fromEntries(articleEntries.map(([id, base]) =>
+    [id, saved[id]?.frames.length === base.frames.length ? withLinks(saved[id], base) : base])), [saved]);
   const override = saved[slug];
-  const live = liveCopy(slug);
+  const live = lives[slug];
   const draft = drafts[slug] ?? live;
   const dirty = !!drafts[slug] && !sameArticle(drafts[slug], live);
 
   const unsavedSlugs = useMemo(() => {
     const set = new Set<string>();
     for (const [id, copy] of Object.entries(drafts)) {
-      if (copy && !sameArticle(copy, liveCopy(id))) set.add(id);
+      if (copy && !sameArticle(copy, lives[id])) set.add(id);
     }
     return set;
-  }, [drafts, liveCopy]);
+  }, [drafts, lives]);
 
   useDirty(unsavedSlugs.size > 0, mark);
   if (drafts[slug] && !dirty && !saving) setDrafts({ ...drafts, [slug]: undefined });
@@ -114,7 +115,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
     return place(change, message);
   }
 
-  function keep(copy?: ArticleCopy) {
+  function keep(copy?: FullArticle) {
     setDrafts(current => ({ ...current, [slug]: copy }));
   }
 
@@ -141,7 +142,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
   async function reset() {
     if (override && !await write(null)) return;
     setDrafts(current => current[slug] === drafts[slug] ? { ...current, [slug]: undefined } : current);
-    setRemoved(override && { slug, copy: override });
+    setRemoved(override && { slug, copy: withLinks(override, base) });
   }
 
   const renderField = (item: TextField) => (
@@ -189,12 +190,16 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
       </div>}
       {edited.length > 0 && <ChangesPanel edited={edited} dirty={dirty} />}
       <div className="copies">
-        {parts.map(({ name, texts }) => name ? <fieldset key={name}><legend>{name}</legend>{texts.map(renderField)}</fieldset> : texts.map(renderField))}
+        {parts.map(({ name, texts }) => name ? <fieldset key={name}><legend>{name}</legend>{texts.map(renderField)}</fieldset> : texts.map(item => <Fragment key={item.fieldKey}>
+          {item.fieldKey === "lead" && <LinksEditor links={draft.links} repo={base.links} onChange={links => keep({ ...draft, links })} />}
+          {renderField(item)}
+        </Fragment>))}
       </div>
     </Card>
   </div>
   {dirty && <SaveBar verb="Save article" discard={keep} save={save} saving={saving}
     problem={!known ? "Deploy the Worker before saving this article" : missing ? "Fill every required field"
+      : !validLinks(draft.links) ? "Fix the links"
       : !!long && `Shorten the field to ${long.limit} characters`} />}
   </>;
 }

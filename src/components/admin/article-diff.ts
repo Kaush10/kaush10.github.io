@@ -1,4 +1,4 @@
-import type { ArticleCopy } from "./github-publish";
+import type { ArticleCopy, ArticleLink, FullArticle } from "./github-publish";
 
 type Section = NonNullable<ArticleCopy["closing"]>;
 
@@ -26,7 +26,7 @@ export type ArticleSection = { name?: string; texts: TextField[] };
 export type ArticleAnalysis = {
   sections: ArticleSection[];
   totalFields: number;
-  edited: TextField[];
+  edited: Pick<TextField, "label" | "value" | "repo">[];
   missing: boolean;
   overLimit?: TextField;
 };
@@ -43,10 +43,19 @@ function sameStrings(a: readonly string[], b: readonly string[]): boolean {
   return true;
 }
 
+/** An override saved before links could be edited has the repository's. */
+export const withLinks = (copy: ArticleCopy, base: FullArticle): FullArticle => ({ links: base.links, ...copy });
+
+export const sameLinks = (a: ArticleLink[], b: ArticleLink[]) =>
+  a.length === b.length && a.every(({ label, href }, i) => label === b[i].label && href === b[i].href);
+
+/** One link a line, to read and compare as text. */
+export const linkText = (links: ArticleLink[]) => links.map(({ label, href }) => `${label}: ${href}`).join("\n");
+
 /** Structural equality for article copies with reference short-circuits to avoid JSON serialization. */
-export function sameArticle(a: ArticleCopy, b: ArticleCopy): boolean {
+export function sameArticle(a: FullArticle, b: FullArticle): boolean {
   if (a === b) return true;
-  if (a.title !== b.title || a.summary !== b.summary || a.lead !== b.lead) return false;
+  if (a.title !== b.title || a.summary !== b.summary || a.lead !== b.lead || !sameLinks(a.links, b.links)) return false;
   if (a.frames !== b.frames) {
     if (a.frames.length !== b.frames.length) return false;
     for (let i = 0; i < a.frames.length; i++) {
@@ -72,7 +81,7 @@ export function withArticle(saved: Record<string, ArticleCopy>, slug: string, co
 }
 
 /** Updates a single field immutably while preserving references to untouched frames and arrays. */
-export function setArticleField(copy: ArticleCopy, fieldKey: FieldKey, text: string): ArticleCopy {
+export function setArticleField(copy: FullArticle, fieldKey: FieldKey, text: string): FullArticle {
   if (fieldKey === "title" || fieldKey === "summary" || fieldKey === "lead") {
     return copy[fieldKey] === text ? copy : { ...copy, [fieldKey]: text };
   }
@@ -113,8 +122,8 @@ export function setArticleField(copy: ArticleCopy, fieldKey: FieldKey, text: str
 }
 
 /** Single-pass section descriptor builder and validation/diff summary for an article. */
-export function analyzeArticle(draft: ArticleCopy, base: ArticleCopy): ArticleAnalysis {
-  const edited: TextField[] = [];
+export function analyzeArticle(draft: FullArticle, base: FullArticle): ArticleAnalysis {
+  const edited: ArticleAnalysis["edited"] = [];
   let totalFields = 0;
   let missing = false;
   let overLimit: TextField | undefined;
@@ -160,15 +169,12 @@ export function analyzeArticle(draft: ArticleCopy, base: ArticleCopy): ArticleAn
     return { name, texts };
   };
 
-  const sections: ArticleSection[] = [
-    {
-      texts: [
-        track({ label: "Headline", value: draft.title, repo: base.title, limit: 200, fieldKey: "title" }),
-        track({ label: "Summary", value: draft.summary, repo: base.summary, limit: 1500, fieldKey: "summary" }),
-        track({ label: "Lead", value: draft.lead, repo: base.lead, limit: 5000, prose: true, fieldKey: "lead" }),
-      ],
-    },
-  ];
+  const title = track({ label: "Headline", value: draft.title, repo: base.title, limit: 200, fieldKey: "title" });
+  const summary = track({ label: "Summary", value: draft.summary, repo: base.summary, limit: 1500, fieldKey: "summary" });
+  totalFields++;
+  if (!sameLinks(draft.links, base.links)) edited.push({ label: "Links", value: linkText(draft.links), repo: linkText(base.links) });
+  const lead = track({ label: "Lead", value: draft.lead, repo: base.lead, limit: 5000, prose: true, fieldKey: "lead" });
+  const sections: ArticleSection[] = [{ texts: [title, summary, lead] }];
 
   for (let i = 0; i < draft.frames.length; i++) {
     const name = "Section " + (i + 1);

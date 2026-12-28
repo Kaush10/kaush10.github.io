@@ -15,7 +15,6 @@ export const seoulwalk = {
   specs: {
     scope: "Expo SDK 54, React Native, Leaflet, Zustand, and a six-person formative study at Yonsei University (backend by Hwi Joo Park: FastAPI, ChromaDB, Tavily, Naver)",
   },
-  links: [],
   hero: {
     image: walk,
     narrow: walkNarrow,

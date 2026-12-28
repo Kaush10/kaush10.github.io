@@ -1,6 +1,9 @@
 {
   "title": "Wirt Dash",
   "summary": "A high-speed rooftop platformer I built for the browser around momentum, chaining bursts, and Gold Line time trials.",
+  "links": [
+    { "label": "Play Wirt Dash", "href": "/wirt-dash/" }
+  ],
   "lead": "Wirt Dash is built around keeping speed once you earn it. Every track rewards clean lines across rooftops, rails, and drops where one well-timed jump turns a normal run into a full sprint.",
   "frames": [
     {

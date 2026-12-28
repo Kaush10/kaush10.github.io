@@ -1,6 +1,10 @@
 {
   "title": "Cyberworlds",
   "summary": "A quiet 3D journey for the browser, where you pilot a solar-foil skiff through drowned observatories and wake what their builders left running.",
+  "links": [
+    { "label": "Play Cyberworlds", "href": "https://kaushrajesh.com/cyberworlds/" },
+    { "label": "Source", "href": "https://github.com/Kaush10/cyberworlds" }
+  ],
   "lead": "Cyberworlds opens on a small skiff in still water, facing an arch over 200 meters tall. You can play all seven worlds in a browser tab, from The Glass Meridian to the sanctuary beneath the sea in The Quiet Continuum. A final flyover closes the journey.",
   "frames": [
     {

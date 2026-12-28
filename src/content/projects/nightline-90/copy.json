@@ -1,6 +1,10 @@
 {
   "title": "NIGHTLINE 90",
   "summary": "A night drive through Chicago in the rain. The closer you pass other cars, the more points you earn.",
+  "links": [
+    { "label": "Play NIGHTLINE 90", "href": "https://kaushrajesh.com/nightline-90/" },
+    { "label": "Source", "href": "https://github.com/Kaush10/nightline-90" }
+  ],
   "lead": "Nightline 90 is a driving game about weaving through traffic in the rain, late at night, on a made-up version of Chicago's expressways. It runs in your browser. The closer you pass other cars, the more you score, so the safe way to drive is also the boring one.",
   "frames": [
     {

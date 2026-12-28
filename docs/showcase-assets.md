@@ -149,7 +149,7 @@ In `src/content/projects/index.ts`, add `import fieldNotes from "./field-notes";
 and `"field-notes": fieldNotes,` in `projects` at the intended display position.
 
 - Follow `src/content/projects/vinskal/index.ts` and its sibling `copy.json`.
-  Keep `title`, `summary`, `lead` and frame prose in the JSON. Register that copy in
+  Keep `title`, `summary`, `links`, `lead` and frame prose in the JSON. Register that copy in
   `src/content/article-copy.mjs` for the article editor when publishing.
 - Supply `role`, `year`, `specs.scope`, `stageTone` and `category`.
   Choose Products, Apps & Tools, Web & Client or Experiments.

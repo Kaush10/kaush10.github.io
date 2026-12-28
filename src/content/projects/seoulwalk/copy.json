@@ -1,6 +1,7 @@
 {
   "title": "SeoulWalk",
   "summary": "A map-first mobile tour guide for Gyeongbokgung Palace that keeps uncertainty visible and hands off directions to Naver Map.",
+  "links": [],
   "lead": "Google Maps lacks normal walking directions in Korea, and Naver Map breaks on English searches and romanized place names. In spring 2026 at Yonsei University, Hwi Joo Park built the FastAPI backend, ChromaDB retrieval, and routing pipeline for SeoulWalk. I designed the UI, built the Expo React Native app, and ran the study.",
   "frames": [
     {

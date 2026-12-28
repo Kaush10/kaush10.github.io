@@ -1,6 +1,10 @@
 {
   "title": "Fuh You Dev Tycoon",
   "summary": "Four kids in the front of the 22 Illini yell at Dev until he looks up from his phone. That is the game.",
+  "links": [
+    { "label": "Play Fuh You Dev Tycoon", "href": "https://kaushrajesh.com/fuhdev/" },
+    { "label": "Source", "href": "https://github.com/Kaush10/fuhdev" }
+  ],
   "lead": "Dev is in college. He told four kids on the bus to go back to middle school. You are the four kids. There is one button, it says Fuh You Dev!, and there are ten bus lines to press it on.",
   "frames": [
     {

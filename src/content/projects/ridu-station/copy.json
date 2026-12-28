@@ -1,6 +1,10 @@
 {
   "title": "Ridu Station",
   "summary": "A native iPhone and Apple Watch tracker for Zenless Zone Zero built in SwiftUI.",
+  "links": [
+    { "label": "Visit Ridu Station", "href": "https://kaushrajesh.com/ridu-station/" },
+    { "label": "Source", "href": "https://github.com/Kaush10/ridu-station" }
+  ],
   "lead": "Ridu Station is a free iPhone and Apple Watch app for people who play Zenless Zone Zero. The game gives you Battery Charge that refills through the day, and I kept opening the whole thing just to see if mine was full. Now I can check that, my characters and their gear in a few seconds.",
   "frames": [
     {

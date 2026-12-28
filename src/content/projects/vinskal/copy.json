@@ -1,6 +1,10 @@
 {
   "title": "Vinskal",
   "summary": "I'm the founding product designer and frontend architect at Vinskal, turning a messy job search into one Package per role.",
+  "links": [
+    { "label": "Try the demo", "href": "https://vinskal.com/#/demo" },
+    { "label": "vinskal.com", "href": "https://vinskal.com" }
+  ],
   "lead": "Vinskal is a workspace for people looking for a job. It finds roles that fit what you've done, drafts a resume and cover letter for each one, and helps you get the application out the door. I was running my own job hunt from a spreadsheet, with one column that just said \"ghosted?\", and I wanted the spreadsheet to start doing some of the work.",
   "frames": [
     {

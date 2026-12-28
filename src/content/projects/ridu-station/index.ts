@@ -12,10 +12,6 @@ export const riduStation = {
   role: "Design & iOS engineering",
   year: "2026",
   specs: { scope: "SwiftUI, WidgetKit, Live Activities, Keychain sync, and watchOS" },
-  links: [
-    { label: "Visit Ridu Station", href: "https://kaushrajesh.com/ridu-station/" },
-    { label: "Source", href: "https://github.com/Kaush10/ridu-station" },
-  ],
   hero: { image: screenTopDrawer, alt: "Ridu Station's Today screen with the Top Drawer open." },
   frames: [
     { ...copy.frames[0], image: screenYixuanDiscs, alt: "Yixuan's Drive Discs and their grades in Ridu Station." },

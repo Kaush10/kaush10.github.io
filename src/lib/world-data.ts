@@ -1,4 +1,5 @@
 import seed from "@/content/games.json";
+import { validLinks } from "@/content/article-links.mjs";
 import type { Project } from "@/content/projects";
 import type { ArticleCopy } from "@/components/admin/github-publish";
 
@@ -35,6 +36,7 @@ export function mergeArticleCopy(project: Project, copy?: ArticleCopy): Project 
   const { title, summary, lead, closing } = copy;
   return {
     ...project, title, summary, lead, closing,
+    links: copy.links ?? project.links,
     frames: project.frames.map((frame, i) => {
       const { caption, heading, paragraphs } = copy.frames[i];
       return { ...frame, caption, heading, paragraphs };
@@ -62,6 +64,7 @@ export function parseWorldContent(data: WorldContent) {
       && media(game.coverUrl) && media(game.audioSrc))
     || !data.articles || typeof data.articles !== "object" || Array.isArray(data.articles)
     || !Object.values(data.articles).every(copy => copy && strings([copy.title, copy.summary, copy.lead])
+      && (copy.links === undefined || validLinks(copy.links))
       && Array.isArray(copy.frames) && copy.frames.every(frame => section(frame) && typeof frame.caption === "string")
       && (copy.closing === undefined || section(copy.closing)))) {
     throw new Error("World content unavailable.");

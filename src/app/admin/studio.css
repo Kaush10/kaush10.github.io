@@ -244,6 +244,18 @@ main .tally li { display: flex; gap: 7px; border: 0; }
 .copies { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 22px 20px 26px; }
 .copies fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; padding-top: 22px; border: 0; border-top: 1px solid var(--c-line); }
 .copies legend { float: left; width: 100%; padding: 0; color: var(--c-text); font-weight: 500; }
+.links { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 7px; }
+.links > * { justify-self: stretch; }
+.links > button { justify-self: start; }
+.links > p { display: flex; align-items: center; gap: 8px; color: var(--c-soft); font-size: 13px; }
+.links ul { border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-raised); }
+.links li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; align-items: end; gap: 7px 12px; padding: 10px 6px 12px 12px; }
+.links li:first-child { border-top: 0; }
+.links li > small { grid-column: 1 / -1; color: var(--c-red); font-size: 12px; }
+.links input[aria-invalid] { border-color: var(--c-red); }
+.links .default { margin-top: 0; }
+.links .default p { white-space: pre-line; }
+.links .default p > span { display: block; }
 .meter { margin-left: auto; color: var(--c-faint); font: 400 12px/1.5 var(--c-mono); letter-spacing: 0; white-space: nowrap; }
 .meter[data-tone="amber"] { color: var(--c-amber); }
 .meter[data-tone="red"] { color: var(--c-red); }
@@ -467,6 +479,8 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
   .passkey .tools { justify-content: flex-start; margin-left: -14px; }
   .bar { flex-wrap: wrap; }
   .mode { flex-wrap: wrap; }
+  .links li { grid-template-columns: minmax(0, 1fr); padding: 10px 12px 4px; }
+  .links li > small { grid-row: 3; }
   .changes li { grid-template-columns: minmax(0, 1fr); }
   .bar > :first-child { white-space: normal; }
   .ranks, .details { grid-template-columns: minmax(0, 1fr); }

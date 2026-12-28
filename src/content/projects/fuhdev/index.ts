@@ -12,10 +12,6 @@ export const fuhdev = {
   role: "Game design & development",
   year: "2026",
   specs: { scope: "Three.js, pixel shaders, an idle economy, a fighting game, 74 sound clips, and one bus" },
-  links: [
-    { label: "Play Fuh You Dev Tycoon", href: "https://kaushrajesh.com/fuhdev/" },
-    { label: "Source", href: "https://github.com/Kaush10/fuhdev" },
-  ],
   hero: { image: title, alt: "The title screen. Dev stands in the aisle of a pixelated bus with six friends behind him, under a sign that says Hop On The Bus." },
   frames: [
     { ...copy.frames[0], image: shout, alt: "Dev leans into the camera and shouts Yo! Go back to middle school! while the six friends behind him cry laughing." },

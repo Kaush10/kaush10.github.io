@@ -1,5 +1,6 @@
 import games from "../../../src/content/games.json" with { type: "json" };
 import { articles } from "../../../src/content/article-copy.mjs";
+import { validLinks } from "../../../src/content/article-links.mjs";
 import { routeDefaults } from "../../../src/content/locks.mjs";
 import { error, readBytes, uploads } from "./media.mjs";
 
@@ -129,6 +130,8 @@ export function valid(key, value) {
   const base = slugs.includes(slug) && articles[slug];
   return base && (value === null || (only(value, Object.keys(base))
     && text(value.title, 200) && text(value.summary, 1500) && text(value.lead, 5000)
+    // Articles saved before links could be edited have none, and keep the repository's.
+    && (value.links === undefined || validLinks(value.links))
     && Array.isArray(value.frames) && value.frames.length === base.frames.length
     && value.frames.every((frame, i) => section(frame, base.frames[i]))
     && (!base.closing || section(value.closing, base.closing))));

@@ -37,9 +37,9 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
     </p>
   );
   const outside = links.length > 0 && (
-    <div className="flex flex-wrap gap-x-7 gap-y-2 text-[15px]">
-      {links.map(({ href, label }) => (
-        <a key={href} href={href} target="_blank" rel="noreferrer" className="border-b border-ink/40 pb-1 hover:border-ink">
+    <div className="article-links flex flex-wrap gap-x-7 gap-y-2 text-[15px]">
+      {links.map(({ href, label }, i) => (
+        <a key={i} href={href} {...(href.startsWith("/") ? {} : { target: "_blank", rel: "noreferrer" })} className="border-b border-ink/40 pb-1 hover:border-ink">
           {label} <span aria-hidden>↗</span>
         </a>
       ))}
