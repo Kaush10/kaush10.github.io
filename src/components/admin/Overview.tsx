@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, CopyButton, Count, Search, Status, type Tone } from "@/components/console/ui";
@@ -62,7 +62,7 @@ export function Overview({ session: { content, devices, locks }, routes, actions
       </ul>
       {!found.length && <p className="empty">No page matches “{query}”.</p>}
     </Card>
-    <Games />
+    <Services />
     <Card title="Publish" note="Rebuilds the site from main on GitHub Pages. Text, games and locks saved here are already live without it."
       aside={<Button action={publish}>Trigger Site Publish</Button>}>
       <div className="foot">
@@ -76,23 +76,27 @@ export function Overview({ session: { content, devices, locks }, routes, actions
 }
 
 const site = "https://kaushrajesh.com";
-const games = [
+/** The Spotify Worker. It tells what is playing at its root and the rack's playlists at `/playlists`, and answers only GET. */
+export const spotify = process.env.NEXT_PUBLIC_SPOTIFY_API_URL?.replace(/\/+$/, "");
+type Service = { title: string; note?: string; url: string; method?: "GET" | "HEAD"; opaque?: boolean };
+const services: Service[] = [
   { title: "kslop", note: "Storefront", url: site + "/kslop/" },
   // It turns away sites it doesn't serve, this one too, so all that can be told from here is that it answered.
-  { title: "kslop API", note: "Accounts and saves", url: "https://kslop-api.kaushrajesh.com/auth/session", opaque: true },
+  { title: "kslop API", note: "Accounts and saves", url: "https://kslop-api.kaushrajesh.com/auth/session", method: "GET", opaque: true },
   { title: "NIGHTLINE 90", url: site + "/nightline-90/" },
   { title: "Wirt Dash", url: site + "/wirt-dash/" },
   { title: "Fuh You Dev Tycoon", url: site + "/fuhdev/" },
   { title: "Cyberworlds", url: site + "/cyberworlds/" },
+  ...spotify ? [{ title: "Spotify Worker", note: "Now playing and CD Rack", url: spotify, method: "GET" } as const] : [],
 ];
-type Answer = { tone: Tone; text: string };
+export type Answer = { tone: Tone; text: string };
 
-async function reach({ url, opaque }: typeof games[number]): Promise<Answer> {
+export async function reach({ url, method = "HEAD", opaque }: Pick<Service, "url" | "method" | "opaque">, signal: AbortSignal): Promise<Answer> {
   const start = performance.now();
   try {
     const response = await fetch(url, {
-      method: opaque ? "GET" : "HEAD", mode: opaque ? "no-cors" : "cors",
-      credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(8000),
+      method, mode: opaque ? "no-cors" : "cors",
+      credentials: "omit", cache: "no-store", signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     });
     if (!opaque && !response.ok) return { tone: "red", text: String(response.status) };
     return { tone: "green", text: Math.round(performance.now() - start) + " ms" };
@@ -101,19 +105,28 @@ async function reach({ url, opaque }: typeof games[number]): Promise<Answer> {
   }
 }
 
-/** The games stand on their own, outside this site's locks. */
-function Games() {
+/** These stand on their own, outside this site's locks. */
+function Services() {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
-  const checkAll = () => Promise.all(games.map(async game => {
-    const answer = await reach(game);
-    setAnswers(current => ({ ...current, [game.url]: answer }));
-  }));
+  const round = useRef<AbortController>(null);
+  /** Only the latest round may answer. */
+  function checkAll() {
+    round.current?.abort();
+    const { signal } = round.current = new AbortController();
+    return Promise.all(services.map(async service => {
+      const answer = await reach(service, signal);
+      if (!signal.aborted) setAnswers(current => ({ ...current, [service.url]: answer }));
+    }));
+  }
   const first = useEffectEvent(checkAll);
-  useEffect(() => { void first(); }, []);
-  return <Card title="Web Games & kslop" note="The playable games. They stay open whatever their project pages are set to."
+  useEffect(() => {
+    void first();
+    return () => round.current?.abort();
+  }, []);
+  return <Card title="Live services" note="The playable games, kslop and Spotify, checked from this browser. Locks and visibility don’t change them."
     aside={<Button action={checkAll}>Check again</Button>}>
-    <ul className="games-up">{games.map(({ title, note, url }) => <li key={url}>
-      <a href={url} target="_blank" rel="noreferrer">
+    <ul className="games-up">{services.map(({ title, note, url }) => <li key={url} style={url === spotify ? { gridColumn: "1 / -1" } : undefined}>
+      <a href={url} target="_blank" rel="noreferrer" style={{ outlineOffset: -2 }}>
         <span><strong>{title}</strong><small>{note ?? new URL(url).pathname}</small></span>
         <Status tone={answers[url]?.tone ?? "off"}>{answers[url]?.text ?? "Checking"}</Status><Icon name="out" />
       </a>

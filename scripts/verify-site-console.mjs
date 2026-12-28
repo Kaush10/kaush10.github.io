@@ -7,9 +7,9 @@ import { launchChrome, launchWebKit } from "./launch-chrome.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens`, `entrance`, `visibility`, `order`, `unwritten`, `links` or `regressions` runs only that part. */
+/** `screens`, `entrance`, `visibility`, `order`, `unwritten`, `links`, `services` or `regressions` runs only that part. */
 const part = process.argv[3];
-if (part && !["screens", "entrance", "visibility", "order", "unwritten", "links", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
+if (part && !["screens", "entrance", "visibility", "order", "unwritten", "links", "services", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -916,6 +916,85 @@ async function regressions() {
   }
 }
 
+/** The Console while Spotify is up and while it fails, and the way from a page's row to its article and back. */
+async function services(screen) {
+  const env = localWorker();
+  const { page, button, shoot, go, signIn, close } = await open(env, screen);
+  const told = text => page.locator(".toast").getByText(text, { exact: true }).waitFor();
+  // A toast would stand in front of what is shot.
+  const quiet = async () => {
+    await page.locator(".toast").getByRole("button", { name: "Dismiss" }).click();
+    await page.locator(".toast > div").waitFor({ state: "detached" });
+  };
+  await signIn();
+  const rows = page.locator(".games-up > li");
+  const spotify = rows.filter({ hasText: "Spotify Worker" });
+  const checked = () => page.waitForFunction(() => ![...document.querySelectorAll(".games-up > li")].some(row => row.textContent.includes("Checking")));
+  await checked();
+  await spotify.getByText(/^\d+ ms$/).waitFor();
+  await spotify.evaluate(row => row.closest("section").scrollIntoView({ block: "center" }));
+  await shoot("services-healthy");
+
+  await go("CD Rack");
+  await button("Pin").first().click();
+  await button("Visible").last().click();
+  await button("Move Sunday drive up").click();
+  await page.keyboard.press("Control+s");
+  await told("Saved. Live within a minute.");
+  await go("Articles");
+  await page.evaluate(() => { location.hash = "articles/kslop"; });
+  await page.locator("#article").getByRole("heading", { level: 2, name: "kslop" }).waitFor();
+  await page.getByLabel("Summary", { exact: true }).fill("A small storefront for games made in a weekend.");
+  await page.keyboard.press("Control+s");
+  await page.locator(".articles .savebar").waitFor({ state: "detached" });
+  await quiet();
+
+  const failing = route => route.fulfill({ status: 502, headers: { "Access-Control-Allow-Origin": origin }, json: { error: "Playlists unavailable" } });
+  await page.route("https://api.site.test:8792/**", failing);
+  await go("Overview");
+  await page.reload();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  await checked();
+  await spotify.getByText("502", { exact: true }).waitFor();
+  await spotify.evaluate(row => row.closest("section").scrollIntoView({ block: "center" }));
+  await shoot("services-502");
+  await go("CD Rack");
+  const banner = page.locator(".rack .banner");
+  await banner.getByText("502 · Playlists unavailable", { exact: true }).waitFor();
+  assert.deepEqual(await page.locator(".playlist strong").allInnerTexts(), ["list0", "list2", "list1"]);
+  await shoot("rack-502");
+  await button("Pin").last().click();
+  await shoot("rack-502-draft");
+  await page.unroute("https://api.site.test:8792/**", failing);
+  await button("Retry").click();
+  await told("Playlists loaded from Spotify.");
+  await banner.waitFor({ state: "detached" });
+  assert.deepEqual(await page.locator(".playlist strong").allInnerTexts(), ["Night shift", "Sunday drive", "After hours"]);
+  assert.equal(await button("Pinned").count(), 2);
+  await quiet();
+  await shoot("rack-recovered");
+
+  await go("Pages");
+  const row = page.locator('[id="pages/kslop"]');
+  await row.getByText("Edited", { exact: true }).waitFor();
+  await row.scrollIntoViewIfNeeded();
+  await row.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await shoot("pages-edited");
+  await row.getByRole("link", { name: "Edit kslop article" }).click();
+  await page.getByRole("heading", { level: 1, name: "Articles", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => location.hash), "#articles/kslop");
+  await shoot("pages-to-article");
+  // Next keeps its own state in the history, and a draft wouldn't outlive the page load it can ask for.
+  await page.evaluate(() => { window.stayed = true; });
+  await page.goBack();
+  await page.waitForFunction(() => document.activeElement.id === "pages/kslop");
+  await shoot("pages-back");
+  await page.goForward();
+  await page.getByRole("heading", { level: 1, name: "Articles", exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.stayed), true);
+  await close();
+}
+
 const each = check => Promise.all(Object.keys(screens).map(check));
 try {
   // Run one group at a time so screenshot work cannot stall a held request past its deadline.
@@ -942,6 +1021,14 @@ try {
   if (!part || part === "links") {
     await Promise.all(["chromium", "webkit"].map(links));
     console.log("In Chromium and WebKit, links added, edited, moved, removed and reverted in the Console showed on the article, unsafe ones couldn't be saved, and an older override kept the repository's.");
+  }
+  if (!part || part === "services") {
+    await Promise.all(["desktop", "iphone"].map(services));
+    // Each screen asks for what is playing once, and for the playlists and then their status.
+    const refused = errors.splice(0);
+    assert.equal(refused.length, 6, refused.join("\n"));
+    assert.ok(refused.every(text => /status of 502/.test(text)), refused.join("\n"));
+    console.log("With Spotify answering 502, Overview said so and the CD rack stayed editable by ID until a retry. A page's row opened its article, and Back returned to the row.");
   }
   if (!part || part === "entrance") {
     await each(entrance);

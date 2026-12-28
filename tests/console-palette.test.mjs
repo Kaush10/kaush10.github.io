@@ -275,6 +275,8 @@ test("a jump to a page starts the next search in the visible All filter", async 
   await page.waitForFunction(() => document.activeElement.id === "pages/corp");
   await page.getByLabel("Find a page").fill("about");
   await page.waitForURL("**/#pages");
+  // The address changes a moment before the page hears of it.
+  await page.locator('[id="pages/corp"]').waitFor({ state: "detached" });
   assert.deepEqual(await page.locator(".route").evaluateAll(rows => rows.map(row => row.id)), ["pages/about"]);
 });
 
@@ -1583,6 +1585,207 @@ for (const engine of ["chromium", "webkit"]) {
 
 const cors = { "Access-Control-Allow-Origin": admin, "Access-Control-Allow-Credentials": "true" };
 
+const music = "https://api.site.test:8792";
+/** Takes the Spotify Worker over. `answer` is a status, "down" or "up", and can change between requests. */
+async function spotify(page, answer) {
+  const state = { answer, asked: [] };
+  await page.route(music + "/**", route => {
+    const request = route.request();
+    state.asked.push(request.method() + " " + new URL(request.url()).pathname);
+    if (state.answer === "up") return route.fallback();
+    if (state.answer === "down") return route.abort();
+    return route.fulfill({ status: state.answer, headers: { "Access-Control-Allow-Origin": admin }, json: { error: "Playlists unavailable" } });
+  });
+  return state;
+}
+const wide = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+for (const engine of ["chromium", "webkit"]) {
+  for (const [label, options] of [["desktop", undefined], ["phone", phone]]) {
+    test(`Live services tells a healthy Spotify Worker from one that fails or doesn't answer (${engine}, ${label})`, async t => {
+      const { page } = await signedIn(t, options, { engine });
+      const row = page.locator(".games-up > li").filter({ hasText: "Spotify Worker" });
+      const check = page.getByRole("button", { name: "Check again" });
+      await row.getByText(/^\d+ ms$/).waitFor();
+      const feed = await spotify(page, 502);
+      await check.click();
+      await row.getByText("502", { exact: true }).waitFor();
+      assert.equal(await row.locator("[data-tone]").getAttribute("data-tone"), "red");
+      // The Worker refuses HEAD, and tells what is playing at its root alone.
+      assert.deepEqual(feed.asked, ["GET /"]);
+      assert.equal(await wide(page), 0);
+      feed.answer = "down";
+      await check.click();
+      await row.getByText("No answer", { exact: true }).waitFor();
+      feed.answer = "up";
+      await check.click();
+      await row.getByText(/^\d+ ms$/).waitFor();
+      assert.equal(await page.locator(".games-up > li").filter({ hasText: /\d+ ms/ }).count(), 7);
+    });
+
+    test(`the CD rack stays editable by ID while Spotify fails, and gets its names back (${engine}, ${label})`, async t => {
+      const { page, env } = await signedIn(t, options, { engine });
+      // Spotify no longer lists this one, and it is as long as an ID can be.
+      const gone = "g".repeat(64);
+      const saved = { pinned: ["list1"], hidden: [gone], order: ["list2", gone] };
+      await elsewhere(page, "/admin/playlists", saved);
+      const kept = async () => (await env.SITE_CONTENT.get("playlists", { type: "json" })).value;
+      const feed = await spotify(page, 502);
+      await page.reload();
+      await title(page, "Overview").waitFor();
+      await show(page, "rack");
+      const banner = page.locator(".rack .banner");
+      await banner.getByText("502 · Playlists unavailable", { exact: true }).waitFor();
+      const names = () => page.locator(".playlist strong").allInnerTexts();
+      assert.deepEqual(await names(), ["list2", gone, "list1"]);
+      assert.equal(await page.locator(".playlist").nth(1).getAttribute("data-hidden"), "true");
+      assert.equal(await page.getByRole("link", { name: gone }).getAttribute("href"), "https://open.spotify.com/playlist/" + gone);
+      assert.equal(await wide(page), 0);
+      if (options && engine === "chromium") assert.deepEqual(await small(page), []);
+
+      // An edit saves with every ID that was there.
+      await page.getByRole("button", { name: "Move list1 up" }).click();
+      await page.getByRole("button", { name: "Save rack" }).click();
+      await said(page, "Saved. Live within a minute.");
+      assert.deepEqual(await kept(), { pinned: ["list1"], hidden: [gone], order: ["list2", "list1", gone] });
+
+      // A retry that fails says so. A draft outlives it, and the names that come back.
+      await page.getByRole("button", { name: "Pin", exact: true }).first().click();
+      const retry = banner.getByRole("button", { name: "Retry" });
+      const line = banner.getByRole("status");
+      feed.answer = "down";
+      await retry.press("Enter");
+      await line.getByText("No answer", { exact: true }).waitFor();
+      assert.equal(await focused(page), "Retry");
+      // One that is still out holds up nothing else. Failing the same way again is told again.
+      const slow = Promise.withResolvers();
+      await page.route(music + "/**", async route => { await slow.promise; await route.fallback(); }, { times: 1 });
+      await retry.press("Enter");
+      await line.getByText("Checking", { exact: true }).waitFor();
+      await page.keyboard.press("Control+s");
+      await page.locator(".rack .savebar").waitFor({ state: "detached" });
+      assert.deepEqual((await kept()).pinned, ["list2", "list1"]);
+      await page.getByRole("button", { name: "Move list1 up" }).click();
+      assert.ok(await page.getByRole("button", { name: "Save rack" }).isEnabled());
+      slow.resolve();
+      await line.getByText("No answer", { exact: true }).waitFor();
+      feed.answer = "up";
+      await retry.press("Enter");
+      await said(page, "Playlists loaded from Spotify.");
+      await banner.waitFor({ state: "detached" });
+      assert.equal(await focused(page), "CD Rack");
+      assert.deepEqual(await names(), ["After hours", "Sunday drive", "Night shift"]);
+      assert.equal(await page.getByRole("button", { name: "Pinned", exact: true }).count(), 2);
+      assert.ok(await page.locator(".rack .savebar").isVisible());
+    });
+
+    test(`a project's row opens its article, Back returns to the row, and a live override shows (${engine}, ${label})`, async t => {
+      const { page, palette, selected } = await signedIn(t, options, { engine });
+      await elsewhere(page, "/admin/articles/kslop", { ...articles.kslop, summary: "Saved on the site" });
+      await command(page, "refresh");
+      await said(page, "Console data refreshed.");
+      await show(page, "pages");
+      const row = page.locator('[id="pages/kslop"]');
+      await row.getByText("Edited", { exact: true }).waitFor();
+      assert.equal(await page.locator(".route").getByText("Edited", { exact: true }).count(), 1);
+      assert.equal(await wide(page), 0);
+
+      const jump = row.getByRole("link", { name: "Edit kslop article" });
+      const box = await jump.boundingBox();
+      assert.ok(Math.min(box.width, box.height) >= (options ? 44 : 36), JSON.stringify(box));
+      await jump.press("Enter");
+      await title(page, "Articles").waitFor();
+      await page.locator("#article").getByRole("heading", { level: 2, name: "kslop" }).waitFor();
+      assert.equal(await page.evaluate(() => location.hash), "#articles/kslop");
+      await page.goBack();
+      await title(page, "Pages").waitFor();
+      await page.waitForFunction(() => document.activeElement.id === "pages/kslop");
+      const { top, bottom } = await row.evaluate(el => el.getBoundingClientRect());
+      assert.ok(top >= 0 && bottom <= (options ?? { viewport: { height: 900 } }).viewport.height, `row at ${top} to ${bottom}`);
+      await page.goForward();
+      await title(page, "Articles").waitFor();
+
+      // A list that was narrowed stays so on the way back, unless it would leave out the page a link points at.
+      await show(page, "pages");
+      const work = page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^Work/ });
+      await work.click();
+      await jump.click();
+      await title(page, "Articles").waitFor();
+      await page.goBack();
+      await page.waitForFunction(() => document.activeElement.id === "pages/kslop");
+      assert.equal(await work.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator(".route").count(), 12);
+      await page.evaluate(() => { location.hash = "pages/about"; });
+      await page.waitForFunction(() => document.activeElement.id === "pages/about");
+      assert.equal(await page.locator(".route").count(), 16);
+      await show(page, "pages");
+
+      // Opening it in a new tab leaves this one alone.
+      if (!options) {
+        const tab = page.context().waitForEvent("page");
+        await jump.click({ modifiers: ["ControlOrMeta"] });
+        await (await tab).close();
+        assert.equal(await page.evaluate(() => location.hash), "#pages");
+      }
+
+      await page.keyboard.press("Control+k");
+      await page.keyboard.type("edited");
+      assert.match(await selected.textContent(), /^Edit kslop articleEdited/);
+      await page.keyboard.press("Enter");
+      await palette.waitFor({ state: "detached" });
+      await title(page, "Articles").waitFor();
+      assert.equal(await page.evaluate(() => location.hash), "#articles/kslop");
+    });
+  }
+
+  test(`a slow check can't overwrite a newer one, and leaving stops it (${engine})`, async t => {
+    const { page, env } = await open(t, undefined, { engine });
+    const held = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    let asked = 0;
+    // WebKit doesn't report a stopped request, so its signal is asked instead.
+    await page.evaluate(url => {
+      const { fetch } = window;
+      window.checks = [];
+      window.fetch = (to, options) => {
+        if (to === url) window.checks.push(options.signal);
+        return fetch(to, options);
+      };
+    }, music);
+    const stopped = () => page.evaluate(() => window.checks.map(signal => signal.aborted));
+    await page.route(music + "/", async route => {
+      if (++asked === 2) {
+        await second.promise;
+        return route.fallback();
+      }
+      await held.promise;
+      // Its page has stopped listening by now.
+      await route.fulfill({ status: 502, headers: { "Access-Control-Allow-Origin": admin }, body: "" }).catch(() => {});
+    });
+    await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const row = page.locator(".games-up > li").filter({ hasText: "Spotify Worker" });
+    await row.getByText("Checking").waitFor();
+    await page.getByRole("button", { name: "Check again" }).click();
+    await page.waitForFunction(() => window.checks.length === 2);
+    assert.deepEqual(await stopped(), [true, false]);
+    // One that was stopped has nothing to say.
+    assert.match(await row.innerText(), /Checking/);
+    second.resolve();
+    await row.getByText(/^\d+ ms$/).waitFor();
+    // The third one is still out when the session ends.
+    const third = page.waitForRequest(music + "/");
+    await page.getByRole("button", { name: "Check again" }).click();
+    await third;
+    assert.match(await row.innerText(), /\d+ ms/);
+    assert.deepEqual(await stopped(), [true, true, false]);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.getByLabel("Admin passphrase").waitFor();
+    assert.deepEqual(await stopped(), [true, true, true]);
+    held.resolve();
+  });
+}
+
 test("a malformed save receipt keeps the article draft", async t => {
   const { page } = await signedIn(t);
   await page.route(api + "/admin/articles/corp", route => route.request().method() === "PUT"
@@ -1675,6 +1878,26 @@ async function reauthenticate(page, env) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.locator(".console:visible").waitFor();
 }
+
+test("signing back in while Spotify is down keeps the names it had and every saved ID", async t => {
+  const { page, env } = await signedIn(t);
+  await elsewhere(page, "/admin/playlists", { pinned: [], hidden: ["gone1"], order: ["list0", "gone1", "list1", "list2"] });
+  await show(page, "rack");
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.equal(await page.locator(".playlist").count(), 3);
+  await spotify(page, 502);
+  await page.route(api + "/admin/passkeys", route => route.fulfill({ headers: cors, status: 401, json: {} }), { times: 1 });
+  await command(page, "refresh");
+  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.locator(".rack .banner").waitFor();
+  assert.deepEqual(await page.locator(".playlist strong").allInnerTexts(), ["Night shift", "gone1", "After hours", "Sunday drive"]);
+  await page.getByRole("button", { name: "Pin", exact: true }).first().click();
+  await page.keyboard.press("Control+s");
+  await said(page, "Saved. Live within a minute.");
+  assert.deepEqual((await env.SITE_CONTENT.get("playlists", { type: "json" })).value, { pinned: ["list0"], hidden: ["gone1"], order: ["list0", "gone1", "list1", "list2"] });
+});
 
 test("an expired session keeps editor drafts in memory through sign-in", async t => {
   const { page, env } = await signedIn(t);

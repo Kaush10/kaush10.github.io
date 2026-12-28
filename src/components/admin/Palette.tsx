@@ -20,7 +20,7 @@ export type Command = {
 };
 
 /** Everything that a page can be asked to do. */
-export function pageCommands(routes: Record<string, Lock>, go: (hash: string) => void,
+export function pageCommands(routes: Record<string, Lock>, edited: object, go: (hash: string) => void,
   place: (changes: LockChanges, message: string) => void): Command[] {
   return Object.entries(routes).flatMap(([route, lock]) => {
     const title = routeTitle(route);
@@ -33,7 +33,8 @@ export function pageCommands(routes: Record<string, Lock>, go: (hash: string) =>
       : [lock.locked ? [`Unlock ${title}`, { locked: false }, `${title} is unlocked.`] : [`Lock ${title}`, { locked: true }, `${title} is locked.`]];
     return [
       { ...shared, group: "Go to", icon: isProject(route) ? "archive" : "route", label: title, words: `${shared.words} ${state(route, lock)}`, run: () => go("pages/" + key) },
-      ...(key in articles ? [{ ...shared, group: "Go to", icon: "article", label: `Edit ${title} article`, hint: undefined, run: () => go("articles/" + key) } as const] : []),
+      ...(key in articles ? [{ ...shared, group: "Go to", icon: "article", label: `Edit ${title} article`,
+        ...key in edited ? { hint: "Edited", words: shared.words + " edited" } : { hint: undefined }, run: () => go("articles/" + key) } as const] : []),
       ...verbs.map(([label, change, message]) =>
         ({ ...shared, group: "Do", icon: "lock", label, words: `${shared.words} ${change.locked ? "lock" : "unlock"}`, run: () => place({ [route]: change }, message) }) as const),
       ...(isProject(route) ? [{ ...shared, group: "Do", icon: "archive", hint: undefined, words: `${shared.words} unwritten pics only pictures article`,
