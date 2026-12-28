@@ -285,7 +285,7 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
     { group: "Do", icon: "lock", label: "Sign out", words: "log out logout session", confirm: dropping, run: () => void leave() },
     { group: "Open", icon: "out", label: "Open kslop", hint: "/kslop/", words: "games storefront", run: () => { window.open("https://kaushrajesh.com/kslop/", "_blank", "noopener"); } },
     { group: "Open", icon: "out", label: "Open build history", hint: "GitHub", words: "publish deploy actions", run: () => { window.open(runs, "_blank", "noopener"); } },
-    ...pageCommands(routes, go, place),
+    ...pageCommands(routes, content.articles, go, place),
     ...devices.map(({ id, label }): Command => ({ group: "Go to", icon: "key", label, quiet: true,
       hint: devices.some(other => other.id !== id && other.label === label) ? "Passkey " + id.slice(0, 8) : "Passkey",
       words: `passkey access device ${id.slice(0, 8)} ${id === auth.credentialId ? "this session" : ""}`, run: () => go("access/" + id) })),
@@ -386,7 +386,7 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
         <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} exportSnapshot={exportSnapshot} importBackup={importBackup} />
       </Pane>
       <Pane id="pages" {...pane} note="Where each page is listed and in what order, and which ones are locked or only pictures. A change is live at once.">
-        <Pages routes={routes} order={order} projects={projects} place={place} target={page} mark={mark("pages")} />
+        <Pages routes={routes} order={order} projects={projects} edited={content.articles} place={place} target={page} mark={mark("pages")} />
       </Pane>
       <Pane id="access" {...pane} note="Who can sign in, and from which devices.">
         <Access session={session} actions={actions} target={view === "access" && devices.some(({ id }) => id === target) ? target : undefined} />

@@ -1,36 +1,78 @@
 import Image from "next/image";
-import { useEffect, useOptimistic, useState } from "react";
+import { useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
 import { Icon } from "@/components/console/icons";
-import { Button, Card, Count, Search } from "@/components/console/ui";
+import { Button, Card, Count, Search, Status } from "@/components/console/ui";
+import { explain, unreachable } from "@/lib/site-auth";
 import { fetchPublicPlaylists, type Playlist, type Rack } from "@/lib/world-data";
 import { moveItem, Order } from "./Order";
+import { reach, spotify, type Answer } from "./Overview";
 import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
 
+/** What went wrong with a request for the playlists, with the HTTP status when there is one. */
+async function diagnose(error: unknown, signal: AbortSignal) {
+  if (unreachable(error)) return "No answer";
+  const words = error instanceof SyntaxError ? "The answer wasn’t a list of playlists." : explain(error);
+  // The error has the Worker's words but not its status, which is asked for again. By then it may be well.
+  const { tone, text } = await reach({ url: spotify + "/playlists", method: "GET" }, signal);
+  return tone === "red" ? `${text} · ${words}` : words;
+}
+
 export function RackEditor({ initial, actions, mark }: { initial: Rack; actions: Actions; mark(dirty: boolean): void }) {
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [notice, setNotice] = useState("Loading playlists from Spotify…");
+  /** What Spotify last listed. Nothing until it has. */
+  const [playlists, setPlaylists] = useState<Playlist[]>();
+  /** Why they aren't here, until they are. */
+  const [failure, setFailure] = useState<Answer>();
+  const latest = useRef<AbortController>(null);
   const [draft, update] = useState<Rack>();
   const [saving, setSaving] = useOptimistic(false);
   const rack = draft ?? initial;
   const [query, setQuery] = useState("");
 
-  useEffect(() => {
-    fetchPublicPlaylists().then(lists => {
+  /** Resolves to whether the playlists came. */
+  async function load() {
+    latest.current?.abort();
+    const { signal } = latest.current = new AbortController();
+    try {
+      const lists = await fetchPublicPlaylists(AbortSignal.any([signal, AbortSignal.timeout(12000)]));
+      if (signal.aborted) return;
+      // The banner leaves with its button, so a keyboard goes on from the title.
+      if (document.activeElement?.closest(".rack .banner")) document.querySelector<HTMLElement>(".rack h1")!.focus();
       setPlaylists(lists);
-      setNotice(lists.length ? "" : "No public playlists found. Check the Spotify Worker URL and playlist visibility.");
-    }).catch(error => setNotice(error.message));
+      setFailure(undefined);
+      return true;
+    } catch (error) {
+      const text = await diagnose(error, signal);
+      if (!signal.aborted) setFailure({ tone: "red", text });
+    }
+  }
+  const first = useEffectEvent(load);
+  useEffect(() => {
+    void first();
+    return () => latest.current?.abort();
   }, []);
 
-  const byId = new Map(playlists.map(p => [p.id, p]));
-  const order = [...new Set([...rack.order, ...byId.keys()])].filter(id => byId.has(id));
+  async function retry() {
+    setFailure({ tone: "off", text: "Checking" });
+    if (await load()) void actions.run(async () => "Playlists loaded from Spotify.", "local");
+  }
+
+  const byId = new Map(playlists?.map(p => [p.id, p]));
+  const all = [...new Set([...rack.order, ...byId.keys(), ...rack.pinned, ...rack.hidden])];
+  // Only a current list tells which playlists are gone. Without one a save keeps every saved ID.
+  const order = failure || !byId.size ? all : all.filter(id => byId.has(id));
+  const nameOf = (id: string) => byId.get(id)?.name ?? id;
   const dirty = !!draft && (draft.order.join() !== initial.order.join()
     || draft.pinned.toSorted().join() !== initial.pinned.toSorted().join()
     || draft.hidden.toSorted().join() !== initial.hidden.toSorted().join());
   if (draft && !dirty && !saving) update(undefined);
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();
-  const found = order.filter(id => byId.get(id)!.name.toLowerCase().includes(text));
+  const found = order.filter(id => nameOf(id).toLowerCase().includes(text));
+  const notice = !failure && !playlists ? "Loading playlists from Spotify…"
+    : !failure && !byId.size ? "No public playlists found. Check the Spotify Worker URL and playlist visibility."
+    : !order.length ? "Nothing is saved for the rack yet."
+    : !found.length && `No playlist matches “${query}”.`;
 
   function toggle(id: string, key: "pinned" | "hidden") {
     const other = key === "pinned" ? "hidden" : "pinned";
@@ -51,20 +93,31 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
   }
 
   return <>
+    {failure && <div className="banner">
+      <Icon name="disc" />
+      <div>
+        <h2>Live Spotify playlists are temporarily unavailable</h2>
+        <p>You can still edit and save the rack. Playlists show their ID until Spotify answers.</p>
+        <Status role="status" tone={failure.tone} style={{ whiteSpace: "normal" }}>{failure.text}</Status>
+      </div>
+      {/* Not an action: while one is out, React holds back every switch and Save in the Console. */}
+      <Button onClick={retry}>Retry</Button>
+    </div>}
     <Card title="Playlists" note="Pinned ones stand in the front row." aside={<>
       <Search label="Find a playlist" value={query} onChange={setQuery} />
       <Count found={found.length} of={order.length} />
     </>}>
-      {notice ? <p className="empty">{notice}</p> : !found.length ? <p className="empty">No playlist matches “{query}”.</p> : <ul>{found.map((id, i) => {
-        const playlist = byId.get(id)!;
+      {notice ? <p className="empty">{notice}</p> : <ul>{found.map((id, i) => {
+        const playlist = byId.get(id);
+        const name = nameOf(id);
         const pinned = rack.pinned.includes(id);
         const hidden = rack.hidden.includes(id);
         return <li className="playlist" key={id} data-hidden={hidden || undefined}>
-          {playlist.coverUrl ? <Image unoptimized width={44} height={44} src={playlist.coverUrl} alt="" /> : <b className="mark"><Icon name="disc" /></b>}
-          <a href={playlist.spotifyUrl} target="_blank" rel="noreferrer"><strong>{playlist.name}</strong><code>{playlist.trackCount} tracks</code></a>
+          {playlist?.coverUrl ? <Image unoptimized width={44} height={44} src={playlist.coverUrl} alt="" /> : <b className="mark"><Icon name="disc" /></b>}
+          <a href={"https://open.spotify.com/playlist/" + id} target="_blank" rel="noreferrer"><strong>{name}</strong><code>{playlist ? playlist.trackCount + " tracks" : "Saved playlist"}</code></a>
           <Button aria-pressed={pinned} onClick={() => toggle(id, "pinned")}>{pinned ? "Pinned" : "Pin"}</Button>
           <Button aria-pressed={!hidden} onClick={() => toggle(id, "hidden")}>{hidden ? "Hidden" : "Visible"}</Button>
-          {!text && <Order name={playlist.name} index={i} count={order.length} move={to => update({ ...rack, order: moveItem(order, i, to) })} />}
+          {!text && <Order name={name} index={i} count={order.length} move={to => update({ ...rack, order: moveItem(order, i, to) })} />}
         </li>;
       })}</ul>}
     </Card>

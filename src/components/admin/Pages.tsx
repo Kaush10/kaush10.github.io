@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
+import { articles } from "@/content/article-copy.mjs";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, CopyButton, Count, cx, Input, Search, Status, Switch } from "@/components/console/ui";
 import { routeDefaults } from "@/content/locks.mjs";
@@ -23,9 +24,9 @@ const filters = {
 type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
 
-/** `target` is a page that a link pointed at. It shows whatever the filter says. */
-export function Pages({ routes, order, projects: slugs, place: save, target, mark }: {
-  routes: Routes; order: ListOrder; projects: string[]; place: Place; target?: string; mark(dirty: boolean): void;
+/** `target` is a page that a link pointed at. A filter that would leave it out gives way. `edited` holds the articles whose saved text is live. */
+export function Pages({ routes, order, projects: slugs, edited, place: save, target, mark }: {
+  routes: Routes; order: ListOrder; projects: string[]; edited: object; place: Place; target?: string; mark(dirty: boolean): void;
 }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
   useDirty(Object.keys(notes).length > 0, mark);
@@ -47,10 +48,12 @@ export function Pages({ routes, order, projects: slugs, place: save, target, mar
     if (target) location.replace("#pages");
   }
 
-  const shown = target ? all : all.filter(route => kept.includes(route) || (filters[filter](route, routes[route]) && matches(route, routes[route], query)));
+  const matching = all.filter(route => kept.includes(route) || (filters[filter](route, routes[route]) && matches(route, routes[route], query)));
+  const wide = !!target && !matching.some(route => routeKey(route) === target);
+  const shown = wide ? all : matching;
   // Keep a row under the hand that edits it. Other rows follow refreshes and restores.
   const place: Place = (changes, message) => {
-    if (!target) look({ filter, query, kept: shown.filter(route => kept.includes(route) || Object.hasOwn(changes, route)) });
+    if (!wide) look({ filter, query, kept: shown.filter(route => kept.includes(route) || Object.hasOwn(changes, route)) });
     return save(changes, message);
   };
   const count = (test: (route: string, lock: Lock) => boolean | undefined) => all.filter(route => test(route, routes[route])).length;
@@ -73,16 +76,16 @@ export function Pages({ routes, order, projects: slugs, place: save, target, mar
         <span className="toggles">{placesOf(routesIn[0]).map(([, name]) => <span key={name}>{name}</span>)}<span>Lock</span>{!rooms && <span>Unwritten</span>}</span>
       </div>
       <ul>{routesIn.map(route => <Row key={route} route={route} lock={routes[route]} place={place} current={routeKey(route) === target}
-        note={notes[route] ?? routes[route].note} draft={draft} />)}</ul>
+        edited={routeKey(route) in edited} note={notes[route] ?? routes[route].note} draft={draft} />)}</ul>
     </Card>;
   };
   const [found_, foundRooms] = [shown.filter(isProject), shown.filter(route => !isProject(route))];
 
   return <>
     <div className="finder">
-      <Search ref={search} label="Find a page" value={target ? "" : query} onChange={query => narrow(target ? "All" : filter, query)} />
+      <Search ref={search} label="Find a page" value={wide ? "" : query} onChange={query => narrow(wide ? "All" : filter, query)} />
       <Count found={shown.length} of={all.length} />
-      <Choices label="Filter">{names.map(name => <Choice key={name} pressed={(target ? "All" : filter) === name} onClick={() => narrow(name, target ? "" : query)}>
+      <Choices label="Filter">{names.map(name => <Choice key={name} pressed={(wide ? "All" : filter) === name} onClick={() => narrow(name, wide ? "" : query)}>
         {name}<small>{count(filters[name])}</small>
       </Choice>)}</Choices>
     </div>
@@ -135,18 +138,22 @@ function ListCard({ id, list, note, routes, projects, order, save }: {
   </Card>;
 }
 
-function Row({ route, lock, place, current, note, draft }: {
-  route: string; lock: Lock; place: Place; current: boolean; note: string; draft(route: string, value: string, saved?: boolean): void;
+function Row({ route, lock, place, current, edited, note, draft }: {
+  route: string; lock: Lock; place: Place; current: boolean; edited: boolean; note: string; draft(route: string, value: string, saved?: boolean): void;
 }) {
   const title = routeTitle(route);
   const key = routeKey(route);
   const { tone, text } = standing(route, lock);
   const turned = writing(route, !lock.unwritten);
+  /** The address keeps the row, so Back from the article returns to it. A new tab leaves this one alone. */
+  function leave({ metaKey, ctrlKey, shiftKey }: MouseEvent) {
+    if (!metaKey && !ctrlKey && !shiftKey) location.replace("#pages/" + key);
+  }
   const set = (change: Partial<Lock>, message: string) => place({ [route]: change }, message);
 
   return <li className={cx("route", isProject(route) ? undefined : "rooms")} id={"pages/" + key} tabIndex={-1} data-current={current || undefined}>
     <div className="name">
-      <strong>{title}{lock.unwritten && <Badge>Pics only</Badge>}</strong>
+      <strong>{title}{lock.unwritten && <Badge>Pics only</Badge>}{edited && <Badge>Edited</Badge>}</strong>
       <span><Status tone={tone}>{text}</Status><code>{lockPath(route)}</code></span>
     </div>
     {isProject(route) && <Choices label={title + " preset"}>{(Object.keys(presets) as Preset[]).map(name =>
@@ -161,7 +168,7 @@ function Row({ route, lock, place, current, note, draft }: {
         <Switch checked={!!lock.unwritten} label={title + " is unwritten (pics only)"} onChange={() => place(turned.change, turned.message)} /></label>}
     </div>
     <div className="tools">
-      {isProject(route) && <ButtonLink square variant="ghost" href={"#articles/" + key} aria-label={`Edit ${title} article`} title="Edit article"><Icon name="article" /></ButtonLink>}
+      {key in articles && <ButtonLink square variant="ghost" href={"#articles/" + key} onClick={leave} aria-label={`Edit ${title} article`} title="Edit article"><Icon name="article" /></ButtonLink>}
       <CopyButton text={publicPage(route)} label={`Copy ${title} URL`} />
       <ButtonLink square variant="ghost" href={publicPage(route)} target="_blank" rel="noreferrer" aria-label={`Open ${title}`} title="Open live page"><Icon name="out" /></ButtonLink>
     </div>
