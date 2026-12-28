@@ -1,6 +1,8 @@
 .screen {
   --w: min(400px, 100% - 32px);
-  --guide: rgb(255 255 255 / 0.07);
+  --guide: rgb(255 255 255 / 0.12);
+  --rise: 124px;
+  --top: max(96px, 50svh - var(--rise));
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -8,19 +10,24 @@
   justify-items: center;
   align-items: start;
   overflow: hidden auto;
-  /* Pinned from the top, so opening the passphrase only ever grows it downward. */
-  padding-block: max(96px, 50svh - 190px) 64px;
-  background: var(--c-bg);
+  /* Pinned from the top, so opening the controls only ever grows it downward. */
+  padding-block: var(--top) 64px;
+  /* A little light falls behind the card, from above it. */
+  background: radial-gradient(560px 380px at 50% var(--top), rgb(255 255 255 / 0.055), transparent) var(--c-bg);
 }
+/* Taller where the controls lead. */
+.screen:has(.body + .foot) { --rise: 190px; }
 /* /about/'s light mode inverts the document. Inverting back keeps this dark. */
 :global(html[data-theme="light"]) .screen { filter: invert(1) hue-rotate(180deg); }
 .screen::before {
   content: "";
   position: fixed;
   inset: 0;
+  box-sizing: border-box;
   width: var(--w);
   margin-inline: auto;
   border-inline: 1px solid var(--guide);
+  mask: linear-gradient(transparent, #000 35% 60%, transparent);
   pointer-events: none;
 }
 /* Where the paper pages keep it. */
@@ -32,13 +39,15 @@
 /* This screen is already inverted back, so the face needs no help of its own. */
 :global(html[data-theme="light"]) .screen .home img { filter: none; }
 
-/* The card sits where the guides cross, and each crossing is marked. */
+/* The card sits where the guides cross, and a square marks each crossing, as on the paper pages. */
 .card {
-  --plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 0v11M0 5.5h11' stroke='%23777'/%3E%3C/svg%3E");
   position: relative;
   width: var(--w);
   padding: 24px 24px 0;
-  background: var(--c-surface);
+  /* Lit along its top edge. */
+  background:
+    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.38), transparent) top / 100% 1px no-repeat border-box,
+    linear-gradient(var(--c-raised), var(--c-surface) 160px) border-box;
   border: 1px solid var(--c-line);
 }
 .card::before {
@@ -46,18 +55,30 @@
   position: absolute;
   inset: -1px -50vw;
   border-block: 1px solid var(--guide);
+  mask: linear-gradient(90deg, transparent, #000 35% 65%, transparent);
   pointer-events: none;
 }
 .card::after {
+  --node: linear-gradient(var(--c-text) 0 0);
   content: "";
   position: absolute;
-  inset: -6px;
-  background: var(--plus) 0 0, var(--plus) 100% 0, var(--plus) 0 100%, var(--plus) 100% 100%;
+  inset: -3px;
+  background: var(--node) 0 0, var(--node) 100% 0, var(--node) 0 100%, var(--node) 100% 100%;
+  background-size: 5px 5px;
   background-repeat: no-repeat;
   pointer-events: none;
 }
 .head { display: flex; align-items: center; justify-content: space-between; }
-.glyph { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-raised); }
+.glyph {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  background: linear-gradient(var(--c-hover), var(--c-surface));
+  box-shadow: inset 0 1px rgb(255 255 255 / 0.1), 0 0 0 4px rgb(255 255 255 / 0.025);
+}
 .path {
   overflow: hidden;
   max-width: 260px;
@@ -71,14 +92,16 @@
   white-space: nowrap;
 }
 .card h1 {
-  margin-top: 22px;
-  font: 600 22px/1.25 var(--font-geist-sans), sans-serif;
-  letter-spacing: -0.03em;
+  margin-top: 24px;
+  font: 600 24px/1.2 var(--font-geist-sans), sans-serif;
+  letter-spacing: -0.035em;
   overflow-wrap: anywhere;
 }
-.note { margin-top: 6px; color: var(--c-soft); overflow-wrap: anywhere; text-wrap: pretty; }
+.note { margin: 8px 0 26px; color: var(--c-soft); overflow-wrap: anywhere; text-wrap: pretty; }
 /* Tall enough for either way in, so nothing moves when the check comes back. */
-.body { min-height: calc(var(--c-control) + 94px); padding: 22px 0 18px; }
+.body { min-height: calc(var(--c-control) + 94px); margin-top: -4px; padding-bottom: 18px; }
+/* Opened from the foot, they only take the room they need. */
+.foot + .body { min-height: 0; margin: 0 -24px; padding: 20px 24px; border-top: 1px solid var(--c-line); }
 .wide { width: 100%; }
 .waiting { display: block; height: var(--c-control); border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-raised); }
 .form { display: flex; gap: 8px; }
@@ -101,15 +124,43 @@
 .foot {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   min-height: 57px;
   margin-inline: -24px;
-  padding: 8px 24px;
+  padding: 6px 24px;
   border-top: 1px solid var(--c-line);
 }
-.foot > span { white-space: normal; }
+.foot > [role] { display: flex; }
+.foot > [role] > span { white-space: normal; }
+/* The owner's way in: there for whoever looks, and nothing to anyone else. */
+.quiet {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--c-control);
+  margin-right: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--c-faint);
+  font: 400 13px/1.5 var(--font-geist-sans), sans-serif;
+  letter-spacing: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: color 0.15s;
+}
+.quiet:focus-visible, .quiet[aria-expanded="true"], [role="alert"] + .quiet { color: var(--c-text); }
+/* The arrow has air of its own. */
+.quiet svg { margin-right: -4px; }
+/* The sign stays out of the button's name. */
+.quiet[aria-expanded]::after { content: "+" / ""; width: 1ch; margin-left: 4px; font-family: var(--c-mono); }
+.quiet[aria-expanded="true"]::after { content: "–" / ""; }
 @media (max-width: 440px) {
-  .body { min-height: calc(var(--c-control) + 114px); }
+  .body:has(+ .foot) { min-height: calc(var(--c-control) + 114px); }
 }
 @media (hover: hover) and (pointer: fine) {
-  .card summary:hover { color: var(--c-text); }
+  .card summary:hover, .quiet:hover { color: var(--c-text); }
 }

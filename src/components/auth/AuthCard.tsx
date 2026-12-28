@@ -7,10 +7,16 @@ import { Button, cx, Input, scope, Status, type Tone } from "@/components/consol
 import { explain } from "@/lib/site-auth";
 import styles from "./gate.module.css";
 
-type FrameProps = { path: string; title: string; note?: ReactNode; tone: Tone; status: string; alert?: boolean; children?: ReactNode };
+type FrameProps = {
+  path: string; title: string; note?: ReactNode; tone: Tone; status: string; alert?: boolean;
+  /** Sits opposite the status. The card's controls then open below them both. */
+  aside?: ReactNode;
+  children?: ReactNode;
+};
 
 /** The locked door: one card on a hairline grid. Its note and status lines are always there, so nothing that arrives moves anything. */
-export function AuthFrame({ path, title, note, tone, status, alert, children }: FrameProps) {
+export function AuthFrame({ path, title, note, tone, status, alert, aside, children }: FrameProps) {
+  const body = children && <div className={styles.body}>{children}</div>;
   return <div className={cx(scope, styles.screen)}>
     <HomeMark className={styles.home} />
     <section className={styles.card} aria-labelledby="auth-title">
@@ -20,8 +26,12 @@ export function AuthFrame({ path, title, note, tone, status, alert, children }: 
       </div>
       <h1 id="auth-title">{title}</h1>
       <p className={styles.note}>{note || "\u00a0"}</p>
-      <div className={styles.body}>{children}</div>
-      <div className={styles.foot} role={alert ? "alert" : "status"}><Status tone={tone}>{status}</Status></div>
+      {!aside && body}
+      <div className={styles.foot}>
+        <div role={alert ? "alert" : "status"}><Status tone={tone}>{status}</Status></div>
+        {aside}
+      </div>
+      {aside && body}
     </section>
   </div>;
 }
@@ -34,14 +44,17 @@ type Props = Pick<FrameProps, "path" | "title" | "note"> & {
   retry(): void;
   /** Offered while no passkey is registered. */
   setup?: ReactNode;
+  /** Keeps the controls behind a word in the foot, on a page that visitors see. */
+  tucked?: boolean;
 };
 
 /**
  * Asks for whichever credential can work. With a passkey registered that leads,
  * and the passphrase is a disclosure. Without one the passphrase leads.
  */
-export function AuthCard({ state, verb, signIn, retry, setup, ...frame }: Props) {
+export function AuthCard({ state, verb, signIn, retry, setup, tucked, ...frame }: Props) {
   const [message, report] = useState("");
+  const [opened, open] = useState(false);
   async function attempt(secret?: string) {
     report("");
     try {
@@ -51,10 +64,11 @@ export function AuthCard({ state, verb, signIn, retry, setup, ...frame }: Props)
     }
   }
 
-  if (state === "checking") return <AuthFrame {...frame} tone="off" status="Checking access…"><i className={styles.waiting} /></AuthFrame>;
+  if (state === "checking") return <AuthFrame {...frame} tone="off" status="Checking access…">{!tucked && <i className={styles.waiting} />}</AuthFrame>;
   if (state === "offline") return (
-    <AuthFrame {...frame} alert tone="red" status="Couldn’t check access. Check your connection and try again.">
-      <Button className={styles.wide} onClick={retry}>Retry</Button>
+    <AuthFrame {...frame} alert tone="red" status="Couldn’t check access. Check your connection and try again."
+      aside={tucked && <button type="button" className={styles.quiet} onClick={retry}>Retry</button>}>
+      {!tucked && <Button className={styles.wide} onClick={retry}>Retry</Button>}
     </AuthFrame>
   );
 
@@ -63,8 +77,9 @@ export function AuthCard({ state, verb, signIn, retry, setup, ...frame }: Props)
       autoComplete="current-password" enterKeyHint="go" required />
     <Button type="submit" variant={state.hasPasskeys ? undefined : "primary"}>{verb}</Button>
   </form>;
-  return <AuthFrame {...frame} alert={!!message} tone={message ? "red" : "amber"} status={message || "Locked"}>
-    {state.hasPasskeys ? <>
+  const toggle = tucked && <button type="button" className={styles.quiet} aria-expanded={opened} onClick={() => open(!opened)}>Owner</button>;
+  return <AuthFrame {...frame} alert={!!message} tone={message ? "red" : "amber"} status={message || "Locked"} aside={toggle}>
+    {(!tucked || opened) && (state.hasPasskeys ? <>
       <Button variant="primary" className={styles.wide} action={() => attempt()}><Icon name="key" />{verb} with Passkey</Button>
       <details>
         <summary>Use admin passphrase</summary>
@@ -73,6 +88,6 @@ export function AuthCard({ state, verb, signIn, retry, setup, ...frame }: Props)
     </> : <>
       {passphrase}
       <p className={styles.setup}>No passkey registered yet — sign in with your passphrase to set up Face ID / Touch ID. {setup}</p>
-    </>}
+    </>)}
   </AuthFrame>;
 }

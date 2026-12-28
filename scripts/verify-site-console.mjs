@@ -93,7 +93,7 @@ async function enroll() {
   return { env, credential: saved };
 }
 
-/** `hasPasskeys: false`: the passphrase leads, and the card never moves. */
+/** `hasPasskeys: false`: the passphrase leads once the owner asks, and the card's top never moves. */
 async function withoutPasskeys(screen) {
   const env = localWorker();
   const { page, button, shoot, go, close } = await open(env, screen);
@@ -104,9 +104,15 @@ async function withoutPasskeys(screen) {
   await page.getByText("Checking access…").waitFor();
   const before = await card(page).boundingBox();
   release();
+  await button("Owner").waitFor();
+  assert.deepEqual(await card(page).boundingBox(), before);
+  assert.equal(await page.getByLabel("Admin passphrase").count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Open Site Console" }).count(), 0);
+  await shoot("gate-locked");
+  await button("Owner").press("Enter");
   await page.getByText("No passkey registered yet", { exact: false }).waitFor();
   const after = await card(page).boundingBox();
-  assert.deepEqual(after, before);
+  assert.equal(after.y, before.y);
   assert.equal(await button("Unlock with Passkey").count(), 0);
   assert.equal(await page.getByLabel("Admin passphrase").isVisible(), true);
   await shoot("gate-passphrase");
@@ -125,6 +131,12 @@ async function withoutPasskeys(screen) {
   await shoot("overview-setup");
   await go("Access & Passkeys");
   await shoot("access-setup");
+  await page.context().clearCookies();
+  await page.goto(origin + "/work/fuhdev/");
+  await button("Owner").click();
+  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await button("Unlock").click();
+  await page.locator(".article-header").waitFor();
   await close();
 }
 
@@ -135,9 +147,12 @@ async function withPasskeys(screen) {
   const { page, button, shoot, go, authenticator, close } = await open(env, screen);
   await authenticator(credential);
   await page.goto(origin + "/world/");
+  await button("Owner").waitFor();
+  assert.equal(await button("Unlock with Passkey").count(), 0);
+  const before = await card(page).boundingBox();
+  await button("Owner").click();
   await button("Unlock with Passkey").waitFor();
   assert.equal(await page.getByLabel("Admin passphrase").isVisible(), false);
-  const before = await card(page).boundingBox();
   await shoot("gate-passkey");
   await page.getByText("Use admin passphrase").click();
   await page.getByLabel("Admin passphrase").waitFor();
@@ -296,7 +311,7 @@ async function entrance(screen) {
   await Promise.all([page.waitForResponse("**/admin/logout"), button("Sign out").click()]);
   assert.deepEqual(await page.evaluate(() => [localStorage.getItem("site.passkey"), sessionStorage.getItem("world.studio")]), [null, null]);
   await page.reload();
-  await button("Unlock").waitFor();
+  await button("Owner").waitFor();
   await cdp.detach();
   await close();
 }
@@ -312,7 +327,7 @@ async function lightAbout() {
   await button("Sign in").waitFor();
   await page.addInitScript(() => localStorage.setItem("theme", "light"));
   await page.goto(origin + "/about/");
-  await page.getByText("No passkey registered yet", { exact: false }).waitFor();
+  await button("Owner").waitFor();
   await shoot("gate-about-light");
   await close();
 }
