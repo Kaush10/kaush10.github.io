@@ -15,3 +15,8 @@
   z-index: 400;
   background: var(--veil, #000);
 }
+/* Paper is paper, even off a page that is inverted. */
+.leaving[data-to="paper"] {
+  background: #eeeeea;
+  filter: var(--upright, none);
+}

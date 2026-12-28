@@ -182,7 +182,8 @@ describe("/about/", { concurrency: 3 }, () => {
     await page.getByRole("link", { name: "LinkedIn" }).focus();
     await page.keyboard.press("Tab");
     assert.ok(await page.getByRole("link", { name: "GitHub" }).evaluate(link => link.matches(":focus-visible")));
-    await page.keyboard.press("Tab");
+    // By way of the three entries with an article.
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
     const resume = page.locator("a[download]");
     assert.ok(await resume.evaluate(link => link.matches(":focus-visible")));
     assert.equal(await resume.evaluate(link => getComputedStyle(link).opacity), "1");
@@ -388,6 +389,62 @@ describe("/about/", { concurrency: 3 }, () => {
     const sheet = at(pool.left + pool.width / 2, pool.top + pool.height / 2);
     assert.ok(light(sheet) > 200, `no sheet in the light: ${sheet}`);
     for (const [r, , b] of [sheet, at(lamp.left + 4, lamp.top + 4)]) assert.ok(b - r >= 6, `warm: ${r} red, ${b} blue`);
+  });
+
+  for (const options of [DESKTOP, PHONE]) test(`the first three entries are links to their articles, and say so in hand, at ${options.viewport.width}`, async t => {
+    const page = await open(t, "/about/", { ...options, reducedMotion: "reduce" });
+    const links = page.locator("#archive li a");
+    assert.deepEqual(await links.evaluateAll(els => els.map(el => el.getAttribute("href"))), ["/work/vinskal/", "/work/seoulwalk/", "/work/rr-custom-homes/"]);
+    assert.equal(await page.locator("#archive li").getByText("↗").count(), 3);
+
+    const link = page.getByRole("link", { name: "Lead Product Designer @ R&R Custom Homes", exact: true });
+    await link.scrollIntoViewIfNeeded();
+    const look = () => link.evaluate(el => {
+      const [title, arrow] = [".entry-title", ".entry-arrow"].map(selector => getComputedStyle(el.querySelector(selector)));
+      return { rule: title.textDecorationColor, arrow: arrow.color, size: [el.offsetWidth, el.closest("li").offsetHeight] };
+    });
+    const rest = await look();
+    await link.focus();
+    await page.waitForTimeout(400);
+    const held = await look();
+    assert.equal(rest.rule, "rgba(0, 0, 0, 0)");
+    assert.notEqual(held.rule, rest.rule);
+    assert.notEqual(held.arrow, rest.arrow);
+    assert.deepEqual(held.size, rest.size);
+
+    // The whole entry takes the click, not only its name.
+    const { x, y } = await page.getByText("Designed and built the website").boundingBox();
+    await (options.hasTouch ? page.touchscreen.tap(x + 20, y + 10) : page.mouse.click(x + 20, y + 10));
+    await page.waitForURL(origin + "/work/rr-custom-homes/");
+    await page.getByRole("heading", { level: 1 }).waitFor();
+  });
+
+  for (const [width, height] of [[1440, 900], [1600, 950], [740, 900], [390, 844], [320, 568]]) test(`the page closes with room around the resume's box and the face at ${width}x${height}`, async t => {
+    const page = await open(t, "/about/", { viewport: { width, height }, reducedMotion: "reduce" });
+    await jump(page, 1e6);
+    await page.locator("a[download][data-open]").waitFor();
+    await page.waitForTimeout(300);
+    const { entry, lamp, sheet, box, face, rule, rails, end, scroll } = await page.evaluate(() => {
+      const at = el => { const { top, bottom, left, right } = el.getBoundingClientRect(); return { top, bottom, left, right }; };
+      const find = selector => at(document.querySelector(selector));
+      const [pool, wide] = [".resume-spot", ".resume-pool"].map(selector => document.querySelector(selector)).map(el => el.offsetHeight && at(el));
+      return {
+        entry: at([...document.querySelectorAll("[data-track] > li p")].at(-1)),
+        lamp: find(".resume-lamp"),
+        // The phone's glow is 2.2 times as tall as the ground the sheet lies on, and starts .6 of it higher.
+        sheet: pool ? pool.bottom : wide.top + (wide.bottom - wide.top) * 1.6 / 2.2,
+        box: find("a[download]"), face: find(".frame-boba"), rule: find("footer .frame-line"), rails: find(".frame-rails > span"),
+        end: document.documentElement.scrollHeight - scrollY, scroll: document.documentElement.scrollWidth,
+      };
+    });
+    assert.ok(box.bottom - box.top >= 52 && box.right - box.left >= 240, `the box is ${JSON.stringify(box)}`);
+    assert.ok(Math.abs(box.left + box.right - face.left - face.right) < 3, "the box and the face are off one axis");
+    const gaps = { entry: lamp.top - entry.bottom, sheet: box.top - sheet, box: face.top - box.bottom, face: end - face.bottom };
+    assert.ok(gaps.entry >= 60 && gaps.box >= 70 && gaps.face >= 70, JSON.stringify(gaps));
+    assert.ok(gaps.sheet >= 20 && gaps.sheet <= 60, JSON.stringify(gaps));
+    assert.ok(Math.abs(gaps.box - gaps.face) < 3, `the face is not midway: ${JSON.stringify(gaps)}`);
+    assert.ok(Math.abs(rails.bottom - rule.top) <= 1, `the rails end at ${rails.bottom}, the rule is at ${rule.top}`);
+    assert.equal(scroll, width);
   });
 
   for (const width of [390, 320, 740]) test(`the bio's links close its frame at ${width}`, async t => {

@@ -11,11 +11,12 @@ export function appear() {
   if (!still()) document.body.animate({ opacity: [0, 1] }, { duration: 280, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
 }
 
-/** Leaves by a veil in the next page's colour, for a page load that can't cross-fade. */
-export function leave(href: string) {
+/** Leaves by a veil in the next page's colour, for a page load that can't cross-fade. `paper` is for a page that leads to both. */
+export function leave(href: string, to?: "paper") {
   if (still()) return location.assign(href);
   const veil = document.body.appendChild(document.createElement("div"));
   veil.className = "leaving";
+  if (to) veil.dataset.to = to;
   const fall = veil.animate({ opacity: [0, 1] }, { duration: 240, easing: "cubic-bezier(0.65, 0, 0.35, 1)", fill: "both" });
   fall.onfinish = () => location.assign(href);
   // Back can bring this same page back, with the veil still down.

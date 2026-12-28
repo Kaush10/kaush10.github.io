@@ -8,16 +8,16 @@ import { timelineLit } from "@/components/room/timeline-light";
 // The end of the timeline. The light that rode down the spine arrives at its
 // end and flickers on as a lamp, throwing a spotlight onto the ground below.
 // A sheet of paper falls through the beam, swaying and bending, and settles
-// flat in the pool; then the résumé link fades in under it. From then on the
-// timeline above stays lit (timelineLit).
+// flat in the pool; then the box with the résumé link opens under it. From then
+// on the timeline above stays lit (timelineLit).
 //
 // The lamp, beam, pool and dust are CSS; the sheet and its shadow are
 // three.js (paper-fall.ts), which only loads as the section comes near.
 
 const LIGHT_LEAD = 0.1; // s from the lamp catching to the sheet's release
 const POOL_WIDEN = 1.5; // the pool reaches wider across the ground than the 3D light's cone
-// [resume] starts opening this long before touchdown, so the scroll is
-// already unrolling as the sheet lands.
+// The box starts opening this long before touchdown, so its rule is already
+// drawing itself as the sheet lands.
 const UNLOCK_BEFORE = 0.8; // s
 const BLUR_MAX = 10; // px, how soft the sheet is before it enters the light
 
@@ -231,7 +231,7 @@ export function ResumeDrop({ href }: { href: string }) {
   return (
     <div
       ref={stageRef}
-      className={`resume-drop relative h-[26svh] min-h-[13rem] w-full md:h-[56svh] md:min-h-[24rem] ${lit ? "is-lit" : ""}`}
+      className={`resume-drop relative w-full ${lit ? "is-lit" : ""}`}
     >
       {pool && (
         <>
@@ -287,12 +287,12 @@ export function ResumeDrop({ href }: { href: string }) {
       )}
       {/* On phones the stage is short, so the ground sits close under the
           timeline, but the canvas keeps the full height (and so the sheet its
-          size and its full fall): it reaches up past the lamp, and the sheet
-          falls in front of the timeline above it. */}
+          size and its full fall): it reaches up past the lamp, into the space
+          under the last entry. */}
       <canvas
         ref={canvasRef}
         aria-hidden
-        className="resume-canvas pointer-events-none absolute inset-x-0 z-10 top-[-22svh] h-[56svh] w-full min-h-[24rem] md:top-0 md:h-full"
+        className="resume-canvas pointer-events-none absolute inset-x-0 z-10 w-full"
       />
       {/* The lamp: the end of the timeline's spine (on the left rail on phones,
           the centre on desktop). */}
@@ -303,30 +303,16 @@ export function ResumeDrop({ href }: { href: string }) {
       >
         <span className="resume-filament" />
       </span>
-      <div
-        className="absolute inset-x-0 flex justify-center"
-        style={pool ? { top: pool.y + pool.h + 18 } : { bottom: 0 }}
+      <a
+        href={href}
+        download="Kaushal_Rajesh_Resume.pdf"
+        onFocus={() => setLanded(true)}
+        aria-label="Resume, December 2026"
+        data-open={landed || undefined}
+        className="resume-link"
       >
-        {/* The brackets start together and part like a scroll unrolling,
-            revealing the word from its middle out, as the whole link
-            fades in from a blur. */}
-        <a
-          href={href}
-          download="Kaushal_Rajesh_Resume.pdf"
-          onFocus={() => setLanded(true)}
-          aria-label="resume, December 2026"
-          data-open={landed || undefined}
-          className={`resume-link inline-flex min-h-11 items-center font-mono text-[12px] tracking-wider text-white/70 transition-colors hover:text-white focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white/60 ${
-            landed ? "" : "pointer-events-none"
-          }`}
-        >
-          <span aria-hidden>[</span>
-          <span aria-hidden className="resume-scroll">
-            <span>resume 12/26</span>
-          </span>
-          <span aria-hidden>]</span>
-        </a>
-      </div>
+        Resume <time dateTime="2026-12">12/26</time> <span aria-hidden>↗</span>
+      </a>
     </div>
   );
 }

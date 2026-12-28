@@ -33,13 +33,13 @@ export function FrameRule({
 }: {
   index?: string;
   label?: string;
-  /** `top`: a header, 7.1% down the section. `bottom`: the closing rule, 7.1% up from its end. */
+  /** `top`: a header, 7.1% down the section. `bottom`: the closing rule, `--frame-end` up from its end. */
   position?: "top" | "bottom";
   children?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const drawn = useInView(ref, { once: true });
-  const place = position === "top" ? "top-[var(--frame-top)]" : "bottom-[var(--frame-top)]";
+  const place = position === "top" ? "top-[var(--frame-top)]" : "bottom-[var(--frame-end)]";
 
   return (
     <div
