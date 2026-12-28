@@ -73,6 +73,7 @@ export function HorizonShell({ previews }: { previews: Preview[] }) {
         <ActTwo progress={progress} presence={presence} leave={leave} reduceMotion={reduceMotion} onFocusLink={() => goTo(1)} />
         <ActThree previews={previews} progress={progress} reduceMotion={reduceMotion} onFocusLink={() => goTo(2)} />
         <Rail progress={progress} width={width} presence={presence} reduceMotion={reduceMotion} onSeek={(act) => goTo(act as Act)} />
+        <ScrollCue progress={progress} width={width} presence={presence} reduceMotion={reduceMotion} />
       </div>
       <StageEdges progress={progress} />
     </div>
@@ -135,6 +136,12 @@ function StageEdges({ progress }: Pick<ActProps, "progress">) {
   );
 }
 
+/** How much of act 2 shows. All of it, from either direction, as soon as the horizon has cleared. */
+function useActTwo(progress: MotionValue<number>) {
+  const { start, end } = ECLIPSE;
+  return useTransform(progress, [start, start + 0.024, end - 0.024, end], [0, 1, 1, 0]);
+}
+
 type ActProps = { progress: MotionValue<number>; reduceMotion: boolean };
 type InkProps = { progress: MotionValue<number>; width: MotionValue<number> };
 /** `presence` is how much of the words shows, 0 while crossing to or from /about/. */
@@ -149,6 +156,7 @@ function RoomLink({ href, leave, ...props }: ComponentProps<"a"> & { href: strin
 
 const HEADER_POINTS = [[-0.42, 0.03], [0, 0.03], [0.42, 0.03]] as const;
 const RAIL_POINTS = [[0.48, 0.44], [0.48, 0.5], [0.48, 0.56]] as const;
+const CUE_POINTS = [[0.48, 0.6], [0.48, 0.65], [0.48, 0.7]] as const;
 
 /**
  * In act 2 only `work` is left of the rooms, in the corner: that act's own index has the rest.
@@ -204,6 +212,50 @@ function Rail({ progress, width, presence, ...props }: InkProps & Pick<CrossingP
 }
 
 /**
+ * Says there is more below. Act 1 opens with it, and it goes with the first of
+ * the scroll. In act 2 it comes up for whoever has stayed 0.7s, and goes with
+ * the words. Leaving, for another act or for /about/, starts that wait again.
+ */
+function ScrollCue({ progress, width, presence, reduceMotion }: InkProps & Pick<CrossingProps, "presence"> & { reduceMotion: boolean }) {
+  const color = useInk(progress, width, CUE_POINTS);
+  const first = useTransform(progress, [0, 0.05], [0.6, 0]);
+  const near = useActTwo(progress);
+  const second = useMotionValue(0);
+  const opacity = useTransform(() => presence.get() * (first.get() + near.get() * second.get()));
+
+  useEffect(() => {
+    let staying = false;
+    const check = () => {
+      const stays = near.get() === 1 && presence.get() === 1 && !document.hidden;
+      if (stays === staying) return;
+      staying = stays;
+      if (stays) animate(second, [0, 0.6], { delay: 0.7, duration: reduceMotion ? 0 : 0.4 });
+      else animate(second, 0, { duration: reduceMotion ? 0 : 0.2 });
+    };
+    // Time spent in another tab, or in the back-forward cache, doesn't count.
+    const restart = () => {
+      second.jump(0);
+      staying = false;
+      check();
+    };
+    check();
+    const stops = [near.on("change", check), presence.on("change", check)];
+    const controller = new AbortController();
+    const { signal } = controller;
+    document.addEventListener("visibilitychange", restart, { signal });
+    // It also fires at the end of an ordinary load, which can be long after someone has got to act 2.
+    window.addEventListener("pageshow", (e) => { if (e.persisted) restart(); }, { signal });
+    return () => {
+      stops.forEach((stop) => stop());
+      controller.abort();
+      second.jump(0);
+    };
+  }, [near, presence, second, reduceMotion]);
+
+  return <motion.span aria-hidden style={{ color, opacity }} className="scroll-cue">scroll</motion.span>;
+}
+
+/**
  * The name never fades: it stands still in ink while the light passes behind
  * it, and the dark body swallows it. It is only hidden once it is out of sight.
  */
@@ -246,13 +298,11 @@ function Lock() {
 }
 
 function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActProps & CrossingProps & { onFocusLink: () => void }) {
-  // Readable from either direction as soon as the horizon has cleared, and
-  // never quite still under a moving scroll.
-  const { start, end } = ECLIPSE;
-  const near = useTransform(progress, [start, start + 0.024, end - 0.024, end], [0, 1, 1, 0]);
+  const near = useActTwo(progress);
   const opacity = useTransform(() => near.get() * presence.get());
   const ref = useReleaseFocus(opacity);
-  const y = useTransform(progress, [start, 0.5, end], [28, 0, -28]);
+  // Never quite still under a moving scroll.
+  const y = useTransform(progress, [ECLIPSE.start, 0.5, ECLIPSE.end], [28, 0, -28]);
   const pointerEvents = useTransform(opacity, (o) => (o > 0.6 ? "auto" : "none"));
   const shown = useShown("showInNav");
 

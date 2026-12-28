@@ -9,19 +9,16 @@ type Stop = { label: string; /** Shown beside the stop when it is pointed at. */
 /**
  * The way through a room: a hairline in the right margin, a stop per part of
  * it, evenly spaced, and a pill that rides the scroll. A tap on a stop goes
- * there. Dragging along it is up to the room (it sets `data-scrubbing`). At
- * the very top a cue hangs below it, unless the room turns it off.
+ * there. Dragging along it is up to the room (it sets `data-scrubbing`).
  */
-export function ScrollRail({ stops, progress, reduceMotion, onSeek, showCue = true, className = "", ...props }: ComponentProps<typeof motion.nav> & {
+export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = "", ...props }: ComponentProps<typeof motion.nav> & {
   stops: readonly Stop[];
   /** 0..1 along the rail. */
   progress: MotionValue<number>;
   reduceMotion: boolean;
   onSeek: (stop: number) => void;
-  showCue?: boolean;
 }) {
   const y = useTransform(progress, (p) => `${p * 100}%`);
-  const cue = useTransform(progress, [0, 0.05], [0.6, 0]);
   const velocity = useVelocity(progress);
   const speed = useSpring(useTransform(velocity, Math.abs), { stiffness: 320, damping: 40, mass: 0.5 });
   // The pill is cut out of its 7x14 box: a square 7x7 at rest, a bar 4x14 at speed.
@@ -40,11 +37,6 @@ export function ScrollRail({ stops, progress, reduceMotion, onSeek, showCue = tr
       <motion.span aria-hidden style={{ y }} className="rail-pill">
         <motion.span data-rail-thumb style={{ clipPath }} />
       </motion.span>
-      {showCue && (
-        <motion.span aria-hidden style={{ opacity: cue }} className="scroll-cue">
-          scroll
-        </motion.span>
-      )}
     </motion.nav>
   );
 }

@@ -103,7 +103,6 @@ export function RoomRail() {
     <ScrollRail
       ref={rail}
       aria-label="Page"
-      showCue={false}
       stops={STOPS}
       progress={progress}
       reduceMotion={reduceMotion}

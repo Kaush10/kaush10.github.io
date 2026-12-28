@@ -24,8 +24,8 @@ after(async () => {
   server?.close();
 });
 
-async function open(t, path, options = DESKTOP) {
-  const page = await browser.newPage(options);
+async function open(t, path, options = DESKTOP, from = browser) {
+  const page = await from.newPage(options);
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -446,6 +446,127 @@ for (const path of ["/", "/about/"]) test(`${path} has its rail on a desktop, an
   const display = async options => (await open(t, path, options)).locator("[data-scroll-rail]").evaluate(el => getComputedStyle(el).display);
   assert.equal(await display(DESKTOP), "block");
   assert.equal(await display(PHONE), "none");
+});
+
+describe("The scroll cue", { concurrency: 3 }, () => {
+  let webkit;
+  before(async () => { webkit = await launchWebKit(); });
+  after(() => webkit?.close());
+
+  /** Films act 2's words and the cue, frame by frame. */
+  const film = page => page.evaluate(() => {
+    window.film = [];
+    (function look() {
+      const seen = [".act-two", ".scroll-cue"].map(selector => document.querySelector(selector));
+      if (seen.includes(null)) return;
+      const [words, cue] = seen.map(el => Number(getComputedStyle(el).opacity));
+      window.film.push({ at: performance.now(), words, cue });
+      requestAnimationFrame(look);
+    })();
+  });
+  /** Waits until the last frame has these opacities, and takes the film so far. That frame also opens the next one. */
+  const filmed = async (page, words, cue) => {
+    await page.waitForFunction(([words, cue]) => {
+      const last = window.film.at(-1);
+      return last && Math.abs(last.words - words) < .01 && Math.abs(last.cue - cue) < .01;
+    }, [words, cue]);
+    return page.evaluate(() => {
+      const { film } = window;
+      window.film = film.slice(-1);
+      return film;
+    });
+  };
+  /** The cue comes up in act 2, but not until its words have been there for 0.7s. */
+  const dwells = async page => {
+    const frames = await filmed(page, 1, .6);
+    // The wait can start later in the last frame without all the words, but no sooner. Clocks round to a few ms.
+    const before = Math.max(0, frames.findLastIndex(({ words }) => words < 1));
+    const wait = frames.find(({ cue }, i) => i > before && cue > 0).at - frames[before].at;
+    assert.ok(wait > 690 && wait < 1500, `the cue came after ${wait}ms`);
+  };
+  /** The cue is on the screen, in its ink, and touches none of the act's words, rows or marks. */
+  const isClear = async (page, act, ink) => {
+    const { cue, colour, screen, met } = await page.evaluate(act => {
+      const el = document.querySelector(".scroll-cue");
+      const cue = el.getBoundingClientRect();
+      const met = [...document.querySelectorAll(act)].filter(other => {
+        const box = other.getBoundingClientRect();
+        return box.left < cue.right && cue.left < box.right && box.top < cue.bottom && cue.top < box.bottom;
+      });
+      return { cue: cue.toJSON(), colour: getComputedStyle(el).color, screen: [innerWidth, innerHeight], met: met.map(({ textContent }) => textContent) };
+    }, act);
+    assert.deepEqual(met, []);
+    assert.equal(colour, ink);
+    assert.ok(cue.width > 0 && cue.height > 60 && cue.top > 0 && cue.right < screen[0] && cue.bottom < screen[1], JSON.stringify({ cue, screen }));
+  };
+
+  const phone = (width, height) => ({ ...PHONE, viewport: { width, height } });
+  for (const engine of ["Chromium", "WebKit"]) for (const options of [DESKTOP, PHONE, phone(390, 664), phone(320, 568), phone(667, 375), { ...DESKTOP, reducedMotion: "reduce" }, { ...PHONE, reducedMotion: "reduce" }]) {
+    const { viewport: { width, height }, reducedMotion } = options;
+    test(`opens act 1, waits 0.7s in act 2 and sits out act 3, at ${width}x${height}${reducedMotion ? " with reduced motion" : ""} in ${engine}`, async t => {
+      const page = await open(t, "/", options, engine === "WebKit" ? webkit : browser);
+      await film(page);
+      await filmed(page, 0, .6);
+      await isClear(page, "h1 > span", "rgb(20, 20, 19)");
+      assert.equal(await page.locator(".scroll-cue").evaluate(el => el.getAnimations({ subtree: true }).length), reducedMotion ? 0 : 1);
+
+      await page.keyboard.press("PageDown");
+      await dwells(page);
+      await isClear(page, ".act-two :is(h2, h2 > span, a, a > *, svg)", "rgb(240, 239, 233)");
+
+      await page.keyboard.press("PageDown");
+      const leaving = await filmed(page, 0, 0);
+      await page.waitForTimeout(900);
+      leaving.push(...await filmed(page, 0, 0));
+      assert.deepEqual(leaving.filter(({ words, cue }) => !words && cue), [], "the cue outlived act 2's words");
+
+      await page.keyboard.press("PageUp");
+      await dwells(page);
+
+      // Straight through, it never shows on the way.
+      await page.keyboard.press("Home");
+      await filmed(page, 0, .6);
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-act="3"]')).pointerEvents === "auto");
+      const through = await filmed(page, 0, 0);
+      assert.deepEqual(through.filter(({ words, cue }) => words && cue), [], "the cue flashed on the way past act 2");
+    });
+  }
+
+  test("starts its wait again after another tab, the back-forward cache and /about/, but not when the page finishes loading", async t => {
+    const page = await open(t, "/");
+    await film(page);
+    await page.keyboard.press("PageDown");
+    await dwells(page);
+    const hide = hidden => page.evaluate(hidden => {
+      Object.defineProperty(document, "hidden", { get: () => hidden, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+    await hide(true);
+    await filmed(page, 1, 0);
+    await page.waitForTimeout(900);
+    const away = await filmed(page, 1, 0);
+    assert.deepEqual(away.filter(({ cue }) => cue), [], "it came up behind another tab");
+    await hide(false);
+    await dwells(page);
+
+    const pageshow = persisted => page.evaluate(persisted => { dispatchEvent(new PageTransitionEvent("pageshow", { persisted })); }, persisted);
+    await pageshow(false);
+    await page.waitForTimeout(300);
+    assert.deepEqual((await filmed(page, 1, .6)).filter(({ cue }) => cue < .59), [], "the end of the load put it out");
+    await pageshow(true);
+    await filmed(page, 1, 0);
+    await dwells(page);
+
+    await page.locator('[data-act="2"] a[href="/about/"]').click();
+    await filmed(page, 0, 0);
+    await page.locator(".room").waitFor();
+    assert.equal(await page.locator(".scroll-cue").count(), 0);
+    await page.goBack();
+    await page.locator(".acts").waitFor();
+    await film(page);
+    await dwells(page);
+  });
 });
 
 for (const engine of ["Chromium", "WebKit"]) test(`/work/'s stage doesn't move, wherever the wheel turns and however hard, in ${engine}`, async t => {
