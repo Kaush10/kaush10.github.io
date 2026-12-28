@@ -16,6 +16,15 @@ const media = [
 
 const Mark = ({ game }: { game: Game }) => <b className="mark" style={{ "--ink": game.ink } as CSSProperties}>{game.mark}</b>;
 
+/** A draft's position is its order. The Worker fills in missing media with null. */
+function sameGames(draft: Game[], saved: Game[]) {
+  return draft.length === saved.length && draft.every((game, i) => {
+    const other = saved[i];
+    const keys = Object.keys({ ...game, ...other }) as (keyof Game)[];
+    return keys.every(key => key === "order" || (game[key] ?? null) === (other[key] ?? null));
+  });
+}
+
 export function GameEditor({ initial, actions, mark }: { initial: Game[]; actions: Actions; mark(dirty: boolean): void }) {
   const saved = useMemo(() => mergeGamesWithOverrides(initial), [initial]);
   const [draft, update] = useState<Game[]>();
@@ -32,7 +41,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   const incomplete = games.find(g => !g.note.trim() || fields.some(([key]) => !g[key].trim()));
   const problem = missing ? "Fill every featured slot" : duplicate ? "Use a different mark for each game"
     : incomplete && `Complete all fields for ${incomplete.title || "the new game"}`;
-  const dirty = JSON.stringify(games) !== JSON.stringify(saved);
+  const dirty = !!draft && !sameGames(draft, saved);
   if (draft && !dirty && !saving) update(undefined);
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();

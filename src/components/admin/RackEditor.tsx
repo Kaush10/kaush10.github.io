@@ -24,7 +24,9 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
 
   const byId = new Map(playlists.map(p => [p.id, p]));
   const order = [...new Set([...rack.order, ...byId.keys()])].filter(id => byId.has(id));
-  const dirty = JSON.stringify(rack) !== JSON.stringify(initial);
+  const dirty = !!draft && (draft.order.join() !== initial.order.join()
+    || draft.pinned.toSorted().join() !== initial.pinned.toSorted().join()
+    || draft.hidden.toSorted().join() !== initial.hidden.toSorted().join());
   if (draft && !dirty && !saving) update(undefined);
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();
