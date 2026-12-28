@@ -4,17 +4,16 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import { FrameNode, FrameRule } from "@/components/room/PageFrame";
 
-// The bio's first lines show under the hero. The square on its header rule
-// (the same one the hero has) warms up like a lamp and lights them.
+// The bio's first lines show under the hero, dim. Scroll toward them and the
+// square on the bio's header rule flickers on like a lamp and lights them.
 //
-// The bio sits on a panel set into the frame, and the lamp on the rule above
-// lights it: a pool lands on the panel brightest near its top, closest to
-// the lamp, the panel's grain shows only where it falls, and the text is lit
-// the same way. You read it through the beam, which hangs in the air in front.
-// Dust drifts at three depths: far specks small and sharp, near ones big and soft.
+// The rule is the lip of a step down from the hero. Everything the lamp throws
+// (halo, beam, pool, grain, dust) hangs in one box that starts at the rule, so
+// none of it reaches the hero, and every layer fades out inside that box, so
+// no edge crosses the words.
 //
 // The text itself never moves. Everything animates opacity and transform only
-// (see `.spot` and `.recess` in room.css); JS switches the light and leans
+// (see `.spot` in room.css); JS switches the light and leans
 // the beam and dust toward the pointer.
 
 type Mote = { x: number; y: number; delay: number; duration: number };
@@ -66,7 +65,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       pointer.x += (pointer.tx - pointer.x) * 0.07;
       pointer.y += (pointer.ty - pointer.y) * 0.07;
 
-      lean.style.transform = `translateX(-50%) rotate(${(-pointer.x * 2.5).toFixed(3)}deg)`;
+      lean.style.transform = `rotate(${(-pointer.x * 2.5).toFixed(3)}deg)`;
 
       DEPTHS.forEach((depth, i) => {
         const layer = dustRefs.current[i];
@@ -95,11 +94,21 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
 
-    // On as soon as its first lines are up, which is on arrival: they show
-    // under the hero. From then on it stays on.
+    // On once the bio has climbed to 45% of the way down the screen. At the top
+    // of the page it sits at 56% or lower, so arriving never sets it off. A page
+    // that opens further down is past the line already. From then on it stays on.
+    const light = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting && entry.boundingClientRect.top > 0) return;
+        section.dataset.lit = "true";
+        light.disconnect();
+      },
+      { rootMargin: "0px 0px -55% 0px" },
+    );
+    light.observe(section);
+
     const visibility = new IntersectionObserver(
       ([entry]) => {
-        if (entry.intersectionRatio > 0.2) section.dataset.lit = "true";
         active = entry.isIntersecting;
         if (active) {
           frame();
@@ -108,7 +117,6 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
           raf = 0;
         }
       },
-      { threshold: [0, 0.2] },
     );
     visibility.observe(section);
 
@@ -122,6 +130,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     section.addEventListener("pointermove", onPointer);
 
     return () => {
+      light.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       section.removeEventListener("pointermove", onPointer);
@@ -135,25 +144,13 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       id="about"
       className="spot relative flex flex-col items-center px-12 pt-[calc(var(--frame-top)+5rem)] pb-14 md:px-6"
     >
-      {/* The panel the bio sits on, set in from the frame; the light lands on it. */}
-      <div aria-hidden className="recess pointer-events-none">
-        <div className="recess-panel">
-          <div className="spot-wash" />
-          <div className="spot-grain" />
-        </div>
-      </div>
-
-      {/* Dark until lit; once lit, it falls off with distance from the lamp.
-          (Done with the text's own opacity and mask, so the light behind it is untouched.) */}
-      <div className="spot-text relative mx-auto w-full max-w-[37.8rem]">{children}</div>
-
-      {/* Between: the beam and the dust in it, hanging in front of the wall. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0">
+      <div aria-hidden className="spot-light">
+        <div className="spot-wash" />
+        <div className="spot-grain" />
         <div ref={leanRef} className="spot-lean">
-          <div className="spot-beam">
-            <div className="spot-cone" />
-          </div>
+          <div className="spot-beam" />
         </div>
+        <div className="spot-halo" />
         {DEPTHS.map((depth, i) => (
           <div
             key={depth.name}
@@ -175,10 +172,11 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
             ))}
           </div>
         ))}
-        <div className="spot-halo" />
       </div>
 
-      {/* Front: the frame's rule and the lamp on it. */}
+      <div className="spot-text relative mx-auto w-full max-w-[37.8rem]">{children}</div>
+
+      {/* The lip: the frame's rule and the lamp on it. */}
       <FrameRule index="01" label="bio">
         <FrameNode className="spot-lamp">
           <span className="spot-filament absolute inset-0" />

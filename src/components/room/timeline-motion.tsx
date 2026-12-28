@@ -113,8 +113,8 @@ export function lightAt(t: number) {
 }
 
 /**
- * Dot on the spine that lights up as the reader reaches it, in the colour the
- * travelling light has at that point (so lower dots light dimmer). Its entry
+ * Square on the spine that lights up as the reader reaches it, in the colour the
+ * travelling light has at that point (so lower squares light dimmer). Its entry
  * stays dim until then and comes up with it.
  */
 export function SpineNode({ className = "" }: { className?: string }) {
@@ -124,10 +124,10 @@ export function SpineNode({ className = "" }: { className?: string }) {
     target: ref,
     offset: ["start 0.7", "start 0.5"],
   });
-  // Once the light at the end of the page is on, every dot stays lit.
+  // Once the light at the end of the page is on, every square stays lit.
   const lit = useTransform(() => Math.max(scrollYProgress.get(), timelineLit.get()));
 
-  // Where this dot sits along the track, re-measured whenever the track's size changes.
+  // Where this square sits along the track, re-measured whenever the track's size changes.
   useEffect(() => {
     const node = ref.current;
     const list = node?.closest("ol[data-track]");
@@ -149,8 +149,8 @@ export function SpineNode({ className = "" }: { className?: string }) {
     };
   }, []);
 
-  // The entry this dot belongs to (its <li>) lights with it: --lit goes 0→1
-  // as the dot does, and `.entry-dim` in room.css reads it.
+  // The entry this square belongs to (its <li>) lights with it: --lit goes 0→1
+  // as the square does, and `.entry-dim` in room.css reads it.
   useMotionValueEvent(lit, "change", (v) => {
     ref.current?.parentElement?.style.setProperty(
       "--lit",
@@ -173,7 +173,7 @@ export function SpineNode({ className = "" }: { className?: string }) {
     <span
       ref={ref}
       aria-hidden
-      className={`absolute top-1.5 left-0 size-2 -translate-x-1/2 rounded-full border border-white/25 bg-black ${className}`}
+      className={`absolute top-1.5 left-[calc(var(--spine)-4px)] size-[9px] border border-white/25 bg-black ${className}`}
     >
       <motion.span
         style={{
@@ -182,7 +182,7 @@ export function SpineNode({ className = "" }: { className?: string }) {
           backgroundColor: light.color,
           boxShadow: light.glow,
         }}
-        className="absolute -inset-px rounded-full"
+        className="absolute -inset-px"
       />
     </span>
   );
@@ -190,7 +190,7 @@ export function SpineNode({ className = "" }: { className?: string }) {
 
 function TimelineSpine({ progress }: { progress: MotionValue<number> }) {
   const beadTop = useTransform(progress, (p) => `${p * 100}%`);
-  const beadOpacity = useTransform(progress, [0, 0.03, 0.97, 1], [0, 1, 1, 0]);
+  const beadOpacity = useTransform(progress, [0, 0.01, 0.97, 1], [0, 1, 1, 0]);
   const beadColor = useTransform(progress, (p) => lightAt(p).color);
   const beadGlow = useTransform(progress, (p) => lightAt(p).glow);
   // The lit part of the spine is one gradient over the whole track, revealed
@@ -203,7 +203,7 @@ function TimelineSpine({ progress }: { progress: MotionValue<number> }) {
   return (
     <span
       aria-hidden
-      className="absolute inset-y-0 left-0 w-px -translate-x-1/2 bg-gradient-to-b from-white/10 via-white/[0.06] to-transparent md:left-1/2"
+      className="absolute inset-y-0 left-[var(--spine)] w-px from-white/10 via-white/[0.06] to-transparent md:left-1/2 md:bg-gradient-to-b"
     >
       <motion.span
         style={{ clipPath: filled }}
@@ -216,7 +216,7 @@ function TimelineSpine({ progress }: { progress: MotionValue<number> }) {
           backgroundColor: beadColor,
           boxShadow: beadGlow,
         }}
-        className="absolute left-1/2 size-1.5 -translate-1/2 rounded-full"
+        className="absolute -left-0.5 size-[5px] -translate-y-1/2"
       />
     </span>
   );
@@ -228,7 +228,7 @@ function SpringTimelineSpine({ reach }: { reach: MotionValue<number> }) {
 }
 
 /**
- * Timeline list with a spine that fills in as the reader scrolls through it.
+ * Timeline list with a spine (on phones, the frame's own left rail) that fills in as the reader scrolls through it.
  * A light rides the leading edge, dimming from the top of the track to the
  * bottom, where it becomes the lamp over the résumé (see ResumeDrop).
  */
