@@ -234,14 +234,15 @@ Fix misalignment in the camera or screen geometry and regenerate.
 Draw the product in `scripts/prints/<slug>.svg`. Match the other prints: 1.35 strokes and the
 `.ink`, `.paper`, `.cut` and `.fine` classes. Add a `covers` entry in strip order in
 `scripts/render-prints.mjs`. Set `drawing` to width, right offset and top offset.
-Use `mark` for a PNG width or `text` for a title. Set `night` for a print on the dark side of the
-horizon, starting where the print before it ends. Check the light against adjacent prints.
+Use `mark` for a PNG width or `text` for a title. The print is ink on a clear ground, and the strip
+paints the light behind it from its place in the row. A game sits on the dark side of the horizon and
+carries its own light: add it to `NIGHT_PRINTS` in `src/components/horizon/print-light.ts`, starting
+where the print before it ends. Check the light against adjacent prints.
 
 ```sh
 node --experimental-strip-types --no-warnings scripts/render-prints.mjs "$slug"
 ```
 
-A print without `night` shares its ramp with the others, so adding one means rendering them all.
 The 1700×1096 print fills an 850×548 card at twice its size.
 
 The stage fades in over the print, sized by the card's own width in

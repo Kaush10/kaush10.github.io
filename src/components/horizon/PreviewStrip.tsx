@@ -4,8 +4,9 @@ import { useWarmImages } from "@/components/paper/LiveStages";
 import { ProjectStage } from "@/components/paper/ProjectStage";
 import { useCanHover } from "@/components/room/MorphLink";
 import { useScrollEdges } from "@/components/useScrollEdges";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Preview } from "@/content/previews";
+import { daylightGradient } from "./print-light";
 
 /** Every card rests on its print. Its stage from /work/ fades in over it, and plays, while the card is pointed at or has keyboard focus. */
 export function PreviewStrip({ previews, progress }: { previews: Preview[]; progress: MotionValue<number> }) {
@@ -14,6 +15,14 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
   const [hovered, setHovered] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const playing = hovered ?? focused;
+  // Their light runs on from one to the next, whatever order the Console puts them in.
+  const daylight = previews.filter(({ night }) => !night).map(({ slug }) => slug);
+  // Scroll snapping follows the card it was on when the order changes, so a row at its start would end up in the middle.
+  const order = previews.map(({ slug }) => slug).join();
+  useLayoutEffect(() => {
+    if (edges.start) list.current!.scrollTo({ left: 0, behavior: "instant" });
+  }, [order, edges.start]);
+
   // The stages come in after the first paint, and never where nothing can point at them.
   const canHover = useCanHover();
 
@@ -44,7 +53,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
         event.preventDefault();
         links[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
       }} aria-label="Selected work">
-        {previews.map(({ slug, title, stageTone }) => (
+        {previews.map(({ slug, title, stageTone, night }) => (
           <li key={slug} data-stage-tone={stageTone}>
             <a
               className="preview-link"
@@ -58,7 +67,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
               }}
               onBlur={() => setFocused(undefined)}
             >
-              <span className="preview-card" data-active={slug === playing}>
+              <span className="preview-card" data-active={slug === playing} style={night ? undefined : { background: daylightGradient(daylight.indexOf(slug), daylight.length) }}>
                 <Image className="preview-print" src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading="eager" decoding="async" fetchPriority="low" unoptimized />
                 {canHover && <ProjectStage slug={slug} title={title} active={slug === playing} sizes="(orientation: portrait) 74vw, 36vw" />}
               </span>

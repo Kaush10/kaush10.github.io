@@ -1,14 +1,20 @@
 // Exercise the production export made by npm run build.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { register } from "node:module";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { missingInk } from "../scripts/print-ink.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
+register("../scripts/world/ts-loader.mjs", import.meta.url);
+const { daylightGradient } = await import("../src/components/horizon/print-light.ts");
+
 /** What the lists show. Fuh You Dev Tycoon stays out of them until the Console says otherwise. */
 const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+/** The covers that keep their own dark light. The strip lights the rest. */
+const night = ["cyberworlds", "nightline-90", "wirt-dash", "kslop", "fuhdev"];
 const out = resolve(import.meta.dirname, "../out");
 let browser, server;
 before(async () => {
@@ -114,6 +120,18 @@ test("every published project has a print for the strip and a stage for the inde
       return [image.naturalWidth, image.naturalHeight];
     }, `/prints/${slug}.webp`), [1700, 1096], slug);
     assert.deepEqual(await missingInk(page, `/prints/${slug}.webp`), [], `${slug}'s print has parts missing`);
+    // The top left is always empty, so there it is the ground that shows.
+    const { corner, clearest } = await page.evaluate(async src => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const alphas = (width, height) => context.getImageData(0, 0, width, height).data.filter((_, i) => i % 4 === 3);
+      return { corner: Math.max(...alphas(100, 100)), clearest: alphas(image.width, image.height).reduce((a, b) => Math.min(a, b)) };
+    }, `/prints/${slug}.webp`);
+    if (night.includes(slug)) assert.equal(clearest, 255, `${slug} keeps its own light`);
+    else assert.equal(corner, 0, `${slug} is lit by the strip`);
   }
   // Only the light, as a print once went out.
   const light = await page.evaluate(() => {
@@ -126,6 +144,76 @@ test("every published project has a print for the strip and a stage for the inde
     return canvas.toDataURL();
   });
   assert.deepEqual(await missingInk(page, light), ["wordmark", "drawing"]);
+  const clear = await page.evaluate(() => Object.assign(document.createElement("canvas"), { width: 1700, height: 1096 }).toDataURL());
+  assert.deepEqual(await missingInk(page, clear), ["wordmark", "drawing"]);
+});
+
+/** The strip as it stands: each card's project, the light it is given, and the light it should have in that place. */
+async function lights(page) {
+  const cards = await page.locator(".preview-link").evaluateAll(links => links.map(link =>
+    ({ slug: link.getAttribute("href").split("/")[2], light: link.querySelector(".preview-card").style.background })));
+  const daylight = cards.filter(({ slug }) => !night.includes(slug));
+  const wanted = await page.evaluate(gradients => gradients.map(background =>
+    Object.assign(document.createElement("i").style, { background }).background), daylight.map((_, i) => daylightGradient(i, daylight.length)));
+  assert.equal(new Set(wanted).size, daylight.length);
+  assert.deepEqual(daylight.map(({ light }) => light), wanted);
+  assert.deepEqual(cards.filter(({ slug, light }) => night.includes(slug) && light), []);
+  return cards.map(({ slug }) => slug);
+}
+
+/** Opens the front page with the Console's settings. A build without the Worker's address looks for it on `process`. */
+async function arranged(t, home, hidden = []) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  t.after(() => page.close());
+  await page.addInitScript(() => { window.process = { env: { NEXT_PUBLIC_SITE_ADMIN_API_URL: "https://api.site.test" } }; });
+  await page.route("**/locks", route => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" },
+    json: {
+      updatedAt: "2026-12-28T00:00:00.000Z", hasPasskeys: false, order: { home, work: [] },
+      routes: Object.fromEntries(hidden.map(slug => ["project:" + slug, { locked: false, note: "", showOnHome: false }])),
+    },
+  }));
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.waitForFunction(first => document.querySelector(".preview-link").getAttribute("href") === `/work/${first}/`, home[0]);
+  // The browser may move the row after it lays the new order out.
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.equal(await page.locator(".previews").evaluate(list => list.scrollLeft), 0);
+  return page;
+}
+
+test("the light runs on from one daylight cover to the next, and the games keep their own", async t => {
+  const page = await open(t, "/");
+  assert.deepEqual(await lights(page), slugs);
+  // Where one cover's light ends, the next one's begins.
+  const ends = await page.evaluate(async gradients => {
+    const context = new OffscreenCanvas(1000, 1).getContext("2d");
+    return gradients.map(gradient => {
+      const light = context.createLinearGradient(0, 0, 1000, 0);
+      const stops = [...gradient.matchAll(/(#\w+) (-?[\d.]+)%/g)].map(([, hex, at]) => [hex, at / 100]);
+      // A canvas only takes stops from 0 to 1, so the whole ramp is drawn to scale and read where the cover starts and ends.
+      const [from, to] = [Math.min(0, stops[0][1]), Math.max(1, stops.at(-1)[1])];
+      for (const [hex, at] of stops) light.addColorStop((at - from) / (to - from), hex);
+      context.fillStyle = light;
+      context.fillRect(0, 0, 1000, 1);
+      return [0, 1].map(at => [...context.getImageData(Math.min(999, Math.round(1000 * (at - from) / (to - from))), 0, 1, 1).data]);
+    });
+  }, Array.from({ length: 7 }, (_, i) => daylightGradient(i, 7)));
+  for (let i = 1; i < ends.length; i++) {
+    assert.ok(ends[i][0].every((value, channel) => Math.abs(value - ends[i - 1][1][channel]) <= 4), `seam ${i}: ${JSON.stringify([ends[i - 1][1], ends[i][0]])}`);
+  }
+  // The white heat is at the start of the row, whichever cover stands there.
+  const green = [ends[0][0], ...ends.map(([, end]) => end)].map(([, value]) => value);
+  assert.ok(green.slice(1).every(value => value < green[0] - 10), String(green));
+});
+
+test("the light follows the order from the Console, and closes up around a hidden cover", async t => {
+  const order = ["ridu-station", "thorddd", "seoulwalk", "vinskal", "corp", "rr-custom-homes", "thock-co"];
+  const games = slugs.filter(slug => night.includes(slug));
+  assert.deepEqual(await lights(await arranged(t, order)), [...order, ...games]);
+  assert.deepEqual(await lights(await arranged(t, order, ["seoulwalk", "kslop"])),
+    [...order, ...games].filter(slug => !["seoulwalk", "kslop"].includes(slug)));
+  // A game among them takes no place in the light.
+  assert.deepEqual((await lights(await arranged(t, ["ridu-station", "wirt-dash", "thorddd"]))).slice(0, 3), ["ridu-station", "wirt-dash", "thorddd"]);
 });
 
 test("a card rests on its print, and its stage plays only while pointed at or focused", async t => {

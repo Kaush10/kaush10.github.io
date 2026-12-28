@@ -6,6 +6,7 @@ const LEAST = 0.001;
 /**
  * Names the parts of a cover that have nothing drawn in them. `page` is any page that can load `src`.
  * The light changes slowly from one pixel to the one below it, so a sharp step between them is ink.
+ * A daylight cover has no light of its own. Its ink is dark, so it goes on paper to be seen.
  */
 export function missingInk(page, src) {
   return page.evaluate(async ([src, parts, least]) => {
@@ -13,6 +14,8 @@ export function missingInk(page, src) {
     image.src = src;
     await image.decode();
     const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context.fillStyle = "#fdf3df";
+    context.fillRect(0, 0, image.width, image.height);
     context.drawImage(image, 0, 0);
     return Object.keys(parts).filter(part => {
       const [x, y, width, height] = parts[part].map((share, i) => Math.round(share * (i % 2 ? image.height : image.width)));
