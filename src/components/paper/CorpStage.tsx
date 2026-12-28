@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { preload } from "react-dom";
+import { Arrow } from "@/components/Arrow";
 import Image from "next/image";
 
 const scenes = [
@@ -181,7 +182,7 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
         <button aria-pressed={scene === directory} onClick={() => show(directory)}>Agents</button>
         {!tour && <button onClick={() => { if (paused) playback(false); show(currentScene(), true); }}>Play tour</button>}
         <button onClick={() => playback(!paused)}>{paused ? "Play" : "Pause"}</button>
-        <a href="/work/corp/#demo">← Article</a>
+        <a href="/work/corp/#demo"><Arrow direction="left" /> Article</a>
       </div>
       <div className="corp-viewport">
         <iframe

@@ -78,7 +78,7 @@ async function park(page, p) {
 /** The pill's box never changes. It is shaped by what is clipped off it. */
 const shape = (clipPath) => {
   const [y, x] = clipPath.match(/[\d.]+(?=px)/g).map(Number);
-  return { width: 12 - 2 * x, height: 13 - 2 * y };
+  return { width: 7 - 2 * x, height: 14 - 2 * y };
 };
 
 /** Every frame of the picture's path and the pill's shape while something moves it. */
@@ -304,7 +304,7 @@ async function checkProjects(page, size) {
     await entry.locator(".specimen-preview").tap();
   }
   await page.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
-  await page.getByRole("link", { name: "← work" }).click();
+  await page.locator(".article-back").click();
   await page.waitForURL(origin + "/work/", { waitUntil: "networkidle" });
   console.log(`${label} ${size === "desktop" ? "keyboard and hover film" : "inline touch preview"}, Vinskal and back, overflow ${overflow}px`);
 }
@@ -443,7 +443,7 @@ async function checkGestures(browser, origin, touch) {
       if (Math.max(...path) > 0.505) problems.push(`${label}: ${name} from ${from} overshot to ${from + way * Math.max(...path)}`);
       if (path.some((p, i) => i && p < path[i - 1] - 0.002)) problems.push(`${label}: ${name} from ${from} backed up on its way`);
       const tallest = film.map(({ clipPath }) => shape(clipPath)).reduce((a, b) => (b.height > a.height ? b : a));
-      if (tallest.height < 8 || tallest.width > 9) problems.push(`${label}: the pill did not stretch on ${name}: ${tallest.width}x${tallest.height}`);
+      if (tallest.height < 10 || tallest.width > 5.8) problems.push(`${label}: the pill did not stretch on ${name}: ${tallest.width}x${tallest.height}`);
     }
     // The spring can be settling even after the scroll has stopped.
     await page.waitForFunction(rest => getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === rest, resting, { timeout: 4000 });
@@ -451,7 +451,7 @@ async function checkGestures(browser, origin, touch) {
     const shown = await page.evaluate(() => ["h1", '[data-act="2"]', '[data-act="3"]'].map((act) => Number(getComputedStyle(document.querySelector(act)).opacity)));
     if (shown.join() !== [0, 0.5, 1].map((act) => Number(act === to)).join()) problems.push(`${label}: wrong act showing after ${name}: ${shown}`);
     const { width, height } = shape(await thumb.evaluate(el => getComputedStyle(el).clipPath));
-    if (width !== 12 || height !== 3) problems.push(`${label}: the pill rests at ${width}x${height}, not 12x3`);
+    if (width !== 7 || height !== 7) problems.push(`${label}: the pill rests at ${width}x${height}, not 7x7`);
     from = to;
   }
 
@@ -718,7 +718,7 @@ async function checkFit(browser, origin) {
       const wrong = await page.evaluate((act) => {
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
         const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-        const text = { 1: "h1 > span", 2: ".act-two :is(h2, a) > span", 3: ".act-three-footer :is(h2 > span, p, a)" }[act];
+        const text = { 1: "h1 > span", 2: ".act-two :is(h2, a) > span", 3: ".preview-heading > *, .act-three-footer :is(h2 > span, a)" }[act];
         const apart = { 1: ["h1", ".scroll-cue"], 2: [".act-two h2", ".act-two ul"], 3: [".preview-card", ".act-three-footer"] }[act];
         const found = [...document.querySelectorAll(text)].flatMap((el) => {
           const range = document.createRange();
@@ -876,7 +876,7 @@ async function checkRoomPages(browser, origin, size, horizon) {
   await horizon.locator(`.previews a[href="${VINSKAL}"]`).click();
   await horizon.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
   await checkVinskal(horizon, size);
-  await horizon.getByRole("link", { name: "← work" }).click();
+  await horizon.locator(".article-back").click();
   await horizon.waitForURL(origin + "/work/", { waitUntil: "networkidle" });
   await checkProjects(horizon, size);
   await horizon.close();
@@ -1060,7 +1060,7 @@ try {
   const act3 = await desktop.evaluate(() => ({
     nav: [...document.querySelectorAll("header nav a")].map((a) => a.getAttribute("href")),
     cta: [...document.querySelectorAll("a")].filter((a) => a.textContent.trim() === "View links").map((a) => a.getAttribute("href")),
-    heading: document.querySelectorAll("h2")[1]?.textContent,
+    heading: document.querySelector(".act-three-footer h2").textContent,
     hrefs: [...document.querySelectorAll("a")].map((a) => a.getAttribute("href")),
   }));
   console.log(`act 3: heading "${act3.heading}", CTA View links -> ${act3.cta.join(", ")}, nav ${act3.nav.join(" ")}`);

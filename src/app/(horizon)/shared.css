@@ -104,8 +104,8 @@ body,
   position: absolute;
   top: 0;
   left: 50%;
-  width: 12px;
-  height: 13px;
+  width: 7px;
+  height: 14px;
   background: currentColor;
   translate: -50% -50%;
   transition: scale 0.35s var(--ease);

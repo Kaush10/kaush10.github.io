@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { Arrow } from "@/components/Arrow";
 import type { Project } from "@/content/projects";
 import { mergeArticleCopy } from "@/lib/world-data";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
@@ -20,7 +21,7 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
   const details = { Role: role, Scope: specs.scope, Year: year };
   const short = !unwritten && closing?.heading === "";
 
-  const back = <a className="article-back" href="/work/">← work</a>;
+  const back = <a className="article-back" href="/work/"><Arrow direction="left" /> work</a>;
   const heading = <h1 className="paper-title font-serif"><span>{title}</span></h1>;
   const byline = (
     <p className="font-mono text-xs tracking-tight text-[#555550]">

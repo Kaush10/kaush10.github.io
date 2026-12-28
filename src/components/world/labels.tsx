@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Arrow } from "@/components/Arrow";
 import type { GameThemes } from "./artifacts/game-themes";
 import { fetchTracks, pressing, topThree, type Disc, type Entry, type Game, type Track } from "./catalog";
 import { hasFeed, type Deck } from "./music";
@@ -10,7 +11,7 @@ export function Action({ href, children }: { href: string; children: React.React
   const external = !href.startsWith("/");
   return (
     <a className="action" href={href} {...(external && { target: "_blank", rel: "noreferrer" })}>
-      {children} <span aria-hidden>{external ? "↗" : "→"}</span>
+      {children} <Arrow direction={external ? "out" : "right"} />
     </a>
   );
 }

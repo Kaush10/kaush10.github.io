@@ -123,7 +123,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
       const pill = document.querySelector("[data-rail-thumb]");
       const { top, height } = pill.getBoundingClientRect();
       const atMid = Math.abs((top + height / 2 - rail.top) / rail.height - 0.5) < 0.002;
-      const rested = getComputedStyle(pill).clipPath === "inset(5px 0px round 7px)";
+      const rested = getComputedStyle(pill).clipPath === "inset(3.5px 0px round 1px)";
       return act2 && atMid && rested;
     }, null, { polling: 50 });
     const eclipseRafs = await countRafs(page, 350);
@@ -181,7 +181,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     await vinskal.hover();
     // Finish the End-key rail spring before measuring frames from the hidden page.
     await page.waitForFunction((card) => !card.querySelector("video").paused
-      && getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === "inset(5px 0px round 7px)",
+      && getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === "inset(3.5px 0px round 1px)",
     await vinskal.elementHandle(), { polling: 50 });
     await setHidden(page, true);
     await page.waitForFunction((card) => card.querySelector("video").paused, await vinskal.elementHandle(), { polling: 50 });
