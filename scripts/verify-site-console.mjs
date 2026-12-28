@@ -7,9 +7,9 @@ import { launchChrome, launchWebKit } from "./launch-chrome.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens`, `entrance`, `visibility`, `order`, `unwritten`, `links`, `services` or `regressions` runs only that part. */
+/** `screens`, `entrance`, `visibility`, `order`, `unwritten`, `links`, `services`, `drafts` or `regressions` runs only that part. */
 const part = process.argv[3];
-if (part && !["screens", "entrance", "visibility", "order", "unwritten", "links", "services", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
+if (part && !["screens", "entrance", "visibility", "order", "unwritten", "links", "services", "drafts", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -995,9 +995,75 @@ async function services(screen) {
   await close();
 }
 
+/** When the services were last checked, the pages with a live override, the workspaces that hold a draft, and a rename that is called off. */
+async function drafts(engine, screen) {
+  const { page, button, shoot, go, signIn, close } = await open(localWorker(), screen, { engine });
+  const shot = name => shoot(`${engine}-${name}`);
+  const phone = screens[screen].width <= 960;
+  const passkeys = ["Desk PC", "iPhone", "Backup key"].map((label, i) =>
+    ({ id: `passkey${i}-registered`, label, createdAt: "2026-09-01T12:00:00.000Z", lastUsedAt: i ? "2026-12-20T12:00:00.000Z" : null }));
+  await page.route(api + "/admin/passkeys", route => route.request().method() === "GET"
+    ? route.fulfill({ headers: { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true" }, json: { passkeys } }) : route.fallback());
+  await signIn();
+  const services = page.locator("section", { has: page.locator(".games-up") }).last();
+  await services.getByText(/^Checked \d+:\d\d [AP]M$/).waitFor();
+  await services.locator("li", { hasText: "ThorDDD" }).getByText(/^\d+ ms$/).waitFor();
+  await services.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await shot("services-checked");
+
+  await go("Articles");
+  await page.evaluate(() => { location.hash = "articles/kslop"; });
+  await page.locator("#article").getByRole("heading", { level: 2, name: "kslop" }).waitFor();
+  const summary = page.getByLabel("Summary", { exact: true });
+  await summary.fill("A small storefront for games made in a weekend.");
+  await page.keyboard.press("Control+s");
+  await page.locator(".articles .savebar").waitFor({ state: "detached" });
+  // A toast would stand in front of what is shot.
+  await page.locator(".toast").getByRole("button", { name: "Dismiss" }).click();
+  await page.locator(".toast > div").waitFor({ state: "detached" });
+  await go("Pages");
+  await page.getByRole("group", { name: "Filter" }).getByRole("button", { name: "Edited 1", exact: true }).click();
+  assert.deepEqual(await page.locator(".route").evaluateAll(all => all.map(row => row.id)), ["pages/kslop"]);
+  await shot("pages-edited-only");
+
+  await go("Articles");
+  await summary.fill("A draft.");
+  await go("CD Rack");
+  await button("Pin").first().click();
+  if (phone) await button("Menu").press("Enter");
+  const menu = page.getByRole("navigation", { name: "Console" });
+  for (const name of ["Articles", "CD Rack"]) await menu.getByRole("link", { name }).getByRole("img", { name: "Unsaved changes" }).waitFor();
+  // Tab says the keyboard is in use, so there is a ring. WebKit here never lets Tab stop at a link.
+  await page.keyboard.press("Tab");
+  await menu.getByRole("link").first().focus();
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await menu.getByRole("link", { name: "Pages" }).evaluate(el => el === document.activeElement && el.matches(":focus-visible")), true);
+  await shot("menu-unsaved");
+  if (phone) await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Go to or do" });
+  const unsaved = palette.getByRole("option").filter({ hasText: "Unsaved" });
+  await unsaved.nth(1).waitFor();
+  await shot("palette-unsaved");
+  await page.keyboard.type("unsaved");
+  assert.deepEqual(await palette.getByRole("option").locator("> span:first-of-type").allInnerTexts(), ["Articles", "CD Rack"]);
+  await shot("palette-unsaved-only");
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "detached" });
+
+  await go("Access & Passkeys");
+  await button("Rename").nth(1).click();
+  await page.getByLabel("Passkey name").fill("Travel phone");
+  await shot("access-rename");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.closest("li")?.id + " " + document.activeElement.textContent), "access/passkey1-registered Rename");
+  await shot("access-rename-escaped");
+  await close();
+}
+
 const each = check => Promise.all(Object.keys(screens).map(check));
 try {
-  if (!part || ["links", "regressions"].includes(part)) webkitBrowser = await launchWebKit();
+  if (!part || ["links", "drafts", "regressions"].includes(part)) webkitBrowser = await launchWebKit();
   // Run one group at a time so screenshot work cannot stall a held request past its deadline.
   if (!part || part === "screens") {
     await each(withoutPasskeys);
@@ -1030,6 +1096,10 @@ try {
     assert.equal(refused.length, 6, refused.join("\n"));
     assert.ok(refused.every(text => /status of 502/.test(text)), refused.join("\n"));
     console.log("With Spotify answering 502, Overview said so and the CD rack stayed editable by ID until a retry. A page's row opened its article, and Back returned to the row.");
+  }
+  if (!part || part === "drafts") {
+    await Promise.all(["chromium", "webkit"].flatMap(engine => ["desktop", "iphone"].map(screen => drafts(engine, screen))));
+    console.log("In Chromium and WebKit, Overview said when it checked, Pages narrowed to its live override, both drafts showed in the menu and ⌘K, and Escape called off a rename.");
   }
   if (!part || part === "entrance") {
     await each(entrance);

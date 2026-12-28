@@ -89,6 +89,17 @@ function refreshed(before: Session, current: Session, fresh: Session, written: S
   };
 }
 
+/** Arrows, Home and End move between the menu's links, as they do in the palette. */
+function step(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const links = [...event.currentTarget.querySelectorAll("a")];
+  const at = links.findIndex(link => link === event.target);
+  const steps: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 };
+  if (!(event.key in steps)) return;
+  event.preventDefault();
+  links.at(steps[event.key] % links.length)!.focus();
+}
+
 /** What to send along when something is wrong. It names no passkey and holds no credential. */
 function diagnostics({ auth, content, devices, locks }: Session, health: Health, view: View, drafts: string[]) {
   const all = Object.values(locks.routes);
@@ -280,7 +291,8 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
   }
 
   const commands: Command[] = opened === "palette" ? [
-    ...Object.entries(views).map(([id, { title, icon }]): Command => ({ group: "Go to", icon, label: title, run: () => go(id) })),
+    ...Object.entries(views).map(([id, { title, icon }]): Command => ({ group: "Go to", icon, label: title,
+      ...drafts[id as View] && { hint: "Unsaved", words: "unsaved changes draft" }, run: () => go(id) })),
     { group: "Do", icon: "power", label: "Trigger Site Publish", words: "build deploy", run: () => void publish() },
     { group: "Do", icon: "key", label: "Register a passkey", words: "face id touch id", run: () => go("access/register") },
     { group: "Do", icon: "restart", label: "Refresh console data", words: "reload sync locks passkeys", run: () => void refresh() },
@@ -369,14 +381,14 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
     </div>
     <aside id="console-nav" popover="auto">
       <HomeMark className="brand"><span>Site Console<small>kaushrajesh.com</small></span></HomeMark>
-      <nav aria-label="Console">
+      <nav aria-label="Console" onKeyDown={step}>
         {Object.entries(views).map(([id, item]) => <div key={id}>
           {"group" in item && <small>{item.group}</small>}
           <a href={"#" + id} aria-current={view === id ? "page" : undefined}
             onClick={() => document.getElementById("console-nav")!.hidePopover()}>
             <Icon name={item.icon} />{item.title}
             {id === "access" && !devices.length && <i className="todo" title="No passkey yet" />}
-            {drafts[id as View] && <i className="todo" title="Unsaved changes" />}
+            {drafts[id as View] && <i className="todo" role="img" aria-label="Unsaved changes" title="Unsaved changes" />}
           </a>
         </div>)}
       </nav>
