@@ -33,20 +33,20 @@ async function admin(request, env, key) {
 
 async function read(request, kv, key, ctx) {
   if (request.method !== "GET") return error(405, "Method not allowed.");
-  if (key !== "content" && !mediaKey.test(key)) return error(404, "Unknown resource.");
+  // Sent with no-store, as the locks are. A cached copy would hide an edit made in the Console.
+  if (key === "content") return Response.json(await content(kv));
+  if (!mediaKey.test(key)) return error(404, "Unknown resource.");
   const cache = globalThis.caches?.default;
   const url = new URL(request.url);
   url.search = "";
   let response = await cache?.match(url.href).catch(() => null);
   if (!response) {
-    response = key === "content"
-      ? Response.json(await content(kv), { headers: { "Cache-Control": "public, max-age=30" } })
-      : await media(kv, key);
+    response = await media(kv, key);
     if (!response.ok) return response;
     if (cache) ctx.waitUntil(cache.put(url.href, response.clone()).catch(() => {}));
   }
   const range = request.headers.get("Range");
-  return range && key !== "content" ? partial(response, range) : response;
+  return range ? partial(response, range) : response;
 }
 
 function access(env, request) {
@@ -86,9 +86,8 @@ const worker = {
           || request.method === "DELETE" && mediaKey.test(key));
       const response = accessRoute ? await access(env, request)
         : adminRoute ? await admin(request, env, key) : await read(request, env.SITE_CONTENT, key, ctx);
-      if (privateRoute && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {
-        const path = mediaKey.test(key) ? key : "content";
-        ctx.waitUntil(caches.default.delete(url.origin + "/" + path).catch(() => {}));
+      if (mediaKey.test(key) && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {
+        ctx.waitUntil(caches.default.delete(url.origin + "/" + key).catch(() => {}));
       }
       if (url.pathname === "/locks" && response.ok && origin && !adminOrigin) {
         if (!adminOrigins.length) return new Response(null, { status: 503, headers });

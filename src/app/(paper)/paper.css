@@ -112,12 +112,12 @@ body {
 @media (hover: hover) {
   .plate:hover { border-color: var(--ink); }
   .paper-nav li a:hover::after { transform: scaleX(1); }
-  .paper-links:has(a:hover) a:not(:hover, :focus-visible) { opacity: .38; }
+  .paper-links:has(a:hover) li > :not(:hover, :focus-visible) { opacity: .38; }
   .paper-links a:hover .paper-arrow { transform: translateX(5px); }
   .paper-links a:hover span span { transform: translate(2px, -2px); }
 }
 
-.paper-links:has(:focus-visible) a:not(:focus-visible) { opacity: .38; }
+.paper-links:has(:focus-visible) li > :not(:focus-visible) { opacity: .38; }
 
 @media (prefers-reduced-motion: no-preference) {
   .paper-nav li a::after,
@@ -141,7 +141,7 @@ body {
   .plate.revealed img { animation: aperture .6s var(--paper-ease) both; }
 
   .paper-links li { animation: lift .6s var(--paper-ease) both; }
-  .paper-links a { transition: opacity .25s; }
+  .paper-links li > * { transition: opacity .25s; }
 }
 
 @keyframes lift {
@@ -310,6 +310,11 @@ body {
 }
 
 @media (min-width: 900px) and (hover: hover) {
+  /* Only the list scrolls. The page doesn't, or bounce. */
+  :is(html, body):has(.projects) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
   .paper-page:has(> .projects) {
     --room: #4a4a45;
     --room-now: #141413;
@@ -387,37 +392,33 @@ body {
   .projects::after { bottom: 0; background: linear-gradient(transparent, var(--paper)); }
   .projects:has(> .specimens[data-start=true])::before, .projects:has(> .specimens[data-end=true])::after { opacity: 0; }
 
-  /* The scroller covers the page, so the wheel turns the list from the stage as well. */
   .specimens {
     /* The pictures pile up in here, however high, and never over the rooms. */
     isolation: isolate;
+    width: var(--rail);
     height: 100%;
     margin: 0;
-    grid-template: var(--top) repeat(var(--rows), max-content) 1fr / var(--rail) minmax(0, 1fr);
-    align-items: start;
+    /* Keeps the first row for the title. */
+    padding-top: var(--top);
+    align-content: start;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior: none;
     scroll-padding-block: calc(var(--top) + 72px) 72px;
     scrollbar-width: none;
   }
   .specimens::-webkit-scrollbar { display: none; }
-  /* Keeps the first row for the title. */
-  .specimens::before { content: ""; grid-area: 1 / 1; }
   .specimens li { display: contents; }
   /* A row that is filtered out leaves its picture behind, to be covered. */
   .specimens li[aria-hidden=true] .specimen-label { display: none; }
-  .specimen-label { grid-column: 1; margin-inline: var(--margin) var(--gutter); }
+  .specimen-label { margin-inline: var(--margin) var(--gutter); }
   .specimens li:has(~ li[aria-hidden=false]) .specimen-label::after { display: none; }
 
   /* All the pictures share the stage. The one asked for last is drawn across the
-     ones already up, which wait until it covers them (see Pile in ProjectIndex), so the paper never shows through between two. */
+     ones already up, which wait until it covers them (see Pile in ProjectIndex), so the paper never shows through between two.
+     They are in the list, but fixed, so its scroll and its bounce can't move them. */
   .specimen-preview {
-    position: sticky;
-    top: 0;
-    grid-area: 1 / 2 / -1;
-    height: 100dvh;
-    /* The rows can end on part of a pixel, which would let go of the stage that much early at the end of the list. */
-    margin-bottom: -1px;
+    position: fixed;
+    inset: 0 0 0 var(--rail);
     overflow: clip;
     pointer-events: none;
   }

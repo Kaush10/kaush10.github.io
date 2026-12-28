@@ -305,10 +305,6 @@ describe("Project index", { concurrency: 2 }, () => {
 
     await list.evaluate(el => { el.scrollTop = 0; });
     await fades(0, 1);
-    // The list turns from the stage as well.
-    await page.mouse.move(1000, 450);
-    await page.mouse.wheel(0, 160);
-    await fades(1, 1);
   });
 
   test("the rooms are written on the stage's top right corner, in an ink that suits every project", async t => {

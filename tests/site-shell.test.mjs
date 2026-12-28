@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { launchChrome } from "../scripts/launch-chrome.mjs";
+import { launchChrome, launchWebKit } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
+import { articles } from "../src/content/article-copy.mjs";
 
 const NEXT_DEFAULT_ICON = "2b8ad2d33455a8f736fc3a8ebf8f0bdea8848ad4c0db48a2833bd0f9cd775932";
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
+const TABLET = { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
 let browser, server, origin;
@@ -117,6 +119,113 @@ describe("The way home", { concurrency: 3 }, () => {
   });
 });
 
+for (const options of [DESKTOP, PHONE, { ...PHONE, viewport: { width: 320, height: 568 } }, { ...PHONE, reducedMotion: "reduce" }])
+  test(`act 2 leaves only work in the top bar, in the corner, at ${options.viewport.width}${options.reducedMotion ? " with reduced motion" : ""}`, async t => {
+    const page = await open(t, "/", options);
+    const rooms = page.getByRole("navigation", { name: "Rooms" });
+    // By role, so a link that is hidden, and out of the tab order with it, isn't counted.
+    const shows = async names => {
+      await page.waitForFunction(count => [...document.querySelectorAll(".horizon-header nav a")].filter(a => a.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length === count, names.length);
+      assert.deepEqual(await rooms.getByRole("link").allInnerTexts(), names);
+    };
+    const all = ["work", "about", "world", "links"];
+    const right = name => rooms.getByText(name, { exact: true }).evaluate(el => el.getBoundingClientRect().right);
+    await shows(all);
+    const [home, corner] = [await right("work"), await right("links")];
+    const workAt = place => page.waitForFunction(place => Math.abs(document.querySelector(".horizon-header nav a").getBoundingClientRect().right - place) < 1, place);
+
+    await page.keyboard.press("PageDown");
+    await shows(["work"]);
+    await workAt(corner);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await rooms.getByRole("link").focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.closest("[data-act]")?.dataset.act), "2");
+
+    // On to act 3, back to act 2, and back to act 1.
+    for (const [key, names, place] of [["PageDown", all, home], ["PageUp", ["work"], corner], ["PageUp", all, home]]) {
+      await page.keyboard.press(key);
+      await shows(names);
+      await workAt(place);
+    }
+  });
+
+test("act 2 lists about, world and links, with a lock on world", async t => {
+  const page = await open(t, "/");
+  await page.keyboard.press("PageDown");
+  const rows = await page.locator('[data-act="2"] li a').evaluateAll(links => links.map(a => [
+    a.getAttribute("href"), ...[...a.children].map(el => el.tagName === "svg" ? "lock" : el.textContent),
+  ]));
+  assert.deepEqual(rows, [
+    ["/about/", "01", "About & Resume", "background & timeline", "→"],
+    ["/world/", "02", "World", "3D studio", "lock"],
+    ["/links/", "03", "Links", "profiles & resume", "→"],
+  ]);
+});
+
+for (const width of [390, 320]) test(`the horizon's last heading and its button share one row at ${width}`, async t => {
+  const page = await open(t, "/", { ...PHONE, viewport: { width, height: 844 }, reducedMotion: "reduce" });
+  assert.equal(await page.locator(".act-three-footer p").isVisible(), false);
+  const { lines, heading, button } = await page.evaluate(() => {
+    const box = el => { const { left, right, top, height } = el.getBoundingClientRect(); return { left, right, middle: top + height / 2 }; };
+    const words = document.createRange();
+    words.selectNodeContents(document.querySelector(".act-three-footer h2"));
+    return { lines: new Set([...words.getClientRects()].map(({ top }) => Math.round(top))).size, heading: box(words), button: box(document.querySelector(".act-three-footer a")) };
+  });
+  assert.equal(lines, 1);
+  assert.ok(Math.abs(heading.middle - button.middle) < 2, `the heading is at ${heading.middle}, the button at ${button.middle}`);
+  assert.ok(heading.left >= 16 && heading.right + 12 <= button.left && button.right <= width - 16, JSON.stringify({ heading, button }));
+});
+
+for (const path of ["/", "/about/"]) test(`${path} has its rail on a desktop, and none on a phone`, async t => {
+  const display = async options => (await open(t, path, options)).locator("[data-scroll-rail]").evaluate(el => getComputedStyle(el).display);
+  assert.equal(await display(DESKTOP), "block");
+  assert.equal(await display(PHONE), "none");
+});
+
+for (const engine of ["Chromium", "WebKit"]) test(`/work/'s stage doesn't move, wherever the wheel turns and however hard, in ${engine}`, async t => {
+  const own = engine === "WebKit" && await launchWebKit();
+  if (own) t.after(() => own.close());
+  const page = await (own || browser).newPage(DESKTOP);
+  t.after(() => page.close());
+  await page.goto(origin + "/work/", { waitUntil: "networkidle" });
+  await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
+  // Every place the stage is painted at, on any frame.
+  await page.evaluate(() => {
+    window.places = new Set();
+    (function look() {
+      const { top, right, bottom, left } = document.querySelector("li[data-active=true] .specimen-preview").getBoundingClientRect();
+      window.places.add([top, right, bottom, left].map(n => n.toFixed(1)).join(" "));
+      requestAnimationFrame(look);
+    })();
+  });
+  const at = () => page.evaluate(() => { const list = document.querySelector(".specimens"); return [list.scrollTop, list.scrollHeight - list.clientHeight, scrollY]; });
+  const turn = async (x, by) => {
+    await page.mouse.move(x, 600);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, by);
+    await page.waitForTimeout(400);
+    return at();
+  };
+  // Past the top, to the middle, past the end, and past the top again.
+  assert.deepEqual((await turn(300, -900))[0], 0);
+  const [middle, end] = await turn(300, 15);
+  assert.ok(middle > 0 && middle < end, `the list is at ${middle} of ${end}`);
+  // The stage turns nothing.
+  for (const by of [900, -900]) assert.deepEqual(await turn(1040, by), [middle, end, 0]);
+  assert.deepEqual(await turn(300, 900), [end, end, 0]);
+  for (const by of [900, -900]) assert.deepEqual(await turn(1040, by), [end, end, 0]);
+  assert.deepEqual(await turn(300, -900), [0, end, 0]);
+  assert.deepEqual(await page.evaluate(() => [...window.places]), ["0.0 1440.0 900.0 633.6"]);
+
+  // It is still a link, under the rooms.
+  const hit = (x, y) => page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest("a")?.className ?? "", [x, y]);
+  assert.equal(await hit(1040, 600), "specimen-preview");
+  const { x, y, width, height } = await page.locator(".paper-nav nav").getByRole("link", { name: "about" }).boundingBox();
+  assert.notEqual(await hit(x + width / 2, y + height / 2), "specimen-preview");
+  await page.mouse.click(1040, 600);
+  await page.waitForURL(/\/work\/.+\/$/);
+});
+
 describe("The horizon under a hard hand", { concurrency: 3 }, () => {
   const hard = [4, 20, 60, 110, 160, 190, 180, 165, 150, 136, 122, 110, 98, 88, 79, 70, 62, 55, 48, 42, 37, 32, 28, 24, 20, 17, 14, 11, 9, 7, 5, 4, 3, 2, 1, 1];
   const spin = (notches, px) => Array(notches).fill(px);
@@ -182,7 +291,7 @@ describe("/links/", () => {
     const { width } = options.viewport;
     const sections = await page.locator("main section").evaluateAll(all => all.map(section => ({
       heading: section.querySelector("h2").innerText,
-      links: [...section.querySelectorAll("a")].map(link => [...link.innerText.split(/\n+/), link.getAttribute("href"), link.target]),
+      links: [...section.querySelectorAll("li > *")].map(link => [...link.innerText.split(/\n+/), link.getAttribute("href"), link.target]),
     })));
     assert.deepEqual(sections, [
       { heading: "01Career", links: [
@@ -193,10 +302,34 @@ describe("/links/", () => {
         ["GitHub", "code ↗", "https://github.com/Kaush10", "_blank"],
         ["X", "@kaushreverse ↗", "https://x.com/kaushreverse", "_blank"],
         ["Instagram", "@kaushrajesh ↗", "https://www.instagram.com/kaushrajesh/", "_blank"],
-        ["Steam", "backlog ↗", "https://steamcommunity.com/id/kaushreverse/", "_blank"],
+        ["Steam", "backlog", null, undefined],
       ] },
     ]);
     assert.doesNotMatch(await page.locator("main").innerText(), /work\b(?! history)|all projects|patreon/i);
+
+    // Steam is only shown. It leads nowhere, and keeps still in hand.
+    assert.equal(await page.locator("main section a").count(), 5);
+    assert.doesNotMatch(await page.content(), /steamcommunity/);
+    const steam = page.locator("main li").filter({ hasText: "Steam" });
+    assert.equal(await steam.locator("a, button, [tabindex]").count(), 0);
+    await steam.hover();
+    await page.waitForTimeout(450);
+    assert.equal(await steam.locator(".paper-arrow").evaluate(el => getComputedStyle(el).transform), "none");
+    await page.mouse.move(0, 0);
+
+    const size = width < 1024 ? 18 : 20;
+    const glyphs = await page.locator("main li > *").evaluateAll(all => all.map(link => {
+      const label = link.querySelector(".paper-arrow");
+      const [glyph, words] = [label.querySelector(":scope > svg[aria-hidden=true]"), document.createRange()];
+      words.selectNode(label.lastChild);
+      const [a, b] = [glyph, words].map(el => el.getBoundingClientRect());
+      return { size: [a.width, a.height], gap: b.left - a.right, drop: Math.abs(a.top + a.height / 2 - b.top - b.height / 2), ink: getComputedStyle(glyph).fill === getComputedStyle(link).color, paths: glyph.querySelectorAll("path[d]").length };
+    }));
+    assert.equal(glyphs.length, 6);
+    for (const { size: drawn, gap, drop, ink, paths } of glyphs) {
+      assert.deepEqual([drawn, gap, ink, paths], [[size, size], 12, true, 1]);
+      assert.ok(drop < 1.5, `a glyph is ${drop}px off its label`);
+    }
 
     const title = await page.locator("h1").boundingBox();
     const [career, below] = await Promise.all([0, 1].map(i => page.locator("main section").nth(i).boundingBox()));
@@ -215,8 +348,8 @@ describe("/about/", { concurrency: 3 }, () => {
     await page.getByRole("link", { name: "LinkedIn" }).focus();
     await page.keyboard.press("Tab");
     assert.ok(await page.getByRole("link", { name: "GitHub" }).evaluate(link => link.matches(":focus-visible")));
-    // By way of the three entries with an article.
-    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+    // By way of the six entries that are links.
+    for (let i = 0; i < 7; i++) await page.keyboard.press("Tab");
     const resume = page.locator("a[download]");
     assert.ok(await resume.evaluate(link => link.matches(":focus-visible")));
     assert.equal(await resume.evaluate(link => getComputedStyle(link).opacity), "1");
@@ -243,7 +376,7 @@ describe("/about/", { concurrency: 3 }, () => {
     });
   }
 
-  for (const options of [DESKTOP, PHONE]) test(`the rail follows the page and takes it anywhere at ${options.viewport.width}`, async t => {
+  for (const options of [DESKTOP, TABLET]) test(`the rail follows the page and takes it anywhere at ${options.viewport.width}`, async t => {
     const page = await open(t, "/about/", options);
     const rail = page.getByRole("navigation", { name: "Page" });
     const near = place => pillAt(page, place);
@@ -280,10 +413,10 @@ describe("/about/", { concurrency: 3 }, () => {
     await near(.5);
   });
 
-  for (const options of [DESKTOP, PHONE]) test(`the bio's lamp waits for a scroll, and the rail shows only during one, at ${options.viewport.width}`, async t => {
+  for (const options of [DESKTOP, PHONE]) test(`the bio's lamp waits for a scroll, and a desktop's rail shows only during one, at ${options.viewport.width}`, async t => {
     const page = await open(t, "/about/", options);
     const lit = () => page.locator("#about").evaluate(el => getComputedStyle(el.querySelector(".spot-halo")).opacity === "1");
-    const rail = opacity => page.waitForFunction(opacity => getComputedStyle(document.querySelector("[data-scroll-rail]")).opacity === opacity, opacity);
+    const rail = opacity => options === PHONE || page.waitForFunction(opacity => getComputedStyle(document.querySelector("[data-scroll-rail]")).opacity === opacity, opacity);
     assert.equal(await page.locator(".scroll-cue").count(), 0);
     await page.waitForTimeout(1200);
     assert.equal(await lit(), false, "the lamp came on by itself");
@@ -427,8 +560,11 @@ describe("/about/", { concurrency: 3 }, () => {
   for (const options of [DESKTOP, PHONE]) test(`the first three entries are links to their articles, and say so in hand, at ${options.viewport.width}`, async t => {
     const page = await open(t, "/about/", { ...options, reducedMotion: "reduce" });
     const links = page.locator("#archive li a");
-    assert.deepEqual(await links.evaluateAll(els => els.map(el => el.getAttribute("href"))), ["/work/vinskal/", "/work/seoulwalk/", "/work/rr-custom-homes/"]);
-    assert.equal(await page.locator("#archive li").getByText("↗").count(), 3);
+    assert.deepEqual(await links.evaluateAll(els => els.map(el => ["href", "target", "rel"].map(name => el.getAttribute(name)))), [
+      ["/work/vinskal/", null, null], ["/work/seoulwalk/", null, null], ["/work/rr-custom-homes/", null, null],
+      ["https://www.metaltek.com/", "_blank", "noreferrer"], ["https://www.hoerbiger.com/", "_blank", "noreferrer"], ["https://www.deublin.com/", "_blank", "noreferrer"],
+    ]);
+    assert.equal(await page.locator("#archive li").getByText("↗").count(), 6);
 
     const link = page.getByRole("link", { name: "Lead Product Designer @ R&R Custom Homes", exact: true });
     await link.scrollIntoViewIfNeeded();
@@ -450,6 +586,33 @@ describe("/about/", { concurrency: 3 }, () => {
     await (options.hasTouch ? page.touchscreen.tap(x + 20, y + 10) : page.mouse.click(x + 20, y + 10));
     await page.waitForURL(origin + "/work/rr-custom-homes/");
     await page.getByRole("heading", { level: 1 }).waitFor();
+  });
+
+  for (const options of [DESKTOP, PHONE]) test(`the three companies open in a new tab from anywhere in their entry, with no veil, at ${options.viewport.width}`, async t => {
+    // Without the browser's own cross-fade, an article link would bring the veil down.
+    const page = await open(t, "/about/", options);
+    await page.evaluate(() => { delete window.CSSViewTransitionRule; });
+    await page.context().route(/^https:/, route => route.fulfill({ contentType: "text/html", body: "<title>Company</title>" }));
+    for (const [name, summary, href] of [
+      ["UX Development Intern @ MetalTek International", "Rebuilt the company intranet", "https://www.metaltek.com/"],
+      ["IT Intern (Enterprise UX) @ HOERBIGER", "Built UI standards", "https://www.hoerbiger.com/"],
+      ["IT Intern @ Deublin Company", "Designed the global HR portal", "https://www.deublin.com/"],
+    ]) {
+      const link = page.getByRole("link", { name, exact: true });
+      // An entry never stops floating, so it can't be waited for.
+      await link.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      assert.ok(await link.locator(".entry-arrow").isVisible(), href);
+      await link.focus();
+      await page.waitForFunction(href => getComputedStyle(document.querySelector(`a[href="${href}"] .entry-title`)).textDecorationColor === "rgba(255, 255, 255, 0.55)", href);
+      const opened = page.waitForEvent("popup");
+      const { x, y } = await page.getByText(summary).boundingBox();
+      await (options.hasTouch ? page.touchscreen.tap(x + 20, y + 10) : page.mouse.click(x + 20, y + 10));
+      const company = await opened;
+      await company.waitForURL(href);
+      await company.close();
+      assert.equal(page.url(), origin + "/about/");
+      assert.equal(await page.locator(".leaving").count(), 0);
+    }
   });
 
   for (const [width, height] of [[1440, 900], [1600, 950], [740, 900], [390, 844], [320, 568]]) test(`the page closes with room around the resume's box and the face at ${width}x${height}`, async t => {
@@ -571,6 +734,84 @@ describe("/about/", { concurrency: 3 }, () => {
     assert.ok(centres.length > 3 && centres.every(x => Math.abs(x - rail) < .6), `the rail is at ${rail}, the timeline at ${centres}`);
     assert.ok(Math.abs(spine - square) < 1, `the spine starts at ${spine}, the square is at ${square}`);
     assert.equal(right, width);
+  });
+});
+
+describe("An article edited in the Console", { concurrency: 3 }, () => {
+  /** Opens a page beside a Worker that has `text` as Corp's summary and lead. A build without the Worker's address looks for it on `process`. */
+  async function edited(t, path, text, unwritten) {
+    const page = await browser.newPage(DESKTOP);
+    page.setDefaultTimeout(8000);
+    t.after(() => page.close());
+    const worker = { text, held: [], hold: false };
+    await page.addInitScript(() => { window.process = { env: { NEXT_PUBLIC_SITE_ADMIN_API_URL: "https://api.site.test" } }; });
+    const headers = { "Access-Control-Allow-Origin": "*" };
+    await page.route("**/locks", route => route.fulfill({ headers, json: {
+      updatedAt: "2026-12-28T00:00:00.000Z", hasPasskeys: false, order: { home: [], work: [] },
+      routes: { "project:corp": { locked: false, note: "", unwritten } },
+    } }));
+    await page.route("**/content", async route => {
+      const json = {
+        updatedAt: "2026-12-28T00:00:00.000Z", games: [], playlistsConfig: { pinned: [], hidden: [], order: [] },
+        articles: { corp: { ...articles.corp, title: "Corp, edited", summary: worker.text, lead: worker.text } },
+      };
+      if (worker.hold) await new Promise(release => worker.held.push(release));
+      await route.fulfill({ headers, json });
+    });
+    await page.goto(origin + path);
+    return { page, worker };
+  }
+  /** Goes to another tab, or comes back from it. */
+  const show = (page, visible) => page.evaluate(visible => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: !visible });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, visible);
+
+  for (const unwritten of [true, false]) test(`/work/corp/ shows the edit, and the next one on return, ${unwritten ? "with only its pictures" : "written up"}`, async t => {
+    const { page, worker } = await edited(t, "/work/corp/", "First edit.", unwritten);
+    // Written up, Corp opens with its lead and has no summary.
+    const text = page.locator(unwritten ? ".unwritten-summary" : ".article-lead");
+    await text.getByText("First edit.", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { level: 1 }).innerText(), "Corp, edited");
+    assert.equal(await page.locator("article.unwritten").count(), unwritten ? 1 : 0);
+
+    worker.text = "Second edit.";
+    await show(page, false);
+    await page.waitForTimeout(300);
+    assert.equal(await text.innerText(), "First edit.");
+    await show(page, true);
+    await text.getByText("Second edit.", { exact: true }).waitFor();
+  });
+
+  test("a slow answer doesn't undo a newer one", async t => {
+    const { page, worker } = await edited(t, "/work/corp/", "First edit.", true);
+    const summary = page.locator(".unwritten-summary");
+    await summary.getByText("First edit.", { exact: true }).waitFor();
+    Object.assign(worker, { hold: true, text: "Second edit." });
+    await show(page, true);
+    while (!worker.held.length) await page.waitForTimeout(20);
+    Object.assign(worker, { hold: false, text: "Third edit." });
+    await show(page, true);
+    await summary.getByText("Third edit.", { exact: true }).waitFor();
+    const late = page.waitForResponse("**/content");
+    worker.held[0]();
+    await (await late).finished();
+    await page.waitForTimeout(200);
+    assert.equal(await summary.innerText(), "Third edit.");
+  });
+
+  test("/work/ shows the same title and summary, and the next ones on return", async t => {
+    const { page, worker } = await edited(t, "/work/", "First edit.", true);
+    const row = page.locator(".specimens li").filter({ has: page.locator('a[href="/work/corp/"]') });
+    const shows = async summary => {
+      await row.locator(".specimen-caption").getByText(summary, { exact: true }).waitFor({ state: "attached" });
+      assert.equal(await row.locator(".specimen-label .sr-only").textContent(), summary);
+      assert.equal((await row.locator(".specimen-title").innerText()).trim(), "Corp, edited");
+    };
+    await shows("First edit.");
+    worker.text = "Second edit.";
+    await show(page, true);
+    await shows("Second edit.");
   });
 });
 

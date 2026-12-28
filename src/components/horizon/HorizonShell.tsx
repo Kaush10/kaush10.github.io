@@ -1,6 +1,6 @@
 "use client";
 
-import { type MotionValue, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react";
+import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react";
 import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
@@ -60,7 +60,7 @@ export function HorizonShell({ previews }: { previews: Preview[] }) {
     <div ref={trackRef} className="acts">
       <div className="stage">
         <HorizonCanvas progress={progress} reduceMotion={reduceMotion} />
-        <Header progress={progress} width={width} presence={presence} leave={leave} onHome={() => goTo(0)} />
+        <Header progress={progress} width={width} presence={presence} leave={leave} reduceMotion={reduceMotion} onHome={() => goTo(0)} />
         <ActOne progress={progress} />
         {/* Focus on a link in a hidden act brings that act into view. */}
         <ActTwo progress={progress} presence={presence} leave={leave} reduceMotion={reduceMotion} onFocusLink={() => goTo(1)} />
@@ -135,11 +135,29 @@ function RoomLink({ href, leave, ...props }: ComponentProps<"a"> & { href: strin
 const HEADER_POINTS = [[-0.42, 0.03], [0, 0.03], [0.42, 0.03]] as const;
 const RAIL_POINTS = [[0.48, 0.44], [0.48, 0.5], [0.48, 0.56]] as const;
 
-function Header({ progress, width, presence, leave, onHome }: InkProps & CrossingProps & { onHome: () => void }) {
+/**
+ * In act 2 only `work` is left of the rooms, in the corner: that act's own index has the rest.
+ * The nav slides as one, so nothing passes over anything, and the others are gone before they meet the edge.
+ */
+function Header({ progress, width, presence, leave, reduceMotion, onHome }: InkProps & CrossingProps & { reduceMotion: boolean; onHome: () => void }) {
   const color = useInk(progress, width, HEADER_POINTS);
   // The face and the name wait until act 1's heading (the same name) has set. In act 1 this is home.
   const homeOpacity = useTransform(progress, [0.36, 0.42], [0, 1]);
   const visibility = useTransform(homeOpacity, (o) => (o > 0 ? "visible" : "hidden"));
+
+  const rooms = useRooms();
+  const work = rooms.find(({ href }) => href === "/work/");
+  const others = useRef<HTMLSpanElement>(null);
+  const othersWidth = useMotionValue(0);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => othersWidth.set(entry.contentRect.width));
+    observer.observe(others.current!);
+    return () => observer.disconnect();
+  }, [othersWidth]);
+  const othersOpacity = useTransform(progress, [0.26, 0.33, 0.67, 0.74], [1, 0, 0, 1]);
+  const othersVisibility = useTransform(othersOpacity, (o) => (o > 0 ? "visible" : "hidden"));
+  const slide = useTransform(progress, [0.3, 0.48, 0.52, 0.7], [0, 1, 1, 0], { ease: easeInOut });
+  const x = useTransform(() => othersWidth.get() * (reduceMotion ? Number(othersOpacity.get() === 0) : slide.get()));
 
   return (
     <motion.header style={{ color, opacity: presence }} className="horizon-header">
@@ -151,13 +169,16 @@ function Header({ progress, width, presence, leave, onHome }: InkProps & Crossin
           <span aria-hidden>kaush rajesh</span>
         </HomeMark>
       </motion.div>
-      <nav aria-label="Rooms">
-        {useRooms().map((room) => (
-          <RoomLink key={room.href} href={room.href} leave={leave}>
-            {room.label}
-          </RoomLink>
-        ))}
-      </nav>
+      <motion.nav aria-label="Rooms" style={{ x }}>
+        {work && <a href={work.href}>{work.label}</a>}
+        <motion.span ref={others} style={{ opacity: othersOpacity, visibility: othersVisibility }}>
+          {rooms.filter((room) => room !== work).map((room) => (
+            <RoomLink key={room.href} href={room.href} leave={leave}>
+              {room.label}
+            </RoomLink>
+          ))}
+        </motion.span>
+      </motion.nav>
     </motion.header>
   );
 }
@@ -186,7 +207,18 @@ function ActOne({ progress }: Pick<ActProps, "progress">) {
 const INDEX = [
   { title: "About & Resume", note: "background & timeline", href: ABOUT },
   { title: "World", note: "3D studio", href: "/world/" },
+  { title: "Links", note: "profiles & resume", href: "/links/" },
 ] as const;
+
+/** Stands where the other rows have their arrow, in its weight. */
+function Lock() {
+  return (
+    <svg aria-hidden width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor">
+      <rect x="2.5" y="5.5" width="9" height="7" rx="1" />
+      <path d="M4.5 5.5V3.5a2.5 2.5 0 0 1 5 0v2" />
+    </svg>
+  );
+}
 
 function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActProps & CrossingProps & { onFocusLink: () => void }) {
   // Readable from either direction as soon as the horizon has cleared, and
@@ -212,7 +244,7 @@ function ActTwo({ progress, presence, leave, reduceMotion, onFocusLink }: ActPro
                 <span aria-hidden>0{i + 1}</span>
                 <span>{title}</span>
                 <span>{note}</span>
-                <span aria-hidden>→</span>
+                {href === "/world/" ? <Lock /> : <span aria-hidden>→</span>}
               </RoomLink>
             </li>
           ))}

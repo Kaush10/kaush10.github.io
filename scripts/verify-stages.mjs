@@ -330,15 +330,11 @@ async function sweep(view) {
   assert.equal(shift, 0, `${size}: the sweep moved the layout by ${shift}`);
   assert.deepEqual([playing, active], [["/stages/vinskal.mp4"], 1], `${size}: after the sweep`);
 
-  // The wheel turns the list from either half
-  const top = () => list.evaluate((el) => el.scrollTop);
-  for (const x of [120, view[0] - 200]) {
-    await list.evaluate((el) => { el.scrollTop = 0; });
-    await page.mouse.move(x, view[1] / 2);
-    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 30);
-    await page.waitForFunction(() => document.querySelector(".specimens").scrollTop > 60);
-    assert.ok(await top() > 60, `${size}: the wheel at ${x}`);
-  }
+  // The wheel turns the list from the rail
+  await list.evaluate((el) => { el.scrollTop = 0; });
+  await page.mouse.move(120, view[1] / 2);
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 30);
+  await page.waitForFunction(() => document.querySelector(".specimens").scrollTop > 60);
 
   // The menu, then the rows, from the keyboard
   await page.mouse.move(2, 2);

@@ -130,6 +130,11 @@ body,
     padding-left: 14px;
   }
 }
+@media (max-width: 767px) {
+  .scroll-rail {
+    display: none;
+  }
+}
 
 /* Below the rail, with light drawing down its hairline and draining out. */
 .scroll-cue {

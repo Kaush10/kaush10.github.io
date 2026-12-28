@@ -1,10 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
 import type { Project } from "@/content/projects";
-import { fetchWorldContent, mergeArticleCopy, siteApi, type WorldContent } from "@/lib/world-data";
+import { mergeArticleCopy } from "@/lib/world-data";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
+import { useArticles } from "@/components/useArticles";
 import { useUnwritten } from "@/components/useShown";
 
 const CorpStage = dynamic(() => import("@/components/paper/CorpStage").then((m) => m.CorpStage));
@@ -14,15 +14,7 @@ const DeviceStage = dynamic(() => import("@/components/paper/DeviceStage").then(
 
 /** The case study. An unwritten one has the same pictures and none of the text around them. */
 export function ProjectArticle({ project, slug }: { project: Project; slug: string }) {
-  const [copy, setCopy] = useState<WorldContent["articles"][string]>();
-  useEffect(() => {
-    if (!siteApi) return;
-    let active = true;
-    fetchWorldContent().then(({ articles }) => {
-      if (active) setCopy(articles[slug]);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [slug]);
+  const copy = useArticles()[slug];
   const unwritten = useUnwritten(slug);
   const { title, role, year, summary, links, specs, hero, frames, plates, draft, demo, lead, closing, stageTone } = mergeArticleCopy(project, copy);
   const details = { Role: role, Scope: specs.scope, Year: year };
