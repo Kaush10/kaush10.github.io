@@ -38,6 +38,8 @@ type ProjectDetails = {
   links: { label: string; href: `https://${string}` | `/${string}` }[];
   specs: { scope: string };
   frames: (ProductScreen & { caption: string; heading: string; paragraphs: string[] })[];
+  /** Pictures after the last words, with a caption and nothing else to say. The Console leaves them alone. */
+  plates?: (ProductScreen & { caption: string })[];
 };
 
 export type PublishedProject = ProjectDetails & { draft?: false; hero: ProductScreen };

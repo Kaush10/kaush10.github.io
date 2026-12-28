@@ -24,7 +24,7 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
     return () => { active = false; };
   }, [slug]);
   const unwritten = useUnwritten(slug);
-  const { title, role, year, summary, links, specs, hero, frames, draft, demo, lead, closing, stageTone } = mergeArticleCopy(project, copy);
+  const { title, role, year, summary, links, specs, hero, frames, plates, draft, demo, lead, closing, stageTone } = mergeArticleCopy(project, copy);
   const details = { Role: role, Scope: specs.scope, Year: year };
   const short = !unwritten && closing?.heading === "";
 
@@ -60,7 +60,7 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
         <div className="unwritten-strip paper-rule">{byline}{outside}</div>
       </header>
       {demo ? stage : <DeviceStage {...{ slug, title, stageTone }} />}
-      <ProjectGallery unwritten {...{ hero, frames, title }} />
+      <ProjectGallery unwritten {...{ hero, frames, plates, title }} />
     </article>
   );
   return (
@@ -77,7 +77,7 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
         </div>
       </header>
       {stage}
-      <ProjectGallery {...{ hero, frames, title, demo, lead, closing }}>
+      <ProjectGallery {...{ hero, frames, plates, title, demo, lead, closing }}>
         {!short && <dl className="mt-6 grid grid-cols-[1fr_auto] gap-4 py-6 sm:grid-cols-[1fr_2.5fr_1fr] max-sm:[&>div:nth-child(2)]:order-last max-sm:[&>div:nth-child(2)]:col-span-full">
           {Object.entries(details).map(([label, value]) => (
             <div key={label}>

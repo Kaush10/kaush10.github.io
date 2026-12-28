@@ -3,106 +3,198 @@
 <meta charset="utf-8">
 <title>SeoulWalk, redrawn after the field study</title>
 <link rel="stylesheet" href="screens.css">
-<!-- One phone at 392 × 852. The hash picks the screen: #walk, #route, #ask or #home. -->
+<!-- One phone at 392 × 852. The hash picks the screen: #plan, #route, #stop, #detour, #listen, #ask, #walk or #home.
+     They follow one Wednesday: planned the evening before, at the palace by 11, done at the stream by 3. -->
 <body>
+<svg hidden>
+  <symbol id="back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m7 7 10 10m0-10L7 17"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.3 4.3 8.7-9.3"/></symbol>
+  <symbol id="grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6.3C9.6 4.6 6.6 4.2 3.5 4.4v13.8c3.1-.2 6.1.1 8.5 1.9 2.4-1.8 5.4-2.1 8.5-1.9V4.4c-3.1-.2-6.1.2-8.5 1.9zm0 0v13.8"/></symbol>
+  <symbol id="pencil" viewBox="0 0 24 24"><path d="m5 19 1-4.3L15.9 4.8l3.3 3.3L9.3 18z"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.6l1.5-2.5h6.8L16.9 7h2.6A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.8" r="3.6"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="8.8" y="2.8" width="6.4" height="11.4" rx="3.2"/><path d="M5.2 11.2a6.8 6.8 0 0 0 13.6 0M12 18v3.2"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M8 16 17 7M9 7h8v8"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.2V12l3.2 2"/></symbol>
+  <symbol id="ticket" viewBox="0 0 24 24"><path d="M3.5 6.5h17v3.6a2 2 0 0 0 0 3.8v3.6h-17v-3.6a2 2 0 0 0 0-3.8zM14.5 6.5v2m0 2.5v2m0 2.5v2"/></symbol>
+  <symbol id="steps" viewBox="0 0 24 24"><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="5.5" r="2.2"/><path d="M8.3 18.5h7.2a3.2 3.2 0 0 0 0-6.4h-7a3.2 3.2 0 0 1 0-6.6h7.2"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M21 3 13.6 21l-2.8-7.8L3 10.4z" class="solid"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M7 5h3.4v14H7zM13.6 5H17v14h-3.4z" class="solid"/></symbol>
+  <symbol id="halt" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" class="solid"/></symbol>
+</svg>
 <template id="status">
-  <div class="status"><b></b><span><svg width="18" height="12" viewBox="0 0 18 12"><path d="M1 8.5h2V11H1zM5.6 6h2v5h-2zM10.2 3.4h2V11h-2zM14.8 1h2v10h-2z" fill="currentColor"/></svg><svg width="17" height="12" viewBox="0 0 17 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1.4 4.4a10 10 0 0 1 14.2 0M4 7a6.4 6.4 0 0 1 9 0"/><circle cx="8.5" cy="9.8" r=".9" fill="currentColor"/></svg><svg width="26" height="13" viewBox="0 0 26 13"><rect x=".6" y=".6" width="22" height="11.8" rx="3.6" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="15" height="8.6" rx="2.2" fill="currentColor"/><path d="M24 4.4v4.2c.9-.3 1.5-1.1 1.5-2.1S24.900 4.700 24 4.400z" fill="currentColor" fill-opacity=".5"/></svg></span></div>
+  <div class="status"><b></b><span><svg width="18" height="12" viewBox="0 0 18 12"><path d="M1 8.5h2V11H1zM5.6 6h2v5h-2zM10.2 3.4h2V11h-2zM14.8 1h2v10h-2z" fill="currentColor"/></svg><svg width="17" height="12" viewBox="0 0 17 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1.4 4.4a10 10 0 0 1 14.2 0M4 7a6.4 6.4 0 0 1 9 0"/><circle cx="8.5" cy="9.8" r=".9" fill="currentColor"/></svg><svg width="26" height="13" viewBox="0 0 26 13"><rect x=".6" y=".6" width="22" height="11.8" rx="3.6" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2.2" y="2.2" width="15" height="8.6" rx="2.2" fill="currentColor"/><path d="M24 4.4v4.2c.9-.3 1.5-1.1 1.5-2.1S24.9 4.7 24 4.4z" fill="currentColor" fill-opacity=".5"/></svg></span></div>
 </template>
 
-<!-- Out on the square: the map keeps the top two thirds, and the place and the question share what is left. -->
-<main id="walk" data-time="1:12" data-picked="yi">
-  <div class="map" data-map='{"at":[716,1557],"to":[196,372],"scale":0.6}'></div>
-  <header class="next">
-    <i class="stop ahead">3</i>
-    <div><small>Next, at 1:54 PM</small><strong>Cheonggyecheon Stream</strong></div>
-    <span>4 min<br>walk</span>
-  </header>
-  <section class="sheet">
-    <button class="following"><svg viewBox="0 0 20 20"><path d="M17.6 2.4 11.400 17.400l-2.300-6.500-6.500-2.300z"/></svg>Following you</button>
-    <div class="place"><div>
-    <h1>Admiral Yi Sun-sin Statue</h1>
-    <p class="korean" lang="ko">이순신 장군 동상</p>
-    <p class="about">A towering statue of the admiral who saved Korea during the Imjin War in the 16th century.</p>
-    <button class="quiet"><svg viewBox="0 0 20 20" class="line"><path d="M10 5.200C8 3.700 5.500 3.400 3 3.600v11.600c2.500-.2 5 .1 7 1.600 2-1.500 4.500-1.800 7-1.600V3.600c-2.500-.2-5 .1-7 1.600zm0 0v11.600"/></svg>Read the story</button>
-    </div></div>
-    <div class="composer">
-      <div class="about-it"><p class="chip"><i></i>Asking about <b>Admiral Yi Sun-sin Statue</b><button aria-label="Stop asking about this"><svg viewBox="0 0 20 20" class="line"><path d="m6 6 8 8m0-8-8 8"/></svg></button></p></div>
-      <div class="tools">
-        <button class="photo"><svg viewBox="0 0 24 24" class="line"><path d="M3 8.500A1.500 1.500 0 0 1 4.500 7h2.600l1.500-2.500h6.800L16.900 7h2.600A1.500 1.500 0 0 1 21 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z"/><circle cx="12" cy="12.800" r="3.600"/></svg>Photo</button>
-        <p class="field">Ask a question</p>
-        <button class="talk"><svg viewBox="0 0 24 24" class="line"><rect x="8.800" y="2.800" width="6.400" height="11.400" rx="3.200"/><path d="M5.200 11.200a6.800 6.800 0 0 0 13.600 0M12 18v3.200"/></svg>Talk</button>
-      </div>
+<!-- The evening before: a day, some hours and a budget, and what fits in them. -->
+<main id="plan" data-time="9:16">
+  <header class="bar"><button aria-label="Back"><svg><use href="#back"/></svg></button><h1>Plan a walk</h1></header>
+  <section class="page">
+    <div class="when"><button><small>Day</small><strong>Wed, April 15</strong></button><button><small>Start</small><strong>11:00 AM</strong></button></div>
+    <h2>Time you have</h2>
+    <div class="choices" data-of="hours"><button value="120">2 hr</button><button value="180">3 hr</button><button value="240" aria-pressed="true">4 hr</button><button value="360">6 hr</button></div>
+    <h2>Tickets, in won</h2>
+    <div class="choices" data-of="won"><button value="0">Free</button><button value="5000" aria-pressed="true">5,000</button><button value="10000">10,000</button><button value="50000">Any</button></div>
+    <h2>Stops</h2>
+    <div class="stops">
+      <button aria-pressed="true" data-minutes="120" data-won="3000" data-walk="0"><i class="stop"></i><span><strong>Gyeongbokgung Palace</strong><small>2 hr, 3,000 won</small></span></button>
+      <button aria-pressed="false" data-minutes="45" data-won="0" data-walk="3"><i class="stop"></i><span><strong>National Palace Museum</strong><small>45 min, free</small></span></button>
+      <button aria-pressed="true" data-minutes="45" data-won="0" data-walk="8"><i class="stop"></i><span><strong>Gwanghwamun Square</strong><small>45 min, free</small></span></button>
+      <button aria-pressed="true" data-minutes="60" data-won="0" data-walk="7"><i class="stop"></i><span><strong>Cheonggyecheon Stream</strong><small>1 hr, free</small></span></button>
     </div>
   </section>
+  <footer class="fits">
+    <p><strong></strong><span></span></p>
+    <div class="meter"></div>
+    <button class="primary">Check this route</button>
+  </footer>
 </main>
 
-<!-- The evening before: the same three numbers on the map and in the list, and nothing kept until Save. -->
+<!-- The same three numbers on the map and in the list, and nothing kept until Save. -->
 <main id="route" data-time="9:20">
-  <header class="bar">
-    <button aria-label="Back"><svg viewBox="0 0 20 20" class="line"><path d="m12.500 4-6 6 6 6"/></svg></button>
-    <h1>Your route</h1>
-    <span class="unsaved">Not saved yet</span>
-  </header>
-  <div class="map" data-map='{"at":[735,1238],"to":[186,140],"scale":0.2}'></div>
+  <header class="bar"><button aria-label="Back"><svg><use href="#back"/></svg></button><h1>Your route</h1><span class="unsaved">Not saved yet</span></header>
+  <div class="map" data-map='{"at":[735,1238],"to":[180,146],"scale":0.2}'></div>
   <section class="sheet">
-    <p class="sum"><strong>3 stops, 3.9 hours</strong><span>3,000 KRW in all</span></p>
+    <p class="sum"><strong>3 stops, 4 hours</strong><span>3,000 won in all</span></p>
     <ol>
-      <li><i class="stop">1</i><div><strong>Gyeongbokgung Palace</strong><span>11:00 AM, 2 hours, 3,000 KRW</span></div><svg viewBox="0 0 20 20" class="line hold"><path d="M4 7h12M4 13h12"/></svg></li>
-      <li class="leg">5 min walk, south through Gwanghwamun Gate</li>
-      <li><i class="stop">2</i><div><strong>Gwanghwamun Square</strong><span>1:05 PM, 45 min, free</span></div><svg viewBox="0 0 20 20" class="line hold"><path d="M4 7h12M4 13h12"/></svg></li>
-      <li class="leg">4 min walk</li>
-      <li><i class="stop">3</i><div><strong>Cheonggyecheon Stream</strong><span>1:54 PM, 1 hour, free</span></div><svg viewBox="0 0 20 20" class="line hold"><path d="M4 7h12M4 13h12"/></svg></li>
+      <li><i class="stop">1</i><div><strong>Gyeongbokgung Palace</strong><small>11:00 AM, 2 hr, 3,000 won</small></div><svg><use href="#grip"/></svg></li>
+      <li class="leg">8 min walk, out through Gwanghwamun Gate</li>
+      <li><i class="stop">2</i><div><strong>Gwanghwamun Square</strong><small>1:08 PM, 45 min, free</small></div><svg><use href="#grip"/></svg></li>
+      <li class="leg">7 min walk</li>
+      <li><i class="stop">3</i><div><strong>Cheonggyecheon Stream</strong><small>2:00 PM, 1 hr, free</small></div><svg><use href="#grip"/></svg></li>
     </ol>
-    <p class="note">Palace closes Tuesdays. Your visit is Wednesday.</p>
+    <p class="note"><svg><use href="#check"/></svg>Palace closes Tuesdays. Your visit is Wednesday.</p>
     <button class="primary">Save this route</button>
     <button class="second">Change the stops</button>
   </section>
 </main>
 
-<!-- Walking through the gate: what it heard, what it looked at, and what it is doing now. -->
-<main id="ask" data-time="1:02">
-  <div class="map" data-map='{"at":[690,1040],"to":[196,112],"scale":1.5}'></div>
+<!-- On the way there: whether it is open, for how long, and how far it is. -->
+<main id="stop" data-time="10:49">
+  <button class="back" aria-label="Back"><svg><use href="#back"/></svg></button>
+  <div class="map" data-map='{"at":[700,1004],"to":[196,134],"scale":0.335}'></div>
+  <section class="sheet">
+    <p class="which"><i class="stop">1</i>First stop, at 11:00 AM</p>
+    <h1>Gyeongbokgung Palace</h1>
+    <p class="korean" lang="ko">경복궁</p>
+    <ul class="week"><li>Mon</li><li class="shut">Tue</li><li class="today">Wed</li><li>Thu</li><li>Fri</li><li>Sat</li><li>Sun</li></ul>
+    <ul class="facts">
+      <li><svg><use href="#clock"/></svg><div><strong>Open until 6:00 PM</strong><small>Last entry at 5:00 PM. Closed Tuesdays.</small></div></li>
+      <li class="far"><svg><use href="#steps"/></svg><div><strong>8 min walk</strong><small>520 m, straight up Sejong-daero</small></div></li>
+      <li><svg><use href="#ticket"/></svg><div><strong>3,000 won</strong><small>Pay past the gate, on your right</small></div></li>
+    </ul>
+    <p class="note"><svg><use href="#check"/></svg>Hours checked today at 10:46 AM</p>
+    <button class="primary">Walk to the gate</button>
+  </section>
+</main>
+
+<!-- Inside, a place that wasn't on the route: what it would do to the rest of the day, before saying yes. -->
+<main id="detour" data-time="12:51">
+  <button class="back" aria-label="Back"><svg><use href="#back"/></svg></button>
+  <div class="map" data-map='{"at":[620,1000],"to":[172,190],"scale":0.52}'></div>
+  <section class="sheet">
+    <p class="which"><i class="stop new"><svg><use href="#plus"/></svg></i>Not on your route</p>
+    <h1>National Palace Museum</h1>
+    <p class="korean" lang="ko">국립고궁박물관</p>
+    <p class="about">Free to enter, and 3 min from you.</p>
+    <h2>If you add 45 min here</h2>
+    <dl>
+      <div><dt>Gwanghwamun Square</dt><dd><s>1:08</s>1:56 PM</dd></div>
+      <div><dt>Cheonggyecheon Stream</dt><dd><s>2:00</s>2:48 PM</dd></div>
+      <div><dt>You finish</dt><dd><s>3:00</s>3:48 PM</dd></div>
+    </dl>
+    <p class="note"><svg><use href="#clock"/></svg>48 min more than the 4 hours you set</p>
+    <button class="primary">Add it next</button>
+    <button class="second">Keep my route</button>
+  </section>
+</main>
+
+<!-- Outside the gate: a photo and a question, first while it listens, then with the answer. -->
+<main id="ask" data-time="1:05" data-state="answer">
+  <button class="back" aria-label="Back"><svg><use href="#back"/></svg></button>
+  <div class="map" data-map='{"at":[697,1052],"to":[196,124],"scale":1.6}'></div>
   <section class="sheet">
     <div class="asked">
       <img src="haetae.jpg" alt="">
-      <div><small>You asked</small><h2>Is this a lion or something?</h2><button><svg viewBox="0 0 20 20" class="line"><path d="m4 16 .8-3.600L13.200 4l2.800 2.800-8.400 8.400z"/></svg>Fix the words</button></div>
+      <div class="when-answer"><small>You asked</small><h2>Is this a lion or something?</h2><button><svg><use href="#pencil"/></svg>Fix the words</button></div>
+      <div class="when-listening"><small>Asking about</small><h2>Your photo</h2><button><svg><use href="#camera"/></svg>Take it again</button></div>
     </div>
-    <div class="answer">
+    <div class="answer when-answer">
       <p class="state" data-on="true"><i></i><i></i><i></i><i></i><span>Reading aloud</span></p>
       <p class="said">That's actually a Haetae, not a lion.</p>
       <p class="more">They're mythical guardian creatures with scales and a mane, traditionally placed at Korean palaces and government buildings to ward off fire and evil.</p>
-      <p class="source"><svg viewBox="0 0 20 20" class="line"><path d="m4.500 10.500 3.600 3.600 7.400-8"/></svg>From your photo and the palace guide</p>
+      <p class="note"><svg><use href="#check"/></svg>From your photo and the palace guide</p>
+      <p class="then"><button>Why are there two?</button><button>What's it guarding?</button></p>
     </div>
-    <div class="controls">
-      <button class="round"><svg viewBox="0 0 24 24" class="line"><path d="M3 8.500A1.500 1.500 0 0 1 4.500 7h2.600l1.500-2.500h6.800L16.900 7h2.600A1.500 1.500 0 0 1 21 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z"/><circle cx="12" cy="12.800" r="3.600"/></svg><span>Photo</span></button>
-      <button class="round talk"><svg viewBox="0 0 24 24" class="line"><rect x="8.800" y="2.800" width="6.400" height="11.400" rx="3.200"/><path d="M5.200 11.200a6.800 6.800 0 0 0 13.600 0M12 18v3.200"/></svg><span>Tap to talk</span></button>
-      <button class="round pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.400v14H7zM13.600 5H17v14h-3.400z"/></svg><span>Pause</span></button>
+    <div class="answer when-listening">
+      <p class="state hears" data-on="true"><i></i><i></i><i></i><i></i><span>Listening</span></p>
+      <p class="said heard">Is this a lion or some</p>
+      <p class="more read">Take your time. It listens until you tap Done.</p>
+      <p class="wave"></p>
+    </div>
+    <div class="controls when-answer">
+      <button><svg><use href="#camera"/></svg><span>Photo</span></button>
+      <button class="talk"><svg><use href="#mic"/></svg><span>Tap to talk</span></button>
+      <button class="pause"><svg><use href="#pause"/></svg><span>Pause</span></button>
+    </div>
+    <div class="controls when-listening">
+      <button><svg><use href="#close"/></svg><span>Cancel</span></button>
+      <button class="talk done"><svg><use href="#halt"/></svg><span>Done</span></button>
+      <button><svg><use href="#pencil"/></svg><span>Type</span></button>
+    </div>
+  </section>
+</main>
+
+<!-- Out on the square: the map keeps the top two thirds, and the place and the question share what is left. -->
+<main id="walk" data-time="1:24" data-picked="yi">
+  <div class="map" data-map='{"at":[716,1557],"to":[180,372],"scale":0.6}'></div>
+  <header class="next">
+    <i class="stop ahead">3</i>
+    <div><small>Next, at 2:00 PM</small><strong>Cheonggyecheon Stream</strong></div>
+    <span>4 min<br>walk</span>
+  </header>
+  <section class="sheet">
+    <button class="following"><svg><use href="#arrow"/></svg>Following you</button>
+    <div class="place"><div>
+      <h1>Admiral Yi Sun-sin Statue</h1>
+      <p class="korean" lang="ko">이순신 장군 동상</p>
+      <p class="about">A towering statue of the admiral who saved Korea during the Imjin War in the 16th century.</p>
+      <button class="quiet"><svg><use href="#book"/></svg>Read the story</button>
+    </div></div>
+    <div class="tip"><p>Tap a red dot to ask about it.</p></div>
+    <div class="composer">
+      <div class="about-it"><p class="chip"><i></i>Asking about <b>Admiral Yi Sun-sin Statue</b><button aria-label="Stop asking about this"><svg><use href="#close"/></svg></button></p></div>
+      <div class="tools">
+        <button><svg><use href="#camera"/></svg>Photo</button>
+        <p class="field">Ask a question</p>
+        <button class="talk"><svg><use href="#mic"/></svg>Talk</button>
+      </div>
     </div>
   </section>
 </main>
 
 <!-- The end of the day: it asks where home is instead of searching for the word, and shows the name before Naver opens. -->
-<main id="home" data-time="2:54">
-  <div class="map" data-map='{"at":[760,1700],"to":[186,152],"scale":0.62}'></div>
+<main id="home" data-time="3:04">
+  <button class="back" aria-label="Back"><svg><use href="#back"/></svg></button>
+  <div class="map" data-map='{"at":[770,1716],"to":[186,168],"scale":0.62}'></div>
   <section class="sheet">
     <div class="talked">
       <p class="mine">I want to go home</p>
       <p class="theirs">I don't know where home is yet.<br>Where are you staying?</p>
-      <p class="mine answer-given">A guesthouse near<br>Bukchon Hanok Village</p>
+      <p class="mine">A guesthouse near<br>Bukchon Hanok Village</p>
     </div>
-    <form class="hearing" hidden>
-      <p class="state" data-on="true"><i></i><i></i><i></i><i></i>Listening</p>
-      <input aria-label="What it hears" autocomplete="off" spellcheck="false">
-    </form>
     <div class="handoff">
       <small>Naver Map will search for</small>
       <h2 lang="ko">북촌한옥마을</h2>
       <p class="english">Bukchon Hanok Village <button>Change</button></p>
       <p class="limit">I don't have your guesthouse's address, so this only gets you to the neighborhood.</p>
-      <button class="naver">Open in Naver Map<svg viewBox="0 0 20 20" class="line"><path d="M7 13 14 6M8 6h6v6"/></svg></button>
-      <p class="after">Look for the Korean name when it opens. Your route stays here.</p>
+      <button class="naver">Open in Naver Map<svg><use href="#out"/></svg></button>
+      <p class="after">Look for the Korean name when it opens.</p>
     </div>
   </section>
+  <div class="leaving" hidden><p>Opening Naver Map</p><h2 lang="ko">북촌한옥마을</h2><p>Bukchon Hanok Village</p></div>
 </main>
 <script src="map.js"></script>
 <script src="screens.js"></script>
