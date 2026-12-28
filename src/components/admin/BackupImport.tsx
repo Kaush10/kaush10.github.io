@@ -1,7 +1,7 @@
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type RefObject } from "react";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
-import { explain, send, SignedOut, unreachable, verifySession, type Lock, type LockChanges } from "@/lib/site-auth";
+import { explain, send, SignedOut, unreachable, verifySession, type ListOrder, type Lock, type LockChanges } from "@/lib/site-auth";
 import { fetchPublicPlaylists } from "@/lib/world-data";
 import { ChangeRow } from "./ArticleEditor";
 import { compare, counted, fileLimit, parseBackup, sections, type Backup, type Change, type Row, type Section } from "./backup";
@@ -23,7 +23,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
   known: Record<string, Lock>;
   /** What is live right now. Nothing, when a later read took over. */
   reread(): Promise<Session | undefined>;
-  keepLocks(changes: LockChanges): Promise<void>;
+  keepLocks(changes: LockChanges, order?: Partial<ListOrder>): Promise<void>;
   /** Tells the Console that the Worker is out of reach. */
   offline(): void;
   onClose(): void;
@@ -100,6 +100,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
 
   async function write(change: Change) {
     if ("route" in change) return keepLocks({ [change.route]: change.lock });
+    if ("order" in change) return keepLocks({}, change.order);
     const { updatedAt } = await send("/admin/" + change.id, change.data, "PUT");
     actions.update(({ content }) => ({ content: { ...change.apply(content), updatedAt } }));
   }

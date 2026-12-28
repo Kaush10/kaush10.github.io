@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { contentKey, locks as registry, references, saveContent } from "./content.mjs";
+import { contentKey, locks as registry, references, saveContent, validOrder } from "./content.mjs";
 import { error, mediaKey, readBytes } from "./media.mjs";
 import { assertion, check, clientData, hash, registration, user } from "./webauthn.mjs";
 
@@ -29,9 +29,11 @@ function withCookie(value, id = "", ttl = 0) {
 
 const sessionKey = (secret, id) => createHmac("sha256", secret).update(id).digest("base64url");
 
-/** Each change names only the settings it changes. The rest stay as they were saved. */
-function updateLocks(current, routes) {
-  if (!routes || typeof routes !== "object" || Array.isArray(routes) || !Object.keys(routes).length) return;
+/** Each change names only the settings and lists it changes. The rest stay as they were saved. */
+function updateLocks(current, body) {
+  const { routes = {}, order = {} } = body ?? {};
+  if (!routes || typeof routes !== "object" || Array.isArray(routes) || !validOrder(order, current.routes)
+    || !Object.keys({ ...routes, ...order }).length) return;
   const next = { ...current.routes };
   for (const [key, value] of Object.entries(routes)) {
     if (!Object.hasOwn(next, key) || !value || typeof value !== "object" || !Object.keys(value).length) return;
@@ -42,7 +44,7 @@ function updateLocks(current, routes) {
     if (route.note.length > 160) return;
     next[key] = route;
   }
-  return { updatedAt: new Date().toISOString(), routes: next };
+  return { updatedAt: new Date().toISOString(), routes: next, order: { ...current.order, ...order } };
 }
 
 async function body(request) {
@@ -199,8 +201,8 @@ export class SiteAccess {
     }
     if (action === "GET /admin/locks") return json(registry(await this.get("locks", null)));
     if (action === "PUT /admin/locks") {
-      const locks = updateLocks(registry(await this.get("locks", null)), (await body(request))?.routes);
-      if (!locks) return error(400, "Invalid route or lock settings.");
+      const locks = updateLocks(registry(await this.get("locks", null)), await body(request));
+      if (!locks) return error(400, "Invalid route, lock or order settings.");
       await this.put("locks", locks);
       return json(locks);
     }

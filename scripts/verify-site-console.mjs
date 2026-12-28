@@ -7,9 +7,9 @@ import { launchChrome, launchWebKit } from "./launch-chrome.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens`, `entrance`, `visibility`, `unwritten` or `regressions` runs only that part. */
+/** `screens`, `entrance`, `visibility`, `order`, `unwritten` or `regressions` runs only that part. */
 const part = process.argv[3];
-if (part && !["screens", "entrance", "visibility", "unwritten", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
+if (part && !["screens", "entrance", "visibility", "order", "unwritten", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -497,6 +497,85 @@ async function visibility() {
   await console_.close();
 }
 
+/** The front page and Work each follow their own order from the Console, with what is hidden taken out, and it all goes back on a reset. */
+async function order() {
+  const env = localWorker();
+  const console_ = await open(env);
+  const visitor = await open(env, "desktop", { scale: 1 });
+  const { page } = console_;
+  const { page: guest } = visitor;
+  const defaults = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+  await guest.addInitScript(() => {
+    window.shift = 0;
+    new PerformanceObserver(list => { for (const entry of list.getEntries()) window.shift += entry.value; }).observe({ type: "layout-shift", buffered: true });
+  });
+  const shows = async (path, list, wanted) => {
+    if (path) await guest.goto(site + path);
+    await guest.waitForFunction(([list, wanted]) => [...document.querySelectorAll(list)].map(link => link.pathname.split("/")[2]).join() === wanted, [list, wanted.join()]);
+  };
+  const [strip, index] = [".preview-link", ".specimen-label"];
+  await shows("/", strip, defaults);
+  await shows("/work/", index, defaults);
+
+  await console_.signIn();
+  await console_.go("Pages");
+  const press = async (name, times = 1) => {
+    for (let i = 0; i < times; i++) {
+      const saved = page.waitForResponse(response => response.url().endsWith("/admin/locks") && response.request().method() === "PUT");
+      await console_.button(name).click();
+      assert.ok((await saved).ok());
+    }
+  };
+  // The page that is open follows when it is looked at again.
+  await press("Move SeoulWalk in Work up", 6);
+  const answered = guest.waitForResponse("**/locks");
+  await guest.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await answered;
+  const work = ["seoulwalk", ...defaults.filter(slug => slug !== "seoulwalk")];
+  await shows("", index, work);
+  assert.deepEqual(await guest.locator(".specimen-number").allInnerTexts(), work.map((_, i) => String(i + 1).padStart(2, "0")));
+  await shows("/", strip, defaults);
+
+  await press("Move kslop in Landing up", 10);
+  await page.getByRole("switch", { name: "Show Vinskal in Landing" }).click();
+  await page.getByText("Vinskal is hidden from Landing.", { exact: true }).waitFor();
+  const home = ["kslop", ...defaults.slice(1, -1)];
+  // The exported page has the default order until the Worker answers.
+  const html = await (await guest.goto(site + "/")).text();
+  assert.ok(html.indexOf('href="/work/vinskal/"') < html.indexOf('href="/work/kslop/"'));
+  await shows("", strip, home);
+  assert.equal(await guest.evaluate(() => window.shift), 0);
+  await guest.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await guest.locator(strip).first().focus();
+  await guest.keyboard.press("ArrowRight");
+  assert.equal(await guest.evaluate(() => document.activeElement.pathname), "/work/corp/");
+
+  // Work opens on its first project. A category keeps the order, the numbers and the arrow keys.
+  await shows("/work/", index, work);
+  await guest.locator('li[data-active="true"] .specimen-label[href="/work/seoulwalk/"]').waitFor();
+  const listed = guest.locator(".specimens li[aria-hidden=false]");
+  await guest.getByRole("button", { name: /^Category: / }).press("ArrowDown");
+  await guest.getByRole("menuitemradio", { name: "Experiments", exact: true }).click();
+  await guest.waitForFunction(() => document.querySelectorAll(".specimens li[aria-hidden=false]").length === 4);
+  assert.deepEqual(await listed.locator(".specimen-number").allInnerTexts(), ["corp", "cyberworlds", "nightline-90", "wirt-dash"].map(slug => String(work.indexOf(slug) + 1).padStart(2, "0")));
+  await listed.first().locator(index).focus();
+  await guest.keyboard.press("ArrowDown");
+  assert.equal(await guest.evaluate(() => document.activeElement.pathname), "/work/cyberworlds/");
+  // The way on from a project is the list's.
+  await guest.goto(site + "/work/seoulwalk/");
+  await guest.locator('.article-end a:last-child[href="/work/vinskal/"]').waitFor();
+
+  for (const name of ["Landing", "Work"]) {
+    await console_.button(`Reset ${name} order`).click();
+    await press("Confirm reset");
+    await page.getByText(`${name} is back to its default order.`, { exact: true }).waitFor();
+  }
+  await shows("/", strip, defaults.slice(1));
+  await shows("/work/", index, defaults);
+  await visitor.close();
+  await console_.close();
+}
+
 /** Any project turns into its pictures and back, from its row, the palette and its article, and never shows the wrong one first. */
 async function unwritten() {
   const env = localWorker();
@@ -767,6 +846,9 @@ try {
     }),
     (!part || part === "visibility") && visibility().then(() => {
       console.log("Fuh You Dev Tycoon never showed on / or /work/, with the Worker held back or not. Switches, presets, ⌘K, drafts and ⌘S work, and the public lists follow.");
+    }),
+    (!part || part === "order") && order().then(() => {
+      console.log("Landing and Work each followed the order set in the Console, with hidden projects out, categories and arrow keys intact and no layout shift, until each was reset.");
     }),
     (!part || part === "unwritten") && unwritten().then(() => {
       console.log("Unwritten turned a project into its pictures and back, from its row, ⌘K and its article, and no visit showed the wrong one first.");

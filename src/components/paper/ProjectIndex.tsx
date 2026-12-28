@@ -3,7 +3,7 @@
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useScrollEdges } from "@/components/useScrollEdges";
-import { useShown } from "@/components/useShown";
+import { useOrdered, useShown } from "@/components/useShown";
 import type { Category, Project } from "@/content/projects";
 import { CategoryMenu } from "./CategoryMenu";
 import { DraftCover } from "./DraftCover";
@@ -46,7 +46,7 @@ const rowsOf = (list: HTMLElement) =>
 
 export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   const isShown = useShown("showInProjects");
-  const entries = all.filter(({ slug }) => isShown(`project:${slug}`));
+  const entries = useOrdered("work", all).filter(({ slug }) => isShown(`project:${slug}`));
   const list = useRef<HTMLOListElement>(null);
   const reduced = useReducedMotion();
   const [filter, setFilter] = useState<Filter>("All");

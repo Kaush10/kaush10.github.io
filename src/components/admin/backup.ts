@@ -1,7 +1,7 @@
 import { articles } from "@/content/article-copy.mjs";
-import { lockPath, type Lock } from "@/lib/site-auth";
+import { lockPath, type ListOrder, type Lock } from "@/lib/site-auth";
 import { parseWorldContent, type Game, type Rack, type WorldContent } from "@/lib/world-data";
-import { valid } from "../../../workers/site-admin/src/content.mjs";
+import { valid, validOrder } from "../../../workers/site-admin/src/content.mjs";
 import { analyzeArticle, sameArticle, withArticle } from "./article-diff";
 import { placesOf, routeTitle, standing } from "./format";
 import type { ArticleCopy } from "./github-publish";
@@ -11,7 +11,7 @@ const defaults: Record<string, ArticleCopy> = articles;
 type Routes = Record<string, Lock>;
 
 /** What a snapshot brings back. */
-export type Backup = { exportedAt: string; routes: Routes; articles: Record<string, ArticleCopy>; games: Game[]; rack: Rack };
+export type Backup = { exportedAt: string; routes: Routes; order: Partial<ListOrder>; articles: Record<string, ArticleCopy>; games: Game[]; rack: Rack };
 
 export const fileLimit = 2 * 1024 * 1024;
 // The Worker's own limits for one lock note and one content write.
@@ -71,10 +71,12 @@ export function parseBackup(text: string, known: Routes): Backup {
   if (file.version !== undefined && file.version !== 1) throw new Error("This snapshot has a version that this console can’t read.");
   if (!timestamp(file.exportedAt)) throw new Error("This isn’t a console snapshot: its export date is missing or damaged.");
 
-  only(file.locks, ["updatedAt", "routes"], "its lock record");
+  only(file.locks, ["updatedAt", "routes", "order"], "its lock record");
   if (file.locks.updatedAt !== null && !timestamp(file.locks.updatedAt)) throw new Error("The lock record has an invalid date.");
-  const { routes } = file.locks;
+  // Snapshots from before the lists could be ordered leave the order alone.
+  const { routes, order = {} } = file.locks;
   record(routes, "the list of pages");
+  if (!validOrder(order, known)) throw new Error("The Landing or Work order in this file is damaged, or names a project that the site doesn’t have.");
 
   only(file.content, ["updatedAt", "articles", "games", "rack"], "its content");
   if (file.content.updatedAt !== null && !timestamp(file.content.updatedAt)) throw new Error("The content has an invalid date.");
@@ -93,6 +95,7 @@ export function parseBackup(text: string, known: Routes): Backup {
   return {
     exportedAt: file.exportedAt,
     routes: Object.fromEntries(Object.entries(routes).map(([route, lock]) => [route, parseLock(route, lock, known)])),
+    order: order as Partial<ListOrder>,
     articles: content.articles, games: content.games, rack: content.playlistsConfig,
   };
 }
@@ -103,10 +106,10 @@ export type FieldChange = { label: string; live: string; next: string };
 export type Row = { title: string; path?: string; verdict: string; settings: FieldChange[]; texts: FieldChange[] };
 /**
  * One write to the Worker, and the rows that show it. The games are saved together, and so is the rack.
- * Other than a lock's, the `id` is the record that `data` is saved under.
+ * Other than for a lock or an order, the `id` is the record that `data` is saved under.
  */
 export type Change = { id: string; section: Section; title: string; rows: Row[] }
-  & ({ route: string; lock: Partial<Lock> } | { data: unknown; apply(content: WorldContent): WorldContent });
+  & ({ route: string; lock: Partial<Lock> } | { order: Partial<ListOrder> } | { data: unknown; apply(content: WorldContent): WorldContent });
 export type Plan = { changes: Change[]; same: { pages: number; articles: number; games: number; rack: boolean }; absent: number };
 
 export const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -169,6 +172,13 @@ function compareGame(live?: Game, saved?: Game): Row | undefined {
 
 const orderRow = (live: string, next: string): Row => ({ title: "Order", verdict: "Reordered", settings: [], texts: [{ label: "First to last", live, next }] });
 
+function compareOrder(list: keyof ListOrder, live: string[], saved = live): Change | undefined {
+  if (live.join() === saved.join()) return;
+  const listed = (slugs: string[]) => slugs.map(slug => routeTitle("project:" + slug)).join(" · ") || "Default order";
+  const title = list === "home" ? "Landing order" : "Work order";
+  return { id: "order/" + list, section: "pages", title, order: { [list]: saved }, rows: [{ ...orderRow(listed(live), listed(saved)), title }] };
+}
+
 /** Only shared names need an id to tell the two sides of a move apart. */
 function labels(entries: Iterable<[string, string]>) {
   const ids = new Map<string, string>();
@@ -210,8 +220,9 @@ function compareRack(live: Rack, saved: Rack, names: Map<string, string>): Row[]
  * What restoring would change. An article that the snapshot doesn't have had no override then, so it goes back to the repository's text.
  * The rack only holds ids, so `names` are what its playlists are called.
  */
-export function compare({ routes, articles, games, rack }: Backup, { content, locks }: Pick<Session, "content" | "locks">, names: Map<string, string>): Plan {
+export function compare({ routes, order, articles, games, rack }: Backup, { content, locks }: Pick<Session, "content" | "locks">, names: Map<string, string>): Plan {
   const pages = Object.entries(routes).map(([route, lock]) => compareLock(route, locks.routes[route], lock));
+  const lists = (["home", "work"] as const).map(list => compareOrder(list, locks.order[list], order[list]));
   const copies = Object.keys(defaults).map(slug => compareArticle(slug, content.articles[slug], articles[slug]));
   const same = (changes: (Change | undefined)[]) => changes.filter(change => !change).length;
   const gameRows = compareGames(content.games, games);
@@ -222,7 +233,7 @@ export function compare({ routes, articles, games, rack }: Backup, { content, lo
     { id: "playlists", section: "rack", title: sections.rack, rows: rackRows, data: rack, apply: content => ({ ...content, playlistsConfig: rack }) },
   ];
   return {
-    changes: [...[...pages, ...copies].filter(change => change !== undefined), ...records.filter(({ rows }) => rows.length)],
+    changes: [...[...pages, ...lists, ...copies].filter(change => change !== undefined), ...records.filter(({ rows }) => rows.length)],
     same: { pages: same(pages), articles: same(copies), games: games.filter(({ id }) => !changed.has(id)).length, rack: !rackRows.length },
     absent: Object.keys(locks.routes).filter(route => !Object.hasOwn(routes, route)).length,
   };

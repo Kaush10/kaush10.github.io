@@ -152,6 +152,31 @@ test("the first save brings along the new defaults the Worker will take, and lat
   assert.deepEqual(await put(later, "project:corp", { showOnHome: false }), [url, { routes: { "project:corp": { showOnHome: false } } }]);
 });
 
+test("an order goes out alone, without the projects the Worker doesn't know, and a first save keeps the new defaults", async () => {
+  const put = async locks => {
+    const { api, seen } = browser({ locks });
+    await api.saveLocks({}, { home: ["fuhdev", "corp"] });
+    return seen.posts.at(-1)[1];
+  };
+  assert.deepEqual(await put(later), { routes: {}, order: { home: ["corp"] } });
+  assert.deepEqual(await put(older), { routes: { world, "project:cyberworlds": cyberworlds }, order: { home: ["corp"] } });
+});
+
+test("a saved order leads, new projects follow in theirs, and an older Worker or a bad list changes nothing", async () => {
+  const order = { home: ["corp", "gone", "kslop"], work: [] };
+  const replies = [later, { ...later, order }, { ...later, order: { home: "corp", work: [] } }, { ...later, order: { home: [] } }];
+  const { api } = browser({ respond: () => Response.json(replies.shift()) });
+  const projects = ["vinskal", "corp", "new", "kslop"].map(slug => ({ slug }));
+  const listed = list => api.inOrder(projects, api.liveOrder()[list]).map(({ slug }) => slug);
+  await api.readLocks();
+  assert.deepEqual(listed("home"), ["vinskal", "corp", "new", "kslop"]);
+  await api.readLocks();
+  assert.deepEqual([listed("home"), listed("work")], [["corp", "kslop", "vinskal", "new"], ["vinskal", "corp", "new", "kslop"]]);
+  await assert.rejects(api.readLocks());
+  await assert.rejects(api.readLocks());
+  assert.deepEqual(api.liveOrder(), order);
+});
+
 test("pages that ask at once share one answer, and hear when it changes", async t => {
   const { api, seen, document } = browser({ locks: later });
   let heard = 0;

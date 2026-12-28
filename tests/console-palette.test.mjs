@@ -47,6 +47,8 @@ function collect(file) {
 
 const studio = collect(join(root, "src/components/admin/Studio.tsx"));
 css += readFileSync(join(root, "src/app/admin/studio.css"), "utf8");
+/** In the site's own order, which isn't the one the articles are kept in. */
+const projects = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "cyberworlds", "nightline-90", "wirt-dash", "kslop", "fuhdev"];
 const json = value => JSON.stringify(value).replaceAll("<", "\\u003c");
 const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, viewport-fit=cover"><style>${css}</style>
 <body class="console_scope"><script>
@@ -56,7 +58,7 @@ const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="v
     if (!loaded[id]) new Function("exports", "require", "process", modules[id])(loaded[id] = {}, load, process);
     return loaded[id];
   }
-  load("react-dom/client").createRoot(document.body).render(load("react").createElement(load(${json(studio)}).Studio));
+  load("react-dom/client").createRoot(document.body).render(load("react").createElement(load(${json(studio)}).Studio, { projects: ${json(projects)} }));
 </script></body></html>`;
 
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
@@ -737,7 +739,7 @@ test("a snapshot holds the saved locks and content, and nothing about passkeys o
     assert.equal(file.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
     assert.equal(text, JSON.stringify(data, null, 2));
     assert.deepEqual(Object.keys(data), ["version", "exportedAt", "locks", "content"]);
-    assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes"]);
+    assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes", "order"]);
     assert.deepEqual(Object.keys(data.content), ["updatedAt", "articles", "games", "rack"]);
     assert.equal(data.locks.routes.about.locked, true);
     assert.deepEqual(data.content.articles, { corp: { ...articles.corp, summary: "Saved" } });
@@ -1253,6 +1255,82 @@ test("the route filters combine with the search, count every page, and never mov
   assert.equal(await page.locator(".route").count(), 3);
 });
 
+const listOf = (page, name) => page.locator(".orders > section").filter({ has: page.getByRole("heading", { name: name + " order", exact: true }) });
+const namesIn = list => list.locator("strong").allInnerTexts();
+
+test("Landing and Work are ordered apart, each move is live at once, and a reset or a move back is the default", async t => {
+  const { page, env } = await signedIn(t);
+  const saved = async () => (await env.SITE_CONTENT.get("locks", { type: "json" })).order;
+  const [home, work] = [listOf(page, "Landing"), listOf(page, "Work")];
+  await command(page, "reorder");
+  await page.waitForFunction(() => document.activeElement.id === "pages/order");
+  const titles = projects.map(slug => articles[slug].title);
+  assert.deepEqual([await namesIn(home), await namesIn(work)], [titles, titles]);
+  assert.ok(await page.getByRole("button", { name: "Reset Landing order" }).isDisabled());
+  // A hidden project has a place, but no number.
+  assert.deepEqual(await home.locator("li").last().locator("code, div:first-of-type > span > span").allInnerTexts(), ["–", "Hidden", "Locked"]);
+
+  const up = home.getByRole("button", { name: "Move Ridu Station in Landing up" });
+  await up.focus();
+  await page.keyboard.press("Enter");
+  // The next press doesn't wait for the first one's answer.
+  await page.keyboard.press("Enter");
+  await said(page, "Landing order saved.");
+  assert.deepEqual((await namesIn(home)).slice(0, 3), ["Ridu Station", "Vinskal", "Corp"]);
+  assert.deepEqual(await namesIn(work), titles);
+  while ((await saved()).home[0] !== "ridu-station") await page.waitForTimeout(20);
+  assert.deepEqual(await saved(), { home: ["ridu-station", "vinskal", "corp", ...projects.slice(3)], work: [] });
+
+  await work.getByRole("button", { name: "Move kslop in Work up" }).click();
+  await said(page, "Work order saved.");
+  assert.equal((await saved()).work.indexOf("kslop"), 9);
+  await work.getByRole("button", { name: "Move kslop in Work down" }).click();
+  await page.waitForFunction(() => [...document.querySelectorAll(".orders button")].find(b => b.textContent === "Reset Work order").disabled);
+  while ((await saved()).work.length) await page.waitForTimeout(20);
+
+  // Showing pages again is another reset.
+  await page.getByRole("button", { name: "Reset visibility to defaults" }).click();
+  await page.getByRole("button", { name: "Confirm reset" }).click();
+  await said(page, "Every page is back to its defaults.");
+  assert.equal((await saved()).home[0], "ridu-station");
+  await page.getByRole("button", { name: "Reset Landing order" }).click();
+  await page.getByRole("button", { name: "Confirm reset" }).click();
+  await said(page, "Landing is back to its default order.");
+  assert.deepEqual(await saved(), { home: [], work: [] });
+  assert.deepEqual(await namesIn(home), titles);
+
+  // A refused move is taken back.
+  await page.route(api + "/admin/locks", route => route.abort(), { times: 1 });
+  await home.getByRole("button", { name: "Move Corp in Landing up" }).click();
+  await page.locator(".toast [data-failed]").waitFor();
+  assert.deepEqual(await namesIn(home), titles);
+});
+
+test("a snapshot brings back both orders after a reset, and shows them as titles first", async t => {
+  const { page, env } = await signedIn(t);
+  const order = { home: ["kslop", "corp"], work: ["seoulwalk", ...projects.filter(slug => slug !== "seoulwalk")] };
+  await elsewhere(page, "/admin/locks", { order });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  await show(page, "pages");
+  assert.deepEqual((await namesIn(listOf(page, "Landing"))).slice(0, 4), ["kslop", "Corp", "Vinskal", "Ridu Station"]);
+  const [file] = await Promise.all([page.waitForEvent("download"), command(page, "export snapshot")]);
+  const data = JSON.parse(readFileSync(await file.path(), "utf8"));
+  assert.deepEqual(data.locks.order, order);
+  await elsewhere(page, "/admin/locks", { order: { home: [], work: [] } });
+  await startImport(page);
+  await pick(page, data);
+  const dialog = importer(page);
+  await dialog.getByText("2 changes to restore").waitFor();
+  assert.deepEqual(await rows(page), [["Landing order", "Reordered"], ["Work order", "Reordered"]]);
+  assert.deepEqual(await dialog.locator("details").first().locator("p").allTextContents(), ["Default order", "kslop · Corp"]);
+  await dialog.getByRole("button", { name: "Restore 2 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 2 changes" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  assert.deepEqual((await env.SITE_CONTENT.get("locks", { type: "json" })).order, order);
+  assert.equal((await namesIn(listOf(page, "Work")))[0], "SeoulWalk");
+});
+
 /** Everything pressable whose own area, measured by what a finger there would hit, is under 44px. */
 const small = page => page.evaluate(() => {
   const scope = document.querySelector("dialog[open]") ?? document.querySelector(":popover-open") ?? document;
@@ -1482,7 +1560,7 @@ for (const engine of ["chromium", "webkit"]) {
       assert.equal(download.suggestedFilename(), `kaush-site-console-snapshot-${data.exportedAt.slice(0, 10)}.json`);
       assert.equal(text, JSON.stringify(data, null, 2));
       assert.deepEqual(Object.keys(data), ["version", "exportedAt", "locks", "content"]);
-      assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes"]);
+      assert.deepEqual(Object.keys(data.locks), ["updatedAt", "routes", "order"]);
       assert.deepEqual(Object.keys(data.content), ["updatedAt", "articles", "games", "rack"]);
       assert.equal(data.content.articles.corp.frames[0].caption, "Updated caption");
       assert.equal(data.content.articles.corp.summary, base.summary);
