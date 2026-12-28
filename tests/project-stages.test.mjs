@@ -473,6 +473,14 @@ describe("Inspector", { concurrency: 2 }, () => {
     return { page, dialog, requests, count: dialog.locator("[aria-live]").first() };
   }
 
+  test("an arrow during dismissal cannot leave an invisible modal over the article", async t => {
+    const { page, dialog } = await inspect(t, {});
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ArrowRight");
+    await dialog.waitFor({ state: "detached" });
+    assert.ok(await focused(page.locator(".plate").first()));
+  });
+
   test("a swipe changes the screen, a pinch or a zoomed drag does not", async t => {
     const { page, dialog, count } = await inspect(t, { mobile: true });
     await dialog.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));

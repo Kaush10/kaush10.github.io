@@ -142,18 +142,20 @@ export function UnicornHero() {
     let inView = true;
     let scene: Scene | undefined;
     const controller = new AbortController();
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
     const syncPaused = () => {
       if (!scene || !ready) return;
-      scene.paused = !inView || document.hidden;
+      scene.paused = !inView || document.hidden || reduced.matches;
     };
 
     const target = element.closest(".hero") ?? element.parentElement ?? element;
-    const visibility = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+    const visibility = new IntersectionObserver(entries => {
+      inView = entries.at(-1)!.isIntersecting;
       syncPaused();
     });
     visibility.observe(target);
+    reduced.addEventListener("change", syncPaused, { signal: controller.signal });
     document.addEventListener("visibilitychange", syncPaused, { signal: controller.signal });
 
     const destroyScene = () => {
@@ -174,6 +176,7 @@ export function UnicornHero() {
       settled = true;
       clearTimeout(giveUp);
       if (state === "failed") {
+        visibility.disconnect();
         controller.abort();
         destroyScene();
       }

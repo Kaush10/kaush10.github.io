@@ -170,7 +170,7 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
     pen.fillText(entry.meta, WIDTH - 64, 836);
     pen.textAlign = "left";
     const next = button(pen, left, 972, entry.cta, "right", `go:${entry.href}`, true);
-    if (entry.link) button(pen, next, 972, entry.link.label, "out", `go:${entry.link.href}`, false);
+    if (entry.link) button(pen, next, 972, entry.link.label, entry.link.href.startsWith("/") ? "right" : "out", `go:${entry.link.href}`, false);
     texture.needsUpdate = true;
   }
 

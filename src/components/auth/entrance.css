@@ -1,5 +1,5 @@
 /* A long press on the way home belongs to the entrance, not to iOS's link preview or its drag. */
-a[href="/"] {
+[data-home-mark] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;

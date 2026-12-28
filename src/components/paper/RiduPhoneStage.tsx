@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import topDrawer from "@/content/projects/ridu-station/screen-top-drawer.webp";
 import { moveFocus } from "./keyboard";
-import { togglePlayback, useViewportVideo } from "./motion";
+import { useViewportVideo } from "./motion";
 import "./ridu-stage.css";
 
 const walkthrough = "/previews/ridu-iphone-walkthrough.mp4";
@@ -32,7 +32,7 @@ function playedIn(i: number, seconds: number) {
 export function RiduPhoneStage() {
   const stage = useRef<HTMLElement>(null);
   const player = useRef<HTMLVideoElement>(null);
-  useViewportVideo(player);
+  const { pause, toggle: togglePlayback } = useViewportVideo(player);
   const expand = useRef<HTMLButtonElement>(null);
   const timeLabel = useRef<HTMLSpanElement>(null);
   const slider = useRef<HTMLInputElement>(null);
@@ -48,6 +48,11 @@ export function RiduPhoneStage() {
   const [loading, setLoading] = useState(false);
   const pendingSeek = useRef<number | null>(null);
   const failed = source === "failed";
+  const attachPlayer = useCallback((video: HTMLVideoElement | null) => {
+    player.current = video;
+    // The exported video can fail before React attaches its error listener.
+    if (video?.error) setSource("failed");
+  }, []);
 
   // Drive scrubber, playhead, and timestamp directly via refs to avoid 33Hz React re-renders.
   function syncPlayhead(seconds: number) {
@@ -111,7 +116,7 @@ export function RiduPhoneStage() {
 
   // timeupdate fires about four times a second, too coarse for the playhead.
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || loading || failed) return;
     let last = -1;
     let frame = requestAnimationFrame(function follow() {
       if (!document.hidden && pendingSeek.current === null) {
@@ -124,7 +129,7 @@ export function RiduPhoneStage() {
       frame = requestAnimationFrame(follow);
     });
     return () => cancelAnimationFrame(frame);
-  }, [playing]);
+  }, [playing, loading, failed]);
 
   useEffect(() => {
     function sync() {
@@ -168,12 +173,11 @@ export function RiduPhoneStage() {
 
   function seek(seconds: number) {
     const video = player.current!;
-    video.autoplay = false;
-    video.pause();
+    pause();
     syncPlayhead(seconds);
     setLoading(true);
     const canSeek = video.seekable.length && video.seekable.end(0) > 0;
-    if (pendingSeek.current !== null || failed || (source === "stream" && video.readyState > 0 && !canSeek)) {
+    if (pendingSeek.current !== null || failed || (source === "stream" && !canSeek)) {
       if (pendingSeek.current === null) {
         // Unload the stream so the old position cannot play while the copy downloads.
         // The empty player keeps the latest Play or Pause, and the copy starts in that state.
@@ -191,7 +195,7 @@ export function RiduPhoneStage() {
 
   function toggle() {
     if (failed) seek(timeRef.current);
-    togglePlayback(player.current!);
+    togglePlayback();
   }
 
   function scrub(event: KeyboardEvent) {
@@ -242,8 +246,8 @@ export function RiduPhoneStage() {
       </div>
       <div className="ridu-theater">
         <div className="ridu-phone" aria-busy={loading && !failed}>
-          <button onClick={toggle} aria-label={playing ? "Pause walkthrough" : "Play walkthrough"}>
-            <video ref={player} muted loop playsInline preload="metadata" poster={topDrawer.src}
+          <button onClick={toggle} aria-label={failed ? "Retry walkthrough" : playing ? "Pause walkthrough" : "Play walkthrough"}>
+            <video ref={attachPlayer} muted loop playsInline preload="metadata" poster={topDrawer.src}
               src={walkthrough}
               onLoadedData={() => setLoading(false)} onSeeked={() => setLoading(false)}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setSource("failed")} />

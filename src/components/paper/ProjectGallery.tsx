@@ -143,6 +143,8 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
   }, []);
 
   function select(next: number) {
+    // The dialog still receives keys and swipes during its closing animation.
+    if (index !== null && indexRef.current === null) return;
     const wrap = (n: number) => (n + screens.length) % screens.length;
     setZoom(null);
     setStep(index === null ? 0 : Math.sign(next - index));
@@ -178,6 +180,7 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
   }
 
   function close() {
+    if (indexRef.current === null) return;
     indexRef.current = null;
     const panel = sheet.current;
     if (!panel || reducedMotion()) return finishClose();
@@ -288,7 +291,7 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
         aria-label={`${title} screens`}
         aria-modal="true"
         onCancel={(event) => { event.preventDefault(); close(); }}
-        onClose={() => { if (indexRef.current !== null) close(); }}
+        onClose={event => { if (!event.currentTarget.open) close(); }}
         onClick={(event) => { if (event.target === event.currentTarget) close(); }}
         onKeyDown={(event) => {
           if (index === null || event.defaultPrevented) return;
@@ -340,6 +343,7 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
                 const swipe = touches.length === 1 && !zoom && window.visualViewport!.scale === 1;
                 touch.current = swipe ? { x: touches[0].clientX, y: touches[0].clientY } : null;
               }}
+              onTouchCancel={() => { touch.current = null; }}
               onTouchEnd={({ changedTouches }) => {
                 if (!touch.current) return;
                 const dx = changedTouches[0].clientX - touch.current.x;

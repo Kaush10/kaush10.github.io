@@ -20,7 +20,7 @@ after(async () => {
   server?.close();
 });
 
-async function openTracked(t, route, options = DESKTOP) {
+async function openTracked(t, route, options = DESKTOP, init) {
   const page = await browser.newPage(options);
   page.setDefaultTimeout(10000);
   const errors = [];
@@ -33,6 +33,7 @@ async function openTracked(t, route, options = DESKTOP) {
     if (res.status() >= 400) errors.push(`HTTP ${res.status()}: ${res.url()}`);
   });
   page.on("request", (req) => requests.push(req.url()));
+  if (init) await page.addInitScript(init);
   await page.addInitScript(() => {
     const origRaf = window.requestAnimationFrame.bind(window);
     window.__e2e = { cls: 0, rafCount: 0, rafCounting: false, origRaf };
@@ -97,6 +98,21 @@ describe("Route health, overflow, CLS and media integrity", { concurrency: 3 }, 
 });
 
 describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
+  // Scroll out and back before the browser delivers a batch of intersections.
+  function batchedVisibility() {
+    window.IntersectionObserver = class extends IntersectionObserver {
+      constructor(callback, options) {
+        super((entries, observer) => {
+          const last = entries.at(-1);
+          if (last.target.matches(".hero, #about, video")) {
+            entries.unshift({ target: last.target, isIntersecting: !last.isIntersecting });
+          }
+          callback(entries, observer);
+        }, options);
+      }
+    };
+  }
+
   const countRafs = (page, ms = 350) => page.evaluate(async (ms) => {
     // Let any in-flight frame settle before opening the measurement window.
     await new Promise((r) => window.__e2e.origRaf(() => window.__e2e.origRaf(r)));
@@ -113,7 +129,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
   }, hidden);
 
   test("/ PreviewStrip rests on prints, plays cleanly on hover/focus, and releases decoders when unhovered, scrolled away or hidden", async (t) => {
-    const { page, errors } = await openTracked(t, "/", DESKTOP);
+    const { page, errors } = await openTracked(t, "/", DESKTOP, batchedVisibility);
 
     // Act 2 (Eclipse) sleeps the horizon RAF loop once the scroll and rail spring settle.
     await page.keyboard.press("PageDown");
@@ -192,6 +208,109 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     assert.deepEqual(errors, []);
   });
 
+  test("/about/ responds to live motion changes in the hero, bio, rail and archive", async t => {
+    const { page, errors } = await openTracked(t, "/about/", DESKTOP, batchedVisibility);
+    await page.waitForFunction(() => window.UnicornStudio?.scenes[0]?.paused === false);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => window.UnicornStudio.scenes[0].paused);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForFunction(() => !window.UnicornStudio.scenes[0].paused);
+    await page.locator("#about").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+    await page.mouse.move(1200, 400);
+    await page.waitForFunction(() => document.querySelector(".spot-lean").style.transform.startsWith("rotate(-"));
+    await page.locator("#archive").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+    const floating = "#archive [style*='will-change: transform']";
+    await page.locator(floating).first().waitFor();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.locator(floating).first().waitFor({ state: "detached" });
+    assert.equal(await page.locator(".spot-lean").evaluate(el => el.style.transform), "");
+    assert.ok(await page.locator(".entry-dim").evaluateAll(all => all.every(el => !el.style.translate && !el.style.opacity)));
+    await page.getByRole("button", { name: "Bio", exact: true }).click();
+    assert.ok(await page.locator("#about").evaluate(el => el.getBoundingClientRect().top < innerHeight));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.locator("#archive").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+    await page.locator(floating).first().waitFor();
+    assert.deepEqual(errors, []);
+  });
+
+  async function interruptShader(page, reject) {
+    await page.evaluate(reject => {
+      const gl = WebGL2RenderingContext.prototype;
+      const read = gl.getProgramParameter;
+      const remove = gl.deleteProgram;
+      gl.deleteProgram = function(program) {
+        if (this.canvas.matches(".resume-canvas")) window.released = true;
+        remove.call(this, program);
+      };
+      gl.getProgramParameter = function(program, key) {
+        // Hold COMPLETION_STATUS_KHR only for the paper.
+        if (this.canvas.matches(".resume-canvas") && key === 0x91b1 && !window.releasePaper) {
+          window.compiling = true;
+          if (reject) throw new Error("Shader unavailable");
+          return false;
+        }
+        return read.call(this, program, key);
+      };
+      scrollTo({ top: document.body.scrollHeight, behavior: "instant" });
+    }, reject);
+    await page.waitForFunction(() => window.compiling);
+  }
+
+  test("a failed compile releases the paper's programs and leaves the resume available", async t => {
+    const { page, errors } = await openTracked(t, "/about/");
+    await interruptShader(page, true);
+    await page.locator(".resume-link[data-open]").waitFor();
+    assert.ok(await page.evaluate(() => window.released));
+    assert.deepEqual(errors, []);
+  });
+
+  test("crossing home releases an unfinished paper without waiting for the shader", async t => {
+    const { page, errors } = await openTracked(t, "/about/");
+    await interruptShader(page, false);
+    await page.locator('.room-chrome a[href="/"]').click();
+    await page.locator(".acts").waitFor();
+    await page.waitForFunction(() => window.released);
+    assert.deepEqual(errors, []);
+  });
+
+  test("a stalled shader cannot hide the resume, and a late first frame uses the rotated canvas", async t => {
+    const { page, errors } = await openTracked(t, "/about/");
+    await interruptShader(page, false);
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.locator(".resume-link[data-open]").waitFor();
+    await page.evaluate(() => { window.releasePaper = true; });
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector(".resume-canvas");
+      const apex = document.querySelector(".resume-lamp").style.getPropertyValue("--apex");
+      return canvas.width === canvas.clientWidth && parseFloat(apex) === canvas.clientWidth / 2;
+    });
+    assert.deepEqual(errors, []);
+  });
+
+  test("the falling paper pauses offscreen and settles immediately when motion is reduced", async t => {
+    const { page, errors } = await openTracked(t, "/about/");
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await page.waitForFunction(() => document.querySelector(".resume-canvas").style.filter);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.locator(".resume-drop[data-visible]").waitFor({ state: "detached" });
+    const filter = () => page.locator(".resume-canvas").evaluate(el => el.style.filter);
+    const paused = await filter();
+    await page.waitForTimeout(500);
+    assert.equal(await filter(), paused);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.locator(".resume-link[data-open]").waitFor();
+    assert.equal(await filter(), "");
+    assert.deepEqual(errors, []);
+  });
+
+  test("a jump to the end reveals the resume after rotating to a short viewport", async t => {
+    const { page } = await openTracked(t, "/about/", { ...MOBILE, reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await page.locator(".resume-link[data-open]").waitFor();
+    assert.equal(await page.locator(".resume-link").evaluate(el => getComputedStyle(el).pointerEvents), "auto");
+  });
+
   test("/about/ keeps timeline fluid idle above the fold and /work/ridu-station/ pauses on tab hide", async (t) => {
     const about = await openTracked(t, "/about/", DESKTOP);
     await about.page.waitForTimeout(300);
@@ -201,7 +320,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     assert.equal(transformedAtTop, 0, "off-screen timeline entries should stay untransformed at top of /about/");
     assert.deepEqual(about.errors, []);
 
-    const ridu = await openTracked(t, "/work/ridu-station/", DESKTOP);
+    const ridu = await openTracked(t, "/work/ridu-station/", DESKTOP, batchedVisibility);
     await ridu.page.locator("#demo").evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await ridu.page.waitForFunction(() => {
       const v = document.querySelector("#demo video");

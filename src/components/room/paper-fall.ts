@@ -229,7 +229,7 @@ function paperTexture(anisotropy: number) {
 
 export type PaperScene = {
   /** Precompile WebGL shaders without blocking the main thread. */
-  compile: () => Promise<void>;
+  compile: (signal: AbortSignal) => Promise<void>;
   /** Draw the scene `t` seconds into the drop. */
   render: (t: number) => Pose;
   /** The spotlight's pool on the ground, in canvas pixels. */
@@ -378,7 +378,19 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
   };
 
   return {
-    compile: () => renderer.compileAsync(scene, camera).then(() => {}),
+    // compileAsync keeps polling even after the canvas unmounts. This renderer
+    // owns only the paper, so wait on its programs until we leave the page.
+    async compile(signal) {
+      renderer.compile(scene, camera);
+      const gl = renderer.getContext();
+      const parallel = gl.getExtension("KHR_parallel_shader_compile");
+      if (!parallel) return;
+      while (!signal.aborted && renderer.info.programs?.some(({ program }) =>
+        !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR))) {
+        if (gl.isContextLost()) throw new Error("Paper context lost");
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    },
     render,
     pool,
     resize,

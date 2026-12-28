@@ -1,7 +1,7 @@
 "use client";
 
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { togglePlayback, useViewportVideo } from "./motion";
+import { useViewportVideo } from "./motion";
 
 /** Fills the frame around it. `focus` is where the subject sits, for a frame that crops the sides. */
 export function Film({ src, active, focus }: { src: string; active: boolean; focus?: string }) {
@@ -43,8 +43,8 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
         }
       }
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+    const observer = new IntersectionObserver(entries => {
+      visible = entries.at(-1)!.isIntersecting;
       sync();
     });
     observer.observe(video);
@@ -103,11 +103,7 @@ export function useWarmImages(root: RefObject<HTMLElement | null>, content?: unk
 export function GameStage() {
   const player = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
-  useViewportVideo(player);
-
-  function toggle() {
-    togglePlayback(player.current!);
-  }
+  const { toggle } = useViewportVideo(player);
 
   return (
     <section id="demo" className="film-stage" aria-label="Wirt Dash preview">

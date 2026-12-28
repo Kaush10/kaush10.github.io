@@ -226,7 +226,7 @@ async function entrance(screen) {
   const up = () => screens[screen].touch ? touch("touchEnd") : page.mouse.up();
   /** The middle of the face at the top left. */
   const back = async () => {
-    const { x, y, width, height } = await page.getByRole("link", { name: "Home", exact: true }).boundingBox();
+    const { x, y, width, height } = await page.locator("[data-home-mark]:not(footer *)").boundingBox();
     assert.ok(x < 120 && y < 80, "the way home has left the corner");
     return [x + width / 2, y + height / 2];
   };

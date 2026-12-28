@@ -250,7 +250,68 @@ for (const [path, reducedMotion] of [["/", "no-preference"], ["/about/", "no-pre
   await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === "inset(3.5px 0px round 1px)");
 });
 
+test("World keeps the selected project in view on rotation and draws the same link arrows as its plaque", async t => {
+  const page = await browser.newPage({ ...DESKTOP, reducedMotion: "reduce" });
+  page.setDefaultTimeout(8000);
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    window.paths = [];
+    window.Path2D = class extends Path2D {
+      constructor(path) {
+        super(path);
+        if (typeof path === "string") window.paths = [window.paths.at(-1), path];
+      }
+    };
+  });
+  await page.goto(origin + "/world/#projects", { waitUntil: "networkidle" });
+  const pick = page.locator(".strip").getByText("Wirt Dash");
+  await pick.click();
+  await page.locator('.actions a[href="/wirt-dash/"]').waitFor();
+  const arrows = await page.locator(".actions a path").evaluateAll(paths => paths.map(p => p.getAttribute("d")));
+  await page.waitForFunction(arrows => arrows.every((d, i) => window.paths[i] === d), arrows);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.waitForFunction(button => {
+    const rect = button.getBoundingClientRect();
+    const strip = button.closest("ul").getBoundingClientRect();
+    return rect.left >= strip.left && rect.right <= strip.right;
+  }, await pick.elementHandle(), { timeout: 3000 });
+});
+
 describe("The heading over the previews", { concurrency: 3 }, () => {
+  test("the rail leaves all 48px of the Next button clickable", async t => {
+    const page = await openActThree(t, { viewport: { width: 1280, height: 600 } });
+    const button = page.getByRole("button", { name: "Next preview" });
+    assert.ok(await button.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2 + 23, y + height / 2));
+    }));
+  });
+
+  test("a hidden act cannot intercept a click at the next arrow's position", async t => {
+    const page = await open(t, "/", { ...DESKTOP, reducedMotion: "reduce" });
+    const { x, y, width, height } = await page.getByRole("button", { name: "Next preview" }).boundingBox();
+    await page.mouse.click(x + width / 2, y + height / 2);
+    assert.deepEqual(await page.evaluate(() => [scrollY, document.querySelector(".previews").scrollLeft]), [0, 0]);
+  });
+
+  test("a stationary pointer cannot take the preview from the keyboard as the row scrolls", async t => {
+    const page = await openActThree(t);
+    const links = page.locator(".preview-link");
+    await links.first().hover();
+    await links.first().press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector(".previews").scrollLeft > 0);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await links.nth(3).evaluate(a => a.matches(":focus-visible") && a.querySelector(".preview-card").dataset.active), "true");
+    await page.keyboard.press("Shift+ArrowRight");
+    assert.ok(await links.nth(3).evaluate(a => a === document.activeElement));
+    await links.nth(2).hover();
+    await links.nth(2).locator('[data-active="true"]').waitFor();
+    await page.mouse.move(1, 1);
+    await links.nth(3).locator('[data-active="true"]').waitFor();
+  });
+
   for (const reducedMotion of ["no-preference", "reduce"]) test(`comes with the pointer and goes with it, and no card moves, with motion ${reducedMotion}`, async t => {
     const page = await openActThree(t, { ...DESKTOP, reducedMotion });
     await headingIs(page, false);
@@ -304,6 +365,7 @@ describe("The heading over the previews", { concurrency: 3 }, () => {
     test(`is always there without a mouse, clear of the light and the cards, at ${options.viewport.width}`, async t => {
       const page = await openActThree(t, options);
       await headingIs(page, true);
+      assert.equal(await page.locator(".previews").getByRole("link", { name: "Vinskal", exact: true }).count(), 1);
       const [heading, link, card] = await Promise.all([".preview-heading h2", ".preview-heading a", ".preview-card"].map(selector => page.locator(selector).first().boundingBox()));
       assert.ok(heading.x + heading.width + 8 <= link.x && link.x + link.width <= options.viewport.width - 16, JSON.stringify({ heading, link }));
       assert.ok(Math.max(heading.y + heading.height, link.y + link.height) + 8 <= card.y, JSON.stringify({ heading, link, card }));
@@ -1045,7 +1107,7 @@ describe("A locked page", { concurrency: 3 }, () => {
     const door = page.locator("[data-door] section");
     await door.getByText("Locked", { exact: true }).waitFor();
     await content;
-    return { page, door };
+    return { page, door, headers };
   }
   /** Each link in the card: its words, where it goes and whether it opens a tab. */
   const shown = door => door.getByRole("link").evaluateAll(all => all.map(a => [a.textContent, a.getAttribute("href"), a.target, a.rel]));
@@ -1069,6 +1131,29 @@ describe("A locked page", { concurrency: 3 }, () => {
     assert.equal(await door.getByText(LOCKED).count(), 0);
   });
 
+  test("a saved link to / is an ordinary link, even on a long press", async t => {
+    const { page, door } = await locked(t, "/work/corp/", { links: [{ label: "Start", href: "/" }], options: PHONE });
+    const link = door.getByRole("link", { name: "Start" });
+    await link.dispatchEvent("pointerdown", { pointerType: "touch", isPrimary: true, button: 0 });
+    await page.waitForTimeout(1000);
+    assert.equal(page.url(), origin + "/work/corp/");
+    assert.deepEqual(await shown(door), [["Start", "/", "", ""]]);
+  });
+
+  test("a bad link override keeps the repository links, then a valid empty list clears them", async t => {
+    const { page, door } = await locked(t, "/work/vinskal/", { note: "  ", links: [{ label: "Broken", href: "//example.com" }] });
+    await door.getByText(LOCKED, { exact: true }).waitFor();
+    assert.deepEqual(await shown(door), articles.vinskal.links.map(({ label, href }) => out(label, href)));
+    await page.route("**/content", route => route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { updatedAt: null, games: [], playlistsConfig: { pinned: [], hidden: [], order: [] },
+        articles: { vinskal: { ...articles.vinskal, links: [] } } },
+    }));
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await door.getByRole("link").first().waitFor({ state: "detached" });
+    assert.equal(await door.locator("button, input").count(), 0);
+  });
+
   test("links saved in the Console replace the repository's, and can remove them", async t => {
     const { door } = await locked(t, "/work/vinskal/", { links: [{ label: "Watch the film", href: "https://example.com/film" }] });
     await door.getByRole("link", { name: "Watch the film" }).waitFor();
@@ -1084,11 +1169,46 @@ describe("A locked page", { concurrency: 3 }, () => {
     assert.deepEqual(await shown(door), [out("Site Console", adminOrigin + "/admin/")]);
   });
 
-  test("where sign-in is on this origin, the owner's way in stays beside the links", async t => {
-    const { door } = await locked(t, "/work/vinskal/", { remote: false });
+  test("local owner controls stay beside the links until sign-in moves to another origin", async t => {
+    const { page, door } = await locked(t, "/work/vinskal/", { remote: false });
     assert.equal(await door.getByRole("link").count(), 2);
     await door.getByRole("button", { name: "Owner", exact: true }).click();
     await door.getByLabel("Admin passphrase").waitFor();
+    await page.route("**/locks", route => route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { updatedAt: "2026-12-28T01:00:00.000Z", hasPasskeys: true, adminOrigin, order: { home: [], work: [] },
+        routes: { "project:vinskal": { locked: true, note: "Back soon." } } },
+    }));
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await door.getByText("Back soon.").waitFor();
+    assert.equal(await door.locator("input, button").count(), 0);
+    assert.equal(await door.getByRole("link").count(), 2);
+  });
+
+  test("regaining focus during a local unlock cannot invalidate the pending sign-in", async t => {
+    const { page, door, headers } = await locked(t, "/work/vinskal/", { remote: false });
+    const exchange = Promise.withResolvers();
+    let signedIn = false;
+    await page.route("**/auth/recovery", async route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({
+        headers: { ...headers, "Access-Control-Allow-Headers": "content-type" }, status: 204,
+      });
+      await exchange.promise;
+      signedIn = true;
+      await route.fulfill({ headers, json: {} });
+    });
+    await page.route("**/admin/session", route => route.fulfill({ headers, json: signedIn
+      ? { authenticated: true, method: "secret", expiresAt: "2099-01-01T00:00:00.000Z" }
+      : { authenticated: false } }));
+    await door.getByRole("button", { name: "Owner", exact: true }).click();
+    await door.getByLabel("Admin passphrase").fill("fixture");
+    const request = page.waitForRequest(r => r.url().endsWith("/auth/recovery") && r.method() === "POST");
+    await door.getByRole("button", { name: "Unlock", exact: true }).click();
+    await request;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(200);
+    exchange.resolve();
+    await page.locator("article").waitFor();
   });
 
   const many = [{ label: "Play Fuh You Dev Tycoon", href: "/fuhdev/" }, { label: "Source", href: "https://example.com/source" },

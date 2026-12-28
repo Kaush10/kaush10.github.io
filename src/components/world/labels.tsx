@@ -27,12 +27,14 @@ function Strip({ label, kind, choices, at, onPick }: {
   onPick(id: string): void;
 }) {
   const list = useRef<HTMLUListElement>(null);
-  // A pick on the model scrolls the strip too, once committed and only when the strip overflows.
+  // A pick can be outside the strip or its scrolling plaque, including after rotation.
   useEffect(() => {
     const el = list.current;
     if (!el || at === null) return;
-    if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return;
-    el.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const reveal = () => el.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const resize = new ResizeObserver(reveal);
+    resize.observe(el);
+    return () => resize.disconnect();
   }, [at]);
 
   return (

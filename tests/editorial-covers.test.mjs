@@ -81,6 +81,21 @@ test("the stages on the index play only the selected film", async t => {
   assert.deepEqual(secondStills(requests), []);
 });
 
+test("a focused index film releases its decoder in the narrow layout and resumes on return", async t => {
+  const page = await open(t, "/work/");
+  await page.locator(".specimen-label").first().focus();
+  const video = page.locator(".specimens video").first();
+  await checkPlayback(video, "/stages/vinskal.mp4");
+  await page.locator(".specimen-label").nth(1).hover();
+  await checkPlayback(page.locator(".specimens video").nth(1), "/stages/corp.mp4");
+  await page.setViewportSize({ width: 640, height: 900 });
+  await page.waitForFunction(() => !document.querySelector(".specimens video[src]"));
+  await page.mouse.move(1, 1);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await checkPlayback(video, "/stages/vinskal.mp4");
+  assert.ok(await video.evaluate(v => v.closest("li").dataset.active === "true"));
+});
+
 test("the Experiments category keeps project numbers and plays game previews from the keyboard", async t => {
   const requests = [];
   const page = await open(t, "/work/", {}, requests);

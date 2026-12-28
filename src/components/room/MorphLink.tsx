@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, useReducedMotion, type Transition } from "motion/react";
+import { motion, type Transition } from "motion/react";
+import { useReducedMotion } from "@/components/useReducedMotion";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 const spring: Transition = { type: "spring", stiffness: 400, damping: 30 };

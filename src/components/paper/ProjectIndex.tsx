@@ -2,7 +2,7 @@
 
 import { Arrow } from "@/components/Arrow";
 import { useReducedMotion } from "@/components/useReducedMotion";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useWorldContent } from "@/components/useWorldContent";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import { useOrdered, useShown } from "@/components/useShown";
@@ -63,6 +63,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   const stood = useRef(new Map<HTMLElement, number>());
   const settle = useRef(0);
   const keyboard = useRef(false);
+  const [wide, setWide] = useState(false);
   const [pointed, setPointed] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const [pile, setPile] = useState<Pile>({ up: entries.slice(0, 1).map(({ slug }) => slug), height: {}, down: false });
@@ -102,6 +103,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   }
   const show = (slug: string) => setPile((old) => (old.up.at(-1) === slug ? old : raise(old, slug, entries.map((entry) => entry.slug))));
   const point = (slug: string) => {
+    if (!wide) return;
     keyboard.current = false;
     clearTimeout(settle.current);
     settle.current = window.setTimeout(() => {
@@ -110,13 +112,23 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
     }, SETTLE_MS);
   };
 
+  const layoutChanged = useEffectEvent((wide: boolean) => {
+    clearTimeout(settle.current);
+    setWide(wide);
+    if (!wide) {
+      setPointed(undefined);
+      if (focused) show(focused);
+    }
+    list.current?.querySelector(".specimen-label:focus-visible")?.scrollIntoView({ block: "nearest" });
+  });
   useEffect(() => {
-    const wide = matchMedia("(min-width: 900px) and (hover: hover)");
-    const reveal = () => list.current?.querySelector(".specimen-label:focus-visible")?.scrollIntoView({ block: "nearest" });
-    wide.addEventListener("change", reveal);
+    const media = matchMedia("(min-width: 900px) and (hover: hover)");
+    const sync = () => layoutChanged(media.matches);
+    sync();
+    media.addEventListener("change", sync);
     return () => {
       clearTimeout(settle.current);
-      wide.removeEventListener("change", reveal);
+      media.removeEventListener("change", sync);
     };
   }, []);
 
@@ -202,7 +214,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
             onPointerEnter={event => { if (event.pointerType === "mouse" && !keyboard.current) point(slug); }}
             onPointerMove={event => { if (event.pointerType === "mouse" && keyboard.current) point(slug); }}
             onPointerLeave={() => {
-              if (keyboard.current) return;
+              if (!wide || keyboard.current) return;
               clearTimeout(settle.current);
               settle.current = window.setTimeout(() => {
                 setPointed(undefined);
@@ -234,7 +246,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
             </a>
             <a href={`/work/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} data-below={activeIndex >= 0 && index > activeIndex} style={{ zIndex: pile.height[slug] }}>
               {draft ? <DraftCover /> : (
-                <ProjectStage slug={slug} title={title} active={playing === slug} first={index === 0}
+                <ProjectStage slug={slug} title={title} active={wide && playing === slug} first={index === 0}
                   sizes="(min-width: 900px) and (hover: hover) 56vw, (min-width: 700px) 47vw, 93vw" />
               )}
               <span className="specimen-caption">{summary}</span>
