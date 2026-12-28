@@ -17,7 +17,7 @@ const screens = {
   iphone: { width: 390, height: 844, touch: true },
 };
 const browser = await launchChrome();
-const webkitBrowser = !part || ["links", "regressions"].includes(part) ? await launchWebKit() : null;
+let webkitBrowser;
 const errors = [];
 
 /** A page whose site is the export and whose Worker is `env`, with no sockets for another run to hold. */
@@ -997,6 +997,7 @@ async function services(screen) {
 
 const each = check => Promise.all(Object.keys(screens).map(check));
 try {
+  if (!part || ["links", "regressions"].includes(part)) webkitBrowser = await launchWebKit();
   // Run one group at a time so screenshot work cannot stall a held request past its deadline.
   if (!part || part === "screens") {
     await each(withoutPasskeys);

@@ -118,7 +118,12 @@ async function score(page, origin, ref, shot) {
   const shotData = readFileSync(join(SHOTS, shot)).toString("base64");
   return page.evaluate(
     async ({ refUrl, shotData, masks }) => {
-      const load = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = src; });
+      const load = async (src) => {
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        return image;
+      };
       const [a, b] = await Promise.all([load(refUrl), load(`data:image/png;base64,${shotData}`)]);
       const W = 1222, H = 762;
       const grab = (img) => { const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d"); g.drawImage(img, 0, 0, W, H); return g.getImageData(0, 0, W, H).data; };

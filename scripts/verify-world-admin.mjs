@@ -1,15 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveStaticPath } from "./verify-world.mjs";
 import { SOFTWARE_GL, settled } from "./world/capture.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
-import { admin as origin, api, localWorker } from "./site-admin-harness.mjs";
+import { admin as origin, api, localWorker, out, serveStatic } from "./site-admin-harness.mjs";
 import { launchChrome } from "./launch-chrome.mjs";
 
 const shots = process.argv[2] || ".verify-shots";
 const env = localWorker();
-const browser = await launchChrome(SOFTWARE_GL, { headless: true });
+const browser = await launchChrome(SOFTWARE_GL);
 let page;
 async function setup() {
   page = await browser.newPage({
@@ -38,10 +37,7 @@ async function handleRoute(route) {
   const req = route.request();
   const url = new URL(req.url());
   if (url.href === origin + "/cover.png") return route.fulfill({ contentType: "image/png", body: cover });
-  if (url.origin === origin) {
-    const path = resolveStaticPath("out", url.pathname);
-    return route.fulfill({ path });
-  }
+  if (url.origin === origin) return serveStatic(route, url);
   if (url.origin === api) {
     const headers = await req.allHeaders();
     const response = await worker.fetch(new Request(url, { method: req.method(), headers, body: req.postDataBuffer() }), env);
@@ -170,7 +166,7 @@ try {
   await page.getByLabel("Admin passphrase").waitFor();
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   console.log("Sign-in, media playback, ordering, ranks, copy and playlists passed.");
-  assert.match(readFileSync("out/work/corp/index.html", "utf8"), /<title>Corp · Kaush Rajesh<\/title>/);
+  assert.match(readFileSync(join(out, "work/corp/index.html"), "utf8"), /<title>Corp · Kaush Rajesh<\/title>/);
   await page.goto(origin + "/work/corp/");
   await page.getByRole("heading", { name: "Corp Studio", exact: true }).waitFor();
   await page.getByText("A revised first paragraph.").waitFor();

@@ -70,3 +70,12 @@ test("a linked build directory cannot replace a stage outside the project", t =>
   assert.throws(() => stageConsole(root), /Invalid build directory/);
   assert.equal(fs.readFileSync(join(root, "other/site-console/previous"), "utf8"), "good");
 });
+
+test("stages nested and URL-encoded Next chunks referenced by the admin export", t => {
+  const { root, stage, write } = fixture(t);
+  write("out/admin/index.html", '<script src="/_next/static/chunks/app/%5Bentry%5D/page.js"></script>');
+  write("out/_next/static/chunks/app/[entry]/page.js", "loaded");
+  write("out/_next/static/media/font.woff2");
+  stageConsole(root);
+  assert.equal(fs.readFileSync(join(stage, "_next/static/chunks/app/[entry]/page.js"), "utf8"), "loaded");
+});

@@ -9,8 +9,8 @@
 // `--film` sets the walkthrough instead, from the take that `node scripts/shoot-stages.mjs seoulwalk` left in
 // .verify-shots/takes/. It writes walkthrough.mp4 and its poster, and needs ffmpeg.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { withRenderFolder } from "./render-folder.mjs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchChrome } from "./launch-chrome.mjs";
@@ -89,9 +89,8 @@ async function set(name, width, html) {
 }
 
 /** The film in its phone, with what is going on written under it. Each line fades in as the last one goes. */
-async function reel() {
+async function reel(folder) {
   const FPS = 60, FADE = 0.5, TURN = 0.3;
-  const folder = mkdtempSync(join(tmpdir(), "seoulwalk-"));
   const page = await browser.newPage({ viewport: { width: 440, height: 990 }, deviceScaleFactor: 2 });
   const draw = async (name, css = "", line = "") => {
     await page.setContent(`<style>${STYLE} ${css}</style><div class="reel redrawn"><p class="tag">${REDRAWN}</p><div class="phone"><div class="glass"></div></div><p class="chapter">${line}</p></div>`);
@@ -117,7 +116,7 @@ async function reel() {
     `[c]trim=${FADE},setpts=PTS-STARTPTS[body]`, `[d]trim=0:${FADE},setpts=PTS-STARTPTS[head]`,
     `[body][head]xfade=duration=${FADE}:offset=${film.seconds - 2 * FADE},setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[v]`,
   ];
-  const ffmpeg = (...options) => execFileSync("ffmpeg", ["-v", "error", "-y", ...options], { stdio: "inherit" });
+  const ffmpeg = (...options) => execFileSync("ffmpeg", ["-v", "error", "-y", ...options], { stdio: "inherit", windowsHide: true });
   const movie = join(out, "walkthrough.mp4");
   ffmpeg("-i", resolve(import.meta.dirname, "../.verify-shots/takes/seoulwalk.mkv"),
     ...files.flatMap((file) => ["-loop", "1", "-framerate", String(FPS), "-t", String(film.seconds), "-i", file]),
@@ -127,14 +126,13 @@ async function reel() {
   ffmpeg("-i", movie, "-frames:v", "1", poster);
   await webp(page, readFileSync(poster), "walkthrough");
   await page.close();
-  rmSync(folder, { recursive: true, force: true });
   console.log("walkthrough");
 }
 
 const stand = (tag, png) => `<p class="tag">${tag}</p><div class="phone">${image(png)}</div>`;
 
 try {
-  if (process.argv.includes("--film")) await reel();
+  if (process.argv.includes("--film")) await withRenderFolder("seoulwalk-", reel);
   else {
     const names = ["plan", "route", "stop", "detour", "listen", "ask", "home"];
     const [walk, ...rest] = await Promise.all(["walk", ...names].map(screen));

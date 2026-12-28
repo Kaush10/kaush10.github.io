@@ -1,12 +1,21 @@
 // Build with NEXT_PUBLIC_SITE_ADMIN_API_URL=https://api.site.test:8793 and
 // NEXT_PUBLIC_SPOTIFY_API_URL=https://api.site.test:8792. Every host stays in Playwright.
-import { resolveStaticPath } from "./verify-world.mjs";
+import { realpathSync } from "node:fs";
+import { join } from "node:path";
+import { staticResponse } from "./serve-export.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
 
 export const site = "https://site.test";
 export const admin = "https://admin.site.test";
 export const api = "https://api.site.test:8793";
+
+export const out = realpathSync(join(import.meta.dirname, "../out"));
+
+export function serveStatic(route, url) {
+  const request = route.request();
+  return route.fulfill(staticResponse(out, url.pathname, request.method(), request.headers().range));
+}
 
 export function localWorker() {
   return memoryEnv({ ALLOWED_ORIGINS: site, ADMIN_ORIGINS: admin });
@@ -21,7 +30,7 @@ export function serve(page, env) {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin === site || url.origin === admin) {
-      return route.fulfill({ path: resolveStaticPath("out", url.pathname) });
+      return serveStatic(route, url);
     }
     if (url.origin === api) {
       const headers = { ...await request.allHeaders() };

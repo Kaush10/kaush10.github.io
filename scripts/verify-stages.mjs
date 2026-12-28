@@ -92,6 +92,26 @@ async function bare(page, at) {
   assert.deepEqual(links, ["work", "about", "world", "links"].map((name) => ({ name, dressed: [], hit: true })), at);
 }
 
+async function seek(film, moment, opacity) {
+  const video = await film.elementHandle();
+  const ready = () => film.page().waitForFunction((el) => {
+    if (el.error) throw new Error(el.error.message);
+    return !el.seeking && el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA;
+  }, video);
+  try {
+    await ready();
+    await video.evaluate((el, { moment, opacity }) => {
+      el.pause();
+      if (moment === null) el.style.transition = "none";
+      el.style.opacity = opacity;
+      el.currentTime = moment === null ? 0 : moment * el.duration + 0.02;
+    }, { moment, opacity });
+    await ready();
+  } finally {
+    await video.dispose();
+  }
+}
+
 /** Reads the links against what is really behind them. A film is read at six moments. */
 async function readable(page, slug, at) {
   const nav = page.locator(".paper-nav nav");
@@ -100,19 +120,9 @@ async function readable(page, slug, at) {
   const film = page.locator("li[data-active=true] video");
   const moments = !slug || stills.includes(slug) ? [null] : [0, 0.17, 0.34, 0.5, 0.67, 0.84];
   await nav.evaluate((el) => { el.style.visibility = "hidden"; });
-  // This server sends a film whole, and Chrome moves about only in one that it can ask for in parts, or has to itself
-  if (moments[0] !== null) await film.evaluate(async (video) => {
-    video.src = URL.createObjectURL(await (await fetch(video.src)).blob());
-    await new Promise((done) => { video.onloadedmetadata = done; });
-  });
   let low = Infinity;
   for (const moment of moments) {
-    if (moment !== null) await film.evaluate((video, moment) => new Promise((done) => {
-      video.pause();
-      video.style.opacity = 1;
-      video.onseeked = () => requestAnimationFrame(() => requestAnimationFrame(done));
-      video.currentTime = moment * video.duration + 0.02;
-    }), moment);
+    if (moment !== null) await seek(film, moment, 1);
     if (moment) assert.ok(await film.evaluate((video) => video.currentTime) > 0.1, `${at}: the film did not move`);
     low = Math.min(low, await lowest(page, await page.screenshot({ clip: { x, y, width, height } }), inks));
   }
@@ -143,12 +153,7 @@ async function matched(page, cover, at) {
   const film = cover.locator("video");
   const shown = [];
   for (const opacity of [0, 1]) {
-    await film.evaluate((video, opacity) => new Promise((done) => {
-      video.pause();
-      Object.assign(video.style, { transition: "none", opacity });
-      video.onseeked = () => requestAnimationFrame(() => requestAnimationFrame(done));
-      video.currentTime = 0;
-    }), opacity);
+    await seek(film, null, opacity);
     shown.push((await cover.screenshot()).toString("base64"));
   }
   await film.evaluate((video) => video.removeAttribute("style"));
