@@ -108,15 +108,17 @@ export async function reach({ url, method = "HEAD", opaque }: Pick<Service, "url
 /** These stand on their own, outside this site's locks. */
 function Services() {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [checking, setChecking] = useState(false);
   const round = useRef<AbortController>(null);
   /** Only the latest round may answer. */
-  function checkAll() {
+  async function checkAll() {
     round.current?.abort();
     const { signal } = round.current = new AbortController();
-    return Promise.all(services.map(async service => {
+    await Promise.all(services.map(async service => {
       const answer = await reach(service, signal);
       if (!signal.aborted) setAnswers(current => ({ ...current, [service.url]: answer }));
     }));
+    if (!signal.aborted) setChecking(false);
   }
   const first = useEffectEvent(checkAll);
   useEffect(() => {
@@ -124,7 +126,10 @@ function Services() {
     return () => round.current?.abort();
   }, []);
   return <Card title="Live services" note="The playable games, kslop and Spotify, checked from this browser. Locks and visibility don’t change them."
-    aside={<Button action={checkAll}>Check again</Button>}>
+    aside={<Button aria-label="Check again" aria-busy={checking} onClick={() => {
+      setChecking(true);
+      void checkAll();
+    }}>{checking ? "Checking…" : "Check again"}</Button>}>
     <ul className="games-up">{services.map(({ title, note, url }) => <li key={url} style={url === spotify ? { gridColumn: "1 / -1" } : undefined}>
       <a href={url} target="_blank" rel="noreferrer" style={{ outlineOffset: -2 }}>
         <span><strong>{title}</strong><small>{note ?? new URL(url).pathname}</small></span>

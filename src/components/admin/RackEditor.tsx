@@ -7,20 +7,22 @@ import { fetchPublicPlaylists, type Playlist, type Rack } from "@/lib/world-data
 import { moveItem, Order } from "./Order";
 import { reach, spotify, type Answer } from "./Overview";
 import { SaveBar, useDirty } from "./SaveBar";
-import type { Actions } from "./Studio";
+import type { Actions, Session } from "./Studio";
 
-/** What went wrong with a request for the playlists, with the HTTP status when there is one. */
+export const readPlaylists = (signal: AbortSignal) =>
+  fetchPublicPlaylists(AbortSignal.any([signal, AbortSignal.timeout(12000)]));
+
 async function diagnose(error: unknown, signal: AbortSignal) {
   if (unreachable(error)) return "No answer";
   const words = error instanceof SyntaxError ? "The answer wasn’t a list of playlists." : explain(error);
   // The error has the Worker's words but not its status, which is asked for again. By then it may be well.
   const { tone, text } = await reach({ url: spotify + "/playlists", method: "GET" }, signal);
-  return tone === "red" ? `${text} · ${words}` : words;
+  return tone === "red" ? `${words} · Follow-up check (${text})` : words;
 }
 
-export function RackEditor({ initial, actions, mark }: { initial: Rack; actions: Actions; mark(dirty: boolean): void }) {
-  /** What Spotify last listed. Nothing until it has. */
-  const [playlists, setPlaylists] = useState<Playlist[]>();
+export function RackEditor({ session, actions, mark }: { session: Session; actions: Actions; mark(dirty: boolean): void }) {
+  const { auth, content: { playlistsConfig: initial } } = session;
+  const [feed, setFeed] = useState<{ auth: Session["auth"]; lists: Playlist[] }>();
   /** Why they aren't here, until they are. */
   const [failure, setFailure] = useState<Answer>();
   const latest = useRef<AbortController>(null);
@@ -34,11 +36,11 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
     latest.current?.abort();
     const { signal } = latest.current = new AbortController();
     try {
-      const lists = await fetchPublicPlaylists(AbortSignal.any([signal, AbortSignal.timeout(12000)]));
+      const lists = await readPlaylists(signal);
       if (signal.aborted) return;
       // The banner leaves with its button, so a keyboard goes on from the title.
       if (document.activeElement?.closest(".rack .banner")) document.querySelector<HTMLElement>(".rack h1")!.focus();
-      setPlaylists(lists);
+      setFeed({ auth, lists });
       setFailure(undefined);
       return true;
     } catch (error) {
@@ -54,13 +56,13 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
 
   async function retry() {
     setFailure({ tone: "off", text: "Checking" });
-    if (await load()) void actions.run(async () => "Playlists loaded from Spotify.", "local");
+    if (await load()) actions.notify("Playlists loaded from Spotify.");
   }
 
-  const byId = new Map(playlists?.map(p => [p.id, p]));
-  const all = [...new Set([...rack.order, ...byId.keys(), ...rack.pinned, ...rack.hidden])];
+  const byId = new Map(feed?.lists.map(p => [p.id, p]));
+  const all = [...new Set([...rack.order, ...initial.order, ...byId.keys(), ...initial.pinned, ...initial.hidden, ...rack.pinned, ...rack.hidden])];
   // Only a current list tells which playlists are gone. Without one a save keeps every saved ID.
-  const order = failure || !byId.size ? all : all.filter(id => byId.has(id));
+  const order = failure || feed?.auth !== auth || !byId.size ? all : all.filter(id => byId.has(id));
   const nameOf = (id: string) => byId.get(id)?.name ?? id;
   const dirty = !!draft && (draft.order.join() !== initial.order.join()
     || draft.pinned.toSorted().join() !== initial.pinned.toSorted().join()
@@ -69,8 +71,8 @@ export function RackEditor({ initial, actions, mark }: { initial: Rack; actions:
   useDirty(dirty, mark);
   const text = query.trim().toLowerCase();
   const found = order.filter(id => nameOf(id).toLowerCase().includes(text));
-  const notice = !failure && !playlists ? "Loading playlists from Spotify…"
-    : !failure && !byId.size ? "No public playlists found. Check the Spotify Worker URL and playlist visibility."
+  const notice = !failure && !feed ? "Loading playlists from Spotify…"
+    : !failure && !order.length ? "No public playlists found. Check the Spotify Worker URL and playlist visibility."
     : !order.length ? "Nothing is saved for the rack yet."
     : !found.length && `No playlist matches “${query}”.`;
 

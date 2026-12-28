@@ -165,7 +165,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
         </li>;
       })}</ul>
     </Card>
-    <Card id="article" title={base.title} note={<code>{lockPath("project:" + slug)}</code>}
+    <Card id="article" tabIndex={-1} title={base.title} note={<code>{lockPath("project:" + slug)}</code>}
       aside={<>
         {visibility && <a className="more" href={"#pages/" + slug} title="Change where it shows"><Status tone={visibility.tone}>{visibility.text}</Status></a>}
         <ButtonLink variant="ghost" href={publicPage("project:" + slug)} target="_blank" rel="noreferrer">Open live page <Icon name="out" /></ButtonLink>

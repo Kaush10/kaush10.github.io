@@ -2,7 +2,7 @@ import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type 
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
 import { explain, SignedOut, unreachable, verifySession, type Lock, type saveLocks } from "@/lib/site-auth";
-import { fetchPublicPlaylists } from "@/lib/world-data";
+import { readPlaylists } from "./RackEditor";
 import { ChangeRow } from "./ArticleEditor";
 import { compare, counted, parseBackup, sections, type Backup, type Change, type Row, type Section } from "./backup";
 import styles from "./BackupImport.module.css";
@@ -47,7 +47,9 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     ref.current!.showModal();
     choose.current!.focus();
     // Without their names the playlists go by their ids.
-    fetchPublicPlaylists().then(lists => setNames(new Map(lists.map(({ id, name }) => [id, name]))), () => {});
+    const lookup = new AbortController();
+    readPlaylists(lookup.signal).then(lists => setNames(new Map(lists.map(({ id, name }) => [id, name]))), () => {});
+    return () => lookup.abort();
   }, [ref]);
 
   /** Says what went wrong here too, as the toast is behind the dialog. */
