@@ -308,7 +308,17 @@ async function entrance(screen) {
   await page.locator('dialog[aria-label="Site Console"]').waitFor({ state: "detached" });
   await page.keyboard.press("Control+Shift+Period");
   await flip(false);
-  await Promise.all([page.waitForResponse("**/admin/logout"), button("Sign out").click()]);
+  const logout = Promise.withResolvers();
+  await page.route(api + "/admin/logout", async route => {
+    await logout.promise;
+    await route.fallback();
+  });
+  await Promise.all([page.waitForRequest("**/admin/logout"), button("Sign out").click()]);
+  await page.keyboard.press("Control+Shift+Period");
+  await sheet.getByText("Connected", { exact: true }).waitFor();
+  logout.resolve();
+  await page.locator("[data-door]").getByText("Locked", { exact: true }).waitFor();
+  assert.equal(await sheet.isVisible(), false);
   assert.deepEqual(await page.evaluate(() => [localStorage.getItem("site.passkey"), sessionStorage.getItem("world.studio")]), [null, null]);
   await page.reload();
   await button("Owner").waitFor();

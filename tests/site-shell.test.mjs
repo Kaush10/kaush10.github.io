@@ -448,6 +448,29 @@ for (const path of ["/", "/about/"]) test(`${path} has its rail on a desktop, an
   assert.equal(await display(PHONE), "none");
 });
 
+for (const interruption of ["blur", "pagehide"]) test(`a corner press interrupted by ${interruption} never opens the console`, async t => {
+  const page = await open(t, "/", PHONE);
+  await page.mouse.move(28, 24);
+  await page.mouse.down();
+  await page.locator(".entrance-ring").waitFor({ state: "attached" });
+  await page.evaluate(type => window.dispatchEvent(new Event(type)), interruption);
+  await page.waitForTimeout(1100);
+  await page.mouse.up();
+  assert.equal(page.url(), origin + "/");
+});
+
+test("a press started on the horizon cannot open the console after crossing to About", async t => {
+  const page = await open(t, "/", { ...PHONE, reducedMotion: "reduce" });
+  await page.mouse.move(28, 24);
+  await page.mouse.down();
+  await page.locator(".entrance-ring").waitFor({ state: "attached" });
+  await page.locator('header a[href="/about/"]').press("Enter");
+  await page.locator(".room").waitFor();
+  await page.waitForTimeout(1000);
+  await page.mouse.up();
+  assert.equal(page.url(), origin + "/about/");
+});
+
 describe("The scroll cue", { concurrency: 3 }, () => {
   let webkit;
   before(async () => { webkit = await launchWebKit(); });
@@ -532,6 +555,34 @@ describe("The scroll cue", { concurrency: 3 }, () => {
       assert.deepEqual(through.filter(({ words, cue }) => words && cue), [], "the cue flashed on the way past act 2");
     });
   }
+
+  test("a quick reversal on the rail starts a fresh wait without flashing the old cue", async t => {
+    const page = await open(t, "/");
+    await film(page);
+    await page.keyboard.press("PageDown");
+    await dwells(page);
+    const { x, y, width, height } = await page.locator(".act-rail").boundingBox();
+    const move = fraction => page.mouse.move(x + width / 2, y + fraction * height);
+    await move(.5);
+    await page.mouse.down();
+    await move(.63);
+    await filmed(page, 0, 0);
+    await move(.5);
+    await page.mouse.up();
+    await dwells(page);
+  });
+
+  test("changing motion or crossing the phone breakpoint keeps a visible act 2 cue", async t => {
+    const page = await open(t, "/", PHONE);
+    await film(page);
+    await page.keyboard.press("PageDown");
+    await dwells(page);
+    await page.setViewportSize({ width: 768, height: 844 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => !document.querySelector(".scroll-cue").getAnimations({ subtree: true }).length);
+    const frames = await filmed(page, 1, .6);
+    assert.equal(frames.filter(({ cue }) => cue < .59).length, 0);
+  });
 
   test("starts its wait again after another tab, the back-forward cache and /about/, but not when the page finishes loading", async t => {
     const page = await open(t, "/");
