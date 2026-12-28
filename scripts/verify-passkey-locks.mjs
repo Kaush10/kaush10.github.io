@@ -1,7 +1,7 @@
 // See site-admin-harness.mjs for the build variables.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { admin as adminOrigin, api, authenticator, localWorker, serve, site as origin } from "./site-admin-harness.mjs";
+import { admin as adminOrigin, api, authenticator, DARK, doorLight, LIGHT, localWorker, serve, site as origin } from "./site-admin-harness.mjs";
 import { SOFTWARE_GL, settled } from "./world/capture.mjs";
 import { launchChrome } from "./launch-chrome.mjs";
 
@@ -44,13 +44,14 @@ async function capture(page, screen) {
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const open = (page, view) => page.getByRole("navigation", { name: "Console" }).getByRole("link", { name: view }).click();
-async function gate(page) {
+async function gate(page, light) {
   const link = page.getByRole("link", { name: "Site Console", exact: true });
   await link.waitFor();
   assert.equal(await link.getAttribute("href"), consoleUrl);
   assert.equal(await link.getAttribute("target"), "_blank");
   assert.equal(await page.getByLabel("Admin passphrase").count(), 0);
   assert.equal(await button(page, "Unlock with Passkey").count(), 0);
+  assert.deepEqual(await doorLight(page), light);
 }
 
 async function coldVisit() {
@@ -58,7 +59,7 @@ async function coldVisit() {
   let models = 0;
   page.on("request", req => { if (req.url().includes("/world/models/")) models++; });
   await page.goto(origin + "/world/");
-  await gate(page);
+  await gate(page, DARK);
   assert.equal(await page.locator("canvas").count(), 0);
   assert.equal(models, 0);
   return page;
@@ -76,7 +77,7 @@ try {
   for (const [slug, title, reason] of closed) {
     const note = reader.getByText(reason, { exact: true });
     await reader.goto(`${origin}/work/${slug}/`);
-    await gate(reader);
+    await gate(reader, LIGHT);
     await note.waitFor();
     assert.equal(await article.count(), 0);
     await capture(reader, slug);
@@ -85,7 +86,7 @@ try {
     await button(reader, "Retry").waitFor();
     assert.equal(await article.count(), 0);
     await button(reader, "Retry").click();
-    await gate(reader);
+    await gate(reader, LIGHT);
     await note.waitFor();
     console.log(`Cold ${title} locked with its own note, and stayed locked with the Worker out of reach.`);
   }
@@ -105,6 +106,7 @@ try {
   await admin.getByText("Test Device", { exact: true }).waitFor();
   await button(admin, "Sign out").click();
   await button(admin, "Sign in with Passkey").waitFor();
+  assert.deepEqual(await doorLight(admin), DARK);
   assert.ok(!(await sessionCookie(admin)));
   assert.equal(await admin.evaluate(() => sessionStorage.length + localStorage.length), 0);
   await button(admin, "Sign in with Passkey").click();
@@ -153,7 +155,7 @@ try {
   assert.equal(await locked.locator("canvas").count(), 0);
   assert.deepEqual(models, []);
   await button(locked, "Retry").click();
-  await gate(locked);
+  await gate(locked, DARK);
   await blockLocks();
   await Promise.all([
     locked.waitForEvent("requestfailed", req => req.url().endsWith("/locks")),
@@ -163,14 +165,20 @@ try {
   console.log("World opened and re-locked. With locks blocked, World made zero GLB requests, Retry worked and Links opened.");
   for (const [slug, title] of closed) {
     await reader.goto(`${origin}/work/${slug}/`);
-    await gate(reader);
+    await gate(reader, LIGHT);
     await toggle(title, true);
     await reader.reload();
     await article.waitFor();
     await toggle(title, false);
     await reader.reload();
-    await gate(reader);
+    await gate(reader, LIGHT);
     console.log(`Saving World's lock left ${title} locked. The Console opened it to visitors and locked it again.`);
+  }
+  for (const [title, path] of [["Work", "/work/"], ["Links", "/links/"]]) {
+    await toggle(title, false);
+    await reader.goto(origin + path);
+    await gate(reader, LIGHT);
+    await toggle(title, true);
   }
   await reader.close();
   await toggle("Corp", false);
@@ -181,7 +189,7 @@ try {
   await admin.getByText("Lock note saved.", { exact: true }).waitFor();
   await locked.goto(origin + "/work/corp/");
   await locked.getByText("Revising the case study.").waitFor();
-  await gate(locked);
+  await gate(locked, LIGHT);
   await locked.close();
   console.log("A saved project note appeared on the public gate.");
 
@@ -199,13 +207,13 @@ try {
   await scene.waitFor({ state: "attached" });
   await toggle("About", false);
   await cross();
-  await gate(crossing);
+  await gate(crossing, DARK);
   assert.equal(await scene.count(), 0);
   await capture(crossing, "about");
   await crossing.reload();
-  await gate(crossing);
+  await gate(crossing, DARK);
   await cross();
-  await gate(crossing);
+  await gate(crossing, DARK);
   const recovery = await fresh(crossing.context());
   await recovery.goto(consoleUrl);
   await recovery.getByText("Use admin passphrase").click();
@@ -218,7 +226,7 @@ try {
   await button(recovery, "Sign out").click();
   await button(recovery, "Sign in with Passkey").waitFor();
   await crossing.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await gate(crossing);
+  await gate(crossing, DARK);
   assert.equal(await scene.count(), 0);
   assert.equal(await crossing.evaluate(() => window.sameDocument), true);
   await recovery.getByText("Use admin passphrase").click();

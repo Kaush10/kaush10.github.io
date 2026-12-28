@@ -170,7 +170,7 @@ body,
   inset: 0 0 auto;
   z-index: 200;
   height: 100lvh;
-  background: #000;
+  background: var(--veil, #000);
   opacity: 0;
   pointer-events: none;
   /* It lifts slower than it falls. The fall is VEIL_MS in Crossing. */
@@ -182,8 +182,4 @@ body,
 .veil[data-phase="dark"] {
   opacity: 1;
   transition: opacity 0.24s cubic-bezier(0.65, 0, 0.35, 1);
-}
-/* /about/'s light mode inverts the page, veil and all. This keeps it dark. */
-html[data-theme="light"]:has(.room) .veil {
-  background: #fff;
 }

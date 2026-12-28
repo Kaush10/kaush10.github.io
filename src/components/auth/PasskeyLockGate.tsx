@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { routeDefaults } from "@/content/locks.mjs";
+import { appear } from "@/lib/fade";
 import { liveRoutes, readLocks, request, signIn, verifySession } from "@/lib/site-auth";
 import { siteApi } from "@/lib/world-data";
 import type { AuthState } from "./AuthCard";
@@ -59,13 +60,21 @@ function Gate({ children, route, title }: Props) {
   const [state, setState] = useState<State>({ auth: "checking" });
   const [attempt, retry] = useState(0);
 
+  const checking = state !== "open" && state.auth === "checking" && !routeDefaults(route).locked;
+  /** The room fades in where a door was. With only a check before it, it makes its own entrance. */
+  const open = () => {
+    if (state !== "open" && !checking) appear();
+    setState("open");
+  };
+  const update = useEffectEvent((next: State) => { if (next === "open") open(); else setState(next); });
+
   const signingIn = state !== "open" && typeof state.auth === "object" && !state.adminOrigin;
   useEffect(() => {
-    if (!signingIn) return watchAccess(route, setState);
+    if (!signingIn) return watchAccess(route, next => update(next));
   }, [route, attempt, signingIn]);
 
   if (state === "open") return children;
-  if (state.auth === "checking" && !routeDefaults(route).locked) return <div role="status" className={styles.checking}>Checking access…</div>;
+  if (checking) return <div role="status" className={styles.checking}>Checking access…</div>;
   return (
     <LazyLockView
       route={route}
@@ -73,7 +82,7 @@ function Gate({ children, route, title }: Props) {
       auth={state.auth}
       note={state.note}
       adminOrigin={state.adminOrigin}
-      signIn={async secret => { await signIn(secret); setState("open"); }}
+      signIn={async secret => { await signIn(secret); open(); }}
       retry={() => { setState({ auth: "checking" }); retry(attempt + 1); }}
     />
   );

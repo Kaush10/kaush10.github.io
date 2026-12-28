@@ -824,7 +824,14 @@ html:has(.is-pulled) {
     background-color 0.7s cubic-bezier(0.4, 0, 0.2, 1),
     --glow 0.7s cubic-bezier(0.4, 0, 0.2, 1);
 }
-html[data-theme="light"]:has(.room) {
+/* A locked door brings its own light mode, so nothing is inverted while one is up. */
+html:has([data-door]) {
+  transition: none;
+}
+html[data-theme="light"]:has(.room):not(:has([data-door])) {
+  --upright: invert(1) hue-rotate(180deg);
+  /* The veils are inverted too, and still have to fall dark. */
+  --veil: #fff;
   filter: invert(1) hue-rotate(180deg);
   background-color: #ffffff;
   /* Bulb glows read heavier as ink than as light, so they're cut by 60%. */

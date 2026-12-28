@@ -66,6 +66,20 @@ export function serve(page, env) {
   });
 }
 
+/** How a locked door is lit: its ground, ink, form controls and dot, and whether anything inverts it. */
+export function doorLight(page) {
+  return page.locator("[data-door]").evaluate(door => {
+    const style = el => getComputedStyle(el);
+    return {
+      ground: style(door).backgroundColor, ink: style(door).color, controls: style(door).colorScheme,
+      dot: style(door.querySelector("[data-tone]")).backgroundColor,
+      filters: [document.documentElement, door, door.querySelector("a[href='/'] img")].map(el => style(el).filter).join(),
+    };
+  });
+}
+export const LIGHT = { ground: "rgb(238, 238, 234)", ink: "rgb(20, 20, 19)", controls: "light", dot: "rgb(196, 122, 0)", filters: "none,none,none" };
+export const DARK = { ground: "rgb(0, 0, 0)", ink: "rgb(237, 237, 237)", controls: "dark", dot: "rgb(245, 165, 36)", filters: "none,none,none" };
+
 export async function authenticator(cdp, credential) {
   await cdp.send("WebAuthn.enable");
   const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {

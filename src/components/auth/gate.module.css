@@ -1,6 +1,28 @@
+/* Typed, so that the door can fade when /about/'s lamp is pulled. */
+@property --c-bg { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --c-surface { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --c-raised { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --c-line { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --c-text { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --c-soft { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --c-faint { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --c-amber { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --guide { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --halo { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --sheen { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --cap { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --cup { syntax: "<color>"; inherits: true; initial-value: #000; }
+
 .screen {
   --w: min(400px, 100% - 32px);
   --guide: rgb(255 255 255 / 0.12);
+  --halo: rgb(255 255 255 / 0.055);
+  --sheen: rgb(255 255 255 / 0.38);
+  --lift: none;
+  --field: var(--c-bg);
+  --cap: var(--c-hover);
+  --cup: var(--c-surface);
+  --badge-edge: inset 0 1px rgb(255 255 255 / 0.1), 0 0 0 4px rgb(255 255 255 / 0.025);
   --rise: 124px;
   --top: max(96px, 50svh - var(--rise));
   position: fixed;
@@ -13,12 +35,39 @@
   /* Pinned from the top, so opening the controls only ever grows it downward. */
   padding-block: var(--top) 64px;
   /* A little light falls behind the card, from above it. */
-  background: radial-gradient(560px 380px at 50% var(--top), rgb(255 255 255 / 0.055), transparent) var(--c-bg);
+  background: radial-gradient(560px 380px at 50% var(--top), var(--halo), transparent) var(--c-bg);
 }
 /* Taller where the controls lead. */
 .screen:has(.body + .foot) { --rise: 190px; }
-/* /about/'s light mode inverts the document. Inverting back keeps this dark. */
-:global(html[data-theme="light"]) .screen { filter: invert(1) hue-rotate(180deg); }
+/* On the paper pages, and in /about/'s light mode, the door is paper too. The Site Console and World stay dark. */
+:global(html[data-theme="light"]) .screen {
+  --c-bg: #eeeeea;
+  --c-surface: #f6f6f3;
+  --c-raised: #fcfcfa;
+  --c-hover: #e9e9e4;
+  --c-line: rgb(20 20 19 / 0.13);
+  --c-line-strong: rgb(20 20 19 / 0.3);
+  --c-text: #141413;
+  --c-soft: #55554f;
+  --c-faint: #6b6a65;
+  --c-primary: #141413;
+  --c-primary-hover: #33332f;
+  --c-on-primary: #fcfcfa;
+  --c-green: #1a8754;
+  --c-amber: #c47a00;
+  --c-red: #d13438;
+  --guide: rgb(20 20 19 / 0.14);
+  --halo: rgb(255 255 255 / 0.55);
+  --sheen: transparent;
+  --lift: inset 0 1px #fff, 0 1px 2px rgb(20 20 19 / 0.04), 0 18px 36px -22px rgb(20 20 19 / 0.18);
+  --field: #fff;
+  --cap: #fff;
+  --cup: #ebebe6;
+  --badge-edge: inset 0 1px #fff, 0 1px 2px rgb(20 20 19 / 0.08), 0 0 0 4px rgb(20 20 19 / 0.03);
+  color-scheme: light;
+}
+/* What shows past its edges. */
+:global(html[data-theme="light"]):has(.screen) { background-color: #eeeeea; }
 .screen::before {
   content: "";
   position: fixed;
@@ -36,8 +85,6 @@
   top: max(clamp(16px, 2vw, 28px), env(safe-area-inset-top));
   left: max(clamp(16px, 2.85vw, 48px), env(safe-area-inset-left));
 }
-/* This screen is already inverted back, so the face needs no help of its own. */
-:global(html[data-theme="light"]) .screen .home img { filter: none; }
 
 /* The card sits where the guides cross, and a square marks each crossing, as on the paper pages. */
 .card {
@@ -46,9 +93,10 @@
   padding: 24px 24px 0;
   /* Lit along its top edge. */
   background:
-    linear-gradient(90deg, transparent, rgb(255 255 255 / 0.38), transparent) top / 100% 1px no-repeat border-box,
+    linear-gradient(90deg, transparent, var(--sheen), transparent) top / 100% 1px no-repeat border-box,
     linear-gradient(var(--c-raised), var(--c-surface) 160px) border-box;
   border: 1px solid var(--c-line);
+  box-shadow: var(--lift);
 }
 .card::before {
   content: "";
@@ -76,8 +124,8 @@
   height: 40px;
   border: 1px solid var(--c-line);
   border-radius: 10px;
-  background: linear-gradient(var(--c-hover), var(--c-surface));
-  box-shadow: inset 0 1px rgb(255 255 255 / 0.1), 0 0 0 4px rgb(255 255 255 / 0.025);
+  background: linear-gradient(var(--cap), var(--cup));
+  box-shadow: var(--badge-edge);
 }
 .path {
   overflow: hidden;
@@ -105,6 +153,7 @@
 .wide { width: 100%; }
 .waiting { display: block; height: var(--c-control); border: 1px solid var(--c-line); border-radius: 8px; background: var(--c-raised); }
 .form { display: flex; gap: 8px; }
+.form input { background: var(--field); }
 .setup { margin-top: 14px; color: var(--c-faint); font-size: 13px; text-wrap: pretty; }
 .setup a { white-space: nowrap; color: var(--c-text); text-decoration: underline; text-decoration-color: var(--c-line-strong); text-underline-offset: 3px; }
 .card summary {
@@ -164,3 +213,14 @@
 @media (hover: hover) and (pointer: fine) {
   .card summary:hover, .quiet:hover { color: var(--c-text); }
 }
+/* The door settles onto a ground that is already its own colour. */
+@media (prefers-reduced-motion: no-preference) {
+  .screen { transition: --c-bg 0.28s, --c-surface 0.28s, --c-raised 0.28s, --c-line 0.28s, --c-text 0.28s, --c-soft 0.28s,
+    --c-faint 0.28s, --c-amber 0.28s, --guide 0.28s, --halo 0.28s, --sheen 0.28s, --cap 0.28s, --cup 0.28s; }
+  .screen::before, .screen > * { animation: settle 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+  .screen { animation: ground 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+  /* /about/'s light mode is white, and the door is paper. */
+  :global(html[data-theme="light"] .room) .screen { --before: #fff; }
+}
+@keyframes settle { from { opacity: 0; } }
+@keyframes ground { from { background-color: var(--before, var(--c-bg)); } }
