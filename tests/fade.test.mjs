@@ -115,7 +115,7 @@ test("a page left by the veil comes back without it", async t => {
   await travel(page, -1, "/links/");
   await page.waitForFunction(() => window.persisted === true);
   await page.locator(".leaving").waitFor({ state: "detached" });
-  await page.getByRole("link", { name: "All projects" }).click();
+  await page.getByRole("link", { name: "work", exact: true }).click();
   await at(page, "/work/");
 });
 

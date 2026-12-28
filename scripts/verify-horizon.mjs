@@ -897,7 +897,7 @@ async function checkRoomPages(browser, origin, size, horizon) {
     if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
     if (route === "links") {
       const lists = await page.locator("main section").evaluateAll((sections) => sections.map((el) => [...el.querySelectorAll("a")].map((a) => a.getAttribute("href"))));
-      const expected = [["/work/"], ["https://www.linkedin.com/in/kaushrajesh", "https://github.com/Kaush10", "https://x.com/kaushreverse", "/Kaushal_Rajesh_Resume.pdf", "https://steamcommunity.com/id/kaushreverse/"]];
+      const expected = [["https://www.linkedin.com/in/kaushrajesh", "/Kaushal_Rajesh_Resume.pdf"], ["https://github.com/Kaush10", "https://x.com/kaushreverse", "https://www.instagram.com/kaushrajesh/", "https://steamcommunity.com/id/kaushreverse/"]];
       if (JSON.stringify(lists) !== JSON.stringify(expected)) problems.push(`/links/ lists: ${JSON.stringify(lists)}`);
     }
     if (route === "about") {

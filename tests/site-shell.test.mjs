@@ -176,6 +176,39 @@ describe("The horizon under a hard hand", { concurrency: 3 }, () => {
   });
 });
 
+describe("/links/", () => {
+  for (const options of [DESKTOP, PHONE]) test(`Career is stacked over Public at ${options.viewport.width}`, async t => {
+    const page = await open(t, "/links/", options);
+    const { width } = options.viewport;
+    const sections = await page.locator("main section").evaluateAll(all => all.map(section => ({
+      heading: section.querySelector("h2").innerText,
+      links: [...section.querySelectorAll("a")].map(link => [...link.innerText.split(/\n+/), link.getAttribute("href"), link.target]),
+    })));
+    assert.deepEqual(sections, [
+      { heading: "01Career", links: [
+        ["LinkedIn", "work history ↗", "https://www.linkedin.com/in/kaushrajesh", "_blank"],
+        ["Resume", "PDF →", "/Kaushal_Rajesh_Resume.pdf", ""],
+      ] },
+      { heading: "02Public", links: [
+        ["GitHub", "code ↗", "https://github.com/Kaush10", "_blank"],
+        ["X", "@kaushreverse ↗", "https://x.com/kaushreverse", "_blank"],
+        ["Instagram", "@kaushrajesh ↗", "https://www.instagram.com/kaushrajesh/", "_blank"],
+        ["Steam", "backlog ↗", "https://steamcommunity.com/id/kaushreverse/", "_blank"],
+      ] },
+    ]);
+    assert.doesNotMatch(await page.locator("main").innerText(), /work\b(?! history)|all projects|patreon/i);
+
+    const title = await page.locator("h1").boundingBox();
+    const [career, below] = await Promise.all([0, 1].map(i => page.locator("main section").nth(i).boundingBox()));
+    assert.ok(career.y + career.height + 32 <= below.y, `Career ends at ${career.y + career.height}, Public starts at ${below.y}`);
+    for (const { x, width: measure } of [career, below]) {
+      assert.ok(Math.abs(x - title.x) < 1, `the title is at ${title.x}, a section at ${x}`);
+      assert.ok(measure <= 800 && measure >= Math.min(560, width - 40), `a section is ${measure} wide`);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+  });
+});
+
 describe("/about/", { concurrency: 3 }, () => {
   test("Tab reaches the résumé from the social links before the paper lands", async t => {
     const page = await open(t, "/about/", { viewport: { width: 320, height: 568 } });
