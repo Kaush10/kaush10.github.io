@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { ArticleLink } from "@/components/room/ArticleLink";
 import {
   DeublinGlyph,
   HfesGlyph,
@@ -29,6 +30,8 @@ type Role = {
   org: string;
   summary: string;
   stack?: string[];
+  /** Its article, which the whole entry then links to. */
+  article?: `/work/${string}/`;
 };
 
 type Side = "left" | "right";
@@ -53,6 +56,7 @@ const entries: Entry[] = [
     org: "Vinskal",
     summary: "Product design and front-end engineering for the job search app.",
     stack: ["React", "Tailwind", "FastAPI"],
+    article: "/work/vinskal/",
   },
   {
     kind: "role",
@@ -64,6 +68,7 @@ const entries: Entry[] = [
     summary:
       "Built a spatial navigation app using computer vision and RAG to cut down LLM hallucinations.",
     stack: ["Expo", "React Native", "FastAPI", "CV", "RAG"],
+    article: "/work/seoulwalk/",
   },
   {
     kind: "role",
@@ -75,6 +80,7 @@ const entries: Entry[] = [
     summary:
       "Designed and built the website and project gallery for a custom home builder in Oklahoma.",
     stack: ["Next.js", "Tailwind CSS", "Sanity"],
+    article: "/work/rr-custom-homes/",
   },
   {
     kind: "role",
@@ -174,8 +180,37 @@ function TitleMark({
 }
 
 function RoleBody({ role, side }: { role: Role; side: Side }) {
+  const heading = (
+    <>
+      {/* On the spine's side of the first line: leading the title, or for
+          left-hand entries on desktop (right-aligned), floated to the first
+          line's right end. */}
+      {role.glyph && (
+        <TitleMark
+          glyph={role.glyph}
+          className={
+            side === "left"
+              ? "mr-2.5 md:float-right md:mr-0 md:ml-2.5"
+              : "mr-2.5"
+          }
+        />
+      )}
+      <span className="entry-title">{role.title}</span>{" "}
+      <span className="inline-block text-muted transition-colors duration-500 group-hover:text-foreground/80">
+        @ {role.org}
+        {role.article && (
+          <span aria-hidden className="entry-arrow">
+            ↗
+          </span>
+        )}
+      </span>
+    </>
+  );
+
   return (
-    <div className="group">
+    <div
+      className={`group relative w-fit max-w-full ${side === "left" ? "md:ml-auto" : ""}`}
+    >
       <p
         className={`flex items-center gap-2.5 font-mono text-xs tracking-wider text-muted uppercase ${side === "left" ? "md:justify-end" : ""}`}
       >
@@ -201,23 +236,13 @@ function RoleBody({ role, side }: { role: Role; side: Side }) {
         <span>{role.period}</span>
       </p>
       <h3 className="mt-2 text-base leading-snug font-medium text-foreground">
-        {/* On the spine's side of the first line: leading the title, or for
-            left-hand entries on desktop (right-aligned), floated to the first
-            line's right end. */}
-        {role.glyph && (
-          <TitleMark
-            glyph={role.glyph}
-            className={
-              side === "left"
-                ? "mr-2.5 md:float-right md:mr-0 md:ml-2.5"
-                : "mr-2.5"
-            }
-          />
+        {role.article ? (
+          <ArticleLink href={role.article} className="entry-link">
+            {heading}
+          </ArticleLink>
+        ) : (
+          heading
         )}
-        {role.title}{" "}
-        <span className="inline-block text-muted transition-colors duration-500 group-hover:text-foreground/80">
-          @ {role.org}
-        </span>
       </h3>
       <p
         className={`mt-2 max-w-sm text-sm leading-relaxed text-pretty text-muted ${side === "left" ? "md:ml-auto" : ""}`}

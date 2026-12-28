@@ -121,7 +121,7 @@ function RoomContent() {
         </div>
 
         {/* The frame closes here, with the face from the corner, sat on the rule with its boba. */}
-        <footer className="relative h-[13svh] md:h-[22svh]">
+        <footer className="frame-foot">
           <FrameRule
             index="end"
             label={`© ${new Date().getFullYear()}`}

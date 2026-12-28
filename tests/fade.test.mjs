@@ -126,3 +126,65 @@ test("the veil still falls dark where /about/'s light mode inverts the page", as
   await at(page, "/admin/");
   assert.equal(await veil(page), "rgb(255, 255, 255)");
 });
+
+/** The colour in the middle of the screen. */
+async function middle(page) {
+  const shot = (await page.screenshot({ scale: "css" })).toString("base64");
+  const reader = await browser.newPage();
+  const colour = await reader.evaluate(async shot => {
+    const image = await createImageBitmap(await (await fetch("data:image/png;base64," + shot)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(image.width / 2, image.height / 2, 1, 1).data].slice(0, 3);
+  }, shot);
+  await reader.close();
+  return colour;
+}
+/** Pressed, not clicked: the entries drift, and Playwright waits for what it clicks to be still. */
+const seoulwalk = page => page.locator("#archive").getByRole("link", { name: "Multimodal HCI Researcher" });
+
+for (const theme of ["dark", "light"]) {
+  test(`an article opens from ${theme} /about/ by the cross-fade`, async t => {
+    const page = await open(t, "/about/", { init: `localStorage.setItem("theme", "${theme}")` });
+    await seoulwalk(page).press("Enter");
+    await at(page, "/work/seoulwalk/");
+    const durations = await revealed(page);
+    assert.ok(durations.length && durations.every(ms => ms === 280), `${durations}`);
+    assert.equal(await veil(page), undefined);
+  });
+
+  test(`WebKit opens an article from ${theme} /about/ by a veil that looks like its paper`, async t => {
+    const page = await open(t, "/about/", { engine: webkit, init: `localStorage.setItem("theme", "${theme}")` });
+    // Holds the page at the end of the fall, just before it leaves.
+    await page.evaluate(() => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...how) {
+        const fall = animate.apply(this, how);
+        if (this.className === "leaving") { fall.pause(); fall.currentTime = 239.9; window.fall = fall; }
+        return fall;
+      };
+    });
+    await seoulwalk(page).press("Enter");
+    await page.waitForFunction(() => window.fall);
+    const colour = await middle(page);
+    assert.ok(colour.every((channel, i) => Math.abs(channel - [238, 238, 234][i]) <= 2), `the veil is ${colour}`);
+    await page.evaluate(() => { setTimeout(() => window.fall.play()); });
+    await at(page, "/work/seoulwalk/");
+    assert.deepEqual(await revealed(page), []);
+  });
+}
+
+test("Ctrl opens an article in its own tab, with no veil here", async t => {
+  const page = await open(t, "/about/", { init: plain });
+  const [tab] = await Promise.all([page.context().waitForEvent("page"), seoulwalk(page).press("ControlOrMeta+Enter")]);
+  await at(tab, "/work/seoulwalk/");
+  assert.equal(new URL(page.url()).pathname, "/about/");
+  assert.equal(await veil(page), undefined);
+});
+
+test("under reduced motion an article opens with no veil", async t => {
+  const page = await open(t, "/about/", { reducedMotion: "reduce", init: plain });
+  await seoulwalk(page).press("Enter");
+  await at(page, "/work/seoulwalk/");
+  assert.equal(await veil(page), undefined);
+});

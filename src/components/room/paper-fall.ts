@@ -307,11 +307,13 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    // Keep the pool and the drop in frame on narrow screens: back the camera off.
+    // Keep the pool and the drop in frame on narrow screens: back the camera
+    // off along its own line, which leaves the ground at the same height in the
+    // canvas (`--ground` in room.css).
     const back = camera.aspect < 1 ? 1 / camera.aspect : 1;
     // A low eye line, so the ground is steeply foreshortened and the pool a flat oval.
     camera.position.set(0, 2.4 * back, 9.2 * back);
-    camera.lookAt(0, 1.05, 0);
+    camera.lookAt(0, 1.05 * back, 0);
     camera.updateProjectionMatrix();
   };
   resize();
