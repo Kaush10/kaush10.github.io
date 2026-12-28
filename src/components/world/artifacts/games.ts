@@ -51,58 +51,65 @@ export function games({ part, face, materials }: Studio, type: Typefaces, themes
   /** What the pointer finds for a case. It stays on the shelf, so a case that slides out does not slip from under the pointer. */
   const slots = cases.map(() => reachBox(wall, [STEP, 0.285, DEPTH], [0, 0, 0]));
   const ends = [-1, 1].map((side, i) => ({ side, node: part(`bookend-${i}`) }));
-  const fronts = new Map<string, THREE.CanvasTexture>();
+  const fronts = new Map<Game, { texture: THREE.CanvasTexture; request: AbortController }>();
   let library: Game[] = [];
   let page = 0;
   let browsing = false;
   /** Whether the pointer in the room is on the library shelf, or null when it is on no box. */
   let over: boolean | null = null;
 
-  function dress(target: Box, game: Game | undefined, share: number) {
+  function cover(game: Game) {
+    const known = fronts.get(game);
+    if (known) return known.texture;
+    const front = { texture: gameFront(game, type, null), request: new AbortController() };
+    fronts.set(game, front);
+    if (game.coverUrl) loadImage(game.coverUrl, front.request.signal).then((image) => {
+      if (fronts.get(game) !== front) return;
+      front.texture.dispose();
+      front.texture = gameFront(game, type, image);
+      for (const box of [...heroes, ...cases]) if (box.game === game) dress(box, game);
+      events.refresh();
+    }, () => {});
+    return front.texture;
+  }
+
+  function dress(target: Box, game: Game | undefined) {
+    if (target.game) target.spine.map?.dispose();
     target.game = game;
     target.node.visible = Boolean(game);
-    if (!game) return;
-    const front = fronts.get(game.mark)!;
-    target.front.map = front;
-    target.spine.map?.dispose();
-    target.spine.map = gameSpine(game, type, share, front.image);
+    const front = target.front.map = game ? cover(game) : null;
+    const share = heroes.includes(target) ? 0.053 / 0.38 : 0.06 / 0.285;
+    target.spine.map = game && front ? gameSpine(game, type, share, front.image) : null;
+  }
+
+  function discard(game: Game) {
+    const front = fronts.get(game)!;
+    fronts.delete(game);
+    front.request.abort();
+    front.texture.dispose();
   }
 
   /** The cases stand together in the middle of the shelf, between two bookends. */
   function arrange() {
     const shown = library.slice(page * SLOTS, (page + 1) * SLOTS);
     cases.forEach((each, i) => {
-      dress(each, shown[i], 0.06 / 0.285);
+      dress(each, shown[i]);
       each.rest.x = (i - (shown.length - 1) / 2) * STEP;
       slots[i].visible = Boolean(shown[i]);
       slots[i].matrixWorld.copy(wall.matrixWorld).multiply(new THREE.Matrix4().makeTranslation(each.rest.x, each.rest.y + 0.1425, each.rest.z));
     });
     for (const { side, node } of ends) node.position.x = side * (shown.length * STEP * 0.5 + 0.002);
-  }
-
-  function dressAll() {
-    const best = topThree(library);
-    heroes.forEach((hero, i) => dress(hero, best[i], 0.053 / 0.38));
-    arrange();
+    for (const game of fronts.keys()) {
+      if (!shown.includes(game) && !heroes.some((hero) => hero.game === game)) discard(game);
+    }
   }
 
   function stock(next: Game[]) {
-    fronts.forEach((texture) => texture.dispose());
-    fronts.clear();
     library = next;
     page = 0;
-    for (const game of next) {
-      fronts.set(game.mark, gameFront(game, type, null));
-      if (!game.coverUrl) continue;
-      loadImage(game.coverUrl).then((image) => {
-        if (library !== next) return;
-        fronts.get(game.mark)?.dispose();
-        fronts.set(game.mark, gameFront(game, type, image));
-        dressAll();
-        events.refresh();
-      }, () => {});
-    }
-    dressAll();
+    const best = topThree(library);
+    heroes.forEach((hero, i) => dress(hero, best[i]));
+    arrange();
   }
 
   const find = ({ item }: Hit) => {
@@ -168,7 +175,7 @@ export function games({ part, face, materials }: Studio, type: Typefaces, themes
       browsing = next;
     },
     dispose() {
-      fronts.forEach((texture) => texture.dispose());
+      for (const game of fronts.keys()) discard(game);
       [reach, ...slots].forEach(({ geometry }) => geometry.dispose());
     },
   };

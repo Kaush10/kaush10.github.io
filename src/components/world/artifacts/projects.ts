@@ -39,6 +39,8 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
   screens.forEach((screen, i) => (screen.material = surfaces[i]));
 
   const heroes = new Map<string, HTMLImageElement | null>();
+  const pictures = new AbortController();
+  let failed: string | undefined;
   /** Every project fits above the hint, however many there are. */
   const row = Math.min(92, (HEIGHT - 84 - FIRST) / entries.length);
   let index = 0;
@@ -55,16 +57,21 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
 
   /** Pictures load when their project is opened, so the first visit carries one. */
   function hero({ hero: url }: Entry) {
-    if (!url) return null;
+    if (!url || url === failed) return null;
     const known = heroes.get(url);
     if (known !== undefined) return known;
     heroes.set(url, null);
-    loadImage(url).then((image) => {
+    loadImage(url, pictures.signal).then((image) => {
+      if (pictures.signal.aborted) return;
       heroes.set(url, image);
+      if (entries[index].hero !== url) return;
       arrival = 0;
       mainStale = true;
       events.refresh();
-    }, () => {});
+    }, () => {
+      heroes.delete(url);
+      if (entries[index].hero === url) failed = url;
+    });
     return null;
   }
 
@@ -276,6 +283,7 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
     show(next) {
       if (next === index) return;
       index = next;
+      failed = undefined;
       arrival = 0;
       mainStale = true;
     },
@@ -284,6 +292,8 @@ export function projects({ face }: Studio, entries: Entry[], type: Typefaces, ev
       barStale = true;
     },
     dispose() {
+      pictures.abort();
+      heroes.clear();
       surfaces.forEach((surface) => surface.dispose());
       [main, bar].forEach(({ texture }) => texture.dispose());
     },

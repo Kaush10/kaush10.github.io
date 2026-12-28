@@ -191,14 +191,14 @@ const slides = (target: EventTarget) => {
   return strip !== null && strip.scrollWidth > strip.clientWidth;
 };
 
-function Studio({ entries, games, discs, music, onFail }: Content & { onFail: () => void }) {
+function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (lost?: HTMLCanvasElement) => void }) {
   const view = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const header = useRef<HTMLElement>(null);
   const rail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const chip = useRef<HTMLParagraphElement>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
   const [turnWheel] = useState(wheelSteps);
   const [themes] = useState(() => createGameThemes(clipsOf(games)));
   const [stage, setStage] = useState<Stage>();
@@ -220,32 +220,52 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
     const element = canvas.current!;
     const controller = new AbortController();
     const { signal } = controller;
+    let context: WebGL2RenderingContext | null = null;
+    const fail = () => {
+      controller.abort();
+      onFail();
+    };
     async function start() {
-      const context = element.getContext("webgl2", { alpha: false, antialias: false });
-      if (!context) return onFail();
+      context = element.getContext("webgl2", { alpha: false, antialias: false });
+      if (!context) return fail();
       const { mount } = await import("./stage");
-      const events = { pick: go, hover: setHovered, project: setProject, visit, pickDisc, loadDisc: setLoadedDisc, browse: setLibrary, themes };
-      setStage(await mount(element, context, events, entries, signal));
+      const events = { pick: go, hover: setHovered, project: setProject, visit, pickDisc, loadDisc: setLoadedDisc, browse: setLibrary, themes, fail };
+      const ready = await mount(element, context, events, entries, signal);
+      if (!signal.aborted) setStage(ready);
     }
-    element.addEventListener("webglcontextlost", onFail, { signal });
+    element.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      // The directory owns recovery now, even if the context returns before cleanup.
+      context = null;
+      controller.abort();
+      onFail(element);
+    }, { signal });
     start().catch((error) => {
       if (signal.aborted) return;
       console.error(error);
-      onFail();
+      fail();
     });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (!element.isConnected && context && !context.isContextLost()) {
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+      }
+    };
   }, [entries, onFail, pickDisc, themes]);
 
   useEffect(() => {
     // `go` announces a stop inside the click or key press that asked for it, in time to unlock audio.
-    const unlock = () => stopFromHash(location.hash) === "games" && themes.unlock();
-    const hush = () => document.hidden && themes.leave();
+    const unlock = () => !document.hidden && stopFromHash(location.hash) === "games" && themes.unlock();
+    const hush = () => document.hidden && themes.dispose();
     const gestures = ["hashchange", "click", "keydown"];
     gestures.forEach((name) => window.addEventListener(name, unlock));
     document.addEventListener("visibilitychange", hush);
+    window.addEventListener("pagehide", themes.dispose);
     return () => {
       gestures.forEach((name) => window.removeEventListener(name, unlock));
       document.removeEventListener("visibilitychange", hush);
+      window.removeEventListener("pagehide", themes.dispose);
+      themes.dispose();
     };
   }, [themes]);
   useEffect(() => {
@@ -280,7 +300,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
   const inHand = stop === "music" ? pickedDisc : null;
   useEffect(() => stage?.disc(inHand, loadedDisc), [stage, discs, inHand, loadedDisc]);
   useEffect(() => {
-    themes.stock(clipsOf(games));
+    themes.stock(clipsOf(games), games.map(({ mark }) => mark));
     stage?.library(games);
   }, [stage, themes, games]);
   useEffect(() => stage?.browse(library), [stage, library]);
@@ -288,6 +308,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
   useEffect(() => {
     const held = new Set<string>();
     function release() {
+      swipe.current = null;
       held.forEach((code) => stage?.key(code, false));
       held.clear();
     }
@@ -304,6 +325,8 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
       if (held.has(event.code)) event.preventDefault();
     }
     function lift(event: KeyboardEvent) {
+      // macOS can drop the key-up of anything held together with Command.
+      if (event.code.startsWith("Meta")) release();
       if (!held.delete(event.code)) return;
       event.preventDefault();
       stage?.key(event.code, false);
@@ -311,11 +334,13 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
     window.addEventListener("keydown", press);
     window.addEventListener("keyup", lift);
     window.addEventListener("blur", release);
+    window.addEventListener("pagehide", release);
     return () => {
       release();
       window.removeEventListener("keydown", press);
       window.removeEventListener("keyup", lift);
       window.removeEventListener("blur", release);
+      window.removeEventListener("pagehide", release);
     };
   }, [stage, stop]);
 
@@ -332,11 +357,11 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
   function onPointerDown(event: React.PointerEvent) {
     if (event.pointerType !== "touch" || !event.isPrimary) return;
     const ours = [rail, card].some((part) => part.current!.contains(event.target as Node));
-    swipe.current = ours && !slides(event.target) ? { x: event.clientX, y: event.clientY } : null;
+    swipe.current = ours && !slides(event.target) ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
   }
 
   function onPointerUp(event: React.PointerEvent) {
-    if (!swipe.current || !event.isPrimary) return;
+    if (swipe.current?.id !== event.pointerId) return;
     const dx = event.clientX - swipe.current.x;
     const dy = event.clientY - swipe.current.y;
     swipe.current = null;
@@ -375,7 +400,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: ()
       onWheel={onWheel}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => (swipe.current = null)}
+      onPointerCancel={(event) => { if (swipe.current?.id === event.pointerId) swipe.current = null; }}
       onPointerMove={onPointerMove}
     >
       <canvas ref={canvas} aria-hidden className={stage && "ready"} />
@@ -469,8 +494,21 @@ export function World({ entries: all }: { entries: Entry[] }) {
   const deck = useMusic();
   const catalog = useCatalog();
   const [failedArt, setFailedArt] = useState<string | null>(null);
-  const [fallback, setFallback] = useState(false);
-  const fail = useCallback(() => setFallback(true), []);
+  const [fallback, setFallback] = useState<boolean | HTMLCanvasElement>(false);
+  const fail = useCallback((lost?: HTMLCanvasElement) => setFallback(lost ?? true), []);
+  useEffect(() => {
+    if (typeof fallback === "boolean") return;
+    // Keep the directory usable until the browser can draw the room again.
+    const context = fallback.getContext("webgl2");
+    const restore = () => {
+      setFallback(false);
+      // The remounted room gets a fresh canvas.
+      context?.getExtension("WEBGL_lose_context")?.loseContext();
+    };
+    fallback.addEventListener("webglcontextrestored", restore);
+    if (context && !context.isContextLost()) queueMicrotask(restore);
+    return () => fallback.removeEventListener("webglcontextrestored", restore);
+  }, [fallback]);
   const music: Music = {
     ...deck,
     art: deck.track.art === failedArt ? sleeve : deck.track.art,

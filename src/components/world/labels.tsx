@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Arrow } from "@/components/Arrow";
 import type { GameThemes } from "./artifacts/game-themes";
-import { fetchTracks, pressing, topThree, type Disc, type Entry, type Game, type Track } from "./catalog";
+import { fetchTracks, pressing, requestList, topThree, type Disc, type Entry, type Game, type Track } from "./catalog";
 import { hasFeed, type Deck } from "./music";
 import { artifacts, plaque, type ArtifactId } from "./plaques";
 
@@ -99,14 +99,12 @@ export function NowPlaying({ track, art, onArtError }: Music) {
 function useTracks(disc?: Disc) {
   const [known, setKnown] = useState<Record<string, Track[]>>({});
   const id = disc?.url ? disc.id : null;
-  const wanted = id !== null && !known[id];
+  const wanted = id !== null && !Object.hasOwn(known, id);
   useEffect(() => {
     if (!wanted) return;
-    const controller = new AbortController();
-    fetchTracks(id, controller.signal).then((tracks) => setKnown((all) => ({ ...all, [id]: tracks })), () => {});
-    return () => controller.abort();
+    return requestList(signal => fetchTracks(id, signal), tracks => setKnown(all => ({ ...all, [id]: tracks })));
   }, [id, wanted]);
-  return id === null ? undefined : known[id];
+  return id === null || wanted ? undefined : known[id];
 }
 
 /** The artwork, or a blank in the colours that the disc has in the room. */

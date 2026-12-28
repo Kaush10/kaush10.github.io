@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RACK_SLOTS, type Disc } from "../catalog";
 import { ease } from "../lighting";
+import { sleeve } from "../music";
 import { artifacts } from "../plaques";
 import plan from "../room.json";
 import type { Studio } from "../studio";
@@ -127,6 +128,8 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
   let played = 0;
   let discSpeed = 0;
   let sleeveUrl = "";
+  let sleeveRequest: AbortController | undefined;
+  let covers = new AbortController();
   let sleevePrint: THREE.Texture | undefined;
   const prints = new Map<string, THREE.Texture>();
 
@@ -137,7 +140,8 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
     const drawn = discArt(disc, type, null);
     prints.set(disc.id, drawn);
     if (disc.cover) {
-      loadImage(disc.cover).then((image) => {
+      loadImage(disc.cover, covers.signal).then((image) => {
+        if (prints.get(disc.id) !== drawn) return;
         prints.set(disc.id, discArt(disc, type, image));
         drawn.dispose();
         fill(true);
@@ -183,6 +187,30 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
   const idOf = ({ item }: Hit) => (item?.startsWith("cd") ? inSlot(Number(item.slice(2)))?.id : undefined);
   const reach = reachBox(part("music"), [1.98, 1.96, 0.5], [0, 0.26, 0.24]);
   const tray = reachBox(part("player"), [0.26, 0.085, 0.21], [0, 0.04, 0]);
+
+  function clearPrints() {
+    covers.abort();
+    prints.forEach((texture) => texture.dispose());
+    prints.clear();
+  }
+
+  function showSleeve(url: string) {
+    if (url === sleeveUrl) return;
+    sleeveUrl = url;
+    sleeveRequest?.abort();
+    sleeveRequest = new AbortController();
+    const { signal } = sleeveRequest;
+    loadImage(url, signal).then((image) => {
+      if (signal.aborted) return;
+      const { pen, texture, canvas } = sheet(640, 640);
+      pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+      sleevePrint?.dispose();
+      sleeveArt.map = sleevePrint = texture;
+      events.refresh();
+    }, () => {
+      if (!signal.aborted && url !== sleeve) showSleeve(sleeve);
+    });
+  }
 
   return {
     targets: [
@@ -255,20 +283,17 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
       live = on;
       if (!on) played = 0;
     },
-    sleeve(url) {
-      if (url === sleeveUrl) return;
-      sleeveUrl = url;
-      loadImage(url).then((image) => {
-        if (sleeveUrl !== url) return;
-        const { pen, texture, canvas } = sheet(640, 640);
-        pen.drawImage(image, 0, 0, canvas.width, canvas.height);
-        sleevePrint?.dispose();
-        sleeveArt.map = sleevePrint = texture;
-        events.refresh();
-      }, () => {});
-    },
+    sleeve: showSleeve,
     stock(next) {
+      clearPrints();
+      covers = new AbortController();
       discs = next;
+      if (seated) {
+        seated = next.find(({ id }) => id === seated?.id) ?? null;
+        if (seated) discFace.map = print(seated);
+        drawOled();
+      }
+      loaded = next.find(({ id }) => id === loaded?.id) ?? null;
       fill(true);
     },
     select(id) {
@@ -282,7 +307,8 @@ export function music({ part, face, materials }: Studio, type: Typefaces, events
       change = 0;
     },
     dispose() {
-      prints.forEach((texture) => texture.dispose());
+      clearPrints();
+      sleeveRequest?.abort();
       sleevePrint?.dispose();
       [...lamps, oledLight, dialLight].forEach((material) => material.dispose());
       [oled.texture, dial].forEach((texture) => texture.dispose());

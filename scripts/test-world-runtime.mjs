@@ -142,6 +142,7 @@ describe("world music helpers", () => {
 
   it("rejects malformed payloads and untrusted track URLs", () => {
     const invalidPayloads = [
+      { isPlaying: true, title: "Rain", artist: "Artist", album: "", trackUrl: "https://open.spotify.com/playlist/abc" },
       null,
       undefined,
       "not-an-object",
@@ -753,6 +754,7 @@ describe("world catalog", () => {
   it("reads entities as characters and never twice", () => {
     assert.equal(plainText("a &lt;b&gt; &quot;c&quot; &#x1F3B5; &nope;"), 'a <b> "c" \u{1F3B5} &nope;');
     assert.equal(plainText("&amp;lt;"), "&lt;");
+    assert.equal(plainText("&constructor;"), "&constructor;");
   });
 
   it("fills the rack with blanks that claim nothing", () => {

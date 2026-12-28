@@ -86,7 +86,8 @@ export function parseTrackPayload(track: unknown): MusicTrack | null {
     typeof data.artist !== "string" ||
     !data.artist.trim() ||
     typeof data.album !== "string" ||
-    !hasAllowedOrigin(data.trackUrl, "https://open.spotify.com")
+    !hasAllowedOrigin(data.trackUrl, "https://open.spotify.com") ||
+    !/^\/track\/[a-zA-Z0-9]+\/?$/.test(new URL(data.trackUrl).pathname)
   ) {
     throw new PollError("Invalid track");
   }
@@ -141,6 +142,7 @@ export function createTimeoutSignal(parent: AbortSignal | null | undefined, ms: 
 async function readTrack(url: string, signal: AbortSignal): Promise<MusicTrack | null> {
   const response = await fetch(url, { signal });
   if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
     const retryAfterMs = response.status === 429 ? parseRetryAfterMs(response.headers.get("Retry-After")) : null;
     throw new PollError("Playback unavailable", retryAfterMs);
   }
@@ -220,27 +222,31 @@ export function useMusic() {
       schedule(nextDelay);
     }
 
+    function pause() {
+      clearTimer();
+      inFlight?.abort();
+      inFlight = null;
+    }
+
     function onVisibilityChange() {
-      if (document.hidden) {
-        clearTimer();
-        inFlight?.abort();
-        inFlight = null;
-        return;
-      }
+      if (document.hidden) return pause();
       const remaining = retryAfterUntil - Date.now();
       if (remaining > 0) schedule(remaining);
       else void poll();
     }
 
     document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", pause);
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) onVisibilityChange(); };
+    window.addEventListener("pageshow", restored);
     if (!document.hidden) void poll();
 
     return () => {
       disposed = true;
-      clearTimer();
-      inFlight?.abort();
-      inFlight = null;
+      pause();
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", restored);
     };
   }, []);
   return deck;
