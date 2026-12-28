@@ -92,7 +92,7 @@ describe("The way home", { concurrency: 3 }, () => {
   for (const options of [DESKTOP, PHONE]) for (const path of ["/work/", "/links/", "/world/", "/about/", "/work/vinskal/"]) {
     test(`${path} has the face in its top left corner at ${options.viewport.width}`, async t => {
       const page = await open(t, path, options);
-      const home = page.getByRole("link", { name: "Home", exact: true });
+      const home = page.getByRole("link", { name: "Home", exact: true }).first();
       const face = await home.locator("img").evaluate(img => {
         const { left, top, width, height } = img.getBoundingClientRect();
         return { left, top, width: Math.round(width), height: Math.round(height), sharp: img.naturalWidth >= 3 * width };
@@ -433,18 +433,61 @@ describe("/about/", { concurrency: 3 }, () => {
         lamp: find(".resume-lamp"),
         // The phone's glow is 2.2 times as tall as the ground the sheet lies on, and starts .6 of it higher.
         sheet: pool ? pool.bottom : wide.top + (wide.bottom - wide.top) * 1.6 / 2.2,
-        box: find("a[download]"), face: find(".frame-boba"), rule: find("footer .frame-line"), rails: find(".frame-rails > span"),
+        box: find("a[download]"), face: find(".frame-boba img"), rule: find("footer .frame-line"), rails: find(".frame-rails > span"),
         end: document.documentElement.scrollHeight - scrollY, scroll: document.documentElement.scrollWidth,
       };
     });
     assert.ok(box.bottom - box.top >= 52 && box.right - box.left >= 240, `the box is ${JSON.stringify(box)}`);
     assert.ok(Math.abs(box.left + box.right - face.left - face.right) < 3, "the box and the face are off one axis");
-    const gaps = { entry: lamp.top - entry.bottom, sheet: box.top - sheet, box: face.top - box.bottom, face: end - face.bottom };
-    assert.ok(gaps.entry >= 60 && gaps.box >= 70 && gaps.face >= 70, JSON.stringify(gaps));
+    const gaps = { entry: lamp.top - entry.bottom, sheet: box.top - sheet, box: face.top - box.bottom, face: rule.top - face.bottom, foot: end - rule.bottom };
+    assert.ok(gaps.entry >= 60 && gaps.box >= 40 && gaps.face >= 40 && gaps.foot >= 40, JSON.stringify(gaps));
     assert.ok(gaps.sheet >= 20 && gaps.sheet <= 60, JSON.stringify(gaps));
-    assert.ok(Math.abs(gaps.box - gaps.face) < 3, `the face is not midway: ${JSON.stringify(gaps)}`);
+    assert.ok(Math.abs(gaps.box - gaps.face) < 3, `the face is not midway from the box to the closing rule: ${JSON.stringify(gaps)}`);
     assert.ok(Math.abs(rails.bottom - rule.top) <= 1, `the rails end at ${rails.bottom}, the rule is at ${rule.top}`);
     assert.equal(scroll, width);
+  });
+
+  test("the resume's box fades in whole once the sheet lands", async t => {
+    const page = await open(t, "/about/");
+    const look = await page.evaluate(() => {
+      const link = document.querySelector("a[download]");
+      const { opacity, clipPath, pointerEvents } = getComputedStyle(link);
+      window.looks = [];
+      const note = () => {
+        const { opacity, clipPath } = getComputedStyle(link);
+        window.looks.push([Number(opacity), clipPath]);
+        if (opacity !== "1") requestAnimationFrame(note);
+      };
+      note();
+      return { opacity, clipPath, pointerEvents };
+    });
+    assert.deepEqual(look, { opacity: "0", clipPath: "none", pointerEvents: "none" });
+    await jump(page, 1e6);
+    await page.waitForFunction(() => window.looks.at(-1)[0] === 1);
+    const looks = await page.evaluate(() => window.looks);
+    assert.ok(looks.some(([opacity]) => opacity > .1 && opacity < .9), "it comes in at once");
+    assert.ok(looks.every(([, clip]) => clip === "none"), "it is wiped in");
+  });
+
+  for (const options of [DESKTOP, PHONE]) test(`the face at the foot is a way home at ${options.viewport.width}`, async t => {
+    const page = await open(t, "/about/", options);
+    await jump(page, 1e6);
+    const home = page.locator("footer").getByRole("link", { name: "Home", exact: true });
+    assert.equal(await home.getAttribute("href"), "/");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".frame-boba")).scale === "1");
+    const { width, height } = await home.boundingBox();
+    assert.ok(width >= 64 && height >= 64, `the target is ${width} by ${height}`);
+    if (options.hasTouch) await home.tap();
+    else {
+      const tilt = () => home.locator("img").evaluate(img => getComputedStyle(img).transform);
+      assert.equal(await tilt(), "none");
+      await home.hover();
+      await page.waitForTimeout(600);
+      const [a, b] = (await tilt()).match(/-?[\d.]+/g).map(Number);
+      assert.ok(Math.abs(Math.hypot(a, b) - 1.08) < .001 && Math.abs(Math.atan2(b, a) * 180 / Math.PI + 7) < .1, `in hand it is ${await tilt()}`);
+      await home.click();
+    }
+    await page.waitForURL(origin + "/");
   });
 
   for (const width of [390, 320, 740]) test(`the bio's links close its frame at ${width}`, async t => {

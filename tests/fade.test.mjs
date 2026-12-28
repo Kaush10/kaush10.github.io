@@ -174,6 +174,28 @@ for (const theme of ["dark", "light"]) {
   });
 }
 
+for (const theme of ["dark", "light"]) for (const engine of ["Chrome", "WebKit"]) {
+  test(`the face at the foot of ${theme} /about/ crosses home in ${engine} without loading a page`, async t => {
+    const page = await open(t, "/about/", { engine: engine === "WebKit" ? webkit : browser, init: `localStorage.setItem("theme", "${theme}")` });
+    await page.evaluate(() => {
+      const veil = document.querySelector(".veil");
+      window.phases = [];
+      new MutationObserver(() => window.phases.push(veil.dataset.phase)).observe(veil, { attributeFilter: ["data-phase"] });
+      scrollTo({ top: 1e6, behavior: "instant" });
+    });
+    // Clicked where it rests: WebKit draws this page slowly here, and Playwright's own click scrolls it again meanwhile.
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".frame-boba")).scale === "1");
+    const { x, y, width, height } = await page.locator("footer").getByRole("link", { name: "Home" }).boundingBox();
+    await page.mouse.click(x + width / 2, y + height / 2);
+    await at(page, "/");
+    // A page load would have taken the notes with it.
+    await page.waitForFunction(() => window.phases?.at(-1) === "open");
+    assert.deepEqual(await page.evaluate(() => window.phases), ["closing", "dark", "open"]);
+    assert.equal(await page.locator(".acts").count(), 1);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+  });
+}
+
 test("Ctrl opens an article in its own tab, with no veil here", async t => {
   const page = await open(t, "/about/", { init: plain });
   const [tab] = await Promise.all([page.context().waitForEvent("page"), seoulwalk(page).press("ControlOrMeta+Enter")]);

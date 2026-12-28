@@ -1,12 +1,12 @@
 import type { ComponentProps, ElementType } from "react";
 import styles from "./home-mark.module.css";
 
-/** The way home from every room, in the same corner of each. `/about/` passes its own kind of link. */
-export function HomeMark({ as: Tag = "a", className = "", children, ...props }: ComponentProps<"a"> & { as?: ElementType }) {
+/** The way home from every room, in the same corner of each. `/about/` passes its own kind of link, and has one more at its foot, with another `face`. */
+export function HomeMark({ as: Tag = "a", face = "/brand/face.webp", className = "", children, ...props }: ComponentProps<"a"> & { as?: ElementType; face?: string }) {
   return (
     <Tag href="/" aria-label="Home" {...props} className={`${styles.mark} ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/face.webp" alt="" width={32} height={32} draggable={false} />
+      <img src={face} alt="" width={32} height={32} draggable={false} />
       {children}
     </Tag>
   );
