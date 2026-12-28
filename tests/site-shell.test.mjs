@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { launchChrome } from "../scripts/launch-chrome.mjs";
+import { launchChrome, launchWebKit } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
@@ -119,6 +119,50 @@ describe("The way home", { concurrency: 3 }, () => {
   });
 });
 
+for (const options of [DESKTOP, PHONE, { ...PHONE, viewport: { width: 320, height: 568 } }, { ...PHONE, reducedMotion: "reduce" }])
+  test(`act 2 leaves only work in the top bar, in the corner, at ${options.viewport.width}${options.reducedMotion ? " with reduced motion" : ""}`, async t => {
+    const page = await open(t, "/", options);
+    const rooms = page.getByRole("navigation", { name: "Rooms" });
+    // By role, so a link that is hidden, and out of the tab order with it, isn't counted.
+    const shows = async names => {
+      await page.waitForFunction(count => [...document.querySelectorAll(".horizon-header nav a")].filter(a => a.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length === count, names.length);
+      assert.deepEqual(await rooms.getByRole("link").allInnerTexts(), names);
+    };
+    const all = ["work", "about", "world", "links"];
+    const right = name => rooms.getByText(name, { exact: true }).evaluate(el => el.getBoundingClientRect().right);
+    await shows(all);
+    const [home, corner] = [await right("work"), await right("links")];
+    const workAt = place => page.waitForFunction(place => Math.abs(document.querySelector(".horizon-header nav a").getBoundingClientRect().right - place) < 1, place);
+
+    await page.keyboard.press("PageDown");
+    await shows(["work"]);
+    await workAt(corner);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await rooms.getByRole("link").focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.closest("[data-act]")?.dataset.act), "2");
+
+    // On to act 3, back to act 2, and back to act 1.
+    for (const [key, names, place] of [["PageDown", all, home], ["PageUp", ["work"], corner], ["PageUp", all, home]]) {
+      await page.keyboard.press(key);
+      await shows(names);
+      await workAt(place);
+    }
+  });
+
+test("act 2 lists about, world and links, with a lock on world", async t => {
+  const page = await open(t, "/");
+  await page.keyboard.press("PageDown");
+  const rows = await page.locator('[data-act="2"] li a').evaluateAll(links => links.map(a => [
+    a.getAttribute("href"), ...[...a.children].map(el => el.tagName === "svg" ? "lock" : el.textContent),
+  ]));
+  assert.deepEqual(rows, [
+    ["/about/", "01", "About & Resume", "background & timeline", "→"],
+    ["/world/", "02", "World", "3D studio", "lock"],
+    ["/links/", "03", "Links", "profiles & resume", "→"],
+  ]);
+});
+
 for (const width of [390, 320]) test(`the horizon's last heading and its button share one row at ${width}`, async t => {
   const page = await open(t, "/", { ...PHONE, viewport: { width, height: 844 }, reducedMotion: "reduce" });
   assert.equal(await page.locator(".act-three-footer p").isVisible(), false);
@@ -137,6 +181,49 @@ for (const path of ["/", "/about/"]) test(`${path} has its rail on a desktop, an
   const display = async options => (await open(t, path, options)).locator("[data-scroll-rail]").evaluate(el => getComputedStyle(el).display);
   assert.equal(await display(DESKTOP), "block");
   assert.equal(await display(PHONE), "none");
+});
+
+for (const engine of ["Chromium", "WebKit"]) test(`/work/'s stage doesn't move, wherever the wheel turns and however hard, in ${engine}`, async t => {
+  const own = engine === "WebKit" && await launchWebKit();
+  if (own) t.after(() => own.close());
+  const page = await (own || browser).newPage(DESKTOP);
+  t.after(() => page.close());
+  await page.goto(origin + "/work/", { waitUntil: "networkidle" });
+  await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)));
+  // Every place the stage is painted at, on any frame.
+  await page.evaluate(() => {
+    window.places = new Set();
+    (function look() {
+      const { top, right, bottom, left } = document.querySelector("li[data-active=true] .specimen-preview").getBoundingClientRect();
+      window.places.add([top, right, bottom, left].map(n => n.toFixed(1)).join(" "));
+      requestAnimationFrame(look);
+    })();
+  });
+  const at = () => page.evaluate(() => { const list = document.querySelector(".specimens"); return [list.scrollTop, list.scrollHeight - list.clientHeight, scrollY]; });
+  const turn = async (x, by) => {
+    await page.mouse.move(x, 600);
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, by);
+    await page.waitForTimeout(400);
+    return at();
+  };
+  // Past the top, to the middle, past the end, and past the top again.
+  assert.deepEqual((await turn(300, -900))[0], 0);
+  const [middle, end] = await turn(300, 15);
+  assert.ok(middle > 0 && middle < end, `the list is at ${middle} of ${end}`);
+  // The stage turns nothing.
+  for (const by of [900, -900]) assert.deepEqual(await turn(1040, by), [middle, end, 0]);
+  assert.deepEqual(await turn(300, 900), [end, end, 0]);
+  for (const by of [900, -900]) assert.deepEqual(await turn(1040, by), [end, end, 0]);
+  assert.deepEqual(await turn(300, -900), [0, end, 0]);
+  assert.deepEqual(await page.evaluate(() => [...window.places]), ["0.0 1440.0 900.0 633.6"]);
+
+  // It is still a link, under the rooms.
+  const hit = (x, y) => page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest("a")?.className ?? "", [x, y]);
+  assert.equal(await hit(1040, 600), "specimen-preview");
+  const { x, y, width, height } = await page.locator(".paper-nav nav").getByRole("link", { name: "about" }).boundingBox();
+  assert.notEqual(await hit(x + width / 2, y + height / 2), "specimen-preview");
+  await page.mouse.click(1040, 600);
+  await page.waitForURL(/\/work\/.+\/$/);
 });
 
 describe("The horizon under a hard hand", { concurrency: 3 }, () => {

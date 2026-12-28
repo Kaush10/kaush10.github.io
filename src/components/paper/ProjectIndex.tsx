@@ -1,7 +1,7 @@
 "use client";
 
 import { useReducedMotion } from "motion/react";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useArticles } from "@/components/useArticles";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import { useOrdered, useShown } from "@/components/useShown";
@@ -67,7 +67,6 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   const edges = useScrollEdges(list, "y", `${listed} ${entries.length}`);
   useWarmImages(list);
 
-  const visible = entries.filter(({ category }) => fits(category, listed));
   const total = entries.filter(({ category }) => fits(category, filter)).length;
   const playing = pointed ?? focused;
   const shown = pile.up.at(-1);
@@ -152,7 +151,6 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
         data-start={edges.start}
         data-end={edges.end}
         data-down={pile.down}
-        style={{ "--rows": visible.length } as CSSProperties}
         onKeyDown={(event) => moveFocus(event, `${LISTED} .specimen-label`, "y")}
       >
         {entries.map(({ slug, title, category, year, summary, draft, stageTone }, index) => (

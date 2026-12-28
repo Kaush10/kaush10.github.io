@@ -157,6 +157,9 @@ body:has(.acts) {
     display: none;
   }
 }
+.horizon-header nav > span {
+  display: flex;
+}
 .horizon-header nav {
   --gap: min(10px, 2.6vw);
   display: flex;
@@ -168,7 +171,7 @@ body:has(.acts) {
   opacity: 0.72;
   transition: opacity 0.25s;
 }
-.horizon-header nav a + a::before {
+.horizon-header nav :is(a + a, a + span > a:first-child)::before {
   content: "·";
   position: absolute;
   left: 0;
@@ -279,10 +282,6 @@ body:has(.acts) {
   }
 }
 @media (max-width: 639px) {
-  /* The arrows stop short of the rail. */
-  .act-two {
-    padding-right: calc(var(--m) + 16px);
-  }
   /* One line each, down to the narrowest phone. */
   .act-two .horizon-display {
     font-size: min(6.2vw, 1.65rem);

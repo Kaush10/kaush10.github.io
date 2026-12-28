@@ -23,7 +23,7 @@ const VINSKAL = "/work/vinskal/";
 const ROUTES = ["/", "/about/", "/links/", "/work/", VINSKAL];
 const RETIRED = ["/room/", "/notes/"];
 // Act 2's index, in order.
-const ACT2_INDEX = [["01", "About & Resume", "/about/"], ["02", "World", "/world/"]];
+const ACT2_INDEX = [["01", "About & Resume", "/about/"], ["02", "World", "/world/"], ["03", "Links", "/links/"]];
 const REF_DIR = process.env.HORIZON_REF_DIR ?? join(homedir(), "OpenBot", "Shared", "horizon-ref");
 
 const problems = [];
@@ -1087,7 +1087,7 @@ try {
     [...document.querySelectorAll('[data-act="2"] li a')].map((a) => Number(getComputedStyle(a).opacity).toFixed(2)),
   );
   console.log(`act 2 hover on 02: row opacities ${dim.join(" ")}`);
-  if (dim.join() !== "0.32,1.00") problems.push(`act 2 hover should dim the other row: ${dim}`);
+  if (dim.join() !== "0.32,1.00,0.32") problems.push(`act 2 hover should dim the other rows: ${dim}`);
   await desktop.mouse.move(10, 450);
   const webgl = await desktop.evaluate(() => {
     const c = document.querySelector("canvas");
