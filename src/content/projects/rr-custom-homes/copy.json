@@ -1,6 +1,9 @@
 {
   "title": "R&R Custom Homes",
   "summary": "Custom website, Sanity gallery, Shortlist drawer, and printable Project Brief Builder for an Oklahoma home builder.",
+  "links": [
+    { "label": "Visit the site", "href": "https://www.rnrcustomhomes.com" }
+  ],
   "lead": "This is the website for R&R Custom Homes, a home builder in the Oklahoma City area. Before you hire someone to build your house, you want to see the houses they've already built, and then you need an easy way to start the conversation. I designed and built the site around those two moments.",
   "frames": [
     {

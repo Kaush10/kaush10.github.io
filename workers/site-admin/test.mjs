@@ -149,6 +149,28 @@ test("rejects duplicate or missing ranks, duplicate IDs, invalid media and incon
   }
 });
 
+test("an article's links are optional, and lead only to https:// or this site", async () => {
+  const { put, query } = fixture();
+  const save = links => put("articles/vinskal", { ...articles.vinskal, links });
+  const link = (href, label = "Try it") => [{ label, href }];
+  const accepted = [
+    undefined, [], link("https://vinskal.com"), link("https://vinskal.com/#/demo"), link("/"), link("/wirt-dash/?from=work#top"),
+    link("https://a.com/" + "x".repeat(486)), link("/", "x".repeat(80)), Array(10).fill(link("/links/")[0]),
+  ];
+  for (const links of accepted) {
+    assert.equal((await save(links)).status, 200, JSON.stringify(links));
+    assert.deepEqual((await (await query("/content")).json()).articles.vinskal.links, links);
+  }
+  const refused = [
+    null, "https://a.com", {}, [null], ["https://a.com"], [{ label: "Try it" }], [{ href: "/" }], [{ ...link("/")[0], rel: "x" }],
+    Array(11).fill(link("/")[0]), link("/", ""), link("/", "  "), link("/", 5), link("/", "x".repeat(81)), link("https://a.com/" + "x".repeat(487)),
+    ...["", " ", 5, "javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "vbscript:x", "http://a.com", "http://localhost", "//evil.com",
+      "/\\evil.com", "\\\\evil.com", "/\t/evil.com", "/\u0000x", "https://", "https:///evil.com", "https:evil.com", "https://a b.com", "https://a.com/\n",
+      " https://a.com", "https://a.com ", "https://%", "vinskal.com", "#top", "mailto:a@b.co"].map(href => link(href)),
+  ];
+  for (const links of refused) assert.equal((await save(links)).status, 400, JSON.stringify(links));
+});
+
 test("each article and rack saves independently, with text-only fields and reset", async () => {
   const { put, query } = fixture();
   for (const [slug, copy] of Object.entries(articles)) {

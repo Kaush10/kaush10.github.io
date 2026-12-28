@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { articles } from "../src/content/article-copy.mjs";
+import * as articleLinks from "../src/content/article-links.mjs";
 import { lockedByDefault, routeDefaults } from "../src/content/locks.mjs";
 import { valid, validOrder } from "../workers/site-admin/src/content.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
@@ -30,7 +31,7 @@ function client(env, jar, origin) {
     return response;
   }
 
-  const modules = { "@/content/article-copy.mjs": { articles }, "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
+  const modules = { "@/content/article-copy.mjs": { articles }, "@/content/article-links.mjs": articleLinks, "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
   function load(file) {
     const source = readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
@@ -301,6 +302,8 @@ test("an article is accepted exactly when the Worker would accept it", async () 
     ...[[], ["x"], [""], ["x".repeat(5000), "x"], ["x".repeat(5001)], "x"].map(paragraphs => copy => frame(copy, { paragraphs })),
     copy => frame(copy, { token: "x" }),
     copy => ({ ...copy, token: "x" }),
+    ...[undefined, [], null, [{ label: "Site", href: "/work/" }], [{ label: "Site", href: "//evil.com" }], [{ label: "", href: "/" }], [{ label: "Site", href: "/", token: "x" }]]
+      .map(links => copy => ({ ...copy, links })),
     copy => ({ ...copy, frames: copy.frames.slice(1) }),
     copy => ({ ...copy, frames: [...copy.frames, copy.frames[0]] }),
     copy => ({ ...copy, closing: undefined }),
@@ -353,6 +356,33 @@ test("the comparison names each setting and field that differs, and writes only 
   assert.equal(kslop.rows[0].verdict, "Reset to repository");
   assert.equal(kslop.data, null);
   assert.deepEqual(kslop.rows[0].texts, [{ label: "Headline", live: "Live title", next: articles.kslop.title }]);
+});
+
+test("an article saved before links could be edited keeps the repository's, live and in a snapshot", async () => {
+  const { api, backup, live, parse } = await exported();
+  const { links, ...older } = { ...articles.vinskal, summary: "Older summary" };
+  const saved = parse(data => { data.content.articles.vinskal = older; });
+  const changes = async () => backup.compare(saved, await live(), new Map()).changes.map(({ data, rows }) => [data, rows[0].texts]);
+  const summary = { label: "Summary", live: articles.vinskal.summary, next: "Older summary" };
+  assert.deepEqual(await changes(), [[older, [summary]]]);
+  await api.send("/admin/articles/vinskal", older, "PUT");
+  assert.deepEqual(await changes(), []);
+  await api.send("/admin/articles/vinskal", { ...older, links }, "PUT");
+  assert.deepEqual(await changes(), []);
+  await api.send("/admin/articles/vinskal", { ...older, links: [links[1], { label: "Press", href: "/press/" }] }, "PUT");
+  assert.deepEqual(await changes(), [[older, [{
+    label: "Links", live: "vinskal.com: https://vinskal.com\nPress: /press/", next: "Try the demo: https://vinskal.com/#/demo\nvinskal.com: https://vinskal.com",
+  }]]]);
+});
+
+test("a snapshot brings back edited links", async () => {
+  const { api, backup, live, parse } = await exported();
+  const wanted = { ...articles.vinskal, links: [{ label: "Site", href: "https://vinskal.com" }] };
+  const saved = parse(data => { data.content.articles.vinskal = wanted; });
+  const [{ data }] = backup.compare(saved, await live(), new Map()).changes;
+  await api.send("/admin/articles/vinskal", data, "PUT");
+  assert.deepEqual((await live()).content.articles.vinskal, wanted);
+  assert.deepEqual(backup.compare(saved, await live(), new Map()).changes, []);
 });
 
 test("an order compares list by list, reads as titles, and one from before there was any is left alone", async () => {

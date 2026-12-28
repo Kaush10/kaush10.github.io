@@ -11,10 +11,6 @@ export const thockCo = {
   role: "Keyboard builds & development",
   year: "2025 to present",
   specs: { scope: "Custom keyboard builds, acoustic studio, Web Audio synthesis, and photography" },
-  links: [
-    { label: "Visit the studio", href: "https://thockco.com" },
-    { label: "Source", href: "https://github.com/Kaush10/thock-co" },
-  ],
   hero: { image: neoErgo, alt: "The finished Neo Ergo keyboard." },
   frames: [
     { ...copy.frames[0], image: azoth, alt: "A keyboard on the bench, partway through assembly." },

@@ -35,7 +35,7 @@ type ProjectDetails = {
   role: string;
   year: string;
   summary: string;
-  links: { label: string; href: `https://${string}` | `/${string}` }[];
+  links: { label: string; href: string }[];
   specs: { scope: string };
   frames: (ProductScreen & { caption: string; heading: string; paragraphs: string[] })[];
 };

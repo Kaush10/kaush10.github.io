@@ -11,10 +11,6 @@ export const vinskal = {
   stageTone: "dark",
   role: "Founding Product Designer & Frontend Architect",
   year: "2026 to present",
-  links: [
-    { label: "Try the demo", href: "https://vinskal.com/#/demo" },
-    { label: "vinskal.com", href: "https://vinskal.com" },
-  ],
   specs: { scope: "Product design, front-end architecture, Package system, and Studio" },
   hero: { image: applications, alt: "Vinskal's Applications page, with one card for each job in progress." },
   frames: [

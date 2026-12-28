@@ -12,9 +12,6 @@ export const wirtDash = {
   year: "2026",
   specs: { scope: "Canvas engine, movement tuning, Gold Line ghosts, keyboard, touch, and gamepad" },
   demo: "wirt-dash",
-  links: [
-    { label: "Play Wirt Dash", href: "/wirt-dash/" },
-  ],
   hero: { image: title, video: new URL("./title.mp4", import.meta.url).pathname, alt: "The runner streaks past a Ferris wheel above the Freefall skyline." },
   frames: [
     { ...copy.frames[0], image: tracks, video: new URL("./tracks.mp4", import.meta.url).pathname, alt: "The runner dashes above the Gold ghost in Freefall with a live split beside the timer." },

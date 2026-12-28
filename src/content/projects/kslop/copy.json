@@ -1,6 +1,9 @@
 {
   "title": "kslop",
   "summary": "One shelf for my web games, and one account that carries your saves between devices.",
+  "links": [
+    { "label": "Open kslop", "href": "https://kaushrajesh.com/kslop/" }
+  ],
   "lead": "kslop is a little shelf for the browser games I make, with one account that carries your saves between devices. My games used to live on separate pages, and the one on your laptop had no idea what you'd done on your phone. Now they share a front door and a cloud save.",
   "frames": [
     {

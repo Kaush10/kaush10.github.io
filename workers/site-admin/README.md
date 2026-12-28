@@ -55,7 +55,7 @@ Public reads allow requests without an Origin header. Use JSON for content and r
 | GET /admin/session | Check the cookie and return the session details. |
 | GET /admin/content | Reads the same content directly from KV without the public edge cache. |
 | PUT /admin/games | Send the full array in zero-based order, with unique IDs and marks. Assign each rank 1–3 once. Other ranks are null. |
-| PUT /admin/articles/:slug | Send a complete copy object matching the project's frames and closing section, or null to remove the override. |
+| PUT /admin/articles/:slug | Send a complete copy object matching the project's frames and closing section, or null to remove the override. links is up to ten { label, href } pairs, each href an https:// address or a path on this site. A copy without links keeps the repository's. |
 | PUT /admin/playlists | Send pinned, hidden and order as arrays of Spotify IDs. Pins and hidden IDs are mutually exclusive. |
 | PUT /admin/media/:key | Accepts WebP, PNG, JPEG, MP3, Ogg, WebM audio or MP4 audio up to 5 MiB. Returns the public URL. |
 | DELETE /admin/media/:key | Removes an unused asset and returns its URL. Returns 409 if the file may still be in use. |

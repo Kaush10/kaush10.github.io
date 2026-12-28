@@ -1,6 +1,10 @@
 {
   "title": "Thock & Co.",
   "summary": "Custom mechanical keyboards I build, tune, and photograph, paired with an interactive acoustic web studio at thockco.com.",
+  "links": [
+    { "label": "Visit the studio", "href": "https://thockco.com" },
+    { "label": "Source", "href": "https://github.com/Kaush10/thock-co" }
+  ],
   "lead": "Thock & Co. is my keyboard hobby with a website around it. I started building custom mechanical keyboards when I was 17, and I got hooked on how much a few small parts can change the sound and feel. The site has photos of the six boards I've built, and a way to hear how they compare with yours.",
   "frames": [
     {

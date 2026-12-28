@@ -1,6 +1,10 @@
 {
   "title": "ThorDDD",
   "summary": "A Windows desktop app that runs both screens of an Ayn Thor across your monitors over one USB cable.",
+  "links": [
+    { "label": "Visit ThorDDD", "href": "https://kaushrajesh.com/ThorDDD/" },
+    { "label": "Source", "href": "https://github.com/Kaush10/ThorDDD" }
+  ],
   "lead": "ThorDDD puts both screens of an AYN Thor on your PC monitors over one USB cable. The Thor is an Android handheld that folds like a DS, and I wanted to play mine at my desk with each screen on its own monitor.",
   "frames": [
     {

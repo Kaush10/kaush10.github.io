@@ -7,9 +7,9 @@ import { launchChrome, launchWebKit } from "./launch-chrome.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
 const shots = process.argv[2] || ".verify-shots/console";
-/** `screens`, `entrance`, `visibility`, `order`, `unwritten` or `regressions` runs only that part. */
+/** `screens`, `entrance`, `visibility`, `order`, `unwritten`, `links` or `regressions` runs only that part. */
 const part = process.argv[3];
-if (part && !["screens", "entrance", "visibility", "order", "unwritten", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
+if (part && !["screens", "entrance", "visibility", "order", "unwritten", "links", "regressions"].includes(part)) throw new Error("Unknown check: " + part);
 const screens = {
   desktop: { width: 1440, height: 900 },
   "ipad-landscape": { width: 1194, height: 834, touch: true },
@@ -17,7 +17,7 @@ const screens = {
   iphone: { width: 390, height: 844, touch: true },
 };
 const browser = await launchChrome();
-const webkitBrowser = !part || part === "regressions" ? await launchWebKit() : null;
+const webkitBrowser = !part || ["links", "regressions"].includes(part) ? await launchWebKit() : null;
 const errors = [];
 
 /** A page whose site is the export and whose Worker is `env`, with no sockets for another run to hold. */
@@ -663,6 +663,85 @@ async function unwritten() {
   await console_.close();
 }
 
+/** An article's links from the Console to its page, and one saved before they could be edited. */
+async function links(engine) {
+  const env = localWorker();
+  const { links: repo, ...older } = articles.vinskal;
+  await env.SITE_CONTENT.put("articles/vinskal", JSON.stringify({ updatedAt: new Date().toISOString(), version: "1", value: { ...older, title: "Saved before links" } }));
+  const visitor = await open(env, "desktop", { scale: 1 });
+  const { page: guest } = visitor;
+  const shows = async (slug, wanted, title) => {
+    await guest.goto(`${site}/work/${slug}/`);
+    if (title) await guest.getByRole("heading", { level: 1, name: title }).waitFor();
+    await guest.waitForFunction(wanted => JSON.stringify([...document.querySelectorAll(".article-links a")].filter(a => a.checkVisibility())
+      .map(a => [a.textContent, a.getAttribute("href"), a.target])) === wanted, JSON.stringify(wanted));
+  };
+  const out = ({ label, href }) => [label + " ↗", href, "_blank"];
+  await shows("vinskal", repo.map(out), "Saved before links");
+
+  const { page, signIn, go, button, close } = await open(env, "desktop", { engine });
+  await signIn();
+  await go("Articles");
+  await page.evaluate(() => { location.hash = "articles/vinskal"; });
+  const editor = page.getByRole("group", { name: "Links", exact: true });
+  const [label, url] = ["Label", "URL"].map(name => i => editor.getByLabel(`${name} of link ${i}`, { exact: true }));
+  const saved = async () => {
+    await page.locator("[data-save]").click();
+    await page.locator(".articles .savebar").waitFor({ state: "detached" });
+    return (await env.SITE_CONTENT.get("articles/vinskal", { type: "json" })).value;
+  };
+  const focus = () => page.evaluate(() => document.activeElement.ariaLabel ?? document.activeElement.textContent);
+  await url(2).waitFor();
+  assert.deepEqual([await url(1).inputValue(), await url(2).inputValue()], repo.map(({ href }) => href));
+  assert.equal(await editor.getByText("Edited", { exact: true }).count(), 0);
+  assert.equal(await page.locator(".savebar").count(), 0);
+
+  await button("Add link").click();
+  assert.equal(await focus(), "Label of link 3");
+  await editor.getByText("Add a label", { exact: true }).waitFor();
+  await page.keyboard.type("Case notes");
+  await editor.getByText("Add a URL", { exact: true }).waitFor();
+  for (const href of ["javascript:alert(1)", "//evil.com", "/\\evil.com", "http://vinskal.com", "vinskal.com"]) {
+    await url(3).fill(href);
+    await editor.getByText(/^Use an https/).waitFor();
+    assert.equal(await url(3).getAttribute("aria-invalid"), "true", href);
+    assert.equal(await page.locator("[data-save]").isDisabled(), true, href);
+    await page.getByRole("alert").getByText("Fix the links", { exact: true }).waitFor();
+  }
+  await url(3).fill(" /links/ ");
+  assert.equal(await url(3).inputValue(), "/links/");
+  assert.equal(await editor.locator("[aria-invalid]").count(), 0);
+  // The keyboard stays with the link that it moves, also once it can't go further.
+  await button("Move link 3 up").press("Enter");
+  assert.equal(await focus(), "Move link 2 up");
+  await page.keyboard.press("Enter");
+  assert.equal(await focus(), "Move link 1 down");
+  await label(3).fill("The site");
+  await page.locator(".changes summary").click();
+  assert.deepEqual(await page.locator(".changes li").filter({ has: page.getByRole("heading", { name: "Links", exact: true }) }).locator("p").allTextContents(), [
+    "Try the demo: https://vinskal.com/#/demo\nvinskal.com: https://vinskal.com",
+    "Case notes: /links/\nTry the demo: https://vinskal.com/#/demo\nThe site: https://vinskal.com",
+  ]);
+  const wanted = [{ label: "Case notes", href: "/links/" }, repo[0], { label: "The site", href: repo[1].href }];
+  assert.deepEqual((await saved()).links, wanted);
+  await shows("vinskal", [["Case notes ↗", "/links/", ""], ...wanted.slice(1).map(out)]);
+
+  await button("Remove link 1").press("Enter");
+  assert.equal(await focus(), "Add link");
+  assert.deepEqual((await saved()).links, wanted.slice(1));
+  await shows("vinskal", wanted.slice(1).map(out));
+  for (let i = 3; i <= 10; i++) await button("Add link").click();
+  assert.equal(await button("Add link").isDisabled(), true);
+  await page.getByTitle("Revert Links", { exact: true }).click();
+  assert.equal(await editor.getByText("Edited", { exact: true }).count(), 0);
+  await page.getByTitle("Revert Headline", { exact: true }).click();
+  // Nothing differs from the repository, so there is nothing to keep.
+  assert.equal(await saved(), null);
+  await shows("vinskal", repo.map(out));
+  await visitor.close();
+  await close();
+}
+
 /** The public pages, as the Console's defaults leave them. */
 async function publicPages(screen) {
   const { page, shoot, close } = await open(localWorker(), screen);
@@ -852,6 +931,9 @@ try {
     }),
     (!part || part === "unwritten") && unwritten().then(() => {
       console.log("Unwritten turned a project into its pictures and back, from its row, ⌘K and its article, and no visit showed the wrong one first.");
+    }),
+    (!part || part === "links") && Promise.all(["chromium", "webkit"].map(links)).then(() => {
+      console.log("In Chromium and WebKit, links added, edited, moved, removed and reverted in the Console showed on the article, unsafe ones couldn't be saved, and an older override kept the repository's.");
     }),
     (!part || part === "entrance") && each(entrance).then(() => {
       console.log("The hold, five taps and the shortcut open the way in from every page. Taps, drags and holds elsewhere don't.");
