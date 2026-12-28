@@ -246,7 +246,7 @@ export default function Console({ session, actions, health, check }: { session: 
     return () => events.abort();
   }, []);
 
-  useLayoutEffect(() => { dialog.current?.close(); }, [view, target]);
+  useLayoutEffect(() => { dialog.current?.requestClose(); }, [view, target]);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     // Nothing has the focus, or what had it left with its workspace, so the new one's title takes it.
@@ -266,8 +266,8 @@ export default function Console({ session, actions, health, check }: { session: 
     const key = event.key.toLowerCase();
     if (key === "k") {
       event.preventDefault();
-      dialog.current?.close();
-      if (opened !== "palette") open("palette");
+      dialog.current?.requestClose();
+      if (!dialog.current?.open && opened !== "palette") open("palette");
     } else if (key === "s") {
       // Never the browser's own "save page", whether or not there is anything to save.
       event.preventDefault();

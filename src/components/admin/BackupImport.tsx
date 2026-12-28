@@ -57,7 +57,11 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
   async function read(file: File) {
     try {
       if (file.size > fileLimit) throw new Error("This file is larger than 2 MiB, so it isn’t a console snapshot.");
-      const data = parseBackup(await file.text(), known);
+      const bytes = await file.arrayBuffer();
+      let text: string;
+      try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+      catch { throw new Error("This file isn’t valid UTF-8."); }
+      const data = parseBackup(text, known);
       setBackup({ name: file.name, data });
       setPlan(undefined);
       await review(data);
@@ -68,7 +72,8 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     }
   }
 
-  const left = plan?.changes.filter(({ id }) => results[id]?.state !== "restored") ?? [];
+  const pending = ({ id }: Change) => results[id]?.state !== "restored";
+  const left = plan?.changes.filter(pending) ?? [];
   const restored = plan ? plan.changes.length - left.length : 0;
 
   async function write(change: Change) {
@@ -83,6 +88,15 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     setRestoring(true);
     return attempt(async () => {
       await verifySession();
+      const live = await reread();
+      if (!live) return;
+      const current = compare(backup!.data, live);
+      if (JSON.stringify(current.changes.filter(pending)) !== JSON.stringify(left)) {
+        setPlan(current);
+        setResults({});
+        setProblem(current.changes.length ? "The site changed. Review the updated preview before restoring." : undefined);
+        return;
+      }
       setProblem(undefined);
       const failed: string[] = [];
       let done = 0;

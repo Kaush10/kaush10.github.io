@@ -44,6 +44,7 @@ function client(env, jar, origin) {
   modules["./world-data"].parseWorldContent = modules["@/lib/world-data"].parseWorldContent = load("lib/world-data.ts").parseWorldContent;
   const api = modules["@/lib/site-auth"] = load("lib/site-auth.ts");
   const { watchAccess } = load("components/auth/PasskeyLockGate.tsx");
+  modules["../../../workers/site-admin/src/content.mjs"] = { valid };
   modules["./article-diff"] = load("components/admin/article-diff.ts");
   modules["./format"] = load("components/admin/format.ts");
   return { api, watchAccess, stored, requests, document, backup: load("components/admin/backup.ts") };
@@ -219,7 +220,7 @@ async function exported() {
 
 test("a snapshot of the live site reads back with nothing to restore, also from before snapshots had a version", async () => {
   const { backup, parse, content, locks } = await exported();
-  for (const change of [undefined, data => { delete data.version; }]) {
+  for (const change of [undefined, data => { delete data.version; }, data => { data.exportedAt = new Date(0).toISOString(); }]) {
     assert.deepEqual(backup.compare(parse(change), { content, locks }), {
       changes: [], same: { pages: Object.keys(locks.routes).length, articles: Object.keys(articles).length }, absent: 0,
     });
@@ -233,6 +234,8 @@ test("a file that isn't exactly a snapshot is refused, and the reason names the 
   const refused = [
     [data => { data.version = 2; }, /version/],
     [data => { data.exportedAt = "yesterday"; }, /export date/],
+    [data => { data.locks.updatedAt = {}; }, /lock record/],
+    [data => { data.content.updatedAt = "yesterday"; }, /content/],
     [data => { delete data.locks; }, /lock record/],
     [data => { data.locks.routes = []; }, /list of pages/],
     [data => { data.locks.routes.secret = { locked: true, note: "" }; }, /no page “secret”/],
@@ -253,10 +256,16 @@ test("a file that isn't exactly a snapshot is refused, and the reason names the 
     [data => { data.content.rack.token = "x"; }, /Unexpected “token”/],
   ];
   for (const [change, reason] of refused) assert.throws(() => parse(change), reason, String(change));
-  // JSON can name a key that an object literal can't.
-  const text = JSON.stringify({ version: 1, exportedAt: "2026-12-01", locks: { updatedAt: null, routes: {} }, content: {} });
-  assert.throws(() => backup.parseBackup(text.replace('"routes":{}', '"routes":{"__proto__":{"locked":true,"note":""}}')
-    .replace('"content":{}', '"content":{"updatedAt":null,"articles":{},"games":[],"rack":{"pinned":[],"hidden":[],"order":[]}}'), locks.routes), /no page “__proto__”/);
+  for (const key of ["__proto__", "constructor", "toString"]) {
+    assert.throws(() => parse(data => { data.locks.routes = { [key]: data.locks.routes.about }; }), /no page/);
+    assert.throws(() => parse(data => { data.content.articles = { [key]: articles.corp }; }), /no article/);
+  }
+});
+
+test("a snapshot rejects games and rack settings refused by the Worker", async () => {
+  const { parse } = await exported();
+  assert.throws(() => parse(({ content }) => { content.games[1].id = content.games[0].id; }), /games/);
+  assert.throws(() => parse(({ content }) => { content.rack.pinned = content.rack.hidden = ["list1"]; }), /rack/);
 });
 
 test("an article is accepted exactly when the Worker would accept it", async () => {

@@ -8,6 +8,7 @@ import ts from "typescript";
 import { launchChrome, launchWebKit } from "../scripts/launch-chrome.mjs";
 import { admin, api, authenticator, localWorker, serve } from "../scripts/site-admin-harness.mjs";
 import { articles } from "../src/content/article-copy.mjs";
+import games from "../src/content/games.json" with { type: "json" };
 
 const require = createRequire(import.meta.url);
 const root = resolve(import.meta.dirname, "..");
@@ -819,11 +820,13 @@ test("importing a snapshot shows every change first, writes only those once conf
   // The console hasn't heard of this one, so only a fresh read can show it.
   await elsewhere(page, "/admin/articles/kslop", { ...articles.kslop, title: "Changed elsewhere" });
   const sent = writes(page);
+  const choosing = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Import backup…" }).click();
   const dialog = importer(page);
   await dialog.waitFor();
   assert.equal(await focused(page), "Choose file…");
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+  await page.keyboard.press("Enter");
+  const chooser = await choosing;
   await chooser.setFiles({ name: "backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
   await dialog.getByText("5 changes to restore").waitFor();
   assert.deepEqual(new Map(await rows(page)), new Map([["About", "Public → Locked"], ["Links", "Public → Unlisted"],
@@ -872,9 +875,84 @@ test("a refused file says why, writes nothing, and can be picked again", async t
     assert.equal(await dialog.locator("details").count(), 0);
     assert.equal(await dialog.getByRole("button", { name: /^Restore/ }).count(), 0);
   }
-  await pick(page, data);
+  const bytes = Buffer.from(JSON.stringify(data));
+  bytes[bytes.indexOf("Back soon")] = 0xff;
+  await dialog.locator("input[type=file]").setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: bytes });
+  await dialog.getByText(/UTF-8/).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: /^Restore/ }).count(), 0);
+  await pick(page, "\uFEFF" + JSON.stringify(data));
   await dialog.getByText("4 changes to restore").waitFor();
   assert.deepEqual(sent, []);
+});
+
+test("a newer edit to a previewed field needs a new confirmation", async t => {
+  const { page, data } = await withBackup(t);
+  await startImport(page);
+  const dialog = importer(page);
+  await pick(page, data);
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await elsewhere(page, "/admin/articles/corp", { ...articles.corp, summary: "Edited after preview" });
+  const sent = writes(page);
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByText(/The site changed/).waitFor();
+  await dialog.getByText("Edited after preview").waitFor();
+  assert.equal(sent.length, 0);
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Done" }).waitFor();
+  assert.equal(sent.length, 4);
+});
+
+test("an active restore keeps its dialog through Escape, backdrop and shortcuts", async t => {
+  const { page, data } = await withBackup(t);
+  await startImport(page);
+  const dialog = importer(page);
+  await pick(page, data);
+  const pending = Promise.withResolvers();
+  await page.route(api + "/admin/articles/corp", async route => {
+    await pending.promise;
+    await route.fallback();
+  });
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  const writing = page.waitForRequest(api + "/admin/articles/corp");
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await writing;
+  try {
+    await page.keyboard.press("Escape");
+    await page.mouse.click(1, 1);
+    for (const key of ["?", "Control+s", "Control+k"]) {
+      await page.keyboard.press(key);
+      assert.ok(await dialog.isVisible(), key);
+    }
+    await show(page, "pages");
+    assert.ok(await dialog.isVisible(), "navigation");
+  } finally {
+    pending.resolve();
+  }
+  await dialog.getByRole("button", { name: "Done" }).click();
+});
+
+test("a restore and a refresh update an empty Pages search without losing its filter", async t => {
+  const { page, data } = await withBackup(t);
+  await show(page, "pages");
+  await page.getByLabel("Find a page").fill("about");
+  const finder = page.locator(".finder");
+  await finder.getByRole("button", { name: /^Locked/ }).click();
+  const count = finder.getByRole("status");
+  assert.equal(await count.innerText(), "0 of 15");
+  await startImport(page);
+  await pick(page, data);
+  const dialog = importer(page);
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  assert.equal(await count.innerText(), "1 of 15");
+  assert.ok(await page.getByRole("switch", { name: "Lock About" }).isChecked());
+  await elsewhere(page, "/admin/locks", { routes: { about: { locked: false } } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.equal(await count.innerText(), "0 of 15");
+  await page.getByText("No locked page matches “about”.").waitFor();
 });
 
 test("a change that the Worker refuses is named, the rest are restored, and it can be tried again", async t => {
@@ -894,6 +972,7 @@ test("a change that the Worker refuses is named, the rest are restored, and it c
   assert.equal(await env.SITE_CONTENT.get("articles/corp", { type: "json" }), null);
   assert.ok((await env.SITE_CONTENT.get("articles/vinskal", { type: "json" })).value);
   await page.unroute(api + "/admin/articles/corp");
+  await elsewhere(page, "/admin/locks", { routes: { about: { note: "Changed after restore" } } });
   const sent = writes(page);
   await dialog.getByRole("button", { name: "Restore 1 change" }).click();
   await dialog.getByRole("button", { name: "Confirm 1 change" }).click();
@@ -1052,7 +1131,7 @@ test("nothing on a phone overflows or is too small for a finger", { timeout: 600
   await fits("import");
   const locks = Object.fromEntries(["about", "links"].map(route => [route, { locked: true, note: "x".repeat(160) }]));
   await pick(page, { version: 1, exportedAt: "2026-12-01T12:00:00.000Z", locks: { updatedAt: null, routes: locks }, content: {
-    updatedAt: null, articles: { corp: { ...articles.corp, lead: "x".repeat(4400) } }, games: [], rack: { pinned: [], hidden: [], order: [] },
+    updatedAt: null, articles: { corp: { ...articles.corp, lead: "x".repeat(4400) } }, games, rack: { pinned: [], hidden: [], order: [] },
   } }, "a-snapshot-with-quite-a-long-name-that-has-to-wrap-somewhere.json");
   await importer(page).getByText("3 changes to restore").waitFor();
   await fits("an import to restore");
