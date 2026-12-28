@@ -46,15 +46,17 @@ type Props = Pick<FrameProps, "path" | "title" | "note"> & {
   setup?: ReactNode;
   /** Keeps the controls behind a word in the foot, on a page that visitors see. */
   tucked?: boolean;
-  /** Leads to where sign-in happens, when that isn't here. */
-  elsewhere?: ReactNode;
+  /** Sign-in happens on another origin, so there are no controls here. */
+  remote?: boolean;
+  /** Opposite the status while the door is locked. */
+  links?: ReactNode;
 };
 
 /**
  * Asks for whichever credential can work. With a passkey registered that leads,
  * and the passphrase is a disclosure. Without one the passphrase leads.
  */
-export function AuthCard({ state, verb, signIn, retry, setup, tucked, elsewhere, ...frame }: Props) {
+export function AuthCard({ state, verb, signIn, retry, setup, tucked, remote, links, ...frame }: Props) {
   const [message, report] = useState("");
   const [opened, open] = useState(false);
   async function attempt(secret?: string) {
@@ -74,7 +76,7 @@ export function AuthCard({ state, verb, signIn, retry, setup, tucked, elsewhere,
     </AuthFrame>
   );
 
-  if (elsewhere) return <AuthFrame {...frame} tone="amber" status="Locked" aside={elsewhere} />;
+  if (remote) return <AuthFrame {...frame} tone="amber" status="Locked" aside={<div className={styles.links}>{links}</div>} />;
 
   const passphrase = <form className={styles.form} action={data => attempt(String(data.get("secret")).trim())}>
     <Input aria-label="Admin passphrase" placeholder="Admin passphrase" name="secret" type="password"
@@ -82,7 +84,8 @@ export function AuthCard({ state, verb, signIn, retry, setup, tucked, elsewhere,
     <Button type="submit" variant={state.hasPasskeys ? undefined : "primary"}>{verb}</Button>
   </form>;
   const toggle = tucked && <button type="button" className={styles.quiet} aria-expanded={opened} onClick={() => open(!opened)}>Owner</button>;
-  return <AuthFrame {...frame} alert={!!message} tone={message ? "red" : "amber"} status={message || "Locked"} aside={toggle}>
+  return <AuthFrame {...frame} alert={!!message} tone={message ? "red" : "amber"} status={message || "Locked"}
+    aside={links ? <div className={styles.links}>{links}{toggle}</div> : toggle}>
     {(!tucked || opened) && (state.hasPasskeys ? <>
       <Button variant="primary" className={styles.wide} action={() => attempt()}><Icon name="key" />{verb} with Passkey</Button>
       <details>

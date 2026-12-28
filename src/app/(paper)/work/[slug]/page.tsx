@@ -28,7 +28,7 @@ export default async function ProjectPage({ params }: Props) {
   const project = getProject(slug);
 
   return (
-    <PasskeyLockGate route={`project:${slug}`} title={project.title}>
+    <PasskeyLockGate route={`project:${slug}`} title={project.title} links={project.links}>
       <PaperFrame current="/work/">
         <main className="mx-auto w-full max-w-[1160px]">
           <ProjectArticle key={slug} project={project} slug={slug} />

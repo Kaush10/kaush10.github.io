@@ -5,12 +5,16 @@ import { routeDefaults } from "@/content/locks.mjs";
 import { appear } from "@/lib/fade";
 import { liveRoutes, readLocks, request, signIn, verifySession } from "@/lib/site-auth";
 import { siteApi } from "@/lib/world-data";
+import type { ArticleLink } from "@/components/admin/github-publish";
 import type { AuthState } from "./AuthCard";
 import { LazyLockView } from "./LazyLockView";
 import styles from "./checking.module.css";
 
-type Props = { route: string; title?: string; children: ReactNode };
+type Props = { route: string; title?: string; links?: ArticleLink[]; children: ReactNode };
 type State = "open" | { auth: AuthState; note?: string; adminOrigin?: string };
+
+const lockedNote = (route: string) => route.startsWith("project:")
+  ? "This article is locked or unwritten for now." : "This page is locked for now.";
 
 export function watchAccess(route: string, update: (state: State) => void) {
   let revision = 0;
@@ -29,7 +33,7 @@ export function watchAccess(route: string, update: (state: State) => void) {
     const info = await session.catch(() => undefined);
     if (current !== revision) return;
     if (info?.authenticated !== true) return update({
-      auth: { hasPasskeys: locks.hasPasskeys }, note: entry.note || "This page is locked for now.", adminOrigin: locks.adminOrigin,
+      auth: { hasPasskeys: locks.hasPasskeys }, note: entry.note?.trim() || lockedNote(route), adminOrigin: locks.adminOrigin,
     });
     // The Console can revoke the cookie from a different origin while this tab stays visible.
     timer = setTimeout(visible, 60_000);
@@ -56,7 +60,7 @@ export function PasskeyLockGate({ children, ...props }: Props) {
   return <Gate key={props.route} {...props}>{children}</Gate>;
 }
 
-function Gate({ children, route, title }: Props) {
+function Gate({ children, route, title, links }: Props) {
   const [state, setState] = useState<State>({ auth: "checking" });
   const [attempt, retry] = useState(0);
 
@@ -79,6 +83,7 @@ function Gate({ children, route, title }: Props) {
     <LazyLockView
       route={route}
       title={title}
+      links={links}
       auth={state.auth}
       note={state.note}
       adminOrigin={state.adminOrigin}

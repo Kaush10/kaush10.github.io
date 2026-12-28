@@ -1017,6 +1017,104 @@ describe("An article edited in the Console", { concurrency: 3 }, () => {
   });
 });
 
+describe("A locked page", { concurrency: 3 }, () => {
+  const adminOrigin = "https://admin.site.test";
+  const LOCKED = "This article is locked or unwritten for now.";
+  /** Opens a page that the Worker has locked. `links` are what the Console has saved for its article, if anything. */
+  async function locked(t, path, { note = "", links, remote = true, options = DESKTOP } = {}) {
+    const page = await browser.newPage(options);
+    page.setDefaultTimeout(8000);
+    t.after(() => page.close());
+    await page.addInitScript(() => { window.process = { env: { NEXT_PUBLIC_SITE_ADMIN_API_URL: "https://api.site.test" } }; });
+    const headers = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true" };
+    const slug = path.match(/^\/work\/(.+)\/$/)?.[1];
+    await page.route("https://api.site.test/**", route => route.fulfill({ headers, json: {
+      "/locks": {
+        updatedAt: "2026-12-28T00:00:00.000Z", hasPasskeys: false, order: { home: [], work: [] }, ...(remote && { adminOrigin }),
+        routes: { [slug ? "project:" + slug : path.slice(1, -1)]: { locked: true, note } },
+      },
+      "/auth/session": { authenticated: false },
+      "/admin/session": { authenticated: false },
+      "/content": {
+        updatedAt: null, games: [], playlistsConfig: { pinned: [], hidden: [], order: [] },
+        articles: links ? { [slug]: { ...articles[slug], links } } : {},
+      },
+    }[new URL(route.request().url()).pathname] }));
+    const content = slug && page.waitForResponse("**/content");
+    await page.goto(origin + path);
+    const door = page.locator("[data-door] section");
+    await door.getByText("Locked", { exact: true }).waitFor();
+    await content;
+    return { page, door };
+  }
+  /** Each link in the card: its words, where it goes and whether it opens a tab. */
+  const shown = door => door.getByRole("link").evaluateAll(all => all.map(a => [a.textContent, a.getAttribute("href"), a.target, a.rel]));
+  const out = (label, href) => [label, href, "_blank", "noreferrer"];
+
+  for (const [slug, links] of Object.entries({
+    vinskal: [out("Try the demo", "https://vinskal.com/#/demo"), out("vinskal.com", "https://vinskal.com")],
+    "rr-custom-homes": [out("Visit the site", "https://www.rnrcustomhomes.com")],
+    "wirt-dash": [["Play Wirt Dash", "/wirt-dash/", "", ""]],
+    corp: [],
+  })) test(`/work/${slug}/ says so and keeps its links (${links.length}), with no way to sign in`, async t => {
+    const { door } = await locked(t, `/work/${slug}/`);
+    await door.getByText(LOCKED, { exact: true }).waitFor();
+    assert.deepEqual(await shown(door), links);
+    assert.equal(await door.locator("button, input").count(), 0);
+  });
+
+  test("a project's own note replaces the sentence", async t => {
+    const { door } = await locked(t, "/work/vinskal/", { note: "Revising the case study." });
+    await door.getByText("Revising the case study.", { exact: true }).waitFor();
+    assert.equal(await door.getByText(LOCKED).count(), 0);
+  });
+
+  test("links saved in the Console replace the repository's, and can remove them", async t => {
+    const { door } = await locked(t, "/work/vinskal/", { links: [{ label: "Watch the film", href: "https://example.com/film" }] });
+    await door.getByRole("link", { name: "Watch the film" }).waitFor();
+    assert.deepEqual(await shown(door), [out("Watch the film", "https://example.com/film")]);
+    const { door: emptied } = await locked(t, "/work/vinskal/", { links: [] });
+    await emptied.getByRole("link").first().waitFor({ state: "detached" });
+    assert.equal(await emptied.locator("button, input").count(), 0);
+  });
+
+  test("/world/ still leads to the Site Console", async t => {
+    const { door } = await locked(t, "/world/");
+    await door.getByText("This page is locked for now.", { exact: true }).waitFor();
+    assert.deepEqual(await shown(door), [out("Site Console", adminOrigin + "/admin/")]);
+  });
+
+  test("where sign-in is on this origin, the owner's way in stays beside the links", async t => {
+    const { door } = await locked(t, "/work/vinskal/", { remote: false });
+    assert.equal(await door.getByRole("link").count(), 2);
+    await door.getByRole("button", { name: "Owner", exact: true }).click();
+    await door.getByLabel("Admin passphrase").waitFor();
+  });
+
+  const many = [{ label: "Play Fuh You Dev Tycoon", href: "/fuhdev/" }, { label: "Source", href: "https://example.com/source" },
+    { label: "Watch the trailer", href: "https://example.com/film" }];
+  for (const [name, options] of Object.entries({ desktop: DESKTOP, phone: PHONE, "320px phone": { ...PHONE, viewport: { width: 320, height: 568 } } }))
+    test(`the links stay inside the card on a ${name}, beside the status or under its left edge`, async t => {
+      for (const [slug, links] of [["vinskal"], ["nightline-90"], ["fuhdev"], ["vinskal", many], ["vinskal", [{ label: "x".repeat(80), href: "/" }]]]) {
+        const { page, door } = await locked(t, `/work/${slug}/`, { links, options });
+        if (links) await door.getByRole("link", { name: links.at(-1).label }).waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const { card, status, text, width, scroll } = await door.evaluate(card => {
+          const box = el => { const { left, right, top, bottom } = el.getBoundingClientRect(); return { left, right, top, bottom, middle: (top + bottom) / 2 }; };
+          return { card: box(card), status: box(card.querySelector("[role=status]")), width: innerWidth, scroll: document.documentElement.scrollWidth,
+            text: [...card.querySelectorAll("a")].map(a => ({ ...box(a), clipped: a.scrollWidth > a.clientWidth })) };
+        });
+        assert.equal(scroll, width);
+        assert.ok(card.right - card.left <= 400);
+        for (const link of text) assert.ok(!link.clipped && link.left >= card.left + 16 && link.right <= card.right - 16 && link.bottom < card.bottom, JSON.stringify({ slug, link, card }));
+        const beside = Math.abs(text[0].middle - status.middle) < 1;
+        // A link's padding is 8px, so its words line up with the status.
+        if (!beside) assert.ok(Math.abs(text[0].left + 8 - status.left) < 1 && text[0].top >= status.bottom, slug);
+        if (slug === "vinskal" && !links && width >= 390) assert.ok(beside && text.every(link => link.middle === text[0].middle));
+      }
+    });
+});
+
 // A phone sends a tap's click some time after the finger lifts, and calls a short drag a tap.
 for (const path of ["/", "/about/"]) test(`a click that comes late after a drag on the rail of ${path} goes nowhere`, async t => {
   const page = await open(t, path);

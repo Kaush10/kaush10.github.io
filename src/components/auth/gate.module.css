@@ -202,8 +202,16 @@
   transition: color 0.15s;
 }
 .quiet:focus-visible, .quiet[aria-expanded="true"], [role="alert"] + .quiet { color: var(--c-text); }
+/* Links that don't fit beside the status go under it, against the card's left edge. */
+.foot:has(.links) { flex-wrap: wrap; row-gap: 0; }
+.foot:has(.links) > [role] { align-items: center; min-height: var(--c-control); }
+.links { display: flex; flex-wrap: wrap; column-gap: 4px; min-width: 0; margin-inline: -8px; }
+.links .quiet { flex: 0 1 auto; min-width: 0; margin-right: 0; overflow-wrap: anywhere; }
+.links svg { flex: none; }
 /* The arrow has air of its own. */
 .quiet svg { margin-right: -4px; }
+/* The one that stays on the site is drawn closer to its box's edge. */
+.links a:not([target]) svg { margin-right: -2px; }
 /* The sign stays out of the button's name. */
 .quiet[aria-expanded]::after { content: "+" / ""; width: 1ch; margin-left: 4px; font-family: var(--c-mono); }
 .quiet[aria-expanded="true"]::after { content: "–" / ""; }
