@@ -118,7 +118,7 @@ function weekOf(data, from, to) {
   const { inside, runs, spent, shipped, failed } = span(data, from, to), dayStart = lane => new Date(lane.start).setHours(0, 0, 0, 0);
   const lanes = runs.flatMap(run => run.lanes), partial = to > data.now, first = person => Math.min(...data.runs.flatMap(run => run.lanes).filter(lane => lane.staff === person.id).map(lane => lane.start));
   const stuck = [
-    ...failed.map(({ at, tickets: [ticket], outcome }) => ({ id: ticket.id, title: ticket.title, day: date(at), why: outcome === "rolled back" ? "Rolled back by the line, then fixed" : "The release stopped in the tests, then went out" })),
+    ...failed.map(({ at, tickets: [ticket], outcome }) => ({ id: ticket.id, title: ticket.title, day: date(at), why: !ticket.liveAt ? outcome : outcome === "rolled back" ? "Rolled back by the line, then fixed" : "The release stopped in the tests, then went out" })),
     ...handovers.flatMap(([id, why]) => {
       const letter = letters.get(id), ticket = data.tickets.find(t => t.slug === letter.ticket), at = Date.parse(ticket?.liveAt);
       const name = staff => data.people.find(p => p.id === staff).name;

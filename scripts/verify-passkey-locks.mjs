@@ -17,7 +17,7 @@ const closed = [
 ];
 const desktop = { width: 1440, height: 900 };
 const mobile = { width: 390, height: 844 };
-const browser = await launchChrome(SOFTWARE_GL, { headless: true });
+const browser = await launchChrome(SOFTWARE_GL);
 const errors = [];
 async function fresh(context) {
   context ??= await browser.newContext({ viewport: desktop, deviceScaleFactor: 2, reducedMotion: "reduce" });

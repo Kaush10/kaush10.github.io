@@ -12,8 +12,9 @@
 // A showcase is a film of the laptops themselves, from what scripts/shoot-stages.mjs shot for their screens. Blender draws it
 // on the graphics processor, a frame at a time into .verify-shots/. `--resume` keeps the frames that are there already.
 import { execFileSync, spawn } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { constants, setPriority, tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { constants, setPriority } from "node:os";
+import { withRenderFolder } from "./render-folder.mjs";
 import { join, resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 
@@ -66,26 +67,10 @@ const wanted = among(devices);
 const ffmpeg = (...options) => execFileSync("ffmpeg", ["-v", "error", "-y", ...options], { windowsHide: true, stdio: "inherit" });
 const data = (path, type) => `data:image/${type};base64,${readFileSync(join(root, path)).toString("base64")}`;
 
-const pictures = mkdtempSync(join(tmpdir(), "screens-"));
-const out = draft ? join(root, ".verify-shots/stages") : mkdtempSync(join(tmpdir(), "stages-"));
-/** Frames take long enough to be worth keeping. */
-const reels = draft ? out : join(root, ".verify-shots/showcase");
-for (const folder of [out, reels]) mkdirSync(folder, { recursive: true });
-for (const folder of ["marks", "light"]) mkdirSync(join(stages, folder), { recursive: true });
-
 const webp = (from, filter, to, quality) => ffmpeg("-i", from, "-frames:v", "1", "-vf", filter,
   "-c:v", "libwebp", "-quality", String(quality), "-compression_level", "6", "-preset", "picture", join(stages, to));
-if (!draft) {
-  for (const slug of among(all)) {
-    if (scenes[slug]) webp(join(root, scenes[slug][0]), scenes[slug][1] ?? "null", `${slug}.webp`, 88);
-    const mark = join(root, "scripts/prints", `${slug}.png`);
-    if (existsSync(mark)) webp(mark, `format=rgba,${WHITE.includes(slug) ? "lutrgb=r=244:g=243:b=239," : ""}scale='min(iw,560)':-1:flags=lanczos`, `marks/${slug}.webp`, 92);
-  }
-}
-
 /** Draws the light in the browser, and keeps every step of it: a compressed gradient shows its bands. */
-async function shine() {
-  const browser = await launchChrome(["--disable-gpu"]);
+async function shine(browser, pictures) {
   const draw = async (name, image, width, height) => {
     const page = await browser.newPage({ viewport: { width, height } });
     await page.setContent(`<body style="margin:0; height:100vh; background:${image}">`);
@@ -96,13 +81,11 @@ async function shine() {
   };
   for (const slug of wanted) await draw(slug, lights[slug], 480, 480);
   for (const [name, image] of Object.entries(shades)) await draw(name, image, 4, 220);
-  await browser.close();
 }
 
 /** ThorDDD has no film. Its window sits on the desk it streams, and the handheld shows both halves of that. */
-async function thor() {
+async function thor(browser, pictures) {
   const [peaks, valley] = ["peaks", "valley"].map((name) => data(`assets/blender/screens/${name}.svg`, "svg+xml"));
-  const browser = await launchChrome(["--disable-gpu"]);
   const draw = async (name, width, height, html) => {
     const page = await browser.newPage({ viewport: { width, height } });
     await page.setContent(`<style>body { margin:0; height:100vh; display:grid; place-items:center; background-size:cover; background-position:50% }</style>${html}`);
@@ -114,17 +97,31 @@ async function thor() {
   await draw("thor-bottom", 1240, 1080, `<body style="background-image:url(${valley})">`);
   await draw("thorddd", 2000, 1250, `<body style="background-image:linear-gradient(rgb(4 12 34 / .5), rgb(4 12 34 / .5)), url(${peaks})">
     <img src="${data("src/content/projects/thorddd/session.webp", "webp")}" style="width:1580px; border-radius:16px; box-shadow:0 0 0 1px rgb(255 255 255 / .16), 0 40px 90px rgb(0 0 0 / .55)">`);
-  await browser.close();
 }
 
-const blender = (to, slugs) => new Promise((done, fail) => {
+const blender = (pictures, to, slugs) => new Promise((done, fail) => {
   const child = spawn(process.env.BLENDER_PATH ?? "blender", [
     "--background", "--factory-startup", "-noaudio", "-t", "4", "--python-exit-code", "1",
     "--python", join(root, "assets/blender/stages.py"), "--", pictures, to, draft ? "0.4" : "1", join(root, ".verify-shots/takes"), ...slugs,
   ], { stdio: ["ignore", "pipe", "inherit"], windowsHide: true });
-  setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+  const stop = () => child.kill();
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"];
+  for (const signal of signals) process.once(signal, stop);
+  child.once("error", fail);
+  child.once("close", (code, signal) => {
+    for (const name of signals) process.off(name, stop);
+    if (code === 0) done();
+    else fail(new Error(`Blender ${signal ?? code}`));
+  });
+  if (child.pid) {
+    try {
+      setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+    } catch (error) {
+      child.kill();
+      fail(error);
+    }
+  }
   child.stdout.on("data", (text) => { for (const line of String(text).split("\n")) if (/rendered|Error|File /.test(line)) console.log(line.trim()); });
-  child.on("error", fail).on("close", (code) => (code ? fail(new Error(`Blender ${code}`)) : done()));
 });
 
 /** The picture in both sizes, and what the page has to know to lay it out. */
@@ -137,20 +134,42 @@ function place(slug, from, format, quality) {
   }
 }
 
-try {
-  if (!draft) await shine();
+await withRenderFolder("stages-", async folder => {
+  const pictures = join(folder, "screens");
+  const out = draft ? join(root, ".verify-shots/stages") : folder;
+  // Frames take long enough to be worth keeping.
+  const reels = draft ? out : join(root, ".verify-shots/showcase");
+  for (const dir of [pictures, out, reels]) mkdirSync(dir, { recursive: true });
+  for (const dir of ["marks", "light"]) mkdirSync(join(stages, dir), { recursive: true });
+  if (!draft) {
+    for (const slug of among(all)) {
+      if (scenes[slug]) webp(join(root, scenes[slug][0]), scenes[slug][1] ?? "null", `${slug}.webp`, 88);
+      const mark = join(root, "scripts/prints", `${slug}.png`);
+      if (existsSync(mark)) webp(mark, `format=rgba,${WHITE.includes(slug) ? "lutrgb=r=244:g=243:b=239," : ""}scale='min(iw,560)':-1:flags=lanczos`, `marks/${slug}.webp`, 92);
+    }
+  }
+  const drawThor = !light && wanted.includes("thorddd");
+  if (!draft || drawThor) {
+    const browser = await launchChrome(["--disable-gpu"]);
+    try {
+      if (!draft) await shine(browser, pictures);
+      if (drawThor) await thor(browser, pictures);
+    } finally {
+      await browser.close();
+    }
+  }
   for (const slug of light ? [] : wanted) {
-    if (slug === "thorddd") await thor();
+    if (slug === "thorddd") continue;
     // The page laps the film over the edge of the screen, so the picture is cropped by the same amount. Without this the first frame jumps.
-    else ffmpeg("-i", join(root, "assets/blender/screens", `${slug}.webp`), "-vf", "format=rgb24,crop=iw/1.006:ih/1.006", join(pictures, `${slug}.png`));
+    ffmpeg("-i", join(root, "assets/blender/screens", `${slug}.webp`), "-vf", "format=rgb24,crop=iw/1.006:ih/1.006", join(pictures, `${slug}.png`));
     if (slug === "ridu-station") ffmpeg("-ss", String(REMIELLE), "-i", WALKTHROUGH, "-frames:v", "1", join(pictures, "ridu-remielle.png"));
     if (slug === "seoulwalk") ffmpeg("-i", ROUTE, "-vf", "format=rgb24,crop=784:1704:18:118", join(pictures, "seoulwalk-route.png"));
   }
 
-  if (wanted.length && !light) await blender(out, wanted);
+  if (wanted.length && !light) await blender(pictures, out, wanted);
   for (const slug of light ? [] : among(showcases)) {
     if (!resume) rmSync(join(reels, `${slug}-plates`), { recursive: true, force: true });
-    await blender(reels, [slug]);
+    await blender(pictures, reels, [slug]);
     if (draft) continue;
     copyFileSync(join(reels, `${slug}.mp4`), join(stages, `${slug}.mp4`));
     place(slug, reels, "yuv420p", 90);
@@ -159,7 +178,4 @@ try {
   if (!draft && !light) {
     for (const slug of wanted) place(slug, out, "yuva420p", 86);
   }
-} finally {
-  rmSync(pictures, { recursive: true, force: true });
-  if (!draft) rmSync(out, { recursive: true, force: true });
-}
+});

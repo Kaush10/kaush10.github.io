@@ -2,16 +2,17 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createSampleData, updateSampleData } from "../public/company-demo/sample-data.js";
+import { createSampleData, respond, updateSampleData } from "../public/company-demo/sample-data.js";
 import { sampleFetch } from "../public/company-demo/sample-api.js";
 
 function workspace() {
   const data = createSampleData();
-  const request = sampleFetch(() => data, () => {}, undefined, "https://sample.invalid");
+  const notify = () => {};
+  const request = sampleFetch(() => data, notify, (...args) => respond(data, ...args, notify), "https://sample.invalid");
   let seconds = 0;
-  async function api(route, body) {
+  async function api(route, body, headers) {
     const path = route.startsWith("/") ? route : "/api/company/" + route;
-    const response = await request(path, body ? { method: "POST", body: JSON.stringify(body) } : {});
+    const response = await request(path, body ? { method: "POST", headers, body: JSON.stringify(body) } : {});
     assert.equal(response.status, 200, path);
     return response.json();
   }
@@ -267,4 +268,98 @@ test("every picture and page the show mentions is in the export", async () => {
   const shown = new Set(items.filter(item => item.artifact).map(item => item.artifact.attachmentId));
   assert.ok(shown.size > 1);
   for (const id of shown) assert.ok(pages.has(id + ".html"), id);
+});
+
+test("stopping an opening turn frees the seat and releases colleagues waiting on it", async () => {
+  for (const id of ["S59", "S60"]) {
+    const { api, play } = workspace();
+    const { person } = await api("people/" + id + "/chat");
+    const first = (await api("runs")).runs[0].id;
+    await api("threads/" + person.threadId + "/stop", {});
+    play(900);
+    assert.notEqual((await api("runs")).runs[0].id, first, person.name);
+  }
+});
+
+test("cancelling a ticket retires its question before the next round", async () => {
+  const { api, until, play, openAsk } = workspace();
+  const ask = await until("Jules's question", () => openAsk("S61"));
+  await api("work/" + ask.ticket.id + "/cancel", {});
+  assert.equal(await openAsk("S61"), undefined);
+  play(900);
+  assert.ok((await api("/api/inbox")).needsYou.every(row => row.id !== ask.ticket.id));
+});
+
+test("a visitor reply just before dispatch leaves the helpers attached to the new turn", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { api, play, chat } = workspace();
+  play(14);
+  await api("people/S59/say", { text: "Check the phone", eventId: "phone" });
+  for (let i = 0; i < 3; i++) t.mock.timers.tick(1400);
+  play(6);
+  const turn = (await chat("S59")).findLast(item => item.active);
+  assert.equal(turn.subagents.length, 2);
+});
+
+test("chat and ticket mail retries keep one copy of each visitor message", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { api, chat } = workspace();
+  const { id } = await api("work", { ask: "Check the map", owner: "S62" });
+  for (const eventId of ["first", "first", "second"]) {
+    await api("conversations", { to: "S62", text: eventId, eventId, conversation: id + "-ticket" }, { "X-KaushOS-Action": crypto.randomUUID() });
+    await api("people/S62/say", { eventId, text: eventId }, { "X-KaushOS-Action": crypto.randomUUID() });
+  }
+  const sent = (await chat("S62")).filter(m => m.eventId);
+  assert.deepEqual(sent.map(m => m.eventId), ["first", "second"]);
+  const thread = (await api("conversations")).conversations.find(c => c.id === id + "-ticket");
+  assert.deepEqual(thread.messages.map(m => m.text), ["first", "second"]);
+  assert.deepEqual((await api("work/" + id)).comments.map(c => c.text), ["first", "second"]);
+});
+
+test("setting a question aside removes it from Needs You until Undo", async () => {
+  const { api, until, openAsk } = workspace();
+  const ask = await until("the question", () => openAsk("S65"));
+  const act = action => api("/api/inbox/" + ask.id + "/act", { action, questionId: ask.id });
+  const visible = async () => (await api("/api/inbox")).needsYou.some(row => row.id === ask.ticket.id);
+  assert.ok(await visible());
+  const { undo } = await act("set-aside");
+  assert.equal(await visible(), false);
+  assert.ok(undo);
+  await act("reopen");
+  assert.ok(await visible());
+});
+
+test("health uses the live release through a rollback and repair", async () => {
+  const { api, until } = workspace();
+  const failed = await until("rollback", async () => {
+    const { history } = await api("ships");
+    return history[0].outcome === "rolled back" && history[0];
+  });
+  const live = async () => assert.equal((await api("health")).smoothness.latest.release, (await api("ships")).live.commit);
+  const status = async () => (await api("review")).weeks.flatMap(week => week.stuck).find(row => row.id === failed.tickets[0].id).why;
+  assert.doesNotMatch(await status(), /then fixed/);
+  await live();
+  await until("repair", async () => (await api("ships")).incidents.find(row => row.since === failed.at)?.repair);
+  await live();
+  assert.match(await status(), /then fixed/);
+});
+
+test("invalid history queries and missing helper links stay inside the sample API", async () => {
+  const data = createSampleData();
+  const request = sampleFetch(() => data, undefined, undefined, "https://sample.invalid");
+  for (const path of ["heartbeat?before=bad&days=7", "heartbeat?before=1&days=Infinity", "people/S59/subagents/%ZZ"]) {
+    assert.equal((await request("/api/company/" + path)).status, 404);
+  }
+});
+
+test("a ticket keeps the route, kind and priority selected on the form", async () => {
+  const { api } = workspace();
+  const picks = { owner: "S62", project: "kaushos", kind: "fix" };
+  const route = await api("work/route?" + new URLSearchParams(picks));
+  const { id } = await api("work", { ...picks, ask: "Check the map", next: true });
+  const ticket = await api("work/" + id);
+  assert.deepEqual([ticket.area, ticket.owner.id, ticket.kind, ticket.priority], [route.area, route.owner.id, "fix", "next"]);
+  assert.equal(ticket.state, "next");
+  await api("work", { ask: "Read the report", next: true });
+  assert.equal((await api("work/" + id)).state, "queued");
 });

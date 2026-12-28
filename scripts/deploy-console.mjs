@@ -25,8 +25,10 @@ export function stageConsole(project) {
     fs.mkdirSync(dirname(target), { recursive: true });
     fs.copyFileSync(source, target);
     if (!/\.(?:html|txt|js|css)$/.test(file)) return;
-    for (const [name] of fs.readFileSync(target, "utf8").matchAll(/\b(?:chunks|media)\/[\w.~-]+\.\w+/g)) {
-      const path = "_next/static/" + name;
+    for (const [name] of fs.readFileSync(target, "utf8").matchAll(/\b(?:chunks|media)\/(?:[\w.%~[\]()-]+\/)*[\w.%~[\]()-]+\.\w+/g)) {
+      const parts = name.split("/").map(decodeURIComponent);
+      if (parts.some(part => part === ".." || /[\\/:\0]/.test(part))) throw new Error("Invalid asset: " + name);
+      const path = "_next/static/" + parts.join("/");
       if (found.has(path)) continue;
       found.add(path);
       copy(path);

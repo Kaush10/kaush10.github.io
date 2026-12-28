@@ -11,8 +11,8 @@
 // SeoulWalk's take, for scripts/render-seoulwalk.mjs to put in its article.
 // Needs ffmpeg, and Chrome or CHROME_PATH.
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync } from "node:fs";
+import { withRenderFolder } from "./render-folder.mjs";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchChrome } from "./launch-chrome.mjs";
@@ -302,10 +302,7 @@ async function shoot(browser, origin, file, { url, ready, rooms = [], after, sec
   return { file, seconds };
 }
 
-const reels = mkdtempSync(join(tmpdir(), "stages-"));
-const server = await serve(join(root, "public"));
-const browser = await launchChrome();
-try {
+async function record(browser, server, reels) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   for (const slug of Object.keys(films).filter(wanted)) {
     const clips = await Promise.all(films[slug].map((scene, i) => shoot(browser, origin, join(reels, `${slug}-${i}.mkv`), scene, ...(phones[slug] ?? []))));
@@ -321,8 +318,15 @@ try {
     await Promise.all(Object.entries(takes[slug]).map(([screen, scene]) => shoot(browser, origin, join(screens, `${slug}-${screen}.mkv`), scene, TAKE, 1.5)));
   }
   if (!look) for (const [slug, [clips, way]] of Object.entries(cuts).filter(([slug]) => wanted(slug))) await cut(slug, clips, way);
-} finally {
-  await browser.close();
-  server.close();
-  rmSync(reels, { recursive: true, force: true, maxRetries: 10 });
 }
+
+await withRenderFolder("stages-", async reels => {
+  const server = await serve(join(root, "public"));
+  let browser;
+  try {
+    browser = await launchChrome();
+    await record(browser, server, reels);
+  } finally {
+    await Promise.all([browser?.close(), server[Symbol.asyncDispose]()]);
+  }
+});

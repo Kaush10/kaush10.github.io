@@ -107,3 +107,42 @@ test("malformed paths, methods and MIME sniffing are restricted", async t => {
   assert.equal(head.headers.get("content-length"), "7");
   assert.equal(await head.text(), "");
 });
+
+test("media seeks support bounded, suffix, open and unsatisfiable byte ranges", async t => {
+  const { out, port } = await fixture(t);
+  fs.writeFileSync(join(out, "one two.MP4"), "0123456789");
+  const url = "http://127.0.0.1:" + port + "/one%20two.MP4?x";
+  for (const [range, content, body] of [["2-4", "2-4", "234"], ["-2", "8-9", "89"], ["7-", "7-9", "789"], ["8-20", "8-9", "89"], ["10-", "*", ""]]) {
+    const res = await fetch(url, { headers: { Range: "bytes=" + range } });
+    assert.equal(res.status, body ? 206 : 416);
+    assert.equal(res.headers.get("content-range"), "bytes " + content + "/10");
+    assert.equal(res.headers.get("accept-ranges"), "bytes");
+    assert.equal(res.headers.get("content-length"), String(body.length));
+    assert.equal(await res.text(), body);
+  }
+  t.mock.method(fs, "readFileSync", () => { throw Error("HEAD read the movie"); });
+  const head = await fetch(url, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get("content-type"), "video/mp4");
+  assert.equal(head.headers.get("content-length"), "10");
+  assert.equal(await head.text(), "");
+});
+
+test("the admin harness serves directory indexes and rejects bad requests without throwing", async () => {
+  const { serve, admin } = await import("./site-admin-harness.mjs");
+  const handle = serve({ context: () => ({ browser: () => null }), route: (_, fn) => fn });
+  const request = (path, method = "GET", headers = {}) => handle({
+    request: () => ({ url: () => admin + path, method: () => method, headers: () => headers }),
+    fulfill: response => response,
+  });
+  for (const [path, status] of [["/admin", 200], ["/%ZZ", 400], ["/..%2Fpackage.json", 403], ["/not-a-page", 404]]) {
+    const response = await request(path);
+    assert.equal(response.status, status, path);
+    if (status === 200 || status === 404) assert.equal(response.headers["content-type"], "text/html");
+  }
+  const part = await request("/admin/", "GET", { range: "bytes=0-1" });
+  assert.equal(part.status, 206);
+  assert.equal(part.body.length, 2);
+  assert.equal((await request("/admin/", "HEAD")).body.length, 0);
+  assert.equal((await request("/admin/", "POST")).status, 405);
+});

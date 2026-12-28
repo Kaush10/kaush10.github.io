@@ -12,8 +12,8 @@ export function servePictures() {
   redirect(Element, "innerHTML", html => html.replace(/\/api\/shots\?f=([\w-]+)\.png/g, (_, key) => preview(key)));
   redirect(HTMLIFrameElement, "src", src => src.replace(/^\/api\/system\/threads\/[\w-]+\/html\/([\w-]+)/, (_, id) => recorded(`artifacts/${id}.html`)));
   // Scrolling over an inline page never reaches the chat, which would then pull the reader back to the newest step.
-  addEventListener("message", ({ data, source }) => {
-    if (data?.method !== "demo/scroll") return;
-    [...document.querySelectorAll("iframe")].find(frame => frame.contentWindow === source)?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+  addEventListener("message", ({ data, source, origin }) => {
+    if (origin !== "null" || data?.jsonrpc !== "2.0" || data.method !== "demo/scroll") return;
+    [...document.querySelectorAll("iframe.k-html-artifact-frame[sandbox]")].find(frame => frame.contentWindow === source)?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
   });
 }

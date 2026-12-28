@@ -115,6 +115,8 @@ function profile(data, person) {
     building: tickets.find(t => t.stage === "working"), cost: { codexUsd: claude ? 0 : usd, claudeUsd: claude ? usd : 0 } };
 }
 
+const areas = new Map([["jane", "Jane"], ["kaushos", "App"], ["zzz-automation", "Games"], ["pc-upkeep", "PC"], ["company", "Company"]]);
+
 function read(path, query, data) {
   if (path === peoplePath) return { people: data.people, unread: data.people.reduce((sum, p) => sum + p.unread, 0), pinned: data.people.filter(p => p.pinned).map(p => p.id) };
   const personPath = path.match(/^\/api\/company\/people\/(S\d+)(?:\/(.+))?$/);
@@ -123,7 +125,11 @@ function read(path, query, data) {
     const detail = chat(data, id, +query.get("limit") || undefined);
     if (!detail) return null;
     if (sub === "chat") return detail;
-    if (sub?.startsWith("subagents/")) return helperChat(data, id, decodeURIComponent(sub.slice(10)));
+    if (sub?.startsWith("subagents/")) {
+      let child;
+      try { child = decodeURIComponent(sub.slice(10)); } catch { return null; }
+      return helperChat(data, id, child);
+    }
     const p = detail.person;
     if (sub === "schedules") {
       const items = [{ id: "daily-" + id, title: p.project + " · daily " + p.role + " review", schedule: "Weekdays at 09:00", nextRun: data.start + 3600000, word: "On" }];
@@ -148,7 +154,7 @@ function read(path, query, data) {
   if (path === workPath) return summary(data);
   if (path === `${workPath}/route`) {
     const owner = data.people.find(person => person.id === query.get("owner")) || data.people[0];
-    return { owner, ownerWhy: "available in this workspace", area: "App", kind: query.get("kind") || "feature", model: owner.brain.model, effort: "high" };
+    return { owner, ownerWhy: "available in this workspace", area: areas.get(query.get("project")) ?? owner.project, kind: query.get("kind") || "feature", model: owner.brain.model, effort: "high" };
   }
   if (path === `${workPath}/intake`) return { filers: data.people.map(person => {
     const entries = data.tickets.filter(t => t.owner === person).map(t => ({ id: t.id, title: t.title, reason: t.ask, href: workHref(t) }));
@@ -176,7 +182,12 @@ function read(path, query, data) {
   }
   if (path === `${prefix}/ships`) return releaseBoard(data);
   if (path === `${prefix}/scheduler`) return scheduler(data);
-  if (path === `${prefix}/heartbeat`) return query.has("before") ? heartbeat(data, { to: +query.get("before"), hours: 24 * query.get("days") }) : heartbeat(data);
+  if (path === `${prefix}/heartbeat`) {
+    if (!query.has("before")) return heartbeat(data);
+    const to = Number(query.get("before")), days = Number(query.get("days"));
+    if (!Number.isSafeInteger(to) || to <= 0 || !Number.isInteger(days) || days < 1 || days > 7) return null;
+    return heartbeat(data, { to, hours: 24 * days });
+  }
   if (path === `${prefix}/speed`) return speed(data);
   if (path === `${prefix}/events`) return events(data);
   if (path === `${prefix}/recovery-health`) return { checkedAt: data.now,
@@ -252,6 +263,14 @@ function read(path, query, data) {
   return null;
 }
 
+function markNext(data, ticket) {
+  for (const other of data.tickets) {
+    if (other.state === "next") other.state = "queued";
+    delete other.priority;
+  }
+  ticket.state = ticket.priority = "next";
+}
+
 function runAction(path, body, data, respond) {
   const personRead = path.match(/^\/api\/company\/people\/(S\d+)\/read$/);
   if (personRead) {
@@ -279,8 +298,17 @@ function runAction(path, body, data, respond) {
   }
   const ask = path.match(/^\/api\/inbox\/([^/]+)\/act$/);
   if (ask) {
-    if (body.action !== "reply") return json({ ok: true, outcome: body.action === "reopen" ? "open" : "aside" });
-    const item = [...data.asks.values()].flat().find(row => row.id === ask[1]), picked = item?.blocked.options?.[body.choice];
+    const item = [...data.asks.values()].flat().find(row => row.id === ask[1]);
+    if (body.action === "set-aside" || body.action === "reopen") {
+      if (!item || item.closed) return json({ outcome: "gone" });
+      const { person } = item;
+      const aside = body.action === "set-aside";
+      person.need.state = aside ? "set-aside" : "active";
+      touch(data, peoplePath, `${peoplePath}/${person.id}/chat`, "/api/inbox", "/api/company/scheduler", "/api/company/picture");
+      return json(aside ? { ok: true, outcome: "aside", undo: { id: item.id } } : { ok: true, outcome: "open" });
+    }
+    if (body.action !== "reply") return unavailable();
+    const picked = item?.blocked.options?.[body.choice];
     const text = body.text || picked?.label || { approve: "Approve", decline: "Not now" }[body.act] || "";
     return settleAsk(data, ask[1], { act: body.act, text }) ? json({ ok: true }) : json({ error: "That question is already settled." }, 409);
   }
@@ -329,8 +357,7 @@ function runAction(path, body, data, respond) {
       ticket.state = state;
       ticket.held = null;
       if (action === "next") {
-        for (const t of data.tickets) delete t.priority;
-        ticket.priority = "next";
+        markNext(data, ticket);
         data.tickets.splice(index, 1);
         data.tickets.unshift(ticket);
       }
@@ -344,7 +371,11 @@ function runAction(path, body, data, respond) {
   if (path === workPath && typeof body.ask === "string" && body.ask.trim()) {
     const title = (body.title || body.ask).trim().slice(0, 100);
     const owner = data.people.find(person => person.id === body.owner || person.id === body.ownerId) || data.people[0];
-    const t = makeTicket({ slug: "request-" + Date.now(), title, ask: body.ask, project: owner.project, owner, stage: body.planning ? "planning" : "line", at: data.now, level: body.level || "normal", userChanged: true });
+    const kind = body.kind || "feature";
+    const t = makeTicket({ slug: "request-" + crypto.randomUUID(), title, ask: body.ask, project: owner.project, owner,
+      area: areas.get(body.project) ?? owner.project, kind, cls: kind, stage: body.planning ? "planning" : "line",
+      at: data.now, level: body.level || "normal", userChanged: true });
+    if (body.next) markNext(data, t);
     data.tickets.unshift(t);
     touchTicket(data, t);
     return json({ ok: true, id: t.id, ticket: t });
@@ -355,15 +386,15 @@ function runAction(path, body, data, respond) {
     const at = new Date(data.now).toISOString();
     const id = body.eventId || crypto.randomUUID();
     const message = { id, from: "You", at, text: body.text.trim() };
+    const ticket = data.tickets.find(t => t.id + "-ticket" === body.conversation);
     const thread = data.conversations.find(item => item.id === body.conversation);
     if (thread) {
       thread.messages.push(message);
       thread.updatedAt = at;
     } else {
       const cc = data.people.filter(p => Array.isArray(body.cc) && body.cc.some(name => typeof name === "string" && [p.id, p.name, p.name.split(" ")[0]].some(value => value.toLowerCase() === name.toLowerCase())));
-      data.conversations.unshift({ id, letters: new Set(), owner: person.id, ownerName: person.name, cc, topic: message.text.split("\n")[0].slice(0, 80), at, updatedAt: at, messages: [message] });
+      data.conversations.unshift({ id: ticket ? body.conversation : id, letters: new Set(), owner: person.id, ownerName: person.name, cc, topic: message.text.split("\n")[0].slice(0, 80), at, updatedAt: at, messages: [message] });
     }
-    const ticket = data.tickets.find(t => t.id + "-ticket" === body.conversation);
     if (ticket) comment(data, ticket, you, message.text);
     touch(data, prefix + "/conversations", prefix + "/mail");
     return json({ ok: true, id });
@@ -380,6 +411,7 @@ function runAction(path, body, data, respond) {
     const person = data.people.find(p => p.threadId === stop[1]);
     if (!person) return missing();
     person.paused = true;
+    clearTimeout(data.replies.get(person.id)?.timer);
     data.replies.delete(person.id);
     finish(data, person);
     return json({ ok: true });
@@ -404,7 +436,7 @@ export function sampleFetch(getData, flush, respond, origin = window.location.or
     if (typeof options.body === "string") {
       try { body = JSON.parse(options.body) || {}; } catch { return unavailable(); }
     }
-    const action = new Headers(options.headers).get("X-KaushOS-Action");
+    const action = body.eventId ? JSON.stringify([url.pathname, body.eventId]) : new Headers(options.headers).get("X-KaushOS-Action");
     if (action && data.receipts.has(action)) return data.receipts.get(action).clone();
     const result = runAction(url.pathname, body, data, respond);
     flush();

@@ -61,16 +61,20 @@ export function respond(data, person, text, eventId, notify) {
     () => step(data, person, "check", check[0], ticket.title),
     () => finish(data, person, `I checked “${subject}” against **${ticket.title}**. ${check[1]}`),
   ];
-  data.replies.set(person.id, actions);
-  notify();
-  const next = () => {
-    if (data.replies.get(person.id) !== actions || person.paused) return;
-    actions.shift()();
-    notify();
-    if (actions.length) setTimeout(next, 1400);
-    else data.replies.delete(person.id);
+  clearTimeout(data.replies.get(person.id)?.timer);
+  const reply = {
+    schedule() {
+      reply.timer = setTimeout(() => {
+        actions.shift()();
+        if (actions.length) reply.schedule();
+        else data.replies.delete(person.id);
+        notify();
+      }, 1400);
+    },
   };
-  setTimeout(next, 1400);
+  data.replies.set(person.id, reply);
+  reply.schedule();
+  notify();
 }
 
 export const providerNames = { chatgpt: "ChatGPT", claude: "Claude" };
@@ -161,7 +165,7 @@ export function heartbeat(data, { to = data.now, hours = 3 } = {}) {
 
 export function scheduler(data) {
   const { now, crew, tickets, people } = data, active = people.filter(p => p.working);
-  const asks = [...data.asks.values()].flat().filter(ask => !ask.closed);
+  const asks = [...data.asks.values()].flat().filter(ask => !ask.closed && ask.person.need.state === "active");
   const week = provider => sum(data.runs.filter(run => run.start > now - 7 * day).map(run => sum(run[provider])));
   return {
     at: now, crew,
