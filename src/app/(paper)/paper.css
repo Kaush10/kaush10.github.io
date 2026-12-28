@@ -316,8 +316,6 @@ body {
     overscroll-behavior: none;
   }
   .paper-page:has(> .projects) {
-    --room: #4a4a45;
-    --room-now: #141413;
     --margin: clamp(16px, 2.85vw, 48px);
     --gutter: clamp(20px, 2.6vw, 44px);
     --rail: 44vw;
@@ -334,6 +332,8 @@ body {
   }
   /* The way home stays over the rail, and the rooms over the picture. Between them it is the page's to point at. */
   .paper-page:has(> .projects) > .paper-nav {
+    --room: #4a4a45;
+    --room-now: #141413;
     position: absolute;
     z-index: 3;
     inset: 0 0 auto;
@@ -344,7 +344,7 @@ body {
   /* The rooms are written straight onto the stage, in an ink that shows on what is up. */
   .paper-page:has(> .projects) > .paper-nav li > * { color: var(--room); }
   .paper-page:has(> .projects) > .paper-nav li > :is([aria-current], a:hover) { color: var(--room-now); }
-  .paper-page:has([data-active=true][data-stage-tone=dark]) {
+  .paper-page:has(> .projects) > .paper-nav[data-nav-tone=dark] {
     --room: rgb(244 243 239 / .74);
     --room-now: #f4f3ef;
   }
@@ -440,7 +440,7 @@ body {
      It isn't painted there, as ten stages of layers would cost the one that moves its frames. */
   .specimen-preview[data-up=false] { visibility: hidden; }
   .specimen-preview[data-up=false] > :first-child { clip-path: inset(0 0 100%); }
-  [data-active=true] ~ li .specimen-preview[data-up=false] > :first-child { clip-path: inset(100% 0 0); }
+  .specimen-preview[data-up=false][data-below=true] > :first-child { clip-path: inset(100% 0 0); }
 
   .specimen-caption { display: none; }
 
@@ -490,7 +490,7 @@ body {
 
     /* The ink turns as the picture passes under the rooms: at once from above, later from below. */
     .paper-page:has(> .projects) > .paper-nav li > * { transition: color .22s ease-out; }
-    .paper-page:has(> .projects > [data-down=true]) > .paper-nav li > * { transition-delay: .14s; }
+    .paper-page:has(> .projects) > .paper-nav[data-nav-down=true] li > * { transition-delay: .14s; }
   }
 }
 
@@ -621,6 +621,7 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
   height: 2px;
   background: var(--ink);
   transform-origin: left;
+  will-change: transform;
   z-index: 4;
 }
 .portrait, .portrait + figcaption { max-width: 360px; margin-inline: auto; }

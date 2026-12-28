@@ -777,6 +777,10 @@ html[data-entered] .frame-lamp {
   border-radius: 9999px;
   background: rgb(var(--light));
   animation: mote-drift 14s ease-in-out infinite alternate;
+  animation-play-state: paused;
+}
+.resume-drop.is-lit[data-visible] .resume-dust span {
+  animation-play-state: running;
 }
 @keyframes mote-drift {
   0% { transform: translate(0, 0); opacity: 0.15; }

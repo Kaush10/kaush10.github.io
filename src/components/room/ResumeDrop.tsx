@@ -79,18 +79,34 @@ export function ResumeDrop({ href }: { href: string }) {
     let disposed = false;
     let elapsed = -LIGHT_LEAD;
     let lastNow = 0;
+    let lastFilter = "";
+
+    let modulePromise: Promise<typeof import("@/components/room/paper-fall")> | null = null;
+    const warmModule = () => (modulePromise ??= import("@/components/room/paper-fall"));
+
+    // Preload and parse the three.js module while idle so scrolling to the archive never stalls on script evaluation.
+    const hasIdle = typeof window.requestIdleCallback === "function";
+    const idleWarm = hasIdle
+      ? window.requestIdleCallback(() => { if (!disposed) void warmModule().catch(() => {}); }, { timeout: 350 })
+      : window.setTimeout(() => { if (!disposed) void warmModule().catch(() => {}); }, 250);
 
     let pending: Promise<PaperScene | null> | null = null;
     const load = () => {
       if (pending) return pending;
-      pending = import("@/components/room/paper-fall")
-        .then((m) => {
+      pending = warmModule()
+        .then(async (m) => {
           if (disposed) return null;
-          scene = m.createPaperScene(canvas);
+          const created = m.createPaperScene(canvas);
           start = m.START;
           duration = m.DURATION;
           touchdown = m.FALL;
-          setPool(widen(inStage(scene.pool(), canvas)));
+          setPool(widen(inStage(created.pool(), canvas)));
+          await created.compile();
+          if (disposed) {
+            created.dispose();
+            return null;
+          }
+          scene = created;
           scene.render(start);
           return scene;
         })
@@ -108,10 +124,14 @@ export function ResumeDrop({ href }: { href: string }) {
       lastNow = now;
       const t = start + Math.max(0, elapsed);
       const pose = scene.render(Math.min(t, duration));
-      canvas.style.filter =
+      const nextFilter =
         pose.blur > 0.01
           ? `blur(${(pose.blur * BLUR_MAX).toFixed(2)}px)`
           : "";
+      if (nextFilter !== lastFilter) {
+        lastFilter = nextFilter;
+        canvas.style.filter = nextFilter;
+      }
       if (!didLand && t >= touchdown - UNLOCK_BEFORE) {
         didLand = true;
         setLanded(true);
@@ -186,7 +206,10 @@ export function ResumeDrop({ href }: { href: string }) {
       },
     );
     const inView = new IntersectionObserver(
-      ([e]) => e.intersectionRatio > 0.85 && play(),
+      ([e]) => {
+        stage.toggleAttribute("data-visible", e.isIntersecting);
+        if (e.intersectionRatio > 0.85) void play();
+      },
       {
         threshold: [0, 0.5, 0.85, 1],
       },
@@ -212,6 +235,8 @@ export function ResumeDrop({ href }: { href: string }) {
     return () => {
       disposed = true;
       playing = false;
+      if (hasIdle) window.cancelIdleCallback(idleWarm as number);
+      else window.clearTimeout(idleWarm);
       cancelAnimationFrame(raf);
       raf = 0;
       document.removeEventListener("visibilitychange", onVisibilityChange);

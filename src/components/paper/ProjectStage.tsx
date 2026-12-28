@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { preload } from "react-dom";
 import { Film } from "./LiveStages";
 import places from "./stages.json";
@@ -49,7 +49,7 @@ function lay({ width, ratio, radius, perspective, x, y, turn }: Screen): CSSProp
 }
 
 /** `first` is the one that shows on arrival. The rest load right behind it, whether or not they are on screen. */
-export function ProjectStage({ slug, title, active, first, sizes }: { slug: string; title: string; active: boolean; first?: boolean; sizes: string }) {
+export const ProjectStage = memo(function ProjectStage({ slug, title, active, first, sizes }: { slug: string; title: string; active: boolean; first?: boolean; sizes: string }) {
   const device = devices[slug];
   const load = { loading: "eager", decoding: "async", fetchPriority: first ? "high" : "low", unoptimized: true } as const;
   const secondary = { loading: "eager", decoding: "async", fetchPriority: "low", unoptimized: true } as const;
@@ -107,4 +107,4 @@ export function ProjectStage({ slug, title, active, first, sizes }: { slug: stri
       )}
     </span>
   );
-}
+});

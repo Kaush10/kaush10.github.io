@@ -71,6 +71,26 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   const total = entries.filter(({ category }) => fits(category, filter)).length;
   const playing = pointed ?? focused;
   const shown = pile.up.at(-1);
+  const activeIndex = shown ? entries.findIndex(({ slug }) => slug === shown) : -1;
+  const activeTone = activeIndex >= 0 ? entries[activeIndex].stageTone : undefined;
+
+  // Scope stage-tone and direction attributes directly to `.paper-nav` instead of `:has()` on `.paper-page`.
+  useLayoutEffect(() => {
+    const nav = list.current?.closest(".paper-page")?.querySelector<HTMLElement>(":scope > .paper-nav");
+    if (!nav) return;
+    if (activeTone) nav.dataset.navTone = activeTone;
+    else delete nav.dataset.navTone;
+    nav.dataset.navDown = String(pile.down);
+  }, [activeTone, pile.down]);
+
+  useEffect(() => {
+    const nav = list.current?.closest(".paper-page")?.querySelector<HTMLElement>(":scope > .paper-nav");
+    return () => {
+      if (!nav) return;
+      delete nav.dataset.navTone;
+      delete nav.dataset.navDown;
+    };
+  }, []);
   // The Console can take away the last project of a category, or the one on the stage.
   if (filter !== "All" && !total) {
     setFilter("All");
@@ -211,7 +231,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
               <span className="specimen-meta">{category} / {year}</span>
               <span className="sr-only">{summary}</span>
             </a>
-            <a href={`/work/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} style={{ zIndex: pile.height[slug] }}>
+            <a href={`/work/${slug}/`} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} data-below={activeIndex >= 0 && index > activeIndex} style={{ zIndex: pile.height[slug] }}>
               {draft ? <DraftCover /> : (
                 <ProjectStage slug={slug} title={title} active={playing === slug} first={index === 0}
                   sizes="(min-width: 900px) and (hover: hover) 56vw, (min-width: 700px) 47vw, 93vw" />
