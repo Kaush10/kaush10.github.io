@@ -28,9 +28,6 @@ const MARKS: Record<string, number> = {
   vinskal: 22, "ridu-station": 28, "rr-custom-homes": 11, "thock-co": 26, cyberworlds: 28, "nightline-90": 25, "wirt-dash": 21, kslop: 17, fuhdev: 20,
 };
 
-/** What a stage has to say about its picture, as it is also seen away from the article. */
-const NOTES: Record<string, string> = { seoulwalk: "Redesign, drawn after the study" };
-
 const share = (value: number) => `${(100 * value).toFixed(3)}cqw`;
 
 /** Browsers draw a round-cornered film in space at the size it is laid out, then stretch it over a sharp display's pixels. So it is laid out this much larger, and shrunk on its way. */
@@ -108,7 +105,6 @@ export function ProjectStage({ slug, title, active, first, sizes }: { slug: stri
       ) : (
         <span aria-hidden className="stage-mark">{title}</span>
       )}
-      {NOTES[slug] && <span aria-hidden className="stage-label">{NOTES[slug]}</span>}
     </span>
   );
 }

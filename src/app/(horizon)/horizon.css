@@ -398,11 +398,6 @@ body:has(.acts) {
   font: 650 6.6cqw/0.8 var(--font-geist-sans), sans-serif;
   letter-spacing: -0.055em;
 }
-.preview-link .stage-label {
-  right: 6cqw;
-  bottom: 6cqw;
-  font-size: max(12px, 3.1cqw);
-}
 /* No links lie over a card, so a game keeps its sky. */
 .preview-link .stage-scene::after {
   background: url("/stages/light/night.webp") bottom / 100% 34% no-repeat;

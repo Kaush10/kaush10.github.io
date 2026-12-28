@@ -157,6 +157,7 @@ and `"field-notes": fieldNotes,` in `projects` at the intended display position.
 - Import full-screen WebPs at twice display width. A `PublishedProject` requires
   `hero` with `image` and `alt`. Each item in `frames` also needs `heading`, `paragraphs`
   and `caption`. Both screen types allow `video`. Omit `demo` for a standard gallery.
+- Pictures with a caption and no prose go in `plates` in `index.ts`. They follow the closing, films first, and the Site Console doesn't edit them.
 - Write it the way Kaush would tell a friend, in 180 to 320 words. The first paragraph says what the
   project is and why it exists. The rest each take one thing Kaush designed or built and say why it mattered.
   Don't narrate what a screenshot shows or explain that its data is made up. Captions fit one line on a phone.
@@ -278,6 +279,17 @@ Compare the home strip, square card and live stage with the article at desktop a
 Open a PR against `main` with the scoped sources, generated files, measured contrast,
 timing and before/after views. Exclude `.verify-shots/` and `out/`. After an authorized merge,
 `.github/workflows/deploy.yml` publishes the export to GitHub Pages. Check all three live routes.
+
+### SeoulWalk
+
+Its screens and its film are drawn from `scripts/seoulwalk/`. `film.mjs` there holds the one take, its captions and the parts the stage shows.
+
+```sh
+node scripts/render-seoulwalk.mjs
+node scripts/shoot-stages.mjs seoulwalk
+node scripts/render-seoulwalk.mjs --film
+node scripts/render-stages.mjs seoulwalk
+```
 
 ## Next script changes
 

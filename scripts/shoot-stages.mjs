@@ -7,14 +7,16 @@
 // and only from Today, Agents and Codex. Wirt Dash is cut from its preview, closer in
 // and under the HUD. `--look` saves the first frame of each scene
 // to .verify-shots/ and films nothing. VINSKAL_DEMO_URL films another build of that demo.
-// What Vinskal's laptops show goes to .verify-shots/takes/, for scripts/render-stages.mjs to put on them.
+// What Vinskal's laptops show goes to .verify-shots/takes/, for scripts/render-stages.mjs to put on them. So does
+// SeoulWalk's take, for scripts/render-seoulwalk.mjs to put in its article.
 // Needs ffmpeg, and Chrome or CHROME_PATH.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { launchChrome } from "./launch-chrome.mjs";
+import { film as walkthrough, glimpse } from "./seoulwalk/film.mjs";
 import { serve } from "./serve-export.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -66,13 +68,7 @@ const films = {
     { url: thock, ready: "see the boards", seconds: 3.4, scroll: [0, 760] },
     { url: `${thock}/builds/bauer-lite`, ready: "sound test", seconds: 3, scroll: [0, 420] },
   ],
-  // Let go of the statue and pick it up again, hear what a Haetae is, then say where home is before Naver opens.
-  seoulwalk: [
-    { url: `${seoulwalk}#walk`, ready: "Following you", seconds: 4.2, cues: [[1.1, "click", ".chip button"], [2.5, "click", "button.pin"]] },
-    { url: `${seoulwalk}#ask`, ready: "Fix the words", seconds: 4, cues: [[-0.5, "click", ".pause"], [-0.2, "click", ".pause"]] },
-    { url: `${seoulwalk}#home`, ready: "Naver Map will search for", seconds: 4.6,
-      cues: [[-1, "click", ".english button"], [0.7, "type", "A guesthouse near Bukchon Hanok Village"], [2.3, "press", "Enter"]] },
-  ],
+  seoulwalk: [{ url: `${seoulwalk}#plan`, ready: "Check this route", ...walkthrough }],
   kslop: [
     { url: `${kslop}/`, ready: "Drive I-90 into Chicago", seconds: 4, cues: [[0, "press", "ArrowRight"], [1.4, "press", "ArrowRight"]] },
     { url: `${kslop}/games/nightline-90/`, ready: "Last played", seconds: 3.2, scroll: [0, 520] },
@@ -112,6 +108,8 @@ async function hold(page, ready, what) {
 const hands = {
   click: (page, selector) => page.click(selector),
   press: (page, key) => page.keyboard.press(key),
+  /** SeoulWalk's next screen, when time has gone by in between. */
+  play: (page, screen) => page.evaluate((screen) => window.play(screen), screen),
   /** Corp's own router, for a room that takes more than one click. */
   go: (page, path) => page.evaluate((to) => window.companyDemoLocation.assign(`/apps/company/${to}`), path),
   show: async (page, selector) => {
@@ -310,7 +308,13 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   for (const slug of Object.keys(films).filter(wanted)) {
     const clips = await Promise.all(films[slug].map((scene, i) => shoot(browser, origin, join(reels, `${slug}-${i}.mkv`), scene, ...(phones[slug] ?? []))));
-    if (!look) await cut(slug, clips, phones[slug] ? WEB.replace("1200:750", "552:1200") : WEB);
+    if (look) continue;
+    if (slug === "seoulwalk") {
+      const [{ file }] = clips;
+      copyFileSync(file, join(screens, "seoulwalk.mkv"));
+      clips.splice(0, 1, ...glimpse.map(([from, seconds]) => ({ file, from, seconds })));
+    }
+    await cut(slug, clips, phones[slug] ? WEB.replace("1200:750", "552:1200") : WEB);
   }
   for (const slug of Object.keys(takes).filter(wanted)) {
     await Promise.all(Object.entries(takes[slug]).map(([screen, scene]) => shoot(browser, origin, join(screens, `${slug}-${screen}.mkv`), scene, TAKE, 1.5)));

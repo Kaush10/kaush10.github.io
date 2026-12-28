@@ -6,7 +6,7 @@ import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
 import { EASE, useViewportVideo } from "./motion";
 
-type Props = Pick<Project, "title" | "hero" | "frames" | "lead" | "closing" | "demo"> & { unwritten?: boolean; children?: ReactNode };
+type Props = Pick<Project, "title" | "hero" | "frames" | "plates" | "lead" | "closing" | "demo"> & { unwritten?: boolean; children?: ReactNode };
 
 /** Where a picture that has a `narrow` one shows it. */
 const NARROW = "(max-width: 699px)";
@@ -22,11 +22,13 @@ function inline(text: string) {
   });
 }
 
+const upright = ({ width, height }: ProductScreen["image"]) => (height > width ? "portrait" : "");
+
 function Clip({ video, image, alt }: ProductScreen) {
   const player = useRef<HTMLVideoElement>(null);
   useViewportVideo(player);
   return (
-    <video ref={player} className="block h-auto w-full" aria-label={alt}
+    <video ref={player} className={`block h-auto w-full ${upright(image)}`} aria-label={alt}
       src={video} poster={image.src} width={image.width} height={image.height}
       muted loop playsInline controls preload="none" />
   );
@@ -37,9 +39,9 @@ function panOffset(start: number, direction: number, visible: number, total: num
   return Math.max(0, Math.min(total - visible, start + direction * step));
 }
 
-export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwritten, children }: Props) {
+export function ProjectGallery({ title, hero, frames, plates = [], lead, closing, demo, unwritten, children }: Props) {
   const readingLine = useRef<HTMLDivElement>(null);
-  const screens = hero ? [{ ...hero, caption: title }, ...frames] : frames;
+  const screens = [...(hero ? [{ ...hero, caption: title }] : []), ...frames, ...plates];
   const leadFirst = demo || closing?.heading === "";
   const dialog = useRef<HTMLDialogElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -192,7 +194,7 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
         data-reveal
         aria-haspopup="dialog"
         aria-label={`Inspect ${title} screen ${position + 1}: ${alt}`}
-        className={`plate block w-full cursor-zoom-in overflow-hidden ${image.height > image.width ? "portrait" : "border border-ink/20"}`}
+        className={`plate block w-full cursor-zoom-in overflow-hidden ${upright(image) || "border border-ink/20"}`}
         onClick={(event) => {
           open(position, event.currentTarget);
         }}
@@ -212,6 +214,13 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
       </button>
     );
   }
+
+  const captioned = (screen: (typeof plates)[number]) => (
+    <figure key={screen.image.src}>
+      {plate(screen, screens.indexOf(screen))}
+      <figcaption>{screen.caption}</figcaption>
+    </figure>
+  );
 
   const pictures = (
     <>
@@ -253,6 +262,12 @@ export function ProjectGallery({ title, hero, frames, lead, closing, demo, unwri
           )}
         </section>
       ))}
+      {plates.length > 0 && (
+        <div className="more-plates">
+          {plates.filter(({ video }) => video).map(captioned)}
+          <div className="plate-row">{plates.filter(({ video }) => !video).map(captioned)}</div>
+        </div>
+      )}
     </>
   );
 
