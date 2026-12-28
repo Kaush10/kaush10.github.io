@@ -45,7 +45,7 @@ async function capture(page, screen) {
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const open = (page, view) => page.getByRole("navigation", { name: "Console" }).getByRole("link", { name: view }).click();
 async function gate(page) {
-  const link = page.getByRole("link", { name: "Sign in to Site Console", exact: true });
+  const link = page.getByRole("link", { name: "Site Console", exact: true });
   await link.waitFor();
   assert.equal(await link.getAttribute("href"), consoleUrl);
   assert.equal(await link.getAttribute("target"), "_blank");
