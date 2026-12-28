@@ -1,6 +1,6 @@
 "use client";
 
-import { useMotionValue, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { type PointerEvent, useLayoutEffect, useRef } from "react";
 import { ScrollRail } from "@/components/ScrollRail";
 
@@ -16,6 +16,8 @@ const STOPS = [
 const SLOP = 5;
 /** Taken hold of this near the pill, in px, the pill keeps its place under the finger. */
 const PILL_REACH = 22;
+/** The rail stays up this long after the page last moved. */
+const REST_MS = 800;
 
 /** Where `value` falls along `from`, carried over to the same place along `to`. Both rise. */
 function carry(value: number, from: readonly number[], to: readonly number[]) {
@@ -30,7 +32,8 @@ const PLACES = STOPS.map((_, i) => i / (STOPS.length - 1));
  * `/about/`'s rail: the horizon's, in the same margin. The parts of the page
  * are far from equal in length, so the pill's pace changes at each stop, and
  * it is always on a stop's tick when that part begins. The page scrolls
- * freely, so a drag leaves it wherever it is let go.
+ * freely, so a drag leaves it wherever it is let go. It shows only while the
+ * page is moving or the rail is in use (`.room-rail` in room.css).
  */
 export function RoomRail() {
   const reduceMotion = useReducedMotion() ?? false;
@@ -40,6 +43,14 @@ export function RoomRail() {
   const progress = useTransform(() => carry(scrollY.get(), starts.get(), PLACES));
   const grip = useRef<{ y: number; top: number; height: number; offset: number; dragging: boolean } | null>(null);
   const dragged = useRef(false);
+  const rail = useRef<HTMLElement>(null);
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useMotionValueEvent(scrollY, "change", () => {
+    rail.current?.toggleAttribute("data-scrolling", true);
+    clearTimeout(rest.current);
+    rest.current = setTimeout(() => rail.current?.toggleAttribute("data-scrolling", false), REST_MS);
+  });
 
   // Its clean-up has to come before the page is next measured, or on the way out it would look for parts that are gone.
   useLayoutEffect(() => {
@@ -86,7 +97,9 @@ export function RoomRail() {
 
   return (
     <ScrollRail
+      ref={rail}
       aria-label="Page"
+      showCue={false}
       stops={STOPS}
       progress={progress}
       reduceMotion={reduceMotion}

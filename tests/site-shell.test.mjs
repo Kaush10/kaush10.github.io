@@ -220,6 +220,53 @@ describe("/about/", { concurrency: 3 }, () => {
     await page.waitForTimeout(200);
     await near(.5);
   });
+
+  for (const options of [DESKTOP, PHONE]) test(`the bio's lamp waits for a scroll, and the rail shows only during one, at ${options.viewport.width}`, async t => {
+    const page = await open(t, "/about/", options);
+    const lit = () => page.locator("#about").evaluate(el => getComputedStyle(el.querySelector(".spot-halo")).opacity === "1");
+    const rail = opacity => page.waitForFunction(opacity => getComputedStyle(document.querySelector("[data-scroll-rail]")).opacity === opacity, opacity);
+    assert.equal(await page.locator(".scroll-cue").count(), 0);
+    await page.waitForTimeout(1200);
+    assert.equal(await lit(), false, "the lamp came on by itself");
+    await rail("0");
+
+    await page.evaluate(() => scrollTo({ top: document.querySelector("#about").offsetTop, behavior: "instant" }));
+    await rail("1");
+    await rail("0");
+    await page.waitForTimeout(1200);
+    assert.equal(await lit(), true, "the lamp never came on");
+    await page.keyboard.press("Tab");
+    await rail("1");
+  });
+
+  test("the bio is already lit on a deep link, under reduced motion and without scripts", async t => {
+    for (const [path, options] of [["/about/#about", {}], ["/about/#enterprise", {}], ["/about/", { reducedMotion: "reduce" }], ["/about/", { javaScriptEnabled: false }]]) {
+      const page = await browser.newPage({ ...DESKTOP, ...options });
+      t.after(() => page.close());
+      await page.goto(origin + path);
+      await page.waitForTimeout(1800);
+      const opacities = await page.locator(".spot-halo, .spot-beam, .spot-filament, .spot-text p").evaluateAll(els => els.map(el => getComputedStyle(el).opacity));
+      assert.ok(opacities.length > 3 && opacities.every(opacity => opacity === "1"), `${path} ${JSON.stringify(options)}: ${opacities}`);
+    }
+  });
+
+  for (const width of [390, 320]) test(`the timeline runs down the frame's left rail from the square over 02 at ${width}`, async t => {
+    const page = await open(t, "/about/", { ...PHONE, viewport: { width, height: 844 } });
+    const { rail, square, spine, centres, right } = await page.evaluate(() => {
+      const box = el => el.getBoundingClientRect();
+      const middle = el => box(el).left + box(el).width / 2;
+      return {
+        rail: middle(document.querySelector(".frame-rails > span")),
+        square: box(document.querySelector("#archive-page .frame-line")).top,
+        spine: box(document.querySelector("[data-track] > span")).top,
+        centres: [...document.querySelectorAll("[data-track] > span, [data-track] > li > span, .resume-lamp")].map(middle),
+        right: document.documentElement.scrollWidth,
+      };
+    });
+    assert.ok(centres.length > 3 && centres.every(x => Math.abs(x - rail) < .6), `the rail is at ${rail}, the timeline at ${centres}`);
+    assert.ok(Math.abs(spine - square) < 1, `the spine starts at ${spine}, the square is at ${square}`);
+    assert.equal(right, width);
+  });
 });
 
 // A phone sends a tap's click some time after the finger lifts, and calls a short drag a tap.

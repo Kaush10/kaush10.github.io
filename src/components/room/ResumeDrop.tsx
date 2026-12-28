@@ -247,7 +247,7 @@ export function ResumeDrop({ href }: { href: string }) {
             className="resume-spot pointer-events-none absolute hidden md:block"
             style={{ left: pool.x, top: pool.y, width: pool.w, height: pool.h }}
           />
-          {/* Phones: the lamp stays on the spine at the left, so no cone;
+          {/* Phones: the lamp stays on the frame's left rail, so no cone;
               a soft glow on the ground under the sheet shows the ground's
               angle. */}
           <div
@@ -294,11 +294,11 @@ export function ResumeDrop({ href }: { href: string }) {
         aria-hidden
         className="resume-canvas pointer-events-none absolute inset-x-0 z-10 top-[-22svh] h-[56svh] w-full min-h-[24rem] md:top-0 md:h-full"
       />
-      {/* The lamp: the end of the timeline's spine (at the left on phones,
+      {/* The lamp: the end of the timeline's spine (on the left rail on phones,
           the centre on desktop). */}
       <span
         aria-hidden
-        className="resume-lamp pointer-events-none absolute top-0 left-0 md:left-[var(--apex)]"
+        className="resume-lamp pointer-events-none absolute top-0 left-[var(--spine)] md:left-[var(--apex)]"
         style={{ ["--apex" as string]: pool ? `${apex}px` : "50%" }}
       >
         <span className="resume-filament" />

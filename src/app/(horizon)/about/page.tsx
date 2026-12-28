@@ -63,7 +63,7 @@ function RoomContent() {
           LAST UPDATED: <span className="whitespace-nowrap">SEPTEMBER 2026</span>{" // CHAMPAIGN, IL"}
         </p>
 
-        <div className="mt-6 space-y-5 md:mt-9 md:space-y-6 font-serif text-[clamp(1.26rem,2.16vw,1.575rem)] leading-[1.5] text-pretty text-white/75">
+        <div className="mt-6 space-y-5 md:mt-9 md:space-y-6 font-serif text-[clamp(1.26rem,2.16vw,1.575rem)] leading-[1.5] text-pretty text-white/90">
           <p>
             im a senior studying brain & cognitive science with cs & informatics
             at{" "}

@@ -141,12 +141,13 @@ const entries: Entry[] = [
   },
 ];
 
-// Mobile: everything hangs off a spine at the list's left edge.
+// Mobile: everything hangs off the frame's left rail, from the square above "02"
+// (`--spine` in room.css).
 // Desktop: the spine sits at 50% and entries take one half each.
 const sideClasses = {
   left: {
     item: "md:w-1/2 md:pl-0 md:pr-14 md:text-right",
-    node: "md:left-auto md:right-0 md:translate-x-1/2",
+    node: "md:left-auto md:-right-[5px]",
   },
   right: {
     item: "md:ml-[50%] md:w-1/2 md:pl-14",
@@ -192,7 +193,7 @@ function RoleBody({ role, side }: { role: Role; side: Side }) {
               aria-hidden
               className="relative h-px w-6 bg-linear-to-r from-faint to-muted"
             >
-              <span className="absolute top-1/2 right-0 size-1 translate-x-1/2 -translate-y-1/2 rounded-full bg-muted" />
+              <span className="absolute top-1/2 right-0 size-1 translate-x-1/2 -translate-y-1/2 bg-muted" />
             </span>
             <span className="sr-only">then</span>
           </>
