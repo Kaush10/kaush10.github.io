@@ -82,7 +82,8 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
   const [selection, setSelection] = useState<number | null>(null);
   const scene = selection ?? 0;
   const [tour, setTour] = useState(false);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState<boolean | null>(null);
+  const playbackButton = useRef<HTMLButtonElement>(null);
 
   function currentScene() {
     if (selection !== null) return selection;
@@ -114,16 +115,26 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
     const doc = frame.current?.contentDocument;
     if (!doc) return;
     loaded.current = { doc, startupPath: startupPath(doc) };
-    if (paused || (!tour && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
-      setPaused(true);
-      post({ type: "corp-playback", paused: true });
-    }
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pause = paused ?? (!tour && reduced);
+    setPaused(pause);
+    if (pause || reduced) post({ type: "corp-playback", paused: pause });
     show(currentScene(), tour);
   });
 
   useEffect(() => {
     const iframe = frame.current;
     if (!iframe) return;
+    let input: AbortController | undefined;
+    const stopTour = () => setTour(false);
+    function connect() {
+      input?.abort();
+      input = new AbortController();
+      const doc = iframe?.contentDocument;
+      doc?.addEventListener("pointerdown", stopTour, { signal: input.signal, capture: true });
+      doc?.addEventListener("keydown", stopTour, { signal: input.signal, capture: true });
+      onLoad();
+    }
     function sync(event: MessageEvent) {
       if (event.origin !== window.location.origin || !iframe?.contentWindow || event.source !== iframe.contentWindow) return;
       // A reload keeps the same window but replaces the document.
@@ -139,11 +150,14 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
     }
     // The static page's iframe can finish loading before hydration.
     const doc = iframe.contentDocument;
-    if (doc?.readyState === "complete" && doc.URL !== "about:blank") onLoad();
-    iframe.addEventListener("load", onLoad);
+    if (doc?.readyState === "complete" && doc.URL !== "about:blank") connect();
+    iframe.addEventListener("load", connect);
+    window.addEventListener("pagehide", stopTour);
     window.addEventListener("message", sync);
     return () => {
-      iframe.removeEventListener("load", onLoad);
+      input?.abort();
+      iframe.removeEventListener("load", connect);
+      window.removeEventListener("pagehide", stopTour);
       window.removeEventListener("message", sync);
     };
   }, []);
@@ -180,8 +194,12 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
           ))}
         </div>
         <button aria-pressed={scene === directory} onClick={() => show(directory)}>Agents</button>
-        {!tour && <button onClick={() => { if (paused) playback(false); show(currentScene(), true); }}>Play tour</button>}
-        <button onClick={() => playback(!paused)}>{paused ? "Play" : "Pause"}</button>
+        {!tour && <button onClick={() => {
+          playbackButton.current?.focus();
+          if (paused) playback(false);
+          show(currentScene(), true);
+        }}>Play tour</button>}
+        <button ref={playbackButton} onClick={() => playback(!paused)}>{paused ? "Play" : "Pause"}</button>
         <a href="/work/corp/#demo"><Arrow direction="left" /> Article</a>
       </div>
       <div className="corp-viewport">

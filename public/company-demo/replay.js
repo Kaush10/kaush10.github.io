@@ -12,7 +12,7 @@ const personOf = (data, id) => data.people.find(p => p.id === id);
 const free = (data, p) => !p.paused && !data.replies.has(p.id);
 const engaged = act => ["playing", "waiting"].includes(act.state);
 // Someone between two turns of the same ticket still holds a seat.
-const seated = data => data.people.filter(p => p.working || data.show.acts.some(act => act.p === p && act.state === "playing")).length;
+const seated = data => data.people.filter(p => p.working || (!p.paused && data.show.acts.some(act => act.p === p && act.state === "playing"))).length;
 // Nobody new starts in a seat that someone needs as soon as their helpers are done.
 const nearlyBack = data => data.show.acts.filter(act => act.on === "helpers" && [...data.helpers.values()].every(h => h.act !== act || h.script.steps.length - h.i < 4)).length;
 
@@ -219,9 +219,9 @@ function handOver(data, ticket, to) {
 }
 
 function spawn(data, act, id) {
-  const { p } = act, script = helpers[id], turn = openTurn(data, p);
+  const { p } = act, script = helpers[id];
   step(data, p, "agent", script.title, script.goal, { agent: { task: script.title, model: p.brain.model } });
-  const child = `${id}-${data.elapsed}`;
+  const turn = openTurn(data, p), child = `${id}-${data.elapsed}`;
   const row = { child, title: script.title, state: "working", provider: p.brain.instanceId, model: p.brain.model, start: iso(data.now), now: script.goal };
   turn.subagents.push(row);
   data.helpers.set(child, { row, p, act, script, i: 0, due: data.now + 5 * second, steps: [], turn });
@@ -350,13 +350,18 @@ function deliver(data) {
 // The session closes when everyone is done, and the next one starts with the same requests.
 function turnOver(data) {
   const { show } = data;
-  const busy = show.running || show.line.length || seated(data) || show.acts.some(act => act.state === "ready" ? act.ticket.stage === "line" : act.state !== "over");
+  const busy = show.running || show.line.length || seated(data) || show.acts.some(act =>
+    !act.p.paused && (act.state === "ready" ? act.ticket.stage === "line" : act.state !== "over"));
   if (busy) {
     show.idleSince = null;
     return;
   }
   show.idleSince ??= data.now;
   if (data.now - show.idleSince < intermission) return;
+  for (const { p, ticket } of show.acts) {
+    if (p.paused && ticket.stage === "working") move(data, ticket, "planning");
+  }
+  for (const p of data.people) p.paused = false;
   show.round++;
   show.idleSince = null;
   data.run.end = data.now;

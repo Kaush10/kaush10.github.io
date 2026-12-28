@@ -88,7 +88,7 @@ export function health(data) {
     { name: "Delivery", detail: "Sent a CC reply and reopened the thread.", ok: true },
     { name: "Search", detail: "Matched the latest handoff by subject.", ok: true },
   ] } } },
-    smoothness: { latest: { at, rows, release: data.releases[0].commit }, history, limitation: "Sample timings.",
+    smoothness: { latest: { at, rows, release: releaseBoard(data).live.commit }, history, limitation: "Sample timings.",
       baselines: Object.fromEntries(rows.map(r => [r.key, history[r.key][0]])) },
     hygiene: { at, nextAt: iso(data.now + 7 * day), targets: { diskBytes: 2e9, weeklyGrowthBytes: 6e7, duplicateHelpers: 0, strayProcesses: 0, idleCpuPercent: 5, idleRamBytes: 2e9 },
       disk: { bytes: 1.417e9, complete: true, excluded: "Build cache excluded." }, growth: { weeklyBytes: 3.87e7, since: iso(data.now - 7 * day), largest, largestFiles: largest },

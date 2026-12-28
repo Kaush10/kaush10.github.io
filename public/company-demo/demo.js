@@ -5,7 +5,7 @@ import { openProposal } from "./proposal.js";
 
 const demoPath = window.location.pathname;
 const demoQuery = new URLSearchParams(window.location.search);
-const preview = demoQuery.has("preview");
+const preview = window.parent !== window && demoQuery.get("preview") === "1";
 if (preview) document.documentElement.classList.add("preview");
 const origin = window.location.origin;
 const initial = "/apps/company/S59";
@@ -15,14 +15,65 @@ let eventTimer = 0;
 let noticeTimer;
 let app;
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
-let playing;
+let playing, clock;
+let active = true;
+let visible = false;
+function syncClock() {
+  const running = app && active && playing && visible && !document.hidden;
+  if (running) clock ??= setInterval(tick, 2000);
+  else {
+    clearInterval(clock);
+    clock = undefined;
+  }
+}
 function setPlaying(value) {
   playing = value;
+  syncClock();
   document.documentElement.classList.toggle("paused", !playing);
 }
 setPlaying(!motion.matches);
-let visible = false;
-new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(document.documentElement);
+new IntersectionObserver(([entry]) => {
+  visible = entry.isIntersecting;
+  syncClock();
+}).observe(document.documentElement);
+document.addEventListener("visibilitychange", syncClock);
+window.addEventListener("pagehide", () => {
+  active = false;
+  syncClock();
+  clearTimeout(noticeTimer);
+  document.querySelector(".demo-notice")?.remove();
+  clearTimeout(eventTimer);
+  eventTimer = 0;
+  for (const reply of data.replies.values()) clearTimeout(reply.timer);
+});
+window.addEventListener("pageshow", () => {
+  if (active) return;
+  active = true;
+  syncClock();
+  if (data.touched.size) flush();
+  for (const reply of data.replies.values()) reply.schedule();
+});
+
+// A paused panel entrance would leave the modal transparent and trap focus.
+document.addEventListener("focusin", event => {
+  if (playing) return;
+  const dialog = event.target.closest("dialog[open]");
+  for (const animation of dialog?.getAnimations() ?? []) {
+    if (animation.animationName === "k-panel-in") animation.finish();
+  }
+});
+// Handle Escape before the panel behind a modal consumes it.
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape" || event.isComposing) return;
+  const dialog = event.target.closest("dialog[open]");
+  if (!dialog) return;
+  event.stopPropagation();
+  if (dialog.matches(".ca-dialog")) {
+    event.preventDefault();
+    dialog.close();
+    dialog.querySelector("[data-close]").click();
+  }
+}, true);
 motion.addEventListener("change", () => { if (motion.matches) setPlaying(false); });
 const data = createSampleData();
 
@@ -32,7 +83,7 @@ function currentLocation() {
   if (!path) return new URL(initial, origin);
   try {
     const url = new URL(decodeURIComponent(path), origin);
-    if (url.origin === origin) return url;
+    if (url.origin === origin && url.protocol === window.location.protocol) return url;
   } catch { /* open the default view for an invalid bookmark */ }
   return new URL(initial, origin);
 }
@@ -72,11 +123,16 @@ function changeHistory(write, state, title, input) {
   const url = new URL(input, currentLocation());
   if (url.origin !== origin) return;
   const path = url.pathname + url.search + url.hash;
-  if (preview) window.parent.postMessage({ type: "corp-route", path: url.pathname }, origin);
-  return write(state, title, `${demoPath}${window.location.search}#${encodeURIComponent(path)}`);
+  write(state, title, `${demoPath}${window.location.search}#${encodeURIComponent(path)}`);
+  reportRoute();
 }
 
-history.pushState = (state, title, input) => changeHistory(preview ? replace : push, state, title, input);
+function reportRoute() {
+  if (preview) window.parent.postMessage({ type: "corp-route", path: currentLocation().pathname }, origin);
+}
+window.addEventListener("popstate", reportRoute);
+// Scene picks replace the current entry. Chat and viewer Back need genuine pushes.
+history.pushState = (state, title, input) => changeHistory(push, state, title, input);
 history.replaceState = (state, title, input) => changeHistory(replace, state, title, input);
 
 // Keep the real app's UI preferences, outbox and cached readings inside this visit.
@@ -99,7 +155,7 @@ Object.defineProperties(window, {
 
 // Each change notes which readings it touched. Rooms on screen fetch those again.
 function flush() {
-  if (eventTimer) return;
+  if (!active || eventTimer) return;
   eventTimer = setTimeout(() => {
     eventTimer = 0;
     const paths = [...data.touched];
@@ -109,7 +165,6 @@ function flush() {
 }
 
 function tick() {
-  if (!playing || !visible || document.hidden) return;
   updateSampleData(data, data.now + 2000);
   if (data.elapsed % 10 === 0) data.touched.add("/api/company/runs").add("/api/company/long-runs").add("/api/company/health");
   flush();
@@ -122,10 +177,17 @@ window.fetch = sampleFetch(() => data, flush, (person, text, eventId) => respond
 document.addEventListener("click", event => {
   const anchor = event.target instanceof Element ? event.target.closest("a[href], a[data-href]") : null;
   if (!anchor || event.defaultPrevented) return;
-  const href = anchor.getAttribute("data-href") || anchor.getAttribute("href");
+  const href = anchor.getAttribute("data-href") || anchor.getAttribute("href") || "";
   if (/^(blob:|data:)/.test(href) && anchor.hasAttribute("download")) return;
   if (href.startsWith("#")) return;
-  const url = new URL(href, currentLocation());
+  let url;
+  try {
+    url = new URL(href, currentLocation());
+  } catch {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
   if (url.origin === origin && app?.canOpen(url.pathname) && anchor.hasAttribute("data-link") && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !anchor.target) return;
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -136,23 +198,26 @@ document.addEventListener("click", event => {
 let selection;
 function applyPreview() {
   if (!app || !selection) return;
-  const target = selection.path ? new URL(selection.path, origin) : currentLocation();
-  if (target.pathname !== currentLocation().pathname) {
-    document.querySelector("dialog.ca-dialog[open] [data-close]")?.click();
-    openLocal(target, true);
-  }
-  if (selection.playing) setPlaying(true);
+  const path = selection;
   selection = null;
+  if (path !== currentLocation().pathname) {
+    document.querySelector("dialog.demo-proposal[open]")?.close();
+    document.querySelector("dialog.ca-dialog[open] [data-close]")?.click();
+    openLocal(path, true);
+  }
 }
 
 window.addEventListener("message", event => {
-  if (!preview || event.source !== window.parent || event.origin !== origin) return;
+  if (!active || !preview || event.source !== window.parent || event.origin !== origin) return;
   if (event.data?.type === "corp-playback") {
-    setPlaying(!event.data.paused);
+    if (typeof event.data.paused === "boolean") setPlaying(!event.data.paused);
     return;
   }
   if (event.data?.type !== "portfolio-preview" || typeof event.data.path !== "string") return;
-  selection = event.data;
+  const { path, playing } = event.data;
+  if (typeof playing !== "boolean" || !/^\/apps\/company\/(?:S59|now|work|releases|mail|picture|people)$/.test(path)) return;
+  if (playing) setPlaying(true);
+  selection = path;
   applyPreview();
 });
 
@@ -163,7 +228,7 @@ try {
     if (!preview) notice("That link leaves the sample workspace.");
   });
   applyPreview();
-  setInterval(tick, 2000);
+  syncClock();
 } catch (error) {
   console.error(error);
   root.textContent = "Corp couldn’t open. Reload this page to try again.";

@@ -17,6 +17,7 @@ const mount = new Function("exports", "require", "element", "window", "document"
 const origin = "https://portfolio.invalid";
 const route = name => ({ type: "corp-route", path: "/apps/company/" + name });
 const frameDocument = (name, loaded = false) => ({
+  addEventListener() {},
   readyState: loaded ? "complete" : "loading",
   location: { hash: "#" + encodeURIComponent(route(name).path) },
 });
@@ -34,6 +35,7 @@ function stage(search, { expanded = true, loaded = false } = {}) {
   };
   const window = {
     location: { origin, search },
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
     addEventListener: (type, fn) => { if (type === "message") listeners.add(fn); },
     removeEventListener: (type, fn) => listeners.delete(fn),
     setInterval(fn, ms) {
