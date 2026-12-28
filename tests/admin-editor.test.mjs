@@ -220,9 +220,11 @@ async function exported() {
 
 test("a snapshot of the live site reads back with nothing to restore, also from before snapshots had a version", async () => {
   const { backup, parse, content, locks } = await exported();
-  for (const change of [undefined, data => { delete data.version; }, data => { data.exportedAt = new Date(0).toISOString(); }]) {
-    assert.deepEqual(backup.compare(parse(change), { content, locks }), {
-      changes: [], same: { pages: Object.keys(locks.routes).length, articles: Object.keys(articles).length }, absent: 0,
+  for (const change of [undefined, data => { delete data.version; }, data => { data.exportedAt = new Date(0).toISOString(); },
+    // The repository's games name no cover or sound.
+    data => { for (const game of data.content.games) { delete game.coverUrl; delete game.audioSrc; } }]) {
+    assert.deepEqual(backup.compare(parse(change), { content, locks }, new Map()), {
+      changes: [], same: { pages: Object.keys(locks.routes).length, articles: Object.keys(articles).length, games: content.games.length, rack: true }, absent: 0,
     });
   }
 });
@@ -315,21 +317,88 @@ test("the comparison names each setting and field that differs, and writes only 
   const longer = { ...added, lead: "Newer lead", frames: added.frames.map((item, i) => i ? item : { ...item, paragraphs: [...item.paragraphs, "Only live"] }) };
   await api.send("/admin/articles/vinskal", longer, "PUT");
   await api.send("/admin/articles/kslop", { ...articles.kslop, title: "Live title" }, "PUT");
-  const { changes, same, absent } = backup.compare(wanted, await live());
+  const { changes, same, absent } = backup.compare(wanted, await live(), new Map());
   const total = Object.keys(articles).length;
-  assert.deepEqual(same, { pages: total + 1, articles: total - 2 });
+  assert.deepEqual(same, { pages: total + 1, articles: total - 2, games: wanted.games.length, rack: true });
   assert.equal(absent, 1);
   const [about, corp, vinskal, kslop] = ["about", "project:corp", "articles/vinskal", "articles/kslop"].map(id => changes.find(change => change.id === id));
   assert.equal(changes.length, 4);
-  assert.equal(about.verdict, "Public → Locked");
-  assert.deepEqual(about.settings, [{ label: "Lock", live: "Off", next: "On" }]);
-  assert.deepEqual(about.texts, [{ label: "Lock note", live: "", next: "Back soon" }]);
+  assert.equal(about.rows[0].verdict, "Public → Locked");
+  assert.deepEqual(about.rows[0].settings, [{ label: "Lock", live: "Off", next: "On" }]);
+  assert.deepEqual(about.rows[0].texts, [{ label: "Lock note", live: "", next: "Back soon" }]);
   assert.deepEqual(about.lock, { locked: true, note: "Back soon" });
-  assert.equal(corp.verdict, "Settings");
+  assert.equal(corp.rows[0].verdict, "Settings");
   assert.deepEqual(corp.lock, { showOnHome: false });
-  assert.deepEqual(vinskal.texts, [{ label: "Lead", live: "Newer lead", next: "Older lead" }, { label: "Section 1 paragraph 2", live: "Only live", next: "" }]);
-  assert.deepEqual(vinskal.copy, added);
-  assert.equal(kslop.verdict, "Reset to repository");
-  assert.equal(kslop.copy, null);
-  assert.deepEqual(kslop.texts, [{ label: "Headline", live: "Live title", next: articles.kslop.title }]);
+  assert.deepEqual(vinskal.rows[0].texts, [{ label: "Lead", live: "Newer lead", next: "Older lead" }, { label: "Section 1 paragraph 2", live: "Only live", next: "" }]);
+  assert.deepEqual(vinskal.data, added);
+  assert.equal(kslop.rows[0].verdict, "Reset to repository");
+  assert.equal(kslop.data, null);
+  assert.deepEqual(kslop.rows[0].texts, [{ label: "Headline", live: "Live title", next: articles.kslop.title }]);
+});
+
+test("the games compare field by field, with what is added, removed, featured and moved", async () => {
+  const { backup, content, locks, parse } = await exported();
+  const rows = change => {
+    const saved = parse(data => {
+      data.content.games = change(data.content.games).map((game, order) => ({ ...game, order }));
+    });
+    const { changes, same } = backup.compare(saved, { content, locks }, new Map());
+    assert.deepEqual(changes.map(({ id, section, data }) => ({ id, section, data })), [{ id: "games", section: "games", data: saved.games }]);
+    assert.deepEqual(changes[0].apply(content), { ...content, games: saved.games });
+    return { rows: changes[0].rows, same: same.games };
+  };
+  const [first, second, third, ...rest] = content.games;
+  const edit = (game, patch) => ({ ...game, ...patch });
+  const cover = "https://api.kaushrajesh.com/media/cover";
+
+  assert.deepEqual(rows(() => [edit(first, { featuredRank: 2, note: "Older note", coverUrl: cover }), edit(second, { featuredRank: 1 }), third, ...rest]), {
+    same: content.games.length - 2,
+    rows: [
+      { title: first.title, path: first.id, verdict: "3 fields", settings: [{ label: "Featured", live: "#1", next: "#2" }],
+        texts: [{ label: "Note", live: first.note, next: "Older note" }, { label: "Cover art", live: "", next: cover }] },
+      { title: second.title, path: second.id, verdict: "1 field", settings: [{ label: "Featured", live: "#2", next: "#1" }], texts: [] },
+    ],
+  });
+
+  const added = { ...rest[0], id: "added", title: "Added", mark: "ADD", featuredRank: 3, coverUrl: null, audioSrc: null };
+  const swapped = rows(() => [first, second, ...rest, added]);
+  // The rest keep their order, so nothing says that they moved.
+  assert.deepEqual(swapped.rows.map(({ title, verdict }) => [title, verdict]), [["Added", "Added"], [third.title, "Removed"]]);
+  assert.deepEqual(swapped.rows.map(({ settings }) => settings[0]), [{ label: "Featured", live: "", next: "#3" }, { label: "Featured", live: "#3", next: "" }]);
+  assert.deepEqual(swapped.rows[1].texts, [{ label: "Note", live: third.note, next: "" }]);
+  assert.equal(swapped.same, content.games.length - 1);
+
+  const unfeatured = rows(() => [first, second, edit(third, { featuredRank: null }), edit(rest[0], { featuredRank: 3 }), ...rest.slice(1)]);
+  assert.deepEqual(unfeatured.rows.map(({ settings }) => settings), [
+    [{ label: "Featured", live: "#3", next: "None" }], [{ label: "Featured", live: "None", next: "#3" }]]);
+
+  const names = games => games.map(({ title }) => title).join(" · ");
+  const moved = [second, first, third, ...rest];
+  assert.deepEqual(rows(() => moved), { same: content.games.length, rows: [
+    { title: "Order", verdict: "Reordered", settings: [], texts: [{ label: "First to last", live: names(content.games), next: names(moved) }] },
+  ] });
+  const inFront = { ...added, featuredRank: null };
+  assert.deepEqual(rows(() => [inFront, ...content.games]).rows.map(({ title }) => title), ["Added", "Order"]);
+});
+
+test("the rack compares by playlist and by order, and names the playlists it can", async () => {
+  const { api, backup, live, parse } = await exported();
+  await api.send("/admin/playlists", { pinned: ["a", "b"], hidden: ["c"], order: ["a", "b", "c"] }, "PUT");
+  const current = await live();
+  const names = new Map([["a", "Alpha"], ["b", "Beta"]]);
+  const changes = rack => backup.compare(parse(data => { data.content.rack = rack; }), current, names).changes;
+
+  // The World only asks whether a playlist is pinned, so the order of that list says nothing.
+  assert.deepEqual(changes({ pinned: ["b", "a"], hidden: ["c"], order: ["a", "b", "c"] }), []);
+  const rack = { pinned: ["c"], hidden: ["b"], order: ["b", "a", "c"] };
+  const [{ apply, ...change }, ...others] = changes(rack);
+  assert.deepEqual(others, []);
+  assert.deepEqual(apply(current.content), { ...current.content, playlistsConfig: rack });
+  assert.deepEqual(change, { id: "playlists", section: "rack", title: "CD Rack", data: rack, rows: [
+    { title: "Shelves", verdict: "3 playlists", texts: [], settings: [
+      { label: "Alpha", live: "Pinned", next: "Visible" }, { label: "Beta", live: "Pinned", next: "Hidden" }, { label: "c", live: "Hidden", next: "Pinned" }] },
+    { title: "Order", verdict: "Reordered", settings: [], texts: [{ label: "First to last", live: "Alpha · Beta · c", next: "Beta · Alpha · c" }] },
+  ] });
+  const [untouched] = changes({ pinned: ["a", "b"], hidden: ["c"], order: [] });
+  assert.deepEqual(untouched.rows.map(({ texts }) => texts[0].next), ["As Spotify lists them"]);
 });
