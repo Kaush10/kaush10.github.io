@@ -67,7 +67,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
                 aria-label={title}
                 // Focus can scroll a different card under a stationary pointer.
                 onPointerEnter={event => { if (!focused && event.pointerType === "mouse") setHovered(slug); }}
-                onPointerMove={event => { if (focused && hovered !== slug && event.pointerType === "mouse") setHovered(slug); }}
+                onPointerMove={event => { if (hovered !== slug && event.pointerType === "mouse") setHovered(slug); }}
                 onPointerLeave={() => setHovered(undefined)}
                 onFocus={event => {
                   if (!event.currentTarget.matches(":focus-visible")) return;

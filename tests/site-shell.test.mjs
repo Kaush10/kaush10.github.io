@@ -151,6 +151,56 @@ for (const options of [DESKTOP, PHONE, { ...PHONE, viewport: { width: 320, heigh
     }
   });
 
+test("the eclipse reaches the corners before the shader sleeps on an ultrawide screen", async t => {
+  const page = await open(t, "/", { viewport: { width: 1920, height: 700 } });
+  await page.keyboard.press("PageDown");
+  await pillAt(page, .5);
+  const colour = await pixels(page);
+  assert.ok(light(colour(5, 5)) < 100, `top corner still lit: ${colour(5, 5)}`);
+});
+
+test("a drag cancelled by the browser does not count as a flick", async t => {
+  const page = await open(t, "/", PHONE);
+  const top = await page.evaluate(() => {
+    for (const [type, clientY] of [["pointerdown", 480], ["pointermove", 460], ["pointercancel", 460]]) {
+      document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerType: "touch", clientY }));
+    }
+    return scrollY;
+  });
+  assert.equal(top, 0);
+});
+
+test("a keyboard seek takes over a touch drag without leaving the act between stops", async t => {
+  const page = await open(t, "/", PHONE);
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y ? [{ x: 190, y }] : [] });
+  await touch("touchStart", 480);
+  await touch("touchMove", 400);
+  await page.keyboard.press("End");
+  await touch("touchMove", 360);
+  await touch("touchEnd");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-act="3"]')).opacity === "1");
+});
+
+test("reenabling motion preserves a partial native scroll", async t => {
+  const page = await open(t, "/", { ...DESKTOP, reducedMotion: "reduce" });
+  await jump(page, 100);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(() => scrollY), 100);
+});
+
+test("abandoning a keyboard seek before its first frame releases the invisible link", async t => {
+  const page = await open(t, "/");
+  await page.evaluate(() => {
+    const link = document.querySelector('[data-act="2"] a');
+    link.focus();
+    link.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Home" }));
+  });
+  await pillAt(page, 0);
+  assert.ok(await page.evaluate(() => !document.activeElement.closest("[data-act]")));
+});
+
 test("turning on reduced motion in Act 2 releases the wheel and keeps Work in the corner", async t => {
   const page = await open(t, "/");
   await page.keyboard.press("PageDown");
@@ -292,6 +342,18 @@ describe("The heading over the previews", { concurrency: 3 }, () => {
     const { x, y, width, height } = await page.getByRole("button", { name: "Next preview" }).boundingBox();
     await page.mouse.click(x + width / 2, y + height / 2);
     assert.deepEqual(await page.evaluate(() => [scrollY, document.querySelector(".previews").scrollLeft]), [0, 0]);
+  });
+
+  test("moving within the same card after keyboard blur brings back its preview", async t => {
+    const page = await openActThree(t);
+    const card = page.locator(".preview-link").first();
+    await card.hover();
+    await page.locator(".preview-heading a").press("Tab");
+    assert.ok(await card.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("Shift+Tab");
+    const { x, y, width, height } = await card.boundingBox();
+    await page.mouse.move(x + width / 2 + 4, y + height / 2);
+    await card.locator('[data-active="true"]').waitFor({ timeout: 1200 });
   });
 
   test("a stationary pointer cannot take the preview from the keyboard as the row scrolls", async t => {
@@ -546,6 +608,31 @@ describe("/links/", () => {
 });
 
 describe("/about/", { concurrency: 3 }, () => {
+  test("releasing outside the rail before a drag leaves the pointer free", async t => {
+    const page = await open(t, "/about/");
+    const { x, y, width } = await page.locator(".room-rail").boundingBox();
+    await page.mouse.move(x + width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 30, y);
+    await page.mouse.up();
+    await page.mouse.move(x + width / 2, y + 80);
+    assert.equal(await page.locator("[data-scrubbing]").count(), 0);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+  });
+
+  test("session storage in an embedded page cannot overwrite the saved room theme", async t => {
+    const page = await open(t, "/about/");
+    await page.locator(".theme-lamp").click();
+    await page.evaluate(async () => {
+      const frame = document.body.appendChild(document.createElement("iframe"));
+      const changed = new Promise(resolve => window.addEventListener("storage", resolve, { once: true }));
+      frame.contentWindow.sessionStorage.setItem("theme", "dark");
+      await changed;
+      frame.remove();
+    });
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  });
+
   test("Tab reaches the résumé from the social links before the paper lands", async t => {
     const page = await open(t, "/about/", { viewport: { width: 320, height: 568 } });
     await page.getByRole("link", { name: "LinkedIn" }).focus();
@@ -605,13 +692,22 @@ describe("/about/", { concurrency: 3 }, () => {
     });
     assert.ok(from >= edge - 1 && to <= options.viewport.width, `the rail runs ${from} to ${to}, the frame ends at ${edge}`);
 
-    if (options.hasTouch) return;
     const { x, y, width, height } = await rail.boundingBox();
-    await page.mouse.move(x + width / 2, y);
-    await page.mouse.down();
-    for (let i = 1; i <= 10; i++) await page.mouse.move(x + width / 2, y + (height * i) / 20);
-    await near(.5);
-    await page.mouse.up();
+    if (options.hasTouch) {
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, top) => cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: top ? [{ x: x + width / 2, y: top }] : [],
+      });
+      await touch("touchStart", y);
+      for (let i = 1; i <= 10; i++) await touch("touchMove", y + (height * i) / 20);
+      await touch("touchEnd");
+    } else {
+      await page.mouse.move(x + width / 2, y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(x + width / 2, y + (height * i) / 20);
+      await near(.5);
+      await page.mouse.up();
+    }
     await page.waitForTimeout(200);
     await near(.5);
   });

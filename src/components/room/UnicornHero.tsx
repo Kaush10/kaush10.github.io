@@ -120,8 +120,6 @@ const GIVE_UP_MS = 10_000;
 
 type Load = "loading" | "ready" | "failed";
 
-const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-
 /**
  * Full-bleed Unicorn Studio scene. The scene tracks the pointer itself, so
  * anything layered on top should be pointer-events-none. The hero stays black
@@ -132,13 +130,17 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
 export function UnicornHero() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [load, setLoad] = useState<Load>("loading");
+  const [revision, setRevision] = useState(0);
+
+  // The fallback and the lamp stay up while a replacement scene loads.
+  useEffect(() => () => { delete document.documentElement.dataset.entered; }, []);
 
   useEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    let cancelled = false;
     let settled = false;
     let ready = false;
+    let frame = 0;
     let inView = true;
     let scene: Scene | undefined;
     const controller = new AbortController();
@@ -156,7 +158,6 @@ export function UnicornHero() {
     });
     visibility.observe(target);
     reduced.addEventListener("change", syncPaused, { signal: controller.signal });
-    document.addEventListener("visibilitychange", syncPaused, { signal: controller.signal });
 
     const destroyScene = () => {
       if (!scene) return;
@@ -171,11 +172,13 @@ export function UnicornHero() {
     const dpi = Math.min(window.devicePixelRatio || 1, 2);
 
     const root = document.documentElement;
+    let giveUp = 0;
     const settle = (state: Load) => {
-      if (cancelled || settled) return;
+      if (settled) return;
       settled = true;
       clearTimeout(giveUp);
       if (state === "failed") {
+        cancelAnimationFrame(frame);
         visibility.disconnect();
         controller.abort();
         destroyScene();
@@ -183,52 +186,63 @@ export function UnicornHero() {
       root.dataset.entered = "";
       setLoad(state);
     };
-    const giveUp = setTimeout(() => settle("failed"), GIVE_UP_MS);
+    const visibilityChanged = () => {
+      clearTimeout(giveUp);
+      if (!settled && !document.hidden) giveUp = window.setTimeout(() => settle("failed"), GIVE_UP_MS);
+      syncPaused();
+    };
+    document.addEventListener("visibilitychange", visibilityChanged, { signal: controller.signal });
+    visibilityChanged();
 
     Promise.all([loadSdk(), prepareScene(controller.signal)])
       .then(([sdk, filePath]) => {
-        if (cancelled || settled) return null;
+        if (settled) return null;
         return sdk.addScene({ element, filePath, scale: 1, dpi });
       })
-      .then(async (created) => {
+      .then((created) => {
         if (!created) return;
-        if (cancelled || settled) {
+        if (settled) {
           created.destroy();
           return;
         }
         scene = created;
+        // The SDK retains handles from the old context. Rebuild the scene on restore.
+        const canvas = element.querySelector("canvas");
+        canvas?.addEventListener("webglcontextlost", event => {
+          event.preventDefault();
+          cancelAnimationFrame(frame);
+          clearTimeout(giveUp);
+          settled = true;
+          destroyScene();
+          root.dataset.entered = "";
+          setLoad("failed");
+          canvas.addEventListener("webglcontextrestored", () => setRevision(n => n + 1),
+            { once: true, signal: controller.signal });
+        }, { signal: controller.signal });
         // Two frames: the scene has drawn a whole frame before anyone sees it.
-        await nextFrame();
-        if (cancelled || settled) {
-          destroyScene();
-          return;
-        }
-        await nextFrame();
-        if (cancelled || settled) {
-          destroyScene();
-          return;
-        }
-        ready = true;
-        settle("ready");
-        syncPaused();
+        frame = requestAnimationFrame(() => {
+          frame = requestAnimationFrame(() => {
+            ready = true;
+            settle("ready");
+            syncPaused();
+          });
+        });
       })
       .catch((error: unknown) => {
-        if (cancelled || settled) return;
+        if (settled) return;
         console.error(error);
         settle("failed");
       });
 
     return () => {
-      cancelled = true;
+      cancelAnimationFrame(frame);
       settled = true;
       clearTimeout(giveUp);
       visibility.disconnect();
       controller.abort();
       destroyScene();
-      delete root.dataset.entered;
-      setLoad("loading");
     };
-  }, []);
+  }, [revision]);
 
   return (
     <div aria-hidden className="absolute inset-0">

@@ -3,6 +3,13 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { useViewportVideo } from "./motion";
 
+function release(video: HTMLVideoElement) {
+  if (!video.hasAttribute("src")) return;
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+}
+
 /** Fills the frame around it. `focus` is where the subject sits, for a frame that crops the sides. */
 export function Film({ src, active, focus }: { src: string; active: boolean; focus?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -10,17 +17,16 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
 
   useEffect(() => {
     const video = ref.current!;
+    return () => release(video);
+  }, [src]);
+
+  useEffect(() => {
+    const video = ref.current!;
     if (!active) {
       if (!video.getAttribute("src")) return;
       // Hold the last frame while the cover fades out, then release the decoder.
-      const release = () => {
-        if (!video.getAttribute("src")) return;
-        video.pause();
-        video.removeAttribute("src");
-        video.load();
-      };
-      const onVisibility = () => { if (document.hidden) release(); };
-      const timer = window.setTimeout(release, 750);
+      const onVisibility = () => { if (document.hidden) release(video); };
+      const timer = window.setTimeout(() => release(video), 750);
       document.addEventListener("visibilitychange", onVisibility);
       return () => {
         clearTimeout(timer);
@@ -37,13 +43,12 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
         void video.play().catch(() => { /* The still stays visible if playback is blocked. */ });
       } else {
         video.pause();
-        if (!motion.matches && video.src) {
-          video.removeAttribute("src");
-          video.load();
-        }
+        if (!motion.matches) release(video);
       }
     }
+    let disposed = false;
     const observer = new IntersectionObserver(entries => {
+      if (disposed) return;
       visible = entries.at(-1)!.isIntersecting;
       sync();
     });
@@ -51,6 +56,7 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
     motion.addEventListener("change", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
+      disposed = true;
       observer.disconnect();
       motion.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
@@ -105,6 +111,15 @@ export function GameStage() {
   const [playing, setPlaying] = useState(false);
   const { toggle } = useViewportVideo(player);
 
+  useEffect(() => {
+    // The standalone game doesn't opt in to cross-document fades.
+    const skipGame = ({ activation, viewTransition }: PageSwapEvent) => {
+      if (activation?.entry.url === location.origin + "/wirt-dash/") viewTransition?.skipTransition();
+    };
+    window.addEventListener("pageswap", skipGame);
+    return () => window.removeEventListener("pageswap", skipGame);
+  }, []);
+
   return (
     <section id="demo" className="film-stage" aria-label="Wirt Dash preview">
       <div className="stage-bar">
@@ -121,6 +136,7 @@ export function GameStage() {
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
+        onError={() => setPlaying(false)}
       />
     </section>
   );

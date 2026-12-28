@@ -90,6 +90,15 @@ test("expanded chat honors reduced motion while still responding to a visitor", 
   assert.equal(await frame.evaluate(() => window.companyDemoLocation.now), pausedAt);
 });
 
+test("an explicit tour under reduced motion stays in sync across iframe reload", async t => {
+  const { frame, button } = await stage(t, { reducedMotion: "reduce" });
+  await button("Play tour").click();
+  await frame.locator("html:not(.paused)").waitFor({ state: "attached" });
+  await Promise.all([frame.waitForNavigation(), frame.evaluate(() => location.reload())]);
+  await frame.locator("html:not(.paused)").waitFor({ state: "attached" });
+  assert.ok(await button("Pause").isVisible());
+});
+
 test("phone chat stays at native scale and can switch back from the Now pager", async t => {
   const { frame, button } = await stage(t, { mobile: true });
   assert.ok(await frame.evaluate(() => innerWidth <= 390 && document.body.classList.contains("ph")));

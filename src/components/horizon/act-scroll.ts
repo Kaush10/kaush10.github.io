@@ -32,21 +32,28 @@ type Grip = { id: number; x: number; y: number; rail: Rail | null; state: "press
  */
 export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMotion: boolean, fromDark: boolean) {
   const progress = useMotionValue(fromDark ? 0.5 : 0);
-  const arrival = useRef(fromDark);
+  const firstVisit = useRef(true);
+  const leaving = useRef(false);
   const goTo = useRef<(act: Act) => void>(() => {});
   const goDark = useRef<() => void>(() => {});
 
   useEffect(() => {
+    // A motion preference change during departure must still close the eclipse.
+    if (leaving.current) {
+      progress.set(0.5);
+      return;
+    }
     const track = trackRef.current!;
     // Both are in the same viewport units, so a phone's toolbar can't change this.
     const actLength = () => (track.offsetHeight - (track.firstElementChild as HTMLElement).offsetHeight) / LAST_ACT;
     let length = actLength();
     /** The scroll as last put or heard of. */
     let known = window.scrollY;
-    const engine = new ActEngine(length, known);
+    let engine = new ActEngine(length, known);
     // Changing motion preferences rewires input without replaying the entrance.
-    let arriving = arrival.current && !reduceMotion;
-    arrival.current = false;
+    const initial = firstVisit.current;
+    firstVisit.current = false;
+    let arriving = initial && fromDark && !reduceMotion;
     if (arriving) engine.at = 1;
     const show = () => progress.set(engine.at / LAST_ACT);
     show();
@@ -82,6 +89,8 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       wake();
     };
     goTo.current = (act) => {
+      if (leaving.current) return;
+      interrupt();
       engine.goTo(act);
       place();
     };
@@ -91,11 +100,19 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     const viewport = window.visualViewport!;
     const zoomed = () => viewport.scale > 1.01;
     let grip: Grip | null = null;
+    // A seek replaces the engine's gesture. Ignore its remaining pointer events.
+    const interrupt = () => {
+      if (!grip) return;
+      grip.rail?.element.removeAttribute("data-scrubbing");
+      grip.state = "ignored";
+    };
     /** The last press was a drag. */
     let dragged = false;
     let quiet = 0;
+    let quietFrame = 0;
     const cancelQuiet = () => {
       clearTimeout(quiet);
+      cancelAnimationFrame(quietFrame);
       quiet = 0;
     };
     const rest = () => {
@@ -106,13 +123,10 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       place();
     };
     const awaitQuiet = () => {
-      clearTimeout(quiet);
+      cancelQuiet();
       // On a busy page the timer can beat scrolls that are already on their
       // way. They arrive before the next frame, and start the wait again.
-      const timer = window.setTimeout(() => requestAnimationFrame(() => {
-        if (quiet === timer) rest();
-      }), QUIET_MS);
-      quiet = timer;
+      quiet = window.setTimeout(() => { quietFrame = requestAnimationFrame(rest); }, QUIET_MS);
     };
 
     const controller = new AbortController();
@@ -189,7 +203,7 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       rail?.element.toggleAttribute("data-scrubbing", false);
       dragged = true;
       if (rail) engine.letGo();
-      else engine.release(e.timeStamp);
+      else engine.release(e.timeStamp, e.type === "pointercancel");
       place();
     };
     window.addEventListener("pointerup", lift, { signal });
@@ -209,28 +223,51 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       if (e.key === " " && (e.target as Element).closest("button")) return;
       e.preventDefault();
       if (e.repeat) return;
+      interrupt();
       engine.goBy(step);
+      // A seek can be reversed before the act ever became visible enough to blur.
+      const act = document.activeElement?.closest<HTMLElement>("[data-act]");
+      if (act && Number(act.dataset.act) !== engine.goal + 1 && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       place();
     }, { signal });
 
     // By then the router has put the scroll in its place.
-    if (arriving) setTimeout(() => { if (arriving && !signal.aborted) rest(); }, HOLD_DARK_MS);
+    if (arriving) quiet = window.setTimeout(rest, HOLD_DARK_MS);
     // Scrolled before any of this was listening.
-    else if (engine.at % 1 && (phone.matches || !reduceMotion)) awaitQuiet();
+    else if (initial && engine.at % 1 && (phone.matches || !reduceMotion)) awaitQuiet();
 
     // On the way out the picture goes dark and nothing else moves it. The scroll stays, for the way back.
     goDark.current = () => {
+      leaving.current = true;
+      interrupt();
       if (quiet) rest();
       controller.abort();
       engine.goTo(1);
       wake();
     };
-    return () => {
-      controller.abort();
+    const suspend = () => {
+      interrupt();
+      grip = null;
       cancelQuiet();
       cancelAnimationFrame(frame);
+      frame = 0;
     };
-  }, [progress, reduceMotion, trackRef]);
+    window.addEventListener("pagehide", suspend, { signal });
+    window.addEventListener("pageshow", event => {
+      if (!event.persisted) return;
+      arriving = false;
+      known = window.scrollY;
+      length = actLength();
+      engine = new ActEngine(length, known);
+      show();
+    }, { signal });
+    return () => {
+      controller.abort();
+      suspend();
+    };
+  }, [fromDark, progress, reduceMotion, trackRef]);
 
   return {
     progress,

@@ -201,12 +201,13 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
         data-start={edges.start}
         data-end={edges.end}
         data-down={pile.down}
-        onKeyDown={(event) => moveFocus(event, `${LISTED} .specimen-label`, "y")}
+        onKeyDown={(event) => moveFocus(event, `${LISTED}:not([inert]) .specimen-label`, "y")}
       >
         {entries.map(({ slug, title, category, year, summary, draft, stageTone }, index) => (
           <li
             key={slug}
             aria-hidden={!fits(category, listed)}
+            inert={!fits(category, filter)}
             data-category={category}
             data-active={shown === slug}
             data-stage-tone={stageTone}

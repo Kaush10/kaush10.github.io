@@ -242,7 +242,6 @@ const POOL_RADIUS = 1.25;
 
 export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -333,7 +332,7 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h, false);
+    renderer.setDrawingBufferSize(w, h, Math.min(window.devicePixelRatio || 1, 2));
     camera.aspect = w / h;
     // Keep the pool and the drop in frame on narrow screens: back the camera
     // off along its own line, which leaves the ground at the same height in the

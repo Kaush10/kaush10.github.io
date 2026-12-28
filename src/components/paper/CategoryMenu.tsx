@@ -38,8 +38,6 @@ export function CategoryMenu<T extends string>({ options, value, onPick }: {
   return (
     <div
       className="category"
-      // Focus stays inside while it is open. Once it leaves, by Tab or by a press anywhere else, the menu closes.
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       // Safari doesn't focus a button that is pressed, so the press would read as leaving.
       onMouseDown={(event) => event.preventDefault()}
     >
@@ -53,6 +51,7 @@ export function CategoryMenu<T extends string>({ options, value, onPick }: {
         onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
           event.currentTarget.removeAttribute("data-pressed");
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
           event.preventDefault();
           setOpen(true);
@@ -64,7 +63,8 @@ export function CategoryMenu<T extends string>({ options, value, onPick }: {
           <path d="m2 4.25 4 4 4-4" />
         </svg>
       </button>
-      <div ref={menu} id={id} role="menu" aria-label="Category" data-open={open} className="category-menu" onKeyDown={onKeyDown}>
+      <div ref={menu} id={id} role="menu" aria-label="Category" data-open={open} className="category-menu" onKeyDown={onKeyDown}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
         {options.map(({ value: option, count }) => (
           <button
             key={option}

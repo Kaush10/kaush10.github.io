@@ -13,17 +13,37 @@ export function appear() {
 
 /** Leaves by a veil in the next page's colour, for a page load that can't cross-fade. `paper` is for a page that leads to both. */
 export function leave(href: string, to?: "paper") {
+  if (document.querySelector(".leaving")) return;
   if (still()) return location.assign(href);
   const veil = document.body.appendChild(document.createElement("div"));
   veil.className = "leaving";
   if (to) veil.dataset.to = to;
   const fall = veil.animate({ opacity: [0, 1] }, { duration: 240, easing: "cubic-bezier(0.65, 0, 0.35, 1)", fill: "both" });
-  fall.onfinish = () => location.assign(href);
+  let recovery = 0;
+  const clear = () => {
+    clearTimeout(recovery);
+    window.removeEventListener("pagehide", hide);
+    window.removeEventListener("pageshow", lift);
+    veil.remove();
+  };
+  // A cancelled load or a 204 can leave this document in place.
+  fall.oncancel = clear;
+  fall.onfinish = () => {
+    recovery = window.setTimeout(clear, 4000);
+    location.assign(href);
+  };
+  function hide() {
+    clearTimeout(recovery);
+    fall.onfinish = null;
+  }
   // Back can bring this same page back, with the veil still down.
-  window.addEventListener("pageshow", function lift({ persisted }) {
+  function lift({ persisted }: PageTransitionEvent) {
     if (!persisted) return;
     window.removeEventListener("pageshow", lift);
-    fall.onfinish = () => veil.remove();
+    if (still()) return clear();
+    fall.onfinish = clear;
     fall.reverse();
-  });
+  }
+  window.addEventListener("pagehide", hide, { once: true });
+  window.addEventListener("pageshow", lift);
 }

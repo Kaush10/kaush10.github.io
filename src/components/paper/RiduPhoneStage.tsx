@@ -154,16 +154,30 @@ export function RiduPhoneStage() {
       }
     }
     button.focus({ preventScroll: true });
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") void exit();
+    };
+    document.addEventListener("keydown", escape);
     return () => {
+      document.removeEventListener("keydown", escape);
       for (const el of locked) el.removeAttribute("inert");
       button.focus({ preventScroll: true });
       window.scrollTo({ top, behavior: "instant" });
     };
   }, [expanded]);
 
+  async function exit() {
+    if (document.fullscreenElement === stage.current) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        setExpanded(document.fullscreenElement === stage.current);
+      }
+    } else setExpanded(false);
+  }
+
   async function toggleSize() {
-    if (document.fullscreenElement === stage.current) return document.exitFullscreen();
-    if (expanded) return setExpanded(false);
+    if (expanded || document.fullscreenElement === stage.current) return exit();
     try {
       await stage.current!.requestFullscreen();
     } catch {
@@ -223,9 +237,7 @@ export function RiduPhoneStage() {
 
   return (
     <section id="demo" ref={stage} className="ridu-player" aria-label="Ridu Station iPhone walkthrough"
-      data-expanded={expanded} onKeyDown={event => {
-        if (event.key === "Escape" && expanded) void toggleSize();
-      }}>
+      data-expanded={expanded}>
       <div className="stage-bar">
         <button onClick={toggle}>{failed ? "Retry" : playing ? "Pause" : "Play"}</button>
         <span ref={timeLabel} className="font-mono text-xs tabular-nums">{timestamp(0)}</span>

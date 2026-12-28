@@ -10,6 +10,16 @@ export function useViewportVideo(player: RefObject<HTMLVideoElement | null>) {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false;
     let allowed = false;
+    let autoPaused = false;
+    const onPause = () => {
+      if (!autoPaused) resume.current = false;
+      autoPaused = false;
+    };
+    const onPlay = () => { resume.current = true; };
+    if (el.controls) {
+      el.addEventListener("play", onPlay);
+      el.addEventListener("pause", onPause);
+    }
     function sync() {
       const next = visible && !reduced.matches && !document.hidden;
       if (next === allowed && visible && !document.hidden) return;
@@ -18,7 +28,10 @@ export function useViewportVideo(player: RefObject<HTMLVideoElement | null>) {
       allowed = next;
       el.autoplay = allowed && resume.current;
       if (el.autoplay) void el.play().catch(() => {});
-      else el.pause();
+      else if (!el.paused) {
+        autoPaused = true;
+        el.pause();
+      }
     }
     const observer = new IntersectionObserver(entries => {
       visible = entries.at(-1)!.isIntersecting;
@@ -28,6 +41,9 @@ export function useViewportVideo(player: RefObject<HTMLVideoElement | null>) {
     reduced.addEventListener("change", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      observer.takeRecords();
       observer.disconnect();
       reduced.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
@@ -44,6 +60,7 @@ export function useViewportVideo(player: RefObject<HTMLVideoElement | null>) {
   }
   function toggle() {
     const video = player.current!;
+    if (video.error) video.load();
     if (!video.paused) return pause();
     resume.current = true;
     void video.play().catch(() => {});

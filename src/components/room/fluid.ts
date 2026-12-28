@@ -99,6 +99,8 @@ function syncLoop() {
     if (!field.frame) {
       field.lastT = 0;
       field.scrollY = window.scrollY;
+      // The current only decays while the simulation is running.
+      field.pointerVX = field.pointerVY = field.scrollV = 0;
       field.frame = requestAnimationFrame(tick);
     }
   } else if (field.frame) {

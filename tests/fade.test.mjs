@@ -107,6 +107,45 @@ test("WebKit goes by the veil, never by a view transition", async t => {
   assert.deepEqual(await revealed(page), []);
 });
 
+test("a navigation that never replaces the document releases the opaque veil", async t => {
+  const page = await open(t, "/links/", { init: plain });
+  await page.route("**/admin/", route => route.fulfill({ status: 204 }));
+  await Promise.all([page.waitForResponse(response => response.status() === 204), enter(page)]);
+  await page.locator(".leaving").waitFor({ state: "detached" });
+});
+
+test("an interrupted fallback fade releases the page for a retry", async t => {
+  const page = await open(t, "/links/", { init: plain });
+  await enter(page);
+  await page.evaluate(() => document.querySelector(".leaving").getAnimations()[0].cancel());
+  await page.locator(".leaving").waitFor({ state: "detached", timeout: 1000 });
+  await enter(page);
+  await at(page, "/admin/");
+});
+
+test("changing motion preferences during the eclipse cannot strand navigation", async t => {
+  const page = await open(t, "/");
+  await page.locator('header a[href="/about/"]').click();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await at(page, "/about/");
+  await page.locator('.veil[data-phase="open"]').waitFor({ state: "attached" });
+});
+
+test("a Back visit drops the drag that was interrupted by navigation", async t => {
+  const page = await open(t, "/");
+  const { x, y, width, height } = await page.locator(".act-rail").boundingBox();
+  await page.mouse.move(x + width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2, y + height * 0.6);
+  await page.locator("[data-scrubbing]").waitFor();
+  await page.evaluate(() => window.addEventListener("pageshow", e => { window.persisted = e.persisted; }));
+  await page.goto(origin + "/links/");
+  await page.mouse.up();
+  await travel(page, -1, "/");
+  await page.waitForFunction(() => window.persisted);
+  assert.equal(await page.locator("[data-scrubbing]").count(), 0);
+});
+
 test("a page left by the veil comes back without it", async t => {
   const page = await open(t, "/links/", { init: plain });
   await page.evaluate(() => window.addEventListener("pageshow", ({ persisted }) => { window.persisted = persisted; }));

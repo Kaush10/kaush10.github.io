@@ -65,6 +65,11 @@ function subscribe(onChange: () => void) {
 
   const onStorage = (event: StorageEvent) => {
     if (event.key !== "theme" && event.key !== null) return;
+    try {
+      if (event.storageArea !== localStorage) return;
+    } catch {
+      return;
+    }
     const next: Theme = event.newValue === "light" ? "light" : "dark";
     if (readTheme() !== next) {
       applyTheme(next);
