@@ -633,3 +633,195 @@ test("a project is marked unwritten without touching what was saved before the s
   assert.deepEqual(await read(), { ...routes,
     "project:corp": { ...routes["project:corp"], unwritten: true }, "project:wirt-dash": { ...routes["project:wirt-dash"], unwritten: false } });
 });
+
+test("JSON and media types are case insensitive and allow whitespace around parameters", async () => {
+  const { query } = fixture();
+  const save = await query("/admin/games", {
+    method: "PUT", headers: { "Content-Type": "Application/JSON ; charset=UTF-8" }, body: JSON.stringify(games),
+  });
+  assert.equal(save.status, 200);
+  const upload = await query("/admin/media/clip", {
+    method: "PUT", headers: { "Content-Type": "Audio/MPEG ; name=clip" }, body: "music",
+  });
+  assert.equal(upload.status, 200);
+  assert.equal((await query("/media/clip")).headers.get("Content-Type"), "audio/mpeg");
+});
+
+test("a range can only resume the same upload, including from cache", async t => {
+  const store = new Map();
+  const previous = globalThis.caches;
+  globalThis.caches = { default: {
+    async match(url) { return store.get(url)?.clone(); },
+    async put(url, res) { store.set(url, res); },
+    async delete(url) { store.delete(url); },
+  } };
+  t.after(() => { globalThis.caches = previous; });
+  const { query } = fixture();
+  const upload = body => query("/admin/media/clip", { method: "PUT", headers: { "Content-Type": "audio/ogg" }, body });
+  await upload("1234");
+  const read = headers => query("/media/clip?view", { headers });
+  const etag = (await read()).headers.get("ETag");
+  assert.ok(etag);
+  const unchanged = await read({ "If-None-Match": "W/" + etag });
+  assert.equal(unchanged.status, 304);
+  assert.equal(unchanged.body, null);
+  const resume = () => read({ Range: "Bytes=2-", "If-Range": etag });
+  assert.equal(await (await resume()).text(), "34");
+  await upload("5678");
+  const changed = await resume();
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.get("ETag"), etag);
+  assert.equal(await changed.text(), "5678");
+  await query("/admin/media/clip", { method: "DELETE" });
+  assert.equal((await read()).status, 404);
+});
+
+test("damaged storage cannot silently reset a lock or become part of a later save", async () => {
+  for (const record of [
+    { routes: [] }, { routes: { world: null } }, { routes: { about: { locked: "false", note: 1 } } },
+    { routes: {}, order: { home: "corp" } }, { routes: {}, updatedAt: "invalid" },
+  ]) {
+    const { env, query, put } = fixture();
+    await env.SITE_CONTENT.put("locks", JSON.stringify(record));
+    assert.equal((await query("/locks")).status, 503);
+    assert.equal((await put("locks", { routes: { about: { locked: true } } })).status, 503);
+    assert.deepEqual(await env.SITE_CONTENT.get("locks", { type: "json" }), record);
+    await env.SITE_CONTENT.put("locks", JSON.stringify({ routes: { world: { locked: true, note: "Saved" } } }));
+    assert.equal((await (await query("/locks")).json()).routes.world.note, "Saved");
+  }
+});
+
+test("invalid order maps refuse the entire update", async () => {
+  const { put, query } = fixture();
+  const routes = { about: { locked: true } };
+  assert.equal((await put("locks", { routes, order: [] })).status, 400);
+  assert.equal((await (await query("/locks")).json()).routes.about.locked, false);
+});
+
+test("a damaged library or rack cannot be exported as a default or unusable snapshot", async () => {
+  for (const [key, record] of [
+    ["games", { value: [] }], ["games", {}], ["playlists", { value: null }],
+    ["playlists", { value: { pinned: ["abc"], hidden: ["abc"], order: [] } }],
+    ["games", { value: games, updatedAt: {} }],
+  ]) {
+    const { env, query } = fixture();
+    await env.SITE_CONTENT.put(key, JSON.stringify(record));
+    for (const path of ["/content", "/admin/content"]) assert.equal((await query(path)).status, 503, key);
+  }
+});
+
+test("a public lock read never forwards a write method to the coordinator", async () => {
+  const { query } = fixture();
+  assert.equal((await query("/locks", { method: "POST", origin: null })).status, 405);
+});
+
+test("a dispatch failure is bounded and discards the upstream body", async t => {
+  const { query } = fixture({ GITHUB_PUBLISH_TOKEN: token });
+  let cancelled = false;
+  const mock = t.mock.method(globalThis, "fetch", async () =>
+    new Response(new ReadableStream({ cancel() { cancelled = true; } }), { status: 503 }));
+  const response = await query("/admin/publish", { method: "POST" });
+  assert.equal(response.status, 502);
+  assert.ok(mock.mock.calls[0].arguments[1].signal instanceof AbortSignal);
+  assert.equal(mock.mock.calls[0].arguments[1].redirect, "error");
+  assert.equal(cancelled, true);
+});
+
+test("registration options expire with the session that requested them", async () => {
+  const { query } = fixture();
+  const recover = async () => cookie(await query("/auth/recovery", { method: "POST", body: JSON.stringify({ passphrase: token }) }));
+  let auth = await recover();
+  const key = device((path, options) => query(path, { ...options, auth }));
+  const pending = await key.register();
+  await query("/admin/logout", { method: "POST", auth });
+  auth = await recover();
+  assert.equal((await pending.verify()).status, 400);
+  assert.equal((await (await key.register()).verify()).status, 200);
+});
+
+test("a credential with an empty raw ID is not a matching browser response", async () => {
+  const { query } = fixture();
+  const key = device((path, options) => {
+    if (path.endsWith("/verify")) options.body = JSON.stringify({ ...JSON.parse(options.body), rawId: "" });
+    return query(path, options);
+  });
+  assert.equal((await (await key.register()).verify()).status, 400);
+});
+
+test("bad access imports can be repaired in KV before the first successful read", async () => {
+  for (const [key, bad, good] of [["passkeys", [null], []], ["auth_epoch", "1", 1]]) {
+    const { env, query } = fixture();
+    await env.SITE_CONTENT.put(key, JSON.stringify(bad));
+    const recover = () => query("/auth/recovery", { method: "POST", body: JSON.stringify({ passphrase: token }) });
+    assert.equal((await recover()).status, 503);
+    await env.SITE_CONTENT.put(key, JSON.stringify(good));
+    assert.equal((await recover()).status, 200);
+  }
+});
+
+test("content reports the committed locks while their mirror is unavailable", async t => {
+  const { query, env, put } = fixture();
+  t.mock.method(env.SITE_CONTENT, "put", async () => { throw new Error("Unavailable"); });
+  const saved = await (await put("locks", { routes: { about: { locked: true } } })).json();
+  for (const path of ["/content", "/admin/content"]) {
+    const data = await (await query(path)).json();
+    assert.deepEqual(data.locks, saved);
+    assert.equal(data.updatedAt, saved.updatedAt);
+  }
+});
+
+test("a slow cache fill cannot resurrect a replaced upload", async t => {
+  const started = Promise.withResolvers(), release = Promise.withResolvers();
+  const previous = globalThis.caches;
+  let cached;
+  globalThis.caches = { default: {
+    async match() { return cached?.clone(); },
+    async put(url, res) { started.resolve(); await release.promise; cached = res; },
+    async delete() { cached = undefined; },
+  } };
+  t.after(() => { globalThis.caches = previous; });
+  const { query } = fixture();
+  const upload = body => query("/admin/media/clip", { method: "PUT", headers: { "Content-Type": "audio/ogg" }, body });
+  await upload("old");
+  const read = query("/media/clip");
+  await started.promise;
+  await upload("new");
+  release.resolve();
+  await read;
+  assert.equal(await (await query("/media/clip")).text(), "new");
+});
+
+test("stored media requires a supported type and byte count, including older unversioned files", async () => {
+  const { env, query } = fixture();
+  for (const metadata of [{ type: "text/plain", size: 5 }, { type: "image/png", size: -1 }]) {
+    await env.SITE_CONTENT.put("media/old", "image", { metadata });
+    assert.equal((await query("/media/old")).status, 503);
+  }
+  await env.SITE_CONTENT.put("media/old", "image", { metadata: { type: "image/png", size: 5 } });
+  assert.equal(await (await query("/media/old")).text(), "image");
+});
+
+test("a session record missing its key cannot match an absent cookie", async () => {
+  const { query, env } = fixture();
+  const storage = env.SITE_ACCESS.getByName("kaush").storage;
+  await query("/admin/session");
+  const [session] = await storage.get("sessions");
+  delete session.key;
+  await storage.put("sessions", [session]);
+  assert.equal((await query("/admin/session", { auth: null })).status, 401);
+});
+
+test("only usable passkey records are copied from KV into durable storage", async () => {
+  const { query, env } = fixture();
+  assert.ok((await (await device(query).register()).verify()).ok);
+  const kv = env.SITE_CONTENT;
+  const [key] = await kv.get("passkeys", { type: "json" });
+  const fresh = fixture({ SITE_CONTENT: kv });
+  for (const bad of [[key, key], [{ ...key, jwk: {} }], [{ ...key, createdAt: "bad" }], [{ ...key, transports: "usb" }]]) {
+    await kv.put("passkeys", JSON.stringify(bad));
+    assert.equal((await fresh.query("/locks")).status, 503);
+    assert.equal(await fresh.env.SITE_ACCESS.getByName("kaush").storage.get("passkeys"), undefined);
+  }
+  await kv.put("passkeys", JSON.stringify([key]));
+  assert.equal((await (await fresh.query("/locks")).json()).hasPasskeys, true);
+});

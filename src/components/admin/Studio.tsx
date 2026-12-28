@@ -1,12 +1,12 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Activity, useEffect, useState } from "react";
 import { AuthCard, AuthFrame, type AuthState } from "@/components/auth/AuthCard";
 import { Icon } from "@/components/console/icons";
 import { Button, Status } from "@/components/console/ui";
 import { leave } from "@/lib/fade";
 import {
-  explain, readAdminLocks, readLocks, request, send, sessionEnded, signIn, SignedOut, unreachable, verifySession,
+  readAdminLocks, readLocks, request, signIn, SignedOut, verifySession,
   type Device, type RouteLocks, type SessionInfo,
 } from "@/lib/site-auth";
 import { siteApi, type WorldContent } from "@/lib/world-data";
@@ -17,37 +17,38 @@ export type Actions = {
   run(task: () => Promise<string | void>, source?: "worker" | "local"): Promise<boolean>;
   update(patch: (current: Session) => Partial<Session>): void;
   /** Saves one content record. `null` goes back to the copy in the repository. */
-  save(key: string, data: unknown, apply: (content: WorldContent) => WorldContent): Promise<boolean>;
+  write(key: string, data: unknown, apply: (content: WorldContent) => WorldContent): Promise<void>;
+  save(...args: Parameters<Actions["write"]>): Promise<boolean>;
   signOut(): void;
 };
 export type Health = { online: boolean; ms?: number };
-type Toast = { text: string; failed: boolean };
+export type Toast = { text: string; failed: boolean };
 
 const TOAST_MS = 5000;
-const loadConsole = () => import("./Console");
-const Console = lazy(loadConsole);
+type Loaded = { data: Session; Console: typeof import("./Console").default };
 
-async function load(auth: SessionInfo): Promise<Session> {
-  const [content, { passkeys }, locks] = await Promise.all([
-    request("/admin/content"), request("/admin/passkeys"), readAdminLocks(),
+export async function load(auth: SessionInfo): Promise<Loaded> {
+  // Fetch the authenticated workspace bundle in parallel with the session data.
+  const [content, devices, locks, { default: Console, workspace }] = await Promise.all([
+    request("/admin/content"), request("/admin/passkeys"), readAdminLocks(), import("./Console"),
   ]);
-  return { auth, content, devices: passkeys, locks };
+  return { Console, data: workspace(auth, content, devices, locks) };
 }
 
-async function resume(): Promise<Session | AuthState> {
+async function resume(expired: boolean): Promise<Loaded | AuthState> {
   try {
     const { hasPasskeys, adminOrigin } = await readLocks();
     if (adminOrigin) {
       location.replace(adminOrigin + "/admin/" + location.hash);
       return "checking";
     }
-    const auth = await verifySession().catch(error => {
+    if (expired) return { hasPasskeys };
+    try {
+      return await load(await verifySession());
+    } catch (error) {
       if (!(error instanceof SignedOut)) throw error;
-    });
-    if (!auth) return { hasPasskeys };
-    // Fetch the authenticated workspace bundle in parallel with the initial session data.
-    const [loaded] = await Promise.all([load(auth), loadConsole()]);
-    return loaded;
+      return { hasPasskeys };
+    }
   } catch {
     return "offline";
   }
@@ -56,20 +57,20 @@ async function resume(): Promise<Session | AuthState> {
 /** `projects` are the slugs in the site's own order. */
 export function Studio({ projects }: { projects: string[] }) {
   const [auth, setAuth] = useState<AuthState>("checking");
-  const [session, setSession] = useState<Session>();
-  const [health, setHealth] = useState<Health>({ online: true });
+  const [session, setSession] = useState<Loaded>();
+  const [expired, setExpired] = useState(false);
   const [toast, setToast] = useState<Toast>();
 
   useEffect(() => {
-    if (!siteApi || session || auth !== "checking") return;
+    if (!siteApi || (session && !expired) || auth !== "checking") return;
     let active = true;
-    resume().then(result => {
+    resume(expired).then(result => {
       if (!active) return;
-      if (typeof result === "object" && "auth" in result) setSession(result);
+      if (typeof result === "object" && "Console" in result) setSession(result);
       else setAuth(result);
     });
     return () => { active = false; };
-  }, [auth, session]);
+  }, [auth, session, expired]);
 
   useEffect(() => {
     if (!toast || toast.failed) return;
@@ -90,52 +91,28 @@ export function Studio({ projects }: { projects: string[] }) {
     return () => document.removeEventListener("click", home);
   }, [session]);
 
-  function signOut() {
-    sessionEnded();
-    setSession(undefined);
+  function end(expiry: boolean) {
+    setExpired(expiry);
     setAuth("checking");
-    setToast(undefined);
-  }
-
-  async function run(task: () => Promise<string | void>, source = "worker") {
-    try {
-      const text = await task();
-      if (!text) return false;
-      setToast({ text, failed: false });
-      if (source === "worker") setHealth(current => current.online ? current : { online: true });
-      return true;
-    } catch (error) {
-      if (error instanceof SignedOut) signOut();
-      if (source === "worker" && unreachable(error)) setHealth({ online: false });
-      setToast({ text: explain(error), failed: true });
-      return false;
+    if (!expiry) {
+      setSession(undefined);
+      setToast(undefined);
     }
   }
-
-  function update(patch: (current: Session) => Partial<Session>) {
-    setSession(current => current && current.auth === session?.auth ? { ...current, ...patch(current) } : current);
-  }
-
-  const actions: Actions = {
-    run, update, signOut,
-    save: (key, data, apply) => run(async () => {
-      const { updatedAt } = await send("/admin/" + key, data, "PUT");
-      update(({ content }) => ({ content: { ...apply(content), updatedAt } }));
-      return "Saved. Live within a minute.";
-    }),
-  };
 
   return <>
     {!siteApi ? <AuthFrame path="/admin" title="Site Console" tone="off" status="Not connected"
       note="This build has no Worker. Set NEXT_PUBLIC_SITE_ADMIN_API_URL and rebuild." />
-      : !session ? <AuthCard path="/admin" title="Site Console" note="Locks, passkeys and content for kaushrajesh.com."
+      : (!session || expired) && <AuthCard path="/admin" title="Site Console" note="Locks, passkeys and content for kaushrajesh.com."
         state={auth} verb="Sign in" retry={() => setAuth("checking")}
         signIn={async secret => {
-          const authSession = await signIn(secret);
-          const [loaded] = await Promise.all([load(authSession), loadConsole()]);
-          setSession(loaded);
-        }} />
-      : <Suspense fallback={null}><Console session={session} projects={projects} actions={actions} health={health} check={setHealth} /></Suspense>}
+          setSession(await load(await signIn(secret)));
+          setExpired(false);
+          setToast(undefined);
+        }} />}
+    {session && <Activity mode={expired ? "hidden" : "visible"}>
+      <session.Console initial={session.data} projects={projects} end={end} report={setToast} />
+    </Activity>}
     <div className="toast" role="status">{toast && <div data-failed={toast.failed || undefined}>
       <Status tone={toast.failed ? "red" : "green"}>{toast.text}</Status>
       <Button square variant="ghost" aria-label="Dismiss" onClick={() => setToast(undefined)}><Icon name="close" /></Button>

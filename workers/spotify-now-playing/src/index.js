@@ -10,7 +10,6 @@ const API = "https://api.spotify.com/v1/";
 
 let cachedToken = null;
 let pendingToken = null;
-let tokenGeneration = 0;
 
 class SpotifyError extends Error {
   constructor(message, { status = 502, retryAfter = null } = {}) {
@@ -20,18 +19,9 @@ class SpotifyError extends Error {
   }
 }
 
-function invalidateTokenCache(key) {
-  tokenGeneration += 1;
-  if (!key || cachedToken?.key === key) {
-    cachedToken = null;
-  }
-  if (!key || pendingToken?.key === key) {
-    pendingToken = null;
-  }
-}
-
 export function resetTokenCache() {
-  invalidateTokenCache();
+  cachedToken = null;
+  pendingToken = null;
 }
 
 function credentialKey(env) {
@@ -68,7 +58,7 @@ async function spotify(url, init) {
     await cancelBody(response);
     throw new SpotifyError("Rate limited", {
       status: 429,
-      retryAfter: /^\d+$/.test(retryAfter) ? retryAfter : null,
+      retryAfter: /^\d+$/.test(retryAfter) || (retryAfter?.endsWith(" GMT") && new Date(retryAfter).toUTCString() === retryAfter) ? retryAfter : null,
     });
   }
   if (!response.ok) {
@@ -92,7 +82,6 @@ async function getAccessToken(env) {
   if (pendingToken?.key === key) {
     return pendingToken.promise;
   }
-  const generation = ++tokenGeneration;
   const promise = (async () => {
     const auth = await spotify("https://accounts.spotify.com/api/token", {
       method: "POST",
@@ -106,7 +95,7 @@ async function getAccessToken(env) {
         : DEFAULT_TOKEN_TTL_SECONDS;
     const expiresAt = Date.now() + ttlSeconds * 1000;
     const entry = { key, token: auth.access_token, expiresAt };
-    if (generation === tokenGeneration) {
+    if (pendingToken?.promise === promise) {
       if (hasValidToken(entry, key)) {
         cachedToken = entry;
       } else if (cachedToken?.key === key) {
@@ -188,7 +177,7 @@ async function lookup(env, path, playlistId) {
     } catch (error) {
       if (!(error instanceof SpotifyError) || error.status !== 401) throw error;
       // Only the first rejection of this entry can invalidate it. Later ones join its replacement.
-      if (cachedToken === entry) invalidateTokenCache(entry.key);
+      if (cachedToken === entry) cachedToken = null;
       if (refreshed) throw error;
       refreshed = true;
       entry = await getAccessToken(env);
@@ -203,7 +192,7 @@ async function lookup(env, path, playlistId) {
     const liveTrack = formatTrack(current.item, current.progress_ms, "current");
     if (liveTrack) return liveTrack;
   }
-  const recent = await get("me/player/recently-played?limit=1");
+  const recent = await get("me/player/recently-played?limit=20");
   if (recent === null) return idleResponse();
   for (const entry of pageItems(recent)) {
     const track = formatTrack(entry?.track, 0, "recent");

@@ -531,3 +531,69 @@ test("the rack compares by playlist and by order, and names the playlists it can
   const [untouched] = changes({ pinned: ["a", "b"], hidden: ["c"], order: [] });
   assert.deepEqual(untouched.rows.map(({ texts }) => texts[0].next), ["As Spotify lists them"]);
 });
+
+test("a maximum-size game record can be exported, imported and saved again", async () => {
+  const { api, live, parse, content } = await exported();
+  const library = Array.from({ length: 150 }, (_, i) => {
+    const game = { ...content.games[0], id: String(i), mark: String(i), order: i, featuredRank: i < 3 ? i + 1 : null };
+    delete game.coverUrl;
+    delete game.audioSrc;
+    return game;
+  });
+  let room = 256 * 1024 - Buffer.byteLength(JSON.stringify(library));
+  for (const game of library) {
+    const length = Math.min(2048, room - Buffer.byteLength(',"coverUrl":""'));
+    if (length <= 0) break;
+    game.coverUrl = "https://site.test/".padEnd(length, "x");
+    room -= length + Buffer.byteLength(',"coverUrl":""');
+  }
+  assert.equal(Buffer.byteLength(JSON.stringify(library)), 256 * 1024);
+  await api.send("/admin/games", library, "PUT");
+  const saved = await live();
+  const backup = parse(({ content }) => { content.games = saved.content.games; });
+  await api.send("/admin/games", backup.games, "PUT");
+});
+
+test("a snapshot cannot use an empty array as its order map", async () => {
+  const { parse } = await exported();
+  assert.throws(() => parse(data => { data.locks.order = []; }), /Landing or Work order/);
+});
+
+test("two tabs initializing the lock registry preserve both changes", async () => {
+  const env = memoryEnv();
+  const jar = {};
+  const first = client(env, jar, admin);
+  const second = client(env, jar, admin);
+  await first.api.signIn(env.ADMIN_SECRET);
+  await Promise.all([
+    first.api.saveLocks({ world: { locked: false } }),
+    second.api.saveLocks({ about: { locked: true } }),
+  ]);
+  const { routes } = await first.api.readAdminLocks();
+  assert.equal(routes.world.locked, false);
+  assert.equal(routes.about.locked, true);
+});
+
+test("a lock changed between review and PUT is reviewed again before saving", async () => {
+  const env = memoryEnv();
+  const { api } = client(env, {}, admin);
+  await api.signIn(env.ADMIN_SECRET);
+  await api.saveLocks({ world: { note: "Preview" } });
+  const coordinator = env.SITE_ACCESS.getByName("kaush");
+  const fetch = coordinator.fetch.bind(coordinator);
+  let changed = false;
+  coordinator.fetch = async request => {
+    if (!changed && request.method === "PUT") {
+      changed = true;
+      const other = new Request(request.url, {
+        method: "PUT", headers: request.headers, body: JSON.stringify({ routes: { world: { note: "Other tab" } } }),
+      });
+      assert.ok((await fetch(other)).ok);
+    }
+    return fetch(request);
+  };
+  await assert.rejects(api.saveLocks({ world: { note: "Restore" } }, undefined, locks => {
+    if (locks.routes.world.note !== "Preview") throw new Error("Review again");
+  }), /Review again/);
+  assert.equal((await api.readAdminLocks()).routes.world.note, "Other tab");
+});

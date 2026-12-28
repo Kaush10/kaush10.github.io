@@ -8,6 +8,8 @@ async function publish(token) {
   if (!token) return Response.json({ configured: false });
   const result = await fetch("https://api.github.com/repos/Kaush10/kaush10.github.io/actions/workflows/deploy.yml/dispatches", {
     method: "POST",
+    signal: AbortSignal.timeout(8000),
+    redirect: "error",
     headers: {
       Authorization: "Bearer " + token,
       "User-Agent": "kaush-site",
@@ -15,7 +17,15 @@ async function publish(token) {
     },
     body: JSON.stringify({ ref: "main" }),
   });
+  await result.body?.cancel().catch(() => {});
   return result.ok ? Response.json({ configured: true }) : error(502, "GitHub declined the publish request.");
+}
+
+async function readContent(request, env) {
+  const response = await access(env, new Request(new URL("/locks", request.url)));
+  if (!response.ok) return response;
+  const { routes, updatedAt, order } = await response.json();
+  return Response.json(await content(env.SITE_CONTENT, { routes, updatedAt, order }));
 }
 
 async function admin(request, env, key) {
@@ -25,28 +35,33 @@ async function admin(request, env, key) {
     Origin: request.headers.get("Origin"), Cookie: request.headers.get("Cookie") ?? "",
   } }));
   if (!auth.ok) return auth;
-  if (method === "GET" && key === "content") return Response.json(await content(kv));
+  if (method === "GET" && key === "content") return readContent(request, env);
   if (method === "POST" && key === "publish") return publish(env.GITHUB_PUBLISH_TOKEN);
   if (method === "PUT" && mediaKey.test(key)) return writeMedia(request, kv, key);
   return method === "PUT" ? error(404, "Unknown resource.") : error(405, "Method not allowed.");
 }
 
-async function read(request, kv, key, ctx) {
+// A put already in flight may finish after its entry was invalidated.
+let mediaRevision = 0;
+
+async function read(request, env, key, ctx) {
   if (request.method !== "GET") return error(405, "Method not allowed.");
   // Sent with no-store, as the locks are. A cached copy would hide an edit made in the Console.
-  if (key === "content") return Response.json(await content(kv));
+  if (key === "content") return readContent(request, env);
   if (!mediaKey.test(key)) return error(404, "Unknown resource.");
   const cache = globalThis.caches?.default;
   const url = new URL(request.url);
   url.search = "";
   let response = await cache?.match(url.href).catch(() => null);
   if (!response) {
-    response = await media(kv, key);
+    const revision = mediaRevision;
+    response = await media(env.SITE_CONTENT, key);
     if (!response.ok) return response;
-    if (cache) ctx.waitUntil(cache.put(url.href, response.clone()).catch(() => {}));
+    if (cache && revision === mediaRevision) ctx.waitUntil(cache.put(url.href, response.clone()).then(() => {
+      if (revision !== mediaRevision) return cache.delete(url.href);
+    }).catch(() => {}));
   }
-  const range = request.headers.get("Range");
-  return range ? partial(response, range) : response;
+  return partial(response, request);
 }
 
 function access(env, request) {
@@ -76,25 +91,27 @@ const worker = {
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
     if (request.method === "OPTIONS") {
       headers.set("Access-Control-Allow-Methods", privateRoute ? "GET, PUT, DELETE, POST, PATCH" : "GET");
-      headers.set("Access-Control-Allow-Headers", "Content-Type, Range");
+      headers.set("Access-Control-Allow-Headers", "Content-Type, Range, If-Range, If-None-Match");
       return new Response(null, { status: 204, headers });
     }
     try {
-      const accessRoute = url.pathname === "/locks" || url.pathname.startsWith("/auth/")
+      const accessRoute = url.pathname === "/locks" && request.method === "GET" || url.pathname.startsWith("/auth/")
         || adminRoute && (/^(session$|logout$|locks$|passkeys|sessions\/)/.test(key)
           || request.method === "PUT" && contentKey.test(key)
           || request.method === "DELETE" && mediaKey.test(key));
       const response = accessRoute ? await access(env, request)
-        : adminRoute ? await admin(request, env, key) : await read(request, env.SITE_CONTENT, key, ctx);
+        : adminRoute ? await admin(request, env, key) : await read(request, env, key, ctx);
       if (mediaKey.test(key) && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {
-        ctx.waitUntil(caches.default.delete(url.origin + "/" + key).catch(() => {}));
+        const address = url.origin + "/" + key;
+        mediaRevision++;
+        ctx.waitUntil(caches.default.delete(address).catch(() => {}));
       }
       if (url.pathname === "/locks" && response.ok && origin && !adminOrigin) {
         if (!adminOrigins.length) return new Response(null, { status: 503, headers });
         return Response.json({ ...await response.json(), adminOrigin: adminOrigins[0] }, { headers });
       }
       response.headers.forEach((value, name) => headers.set(name, value));
-      if (!privateRoute) headers.set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges");
+      if (!privateRoute) headers.set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, ETag");
       return new Response(response.body, { status: response.status, headers });
     } catch {
       return Response.json({ error: "Service unavailable." }, { status: 503, headers });

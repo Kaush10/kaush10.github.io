@@ -1,7 +1,7 @@
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type RefObject } from "react";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
-import { explain, send, SignedOut, unreachable, verifySession, type ListOrder, type Lock, type LockChanges } from "@/lib/site-auth";
+import { explain, SignedOut, unreachable, verifySession, type Lock, type saveLocks } from "@/lib/site-auth";
 import { fetchPublicPlaylists } from "@/lib/world-data";
 import { ChangeRow } from "./ArticleEditor";
 import { compare, counted, parseBackup, sections, type Backup, type Change, type Row, type Section } from "./backup";
@@ -15,6 +15,7 @@ const completed = (result?: Result) => result?.state === "restored" || result?.s
 /** How many rows show these changes, which is what the dialog counts. */
 const size = (changes: Change[]) => changes.reduce((sum, { rows }) => sum + rows.length, 0);
 const listed = new Intl.ListFormat("en");
+class Changed extends Error {}
 
 /** It is mounted while open. Nothing is written before the preview has been confirmed. */
 export function BackupImport({ ref, known, online, actions, reread, keepLocks, offline, onClose }: {
@@ -23,7 +24,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
   known: Record<string, Lock>;
   /** What is live right now. Nothing, when a later read took over. */
   reread(): Promise<Session | undefined>;
-  keepLocks(changes: LockChanges, order?: Partial<ListOrder>): Promise<void>;
+  keepLocks(...args: Parameters<typeof saveLocks>): Promise<void>;
   /** Tells the Console that the Worker is out of reach. */
   offline(): void;
   onClose(): void;
@@ -99,10 +100,12 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
   const success = `${plan?.changes.every(change => written(change) || toRestore(change)) ? "Backup" : "Selected sections"} restored. Live within a minute.`;
 
   async function write(change: Change) {
-    if ("route" in change) return keepLocks({ [change.route]: change.lock });
-    if ("order" in change) return keepLocks({}, change.order);
-    const { updatedAt } = await send("/admin/" + change.id, change.data, "PUT");
-    actions.update(({ content }) => ({ content: { ...change.apply(content), updatedAt } }));
+    if ("data" in change) return actions.write(change.id, change.data, change.apply);
+    const routes = "route" in change ? { [change.route]: change.lock } : {};
+    return keepLocks(routes, "order" in change ? change.order : undefined, locks => {
+      const latest = compare(backup!.data, { ...live!, locks }, names).changes.find(item => item.id === change.id);
+      if (JSON.stringify(latest) !== JSON.stringify(change)) throw new Changed();
+    });
   }
 
   /** One at a time. A refused one is reported and the rest go on, but nothing more is sent once the Worker or the session is gone. */
@@ -131,6 +134,12 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
           done += change.rows.length;
         } catch (error) {
           if (error instanceof SignedOut) throw new SignedOut(`${stopped()} Sign in again and import the file once more.`);
+          if (error instanceof Changed) {
+            const fresh = await reread();
+            if (fresh) preview(fresh);
+            setProblem("The site changed. Review the updated preview before restoring.");
+            return;
+          }
           mark(change, { state: "failed", why: explain(error) });
           if (unreachable(error)) {
             offline();

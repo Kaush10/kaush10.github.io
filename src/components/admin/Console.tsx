@@ -6,11 +6,12 @@ import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
 import { articles } from "@/content/article-copy.mjs";
 import {
-  logout, readAdminLocks, request, saveLocks, send, type ListOrder, type LockChanges, type RouteLocks, type SessionInfo,
+  explain, logout, request, saveLocks, send, sessionEnded, SignedOut, unreachable, type ListOrder, type LockChanges, type RouteLocks,
 } from "@/lib/site-auth";
-import { Access } from "./Access";
+import { valid } from "../../../workers/site-admin/src/content.mjs";
+import { Access, deviceList } from "./Access";
 import { ArticleEditor } from "./ArticleEditor";
-import { dateTime, routeKey, snapshotText } from "./format";
+import { dateTime, routeKey, snapshotText, timestamp } from "./format";
 import { GameEditor } from "./GameEditor";
 import { bringIntoView } from "./Order";
 import { Overview, runs, type Publish } from "./Overview";
@@ -18,7 +19,7 @@ import { Pages, type Place } from "./Pages";
 import { pageCommands, Palette, shortcut, type Command } from "./Palette";
 import { RackEditor } from "./RackEditor";
 import { Shortcuts } from "./Shortcuts";
-import type { Actions, Health, Session } from "./Studio";
+import { load, type Actions, type Health, type Session, type Toast } from "./Studio";
 
 const views = {
   overview: { title: "Overview", icon: "overview" },
@@ -57,19 +58,18 @@ function reveal(view: View, target?: string) {
   found?.focus({ preventScroll: true });
 }
 
-async function load(auth: SessionInfo): Promise<Session> {
-  const [content, { passkeys }, locks] = await Promise.all([
-    request("/admin/content"), request("/admin/passkeys"), readAdminLocks(),
-  ]);
-  return { auth, content, devices: passkeys, locks };
+export function workspace(auth: Session["auth"], content: Session["content"], devices: Parameters<typeof deviceList>[0], locks: RouteLocks): Session {
+  if (!valid("games", content.games) || !valid("playlists", content.playlistsConfig)
+    || content.updatedAt !== null && !timestamp(content.updatedAt)
+    || !Object.entries(content.articles).every(([slug, copy]) => valid("articles/" + slug, copy))) throw new Error("Request failed.");
+  return { auth, content, devices: deviceList(devices), locks };
 }
 
 /** Apply each record only if it hasn't been written since this read started. */
-function refreshed(before: Session, current: Session, fresh: Session): Partial<Session> {
+function refreshed(before: Session, current: Session, fresh: Session, written: Set<string>): Partial<Session> {
   const { content } = current;
   const copies = { ...fresh.content.articles };
-  for (const slug of Object.keys({ ...before.content.articles, ...content.articles })) {
-    if (content.articles[slug] === before.content.articles[slug]) continue;
+  for (const slug of written) {
     if (content.articles[slug]) copies[slug] = content.articles[slug];
     else delete copies[slug];
   }
@@ -121,7 +121,81 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
-export default function Console({ session, projects, actions, health, check }: { session: Session; projects: string[]; actions: Actions; health: Health; check(health: Health): void }) {
+export default function Console({ initial, projects, end, report }: {
+  initial: Session; projects: string[]; end(expired: boolean): void; report(toast: Toast): void;
+}) {
+  const [session, setSession] = useState(initial);
+  const [health, check] = useState<Health>({ online: true });
+  const active = useRef<Session["auth"] | null>(null);
+  const { auth } = session;
+  const dialog = useRef<HTMLDialogElement>(null);
+  if (initial.auth !== auth) setSession(initial);
+  useLayoutEffect(() => {
+    active.current = auth;
+    return () => { active.current = null; };
+  }, [auth]);
+
+  function signOut() {
+    if (active.current !== auth) return;
+    sessionEnded();
+    end(false);
+  }
+
+  const run: Actions["run"] = async (task, source = "worker") => {
+    try {
+      const text = await task();
+      if (!text || active.current !== auth) return false;
+      report({ text, failed: false });
+      if (source === "worker") check(current => current.online ? current : { online: true });
+      return true;
+    } catch (error) {
+      if (active.current !== auth) return false;
+      if (error instanceof SignedOut) {
+        dialog.current?.close();
+        end(true);
+      }
+      if (source === "worker" && unreachable(error)) check({ online: false });
+      report({ text: explain(error), failed: true });
+      return false;
+    }
+  };
+  const update: Actions["update"] = patch => {
+    setSession(current => current.auth === auth ? { ...current, ...patch(current) } : current);
+  };
+  // Track writes even if an article was saved and then reset to its original state.
+  const latestRefresh = useRef<Set<string> | null>(null);
+  async function reread() {
+    const written = latestRefresh.current = new Set<string>();
+    const loaded = await load(auth).catch(error => {
+      if (written === latestRefresh.current) throw error;
+    });
+    if (!loaded || written !== latestRefresh.current || active.current !== auth) return;
+    const fresh = loaded.data;
+    latestRefresh.current = null;
+    update(current => refreshed(session, current, fresh, written));
+    if (!health.online) check({ ...health, online: true });
+    return fresh;
+  }
+  const write: Actions["write"] = async (key, data, apply) => {
+    const result = await send("/admin/" + key, data, "PUT");
+    if (!timestamp(result?.updatedAt)) throw new Error("Request failed.");
+    if (key.startsWith("articles/")) latestRefresh.current?.add(key.slice("articles/".length));
+    update(({ content }) => ({ content: { ...apply(content), updatedAt: result.updatedAt } }));
+  };
+  const actions: Actions = {
+    run, update, signOut, write,
+    save: (...args) => run(async () => {
+      await write(...args);
+      return "Saved. Live within a minute.";
+    }),
+  };
+  return <Workspace {...{ session, projects, actions, health, check, reread, dialog }} />;
+}
+
+function Workspace({ session, projects, actions, health, check, reread, dialog }: {
+  session: Session; projects: string[]; actions: Actions; health: Health; check(health: Health): void;
+  reread(): Promise<Session | undefined>; dialog: React.RefObject<HTMLDialogElement | null>;
+}) {
   const [view, target] = useHash();
   const { auth, content, devices, locks } = session;
   const [{ routes, order }, preview] = useOptimistic(locks, merge);
@@ -129,7 +203,6 @@ export default function Console({ session, projects, actions, health, check }: {
   /** The one dialog that is up. */
   const [opened, open] = useState<"palette" | "shortcuts" | "import">();
   const [importer, setImporter] = useState<typeof import("./BackupImport")>();
-  const dialog = useRef<HTMLDialogElement>(null);
   // A dialog reports that it closed a moment later, when the other one may be up.
   const closed = (which: typeof opened) => () => open(current => current === which ? undefined : current);
   /** The workspaces that hold a draft. */
@@ -141,8 +214,8 @@ export default function Console({ session, projects, actions, health, check }: {
   if (view === "articles" && target && Object.hasOwn(articles, target) && target !== article) pickArticle(target);
   const page = view === "pages" && Object.keys(routes).some(route => routeKey(route) === target) ? target : undefined;
 
-  async function keepLocks(changes: LockChanges, order?: Partial<ListOrder>) {
-    const saved = await saveLocks(changes, order);
+  async function keepLocks(...args: Parameters<typeof saveLocks>) {
+    const saved = await saveLocks(...args);
     actions.update(current => ({ locks: { ...saved, routes: { ...current.locks.routes, ...saved.routes } } }));
   }
 
@@ -157,6 +230,7 @@ export default function Console({ session, projects, actions, health, check }: {
   async function publish() {
     const sent = await actions.run(async () => {
       const { configured } = await send("/admin/publish");
+      if (typeof configured !== "boolean") throw new Error("Request failed.");
       setPublished(configured ? { tone: "green", text: "Build requested " + dateTime(new Date().toISOString()) }
         : { tone: "amber", text: "The Worker has no GITHUB_PUBLISH_TOKEN, so nothing was built" });
       return configured ? "Site build requested." : "Publishing is not configured. Saved changes are still live.";
@@ -164,18 +238,6 @@ export default function Console({ session, projects, actions, health, check }: {
     if (!sent) setPublished({ tone: "red", text: "The last request failed" });
   }
 
-  /** Reads everything again. A workspace with a draft keeps it, and so does anything that changed while this was out. */
-  const latestRefresh = useRef(0);
-  async function reread() {
-    const attempt = ++latestRefresh.current;
-    const fresh = await load(auth).catch(error => {
-      if (attempt === latestRefresh.current) throw error;
-    });
-    if (!fresh || attempt !== latestRefresh.current) return;
-    actions.update(current => refreshed(session, current, fresh));
-    if (!health.online) check({ ...health, online: true });
-    return fresh;
-  }
   const refresh = () => actions.run(async () => await reread() && "Console data refreshed.");
 
   const copyDiagnostics = () => actions.run(async () => {
@@ -248,7 +310,7 @@ export default function Console({ session, projects, actions, health, check }: {
     return () => events.abort();
   }, []);
 
-  useLayoutEffect(() => { dialog.current?.requestClose(); }, [view, target]);
+  useLayoutEffect(() => { dialog.current?.requestClose(); }, [view, target, dialog]);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     // Nothing has the focus, or what had it left with its workspace, so the new one's title takes it.
@@ -324,7 +386,7 @@ export default function Console({ session, projects, actions, health, check }: {
         <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} exportSnapshot={exportSnapshot} importBackup={importBackup} />
       </Pane>
       <Pane id="pages" {...pane} note="Where each page is listed and in what order, and which ones are locked or only pictures. A change is live at once.">
-        <Pages routes={routes} order={order} projects={projects} place={place} target={page} />
+        <Pages routes={routes} order={order} projects={projects} place={place} target={page} mark={mark("pages")} />
       </Pane>
       <Pane id="access" {...pane} note="Who can sign in, and from which devices.">
         <Access session={session} actions={actions} target={view === "access" && devices.some(({ id }) => id === target) ? target : undefined} />

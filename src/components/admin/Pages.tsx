@@ -5,6 +5,7 @@ import { routeDefaults } from "@/content/locks.mjs";
 import { inOrder, lockPath, publicPage, type ListOrder, type Lock, type LockChanges } from "@/lib/site-auth";
 import { fits, isHidden, isProject, matches, placesOf, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
 import { moveItem, Order } from "./Order";
+import { useDirty } from "./SaveBar";
 
 type Routes = Record<string, Lock>;
 /** Shows the change at once, and takes it back if the Worker refuses it. */
@@ -23,9 +24,20 @@ type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
 
 /** `target` is a page that a link pointed at. It shows whatever the filter says. */
-export function Pages({ routes, order, projects: slugs, place: save, target }: {
-  routes: Routes; order: ListOrder; projects: string[]; place: Place; target?: string;
+export function Pages({ routes, order, projects: slugs, place: save, target, mark }: {
+  routes: Routes; order: ListOrder; projects: string[]; place: Place; target?: string; mark(dirty: boolean): void;
 }) {
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  useDirty(Object.keys(notes).length > 0, mark);
+  function draft(route: string, value: string, saved = false) {
+    setNotes(current => {
+      if (saved && current[route] !== value) return current;
+      const next = { ...current };
+      if (saved || value === routes[route].note) delete next[route];
+      else next[route] = value;
+      return next;
+    });
+  }
   const [{ filter, query, kept }, look] = useState<{ filter: Filter; query: string; kept: string[] }>({ filter: "All", query: "", kept: [] });
   const search = useRef<HTMLInputElement>(null);
   const all = Object.keys(routes);
@@ -60,7 +72,8 @@ export function Pages({ routes, order, projects: slugs, place: save, target }: {
         <span>Page</span>{!rooms && <span>Preset</span>}
         <span className="toggles">{placesOf(routesIn[0]).map(([, name]) => <span key={name}>{name}</span>)}<span>Lock</span>{!rooms && <span>Unwritten</span>}</span>
       </div>
-      <ul>{routesIn.map(route => <Row key={route} route={route} lock={routes[route]} place={place} current={routeKey(route) === target} />)}</ul>
+      <ul>{routesIn.map(route => <Row key={route} route={route} lock={routes[route]} place={place} current={routeKey(route) === target}
+        note={notes[route] ?? routes[route].note} draft={draft} />)}</ul>
     </Card>;
   };
   const [found_, foundRooms] = [shown.filter(isProject), shown.filter(route => !isProject(route))];
@@ -122,9 +135,9 @@ function ListCard({ id, list, note, routes, projects, order, save }: {
   </Card>;
 }
 
-function Row({ route, lock, place, current }: { route: string; lock: Lock; place: Place; current: boolean }) {
-  const [draft, setDraft] = useState<string>();
-  const note = draft ?? lock.note;
+function Row({ route, lock, place, current, note, draft }: {
+  route: string; lock: Lock; place: Place; current: boolean; note: string; draft(route: string, value: string, saved?: boolean): void;
+}) {
   const title = routeTitle(route);
   const key = routeKey(route);
   const { tone, text } = standing(route, lock);
@@ -153,10 +166,10 @@ function Row({ route, lock, place, current }: { route: string; lock: Lock; place
       <ButtonLink square variant="ghost" href={publicPage(route)} target="_blank" rel="noreferrer" aria-label={`Open ${title}`} title="Open live page"><Icon name="out" /></ButtonLink>
     </div>
     {lock.locked && <form action={async () => {
-      if (await set({ note }, "Lock note saved.")) setDraft(typed => typed === note ? undefined : typed);
+      if (await set({ note }, "Lock note saved.")) draft(route, note, true);
     }}>
       <Input aria-label={title + " lock note"} placeholder="Add a note for visitors" maxLength={160}
-        value={note} onChange={event => setDraft(event.target.value)} />
+        value={note} onChange={event => draft(route, event.target.value)} />
       {note.trim() === lock.note ? <span className="saved">{lock.note && <><Icon name="check" />Saved</>}</span> : <Button type="submit">Save</Button>}
     </form>}
   </li>;

@@ -1,5 +1,6 @@
 const types = new Set(["image/webp", "image/png", "image/jpeg", "audio/mpeg", "audio/ogg", "audio/webm", "audio/mp4"]);
 const limit = 5 * 1024 * 1024;
+export const contentType = request => request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
 export const mediaKey = /^media\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
 
 // Only files issued by the game editor on this Worker are automatic candidates.
@@ -37,29 +38,43 @@ export async function readBytes(request, max) {
 
 export async function writeMedia(request, kv, key) {
   const url = new URL("/" + key, request.url).href;
-  const type = request.headers.get("Content-Type")?.split(";")[0].trim();
+  const type = contentType(request);
   if (!types.has(type)) return error(415, "Unsupported media format.");
   const bytes = await readBytes(request, limit);
   if (!bytes) return error(413, "Media must be at most 5 MiB.");
   if (!bytes.size) return error(400, "Empty file.");
-  await kv.put(key, await bytes.arrayBuffer(), { metadata: { type, size: bytes.size } });
+  await kv.put(key, await bytes.arrayBuffer(), { metadata: { type, size: bytes.size, version: crypto.randomUUID() } });
   return Response.json({ url });
 }
 
 export async function media(kv, key) {
   const { value, metadata } = await kv.getWithMetadata(key, "stream");
   if (!value) return error(404, "Media not found.");
+  if (!types.has(metadata?.type) || !Number.isSafeInteger(metadata.size) || metadata.size < 1 || metadata.size > limit) {
+    void value.cancel().catch(() => {});
+    return error(503, "Service unavailable.");
+  }
   return new Response(value, { headers: {
+    ...(metadata.version && { ETag: '"' + metadata.version + '"' }),
     "Content-Type": metadata.type, "Content-Length": String(metadata.size),
     "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=300",
     "X-Content-Type-Options": "nosniff",
   } });
 }
 
-export async function partial(response, range) {
+export async function partial(response, request) {
+  const etag = response.headers.get("ETag");
+  const matches = request.headers.get("If-None-Match")?.split(",").map(tag => tag.trim().replace(/^W\//, ""));
+  if (matches?.includes("*") || (etag && matches?.includes(etag))) {
+    void response.body.cancel().catch(() => {});
+    return new Response(null, { status: 304, headers: response.headers });
+  }
+  const range = request.headers.get("Range");
+  const resume = request.headers.get("If-Range");
+  if (!range || (resume && resume !== etag)) return response;
   const bytes = await response.arrayBuffer();
   const size = bytes.byteLength;
-  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range);
   const start = match?.[1] ? Number(match[1]) : Math.max(0, size - Number(match?.[2]));
   const end = match?.[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
   if (!match || start > end) {

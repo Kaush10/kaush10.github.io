@@ -1580,3 +1580,241 @@ for (const engine of ["chromium", "webkit"]) {
     });
   }
 }
+
+const cors = { "Access-Control-Allow-Origin": admin, "Access-Control-Allow-Credentials": "true" };
+
+test("a malformed save receipt keeps the article draft", async t => {
+  const { page } = await signedIn(t);
+  await page.route(api + "/admin/articles/corp", route => route.request().method() === "PUT"
+    ? route.fulfill({ headers: cors, json: {} }) : route.fallback());
+  await show(page, "articles");
+  await page.getByLabel("Summary").fill("Keep this");
+  await page.keyboard.press("Control+s");
+  await page.locator(".toast > div").waitFor();
+  assert.equal(await page.getByLabel("Summary").inputValue(), "Keep this");
+  assert.ok(await page.locator(".articles .savebar").isVisible());
+  assert.ok(await page.locator(".toast [data-failed]").isVisible());
+});
+
+test("a malformed passkey refresh leaves the workspace intact", async t => {
+  const { page } = await signedIn(t);
+  await page.route(api + "/admin/passkeys", route => route.fulfill({ headers: cors, json: { passkeys: [{}] } }));
+  await command(page, "refresh");
+  await page.locator(".toast [data-failed]").waitFor({ timeout: 2000 });
+  await show(page, "access");
+  assert.equal(await page.locator(".passkey").count(), 3);
+});
+
+test("a discarded game draft stays discarded when its cover upload finishes", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "games");
+  const release = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const deleted = [];
+  await page.route(api + "/admin/media/*", async route => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      started.resolve();
+      await release.promise;
+    }
+    if (request.method() === "DELETE") deleted.push(request.url());
+    await route.fallback();
+  });
+  const title = page.getByLabel("Title", { exact: true });
+  const original = await title.inputValue();
+  await title.fill("Temporary");
+  await uploadCover(page);
+  await started.promise;
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Confirm discard" }).click();
+  await page.locator(".games .savebar").waitFor({ state: "detached" });
+  release.resolve();
+  await page.locator('.games input[type=file]:enabled').first().waitFor();
+  assert.equal(await title.inputValue(), original);
+  assert.equal(await page.locator(".games .savebar").count(), 0);
+  assert.equal(deleted.length, 1);
+});
+
+test("filtering Pages keeps an unsaved lock note until it is saved", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  const note = page.getByLabel("World lock note");
+  await note.fill("Unsubmitted note");
+  const filter = page.getByLabel("Find a page");
+  await filter.fill("about");
+  await filter.fill("");
+  assert.equal(await note.inputValue(), "Unsubmitted note");
+  await page.locator("form").filter({ has: note }).getByRole("button", { name: "Save" }).click();
+  await said(page, "Lock note saved.");
+  await elsewhere(page, "/admin/locks", { routes: { world: { note: "Remote note" } } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.equal(await note.inputValue(), "Remote note");
+});
+
+const uploadCover = page => page.locator('.games input[type=file]').first()
+  .setInputFiles({ name: "cover.png", mimeType: "image/png", buffer: Buffer.from("cover") });
+
+test("a late upload attaches to the saved game without undoing a rename", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "games");
+  const release = Promise.withResolvers();
+  await page.route(api + "/admin/media/*", async route => { await release.promise; await route.fallback(); });
+  await uploadCover(page);
+  const name = page.getByLabel("Title", { exact: true });
+  await name.fill("Saved during upload");
+  await page.keyboard.press("Control+s");
+  await said(page, "Saved. Live within a minute.");
+  release.resolve();
+  await said(page, "Uploaded. Save the games to keep it.");
+  assert.equal(await name.inputValue(), "Saved during upload");
+});
+
+async function reauthenticate(page, env) {
+  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.locator(".console:visible").waitFor();
+}
+
+test("an expired session keeps editor drafts in memory through sign-in", async t => {
+  const { page, env } = await signedIn(t);
+  await show(page, "articles");
+  await page.getByLabel("Summary").fill("Pending article");
+  await show(page, "games");
+  await page.getByLabel("Title", { exact: true }).fill("Pending game");
+  await page.context().clearCookies();
+  await page.keyboard.press("Control+s");
+  await reauthenticate(page, env);
+  assert.equal(await page.getByLabel("Title", { exact: true }).inputValue(), "Pending game");
+  await show(page, "articles");
+  assert.equal(await page.getByLabel("Summary").inputValue(), "Pending article");
+});
+
+test("an upload rejected after signing back in cannot end the new session", async t => {
+  const { page, env } = await signedIn(t);
+  await show(page, "games");
+  const started = Promise.withResolvers(), release = Promise.withResolvers();
+  await page.route(api + "/admin/media/*", async route => {
+    started.resolve();
+    await release.promise;
+    await route.fulfill({ headers: cors, status: 401, json: {} });
+  });
+  await uploadCover(page);
+  await started.promise;
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await reauthenticate(page, env);
+  await page.getByLabel("Title", { exact: true }).fill("New session draft");
+  const response = page.waitForResponse(res => res.status() === 401);
+  release.resolve();
+  await response;
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.getByLabel("Title", { exact: true }).inputValue(), "New session draft");
+});
+
+test("a refresh releases matching drafts in inactive articles too", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  await page.getByLabel("Summary").fill("First revision");
+  await page.locator(".articles .item").getByText(articles.vinskal.title).click();
+  for (const summary of ["First revision", "Later revision"]) {
+    await elsewhere(page, "/admin/articles/corp", { ...articles.corp, summary });
+    await command(page, "refresh");
+    await said(page, "Console data refreshed.");
+    await page.getByLabel("Dismiss").click();
+  }
+  await page.locator(".articles .item").getByText(articles.corp.title).click();
+  await title(page, "Articles").waitFor();
+  assert.equal(await page.getByLabel("Summary").inputValue(), "Later revision");
+});
+
+test("a late passkey rename cannot restore a revoked row", async t => {
+  const { page, devices } = await signedIn(t);
+  await show(page, "access");
+  const started = Promise.withResolvers(), release = Promise.withResolvers();
+  const renamed = [{ ...devices[0], label: "Renamed" }, ...devices.slice(1)];
+  await page.route(api + "/admin/passkeys/*", async route => {
+    const rename = route.request().method() === "PATCH";
+    if (rename) { started.resolve(); await release.promise; }
+    await route.fulfill({ headers: cors, json: { passkeys: rename ? renamed : renamed.slice(0, 2) } });
+  });
+  const buttons = name => page.getByRole("button", { name, exact: true });
+  await buttons("Rename").first().click();
+  await page.getByLabel("Passkey name").fill("Renamed");
+  await buttons("Save").click();
+  await started.promise;
+  await buttons("Revoke").last().click();
+  await buttons("Confirm").click();
+  await said(page, "Passkey revoked.");
+  release.resolve();
+  await said(page, "Passkey renamed.");
+  assert.equal(await page.locator(".passkey").count(), 2);
+  assert.equal(await page.locator(".passkey strong").first().innerText(), "Renamed");
+});
+
+test("restore checks the next lock again after each write", async t => {
+  const { page, data } = await withBackup(t);
+  data.locks.routes.links.note = "From backup";
+  await startImport(page);
+  await pick(page, data);
+  const dialog = importer(page);
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).click();
+  let writes = 0;
+  await page.route(api + "/admin/locks", async route => {
+    if (route.request().method() === "PUT" && ++writes === 1) {
+      await elsewhere(page, "/admin/locks", { routes: { links: { note: "Newer edit" } } });
+    }
+    await route.fallback();
+  });
+  await dialog.getByRole("button", { name: "Confirm 4 changes" }).click();
+  await dialog.getByText(/The site changed/).waitFor({ timeout: 3000 });
+  await dialog.getByText("Newer edit").waitFor();
+  // The other tab wrote once. About conflicted, retried, then Links stopped at review.
+  assert.equal(writes, 3);
+});
+
+test("a refresh cannot resurrect an article saved and reset while it was loading", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  const read = Promise.withResolvers(), release = Promise.withResolvers();
+  await page.route(api + "/admin/content", async route => {
+    await read.promise;
+    await route.fallback();
+  });
+  await page.route(api + "/admin/passkeys", async route => {
+    await release.promise;
+    await route.fallback();
+  });
+  await command(page, "refresh");
+  const summary = page.getByLabel("Summary");
+  await summary.fill("Temporary");
+  await page.keyboard.press("Control+s");
+  await said(page, "Saved. Live within a minute.");
+  const snapshot = page.waitForResponse(api + "/admin/content");
+  read.resolve();
+  await snapshot;
+  await page.getByRole("button", { name: "Reset to Default" }).click();
+  await page.getByRole("button", { name: "Confirm reset" }).click();
+  await page.getByRole("button", { name: "Undo reset" }).waitFor();
+  release.resolve();
+  await said(page, "Console data refreshed.");
+  assert.equal(await summary.inputValue(), articles.corp.summary);
+});
+
+test("discarding an upload detects session expiry during cleanup", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "games");
+  await uploadCover(page);
+  await said(page, "Uploaded. Save the games to keep it.");
+  await page.context().clearCookies();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm discard" }).click();
+  await page.getByLabel("Admin passphrase").waitFor();
+});
+
+test("a malformed publish receipt cannot announce a build", async t => {
+  const { page } = await signedIn(t);
+  await page.route(api + "/admin/publish", route => route.fulfill({ headers: cors, json: { configured: "false" } }));
+  await page.getByRole("button", { name: "Trigger Site Publish" }).click();
+  await said(page, "Request failed.");
+  await page.getByText("The last request failed").waitFor();
+});

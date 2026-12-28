@@ -3,7 +3,7 @@ import { lockPath, type ListOrder, type Lock } from "@/lib/site-auth";
 import { parseWorldContent, type Game, type Rack, type WorldContent } from "@/lib/world-data";
 import { valid, validOrder } from "../../../workers/site-admin/src/content.mjs";
 import { analyzeArticle, sameArticle, withArticle, withDefaults } from "./article-diff";
-import { placesOf, recordLimit, routeTitle, standing } from "./format";
+import { placesOf, recordLimit, routeTitle, standing, timestamp } from "./format";
 import type { ArticleCopy, FullArticle } from "./github-publish";
 import type { Session } from "./Studio";
 
@@ -18,8 +18,6 @@ const noteLimit = 160;
 function checkSize(value: unknown, label: string) {
   if (new Blob([JSON.stringify(value)]).size > recordLimit) throw new Error(`${label} is larger than 256 KiB.`);
 }
-
-const timestamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 function record(value: unknown, where: string): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`This isn’t a console snapshot: ${where} is missing or damaged.`);

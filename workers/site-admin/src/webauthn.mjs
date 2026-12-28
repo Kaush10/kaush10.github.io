@@ -71,6 +71,26 @@ function importKey(jwk) {
   return crypto.subtle.importKey("jwk", jwk, algorithm, false, ["verify"]);
 }
 
+function checkTransports(list) {
+  check(Array.isArray(list) && list.every(t => ["usb", "nfc", "ble", "internal", "hybrid", "smart-card"].includes(t)));
+}
+
+/** Check a legacy KV import before it becomes the coordinator's permanent copy. */
+export async function checkPasskeys(keys) {
+  const dated = value => typeof value === "string" && !Number.isNaN(Date.parse(value));
+  check(Array.isArray(keys));
+  const ids = new Set();
+  for (const key of keys) {
+    check(decode(key.id).length <= 1023 && !ids.has(key.id));
+    ids.add(key.id);
+    check(typeof key.rpId === "string" && key.rpId && typeof key.label === "string");
+    check(dated(key.createdAt) && (key.lastUsedAt === null || dated(key.lastUsedAt)));
+    check(Number.isSafeInteger(key.signCount) && key.signCount >= 0 && key.signCount <= 0xffffffff);
+    checkTransports(key.transports ?? []);
+    await importKey(key.jwk);
+  }
+}
+
 // WebAuthn encodes ECDSA as a DER sequence. Web Crypto expects two fixed-width integers.
 function rawSignature(der) {
   check(der[0] === 0x30 && der[1] === der.length - 2);
@@ -90,7 +110,7 @@ function rawSignature(der) {
 }
 
 export function clientData(body, origin, register) {
-  check(body.type === "public-key" && (!body.rawId || body.rawId === body.id));
+  check(body.type === "public-key" && (body.rawId === undefined || body.rawId === body.id));
   const bytes = decode(body.response.clientDataJSON);
   const data = JSON.parse(bytes.toString());
   check(data.type === (register ? "webauthn.create" : "webauthn.get") && data.origin === origin && !data.crossOrigin);
@@ -129,7 +149,7 @@ export async function registration({ id, response }, rpId) {
   const jwk = publicKey(key.value);
   await importKey(jwk);
   const transports = response.transports ?? [];
-  check(Array.isArray(transports) && transports.every(t => ["usb", "nfc", "ble", "internal", "hybrid", "smart-card"].includes(t)));
+  checkTransports(transports);
   return { id, rpId, jwk, signCount, transports };
 }
 

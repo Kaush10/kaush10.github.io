@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useOptimistic, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
 import { Badge, Button, Card, ConfirmButton, Count, Field, Input, Search, Select, Status, Textarea } from "@/components/console/ui";
-import { request } from "@/lib/site-auth";
-import { mergeGamesWithOverrides, type Game } from "@/lib/world-data";
+import { request, SignedOut } from "@/lib/site-auth";
+import { mergeGamesWithOverrides, siteApi, type Game } from "@/lib/world-data";
 import { bringIntoView, moveItem, Order } from "./Order";
 import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
@@ -16,7 +16,7 @@ const media = [
 
 const Mark = ({ game }: { game: Game }) => <b className="mark" style={{ "--ink": game.ink } as CSSProperties}>{game.mark}</b>;
 
-/** A draft's position is its order. The Worker fills in missing media with null. */
+/** A draft's position is its order. Absent media and explicit nulls are equivalent. */
 function sameGames(draft: Game[], saved: Game[]) {
   return draft.length === saved.length && draft.every((game, i) => {
     const other = saved[i];
@@ -27,11 +27,14 @@ function sameGames(draft: Game[], saved: Game[]) {
 
 export function GameEditor({ initial, actions, mark }: { initial: Game[]; actions: Actions; mark(dirty: boolean): void }) {
   const saved = useMemo(() => mergeGamesWithOverrides(initial), [initial]);
+  const latest = useRef(saved);
+  useLayoutEffect(() => { latest.current = saved; }, [saved]);
   const [draft, update] = useState<Game[]>();
   const games = draft ?? saved;
   const [selected, select] = useState(games[0].id);
   const [query, setQuery] = useState("");
   const [uploading, setUploading] = useState<string>();
+  const target = useRef<string | null>(null);
   const [saving, setSaving] = useOptimistic(false);
   const drafts = useRef(new Map<string, string>());
   const editor = useRef<HTMLElement>(null);
@@ -55,10 +58,16 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
       if (uses(saved, url)) drafts.current.delete(url);
       else if (!uses(games, url)) {
         drafts.current.delete(url);
-        void request(path, { method: "DELETE" }).catch(() => {});
+        void actions.run(async () => {
+          try { await request(path, { method: "DELETE" }); }
+          catch (error) {
+            // Cleanup is best effort, but an expired session affects every editor.
+            if (error instanceof SignedOut) throw error;
+          }
+        });
       }
     }
-  }, [games, saved, saving, uploading]);
+  }, [actions, games, saved, saving, uploading]);
 
   function edit(patch: Partial<Game>) {
     update((current = saved) => current.map(g => g.id === game.id ? { ...g, ...patch } : g));
@@ -76,6 +85,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   }
 
   async function remove() {
+    if (target.current === game.id) target.current = null;
     const remaining = games.filter(g => g.id !== game.id);
     update(remaining);
     select(remaining[0].id);
@@ -89,13 +99,18 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
 
   async function upload(key: "coverUrl" | "audioSrc", file?: File) {
     if (!file) return;
+    target.current = game.id;
     setUploading(key);
     await actions.run(async () => {
       if (file.size > 5 * 1024 * 1024) throw new Error("Choose a file up to 5 MiB.");
-      const path = "/admin/media/" + crypto.randomUUID();
+      const media = "/media/" + crypto.randomUUID();
+      const path = "/admin" + media;
       const { url } = await request(path, { method: "PUT", body: file });
+      if (url !== siteApi + media) throw new Error("Request failed.");
       drafts.current.set(url, path);
-      edit({ [key]: url });
+      if (target.current !== game.id) return;
+      const base = latest.current;
+      update((current = base) => current.map(g => g.id === game.id ? { ...g, [key]: url } : g));
       return "Uploaded. Save the games to keep it.";
     });
     setUploading(undefined);
@@ -161,6 +176,6 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
         </div>)}
       </Card>
     </div>
-    {dirty && <SaveBar verb="Save games" problem={problem} discard={() => update(undefined)} save={save} saving={saving} />}
+    {dirty && <SaveBar verb="Save games" problem={problem} discard={() => { target.current = null; update(undefined); }} save={save} saving={saving} />}
   </>;
 }

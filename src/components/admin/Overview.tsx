@@ -4,6 +4,7 @@ import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, CopyButton, Count, Search, Status, type Tone } from "@/components/console/ui";
 import { ceremony, deviceLabel, publicPage, type Lock } from "@/lib/site-auth";
 import type { Actions, Health, Session } from "./Studio";
+import { deviceList } from "./Access";
 import { dateTime, isHidden, matches, placesOf, routeKey, routeTitle, standing } from "./format";
 
 export const runs = "https://github.com/Kaush10/kaush10.github.io/actions/workflows/deploy.yml";
@@ -26,7 +27,7 @@ export function Overview({ session: { content, devices, locks }, routes, actions
         <p>No passkey is registered yet. Add one to unlock pages and sign in here without the passphrase.</p>
       </div>
       <Button variant="primary" action={() => run(async () => {
-        const { passkeys } = await ceremony(true, deviceLabel());
+        const passkeys = deviceList(await ceremony(true, deviceLabel()));
         update(() => ({ devices: passkeys }));
         return "Passkey registered. Use it to sign in next time.";
       })}>Register Passkey on This Device</Button>
