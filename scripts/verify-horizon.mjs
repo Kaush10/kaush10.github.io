@@ -38,15 +38,13 @@ function watch(page, label) {
   page.on("pageerror", (err) => problems.push(`${label} pageerror: ${err.message}`));
 }
 
-/** Where the scroll is, 0..1 through the acts, and where the picture is, read off the rail. */
+/** Where the scroll is, 0..1 through the acts, and where the picture is, read off the rail's pill. A phone hides the rail, but the pill still keeps the place. */
 const places = (page) =>
   page.evaluate(() => {
     const track = document.querySelector(".acts");
-    const rail = document.querySelector("[data-scroll-rail]").getBoundingClientRect();
-    const pill = document.querySelector("[data-rail-thumb]").getBoundingClientRect();
     return {
       scroll: scrollY / (track.offsetHeight - track.firstElementChild.offsetHeight),
-      picture: (pill.top + pill.height / 2 - rail.top) / rail.height,
+      picture: parseFloat(document.querySelector(".rail-pill").style.transform.match(/[-\d.]+(?=%)/) ?? 0) / 100,
     };
   });
 
@@ -86,13 +84,11 @@ const shape = (clipPath) => {
 /** Every frame of the picture's path and the pill's shape while something moves it. */
 async function filmed(page, act) {
   await page.evaluate(() => {
-    const rail = document.querySelector("[data-scroll-rail]");
     const pill = document.querySelector("[data-rail-thumb]");
     window.film = [];
     const tick = () => {
-      const r = rail.getBoundingClientRect();
-      const { top, height } = pill.getBoundingClientRect();
-      window.film?.push({ picture: (top + height / 2 - r.top) / r.height, clipPath: getComputedStyle(pill).clipPath });
+      const at = pill.parentElement.style.transform.match(/[-\d.]+(?=%)/) ?? 0;
+      window.film?.push({ picture: parseFloat(at) / 100, clipPath: getComputedStyle(pill).clipPath });
       if (window.film) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -753,7 +749,7 @@ async function checkFit(browser, origin) {
 /** Dragging the pill, or anywhere on the rail, moves everything with it. Letting go lands on the nearest act. */
 async function checkScrub(browser, origin, touch) {
   const label = touch ? "touch scrub" : "mouse scrub";
-  const page = await browser.newPage(touch ? MOBILE : DESKTOP);
+  const page = await browser.newPage(touch ? { ...MOBILE, viewport: { width: 768, height: 1024 } } : DESKTOP);
   watch(page, label);
   await page.goto(origin, { waitUntil: "networkidle" });
   const cdp = await page.context().newCDPSession(page);
@@ -897,7 +893,7 @@ async function checkRoomPages(browser, origin, size, horizon) {
     if (dead.length) problems.push(`/${route}/ links to retired rooms: ${dead}`);
     if (route === "links") {
       const lists = await page.locator("main section").evaluateAll((sections) => sections.map((el) => [...el.querySelectorAll("a")].map((a) => a.getAttribute("href"))));
-      const expected = [["https://www.linkedin.com/in/kaushrajesh", "/Kaushal_Rajesh_Resume.pdf"], ["https://github.com/Kaush10", "https://x.com/kaushreverse", "https://www.instagram.com/kaushrajesh/", "https://steamcommunity.com/id/kaushreverse/"]];
+      const expected = [["https://www.linkedin.com/in/kaushrajesh", "/Kaushal_Rajesh_Resume.pdf"], ["https://github.com/Kaush10", "https://x.com/kaushreverse", "https://www.instagram.com/kaushrajesh/"]];
       if (JSON.stringify(lists) !== JSON.stringify(expected)) problems.push(`/links/ lists: ${JSON.stringify(lists)}`);
     }
     if (route === "about") {

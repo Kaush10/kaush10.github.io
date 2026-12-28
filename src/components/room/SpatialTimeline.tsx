@@ -32,6 +32,8 @@ type Role = {
   stack?: string[];
   /** Its article, which the whole entry then links to. */
   article?: `/work/${string}/`;
+  /** The organisation's own website, for an entry without an article. */
+  href?: `https://${string}`;
 };
 
 type Side = "left" | "right";
@@ -106,6 +108,7 @@ const entries: Entry[] = [
         org: "MetalTek International",
         summary:
           "Rebuilt the company intranet structure and internal search.",
+        href: "https://www.metaltek.com/",
       },
       {
         period: "2025",
@@ -114,6 +117,7 @@ const entries: Entry[] = [
         org: "HOERBIGER",
         summary:
           "Built UI standards and automated workflows for a company-wide system migration.",
+        href: "https://www.hoerbiger.com/",
       },
       {
         period: "2024",
@@ -122,6 +126,7 @@ const entries: Entry[] = [
         org: "Deublin Company",
         summary:
           "Designed the global HR portal and mapped out ERP workflows.",
+        href: "https://www.deublin.com/",
       },
     ],
   },
@@ -198,7 +203,7 @@ function RoleBody({ role, side }: { role: Role; side: Side }) {
       <span className="entry-title">{role.title}</span>{" "}
       <span className="inline-block text-muted transition-colors duration-500 group-hover:text-foreground/80">
         @ {role.org}
-        {role.article && (
+        {(role.article || role.href) && (
           <span aria-hidden className="entry-arrow">
             ↗
           </span>
@@ -240,6 +245,10 @@ function RoleBody({ role, side }: { role: Role; side: Side }) {
           <ArticleLink href={role.article} className="entry-link">
             {heading}
           </ArticleLink>
+        ) : role.href ? (
+          <a href={role.href} target="_blank" rel="noreferrer" className="entry-link">
+            {heading}
+          </a>
         ) : (
           heading
         )}

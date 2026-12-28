@@ -115,7 +115,7 @@ test("fixed windows limit starts, assertions and recovery independently per conn
   }
 });
 
-test("one shared edge entry serves public content with request-specific CORS and expires on local save", async t => {
+test("public content has request-specific CORS, and is neither cached nor stale after a save", async t => {
   const store = new Map();
   const previous = globalThis.caches;
   globalThis.caches = { default: {
@@ -126,11 +126,10 @@ test("one shared edge entry serves public content with request-specific CORS and
   t.after(() => { globalThis.caches = previous; });
   const { query, put } = fixture({ ALLOW_LOCALHOST: "true" });
   const first = await query("/content", { origin: null, auth: null });
+  assert.equal(first.headers.get("Cache-Control"), "no-store");
   assert.equal(first.headers.get("Access-Control-Allow-Origin"), null);
   assert.deepEqual((await first.json()).games, games.map(game => ({ ...game, coverUrl: null, audioSrc: null })));
-  assert.equal(store.size, 1);
   assert.equal((await put("locks", { routes: { world: { locked: false } } })).status, 200);
-  assert.equal(store.size, 0);
   assert.equal((await (await query("/content")).json()).locks.routes.world.locked, false);
   const second = await query("/content?extra", { origin: local });
   assert.equal(second.headers.get("Access-Control-Allow-Origin"), local);
@@ -139,6 +138,20 @@ test("one shared edge entry serves public content with request-specific CORS and
   const library = games.toReversed().map((game, order) => ({ ...game, order, coverUrl: null, audioSrc: null }));
   assert.equal((await put("games", library)).status, 200);
   assert.deepEqual((await (await query("/content")).json()).games, library);
+  for (const summary of ["First edit.", "Second edit."]) {
+    assert.equal((await put("articles/corp", { ...articles.corp, summary })).status, 200);
+    const response = await query("/content");
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal((await response.json()).articles.corp.summary, summary);
+  }
+  assert.equal(store.size, 0);
+
+  const upload = body => query("/admin/media/cover", { method: "PUT", body, headers: { "Content-Type": "image/png" } });
+  assert.equal((await upload("old")).status, 200);
+  assert.equal(await (await query("/media/cover")).text(), "old");
+  assert.deepEqual([...store.keys()], ["https://worker.example/media/cover"]);
+  assert.equal((await upload("new")).status, 200);
+  assert.equal(await (await query("/media/cover")).text(), "new");
 });
 
 test("rejects duplicate or missing ranks, duplicate IDs, invalid media and inconsistent order", async () => {

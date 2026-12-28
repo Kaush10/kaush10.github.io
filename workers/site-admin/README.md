@@ -50,10 +50,10 @@ Public reads allow requests without an Origin header. Use JSON for content and r
 | POST /auth/recovery | Exchange a JSON object with a passphrase field for a recovery session. |
 | POST /admin/logout | Revoke this session and clear the cookie. |
 | POST /admin/sessions/revoke-all | Increment the session epoch. |
-| GET /content | Returns updatedAt, games, articles keyed by slug, locks and playlistsConfig. Cached for 30 seconds. |
+| GET /content | Returns updatedAt, games, articles keyed by slug, locks and playlistsConfig. Sent with `no-store`. |
 | GET /media/:key | Streams the file with a five-minute cache. Supports one byte range. |
 | GET /admin/session | Check the cookie and return the session details. |
-| GET /admin/content | Reads the same content directly from KV without the public edge cache. |
+| GET /admin/content | Reads the same content for a signed-in session. |
 | PUT /admin/games | Send the full array in zero-based order, with unique IDs and marks. Assign each rank 1–3 once. Other ranks are null. |
 | PUT /admin/articles/:slug | Send a complete copy object matching the project's frames and closing section, or null to remove the override. links is up to ten { label, href } pairs, each href an https:// address or a path on this site. A copy without links keeps the repository's. |
 | PUT /admin/playlists | Send pinned, hidden and order as arrays of Spotify IDs. Pins and hidden IDs are mutually exclusive. |

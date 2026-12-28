@@ -518,13 +518,20 @@ body:has(.acts) {
     --card-width: min(74vw, 480px, (100cqh - 48px) * 1.55);
   }
 }
-@media (max-width: 767px) and (orientation: portrait) {
+@media (max-width: 767px) {
   .act-three-footer {
     grid-template-columns: 1fr auto;
-    row-gap: 18px;
+    gap: 16px;
   }
   .act-three-footer .horizon-display {
-    grid-column: 1 / -1;
+    font-size: clamp(1.4rem, 7.2vw, 2.2rem);
+    white-space: nowrap;
+  }
+  .act-three-footer p {
+    display: none;
+  }
+  .act-three-footer a {
+    white-space: nowrap;
   }
 }
 @media (max-height: 540px) and (orientation: landscape) {

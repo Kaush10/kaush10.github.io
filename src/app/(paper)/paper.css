@@ -112,12 +112,12 @@ body {
 @media (hover: hover) {
   .plate:hover { border-color: var(--ink); }
   .paper-nav li a:hover::after { transform: scaleX(1); }
-  .paper-links:has(a:hover) a:not(:hover, :focus-visible) { opacity: .38; }
+  .paper-links:has(a:hover) li > :not(:hover, :focus-visible) { opacity: .38; }
   .paper-links a:hover .paper-arrow { transform: translateX(5px); }
   .paper-links a:hover span span { transform: translate(2px, -2px); }
 }
 
-.paper-links:has(:focus-visible) a:not(:focus-visible) { opacity: .38; }
+.paper-links:has(:focus-visible) li > :not(:focus-visible) { opacity: .38; }
 
 @media (prefers-reduced-motion: no-preference) {
   .paper-nav li a::after,
@@ -141,7 +141,7 @@ body {
   .plate.revealed img { animation: aperture .6s var(--paper-ease) both; }
 
   .paper-links li { animation: lift .6s var(--paper-ease) both; }
-  .paper-links a { transition: opacity .25s; }
+  .paper-links li > * { transition: opacity .25s; }
 }
 
 @keyframes lift {

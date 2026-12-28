@@ -74,7 +74,7 @@ export function parseWorldContent(data: WorldContent) {
 
 export async function fetchWorldContent(): Promise<WorldContent> {
   if (siteApi) {
-    const response = await fetch(siteApi + "/content", { signal: AbortSignal.timeout(10000) });
+    const response = await fetch(siteApi + "/content", { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       throw new Error("World content unavailable.");
