@@ -14,9 +14,12 @@ type Routes = Record<string, Lock>;
 export type Backup = { exportedAt: string; routes: Routes; articles: Record<string, ArticleCopy>; games: Game[]; rack: Rack };
 
 export const fileLimit = 2 * 1024 * 1024;
-// The Worker's own limits for one lock note and one article. The article's field limits are in article-diff.
+// The Worker's own limits for one lock note and one content write.
 const noteLimit = 160;
-const articleLimit = 256 * 1024;
+
+function checkSize(value: unknown, label: string) {
+  if (new Blob([JSON.stringify(value)]).size > 256 * 1024) throw new Error(`${label} is larger than 256 KiB.`);
+}
 
 const timestamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
@@ -55,7 +58,7 @@ function checkArticle(slug: string, copy: ArticleCopy) {
   const { missing, overLimit } = analyzeArticle(copy, base);
   if (missing || [...copy.frames, copy.closing].some(section => section?.paragraphs.length === 0)) throw new Error(`A required field is empty in ${where}.`);
   if (overLimit) throw new Error(`${overLimit.label} is longer than ${overLimit.limit} characters in ${where}.`);
-  if (new Blob([JSON.stringify(copy)]).size > articleLimit) throw new Error(`${where[0].toUpperCase() + where.slice(1)} is larger than 256 KiB.`);
+  checkSize(copy, `The ${base.title} article`);
 }
 
 /** Reads an exported file, or says what is wrong with it. `known` are the pages the site has. */
@@ -83,6 +86,8 @@ export function parseBackup(text: string, known: Routes): Backup {
   only(content.playlistsConfig, ["pinned", "hidden", "order"], "the rack");
   if (!valid("games", content.games)) throw new Error("The games in this file are damaged.");
   if (!valid("playlists", content.playlistsConfig)) throw new Error("The rack in this file is damaged.");
+  checkSize(content.games, "The game library");
+  checkSize(content.playlistsConfig, "The rack");
   for (const [slug, copy] of Object.entries(content.articles)) checkArticle(slug, copy);
 
   return {
@@ -164,20 +169,35 @@ function compareGame(live?: Game, saved?: Game): Row | undefined {
 
 const orderRow = (live: string, next: string): Row => ({ title: "Order", verdict: "Reordered", settings: [], texts: [{ label: "First to last", live, next }] });
 
+/** Only shared names need an id to tell the two sides of a move apart. */
+function labels(entries: Iterable<[string, string]>) {
+  const ids = new Map<string, string>();
+  const shared = new Set<string>();
+  for (const [id, name] of entries) {
+    if (ids.has(name) && ids.get(name) !== id) shared.add(name);
+    ids.set(name, id);
+  }
+  return (id: string, name: string) => shared.has(name) ? `${name} (${id})` : name;
+}
+
 function compareGames(live: Game[], saved: Game[]): Row[] {
   const [before, after] = [live, saved].map(games => new Map(games.map(game => [game.id, game])));
   const rows = [...new Set([...after.keys(), ...before.keys()])].map(id => compareGame(before.get(id), after.get(id))).filter(row => row !== undefined);
   // Games that only come or go don't reorder the rest, as long as the new ones come last.
   const kept = [...live.filter(({ id }) => after.has(id)), ...saved.filter(({ id }) => !before.has(id))];
-  const listed = (games: Game[]) => games.map(({ title }) => title).join(" · ");
-  if (saved.some(({ id }, i) => id !== kept[i].id)) rows.push(orderRow(listed(live), listed(saved)));
+  if (saved.some(({ id }, i) => id !== kept[i].id)) {
+    const label = labels([...live, ...saved].map(({ id, title }) => [id, title]));
+    const listed = (games: Game[]) => games.map(({ id, title }) => label(id, title)).join(" · ");
+    rows.push(orderRow(listed(live), listed(saved)));
+  }
   return rows;
 }
 
 function compareRack(live: Rack, saved: Rack, names: Map<string, string>): Row[] {
-  const name = (id: string) => names.get(id) ?? id;
+  const label = labels(names);
+  const name = (id: string) => label(id, names.get(id) ?? id);
   const shelf = (rack: Rack, id: string) => rack.pinned.includes(id) ? "Pinned" : rack.hidden.includes(id) ? "Hidden" : "Visible";
-  const settings = [...new Set([live, saved].flatMap(({ pinned, hidden }) => [...pinned, ...hidden]))]
+  const settings = [...new Set([live, saved].flatMap(({ pinned, hidden }) => [...pinned.toSorted(), ...hidden.toSorted()]))]
     .map(id => ({ label: name(id), live: shelf(live, id), next: shelf(saved, id) })).filter(({ live, next }) => live !== next);
   const listed = ({ order }: Rack) => order.map(name).join(" · ") || "As Spotify lists them";
   return [

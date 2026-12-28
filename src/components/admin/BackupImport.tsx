@@ -9,7 +9,8 @@ import styles from "./BackupImport.module.css";
 import { dateTime } from "./format";
 import type { Actions, Session } from "./Studio";
 
-type Result = { state: "saving" | "restored" } | { state: "failed"; why: string };
+type Result = { state: "saving" | "restored" | "previous" } | { state: "failed"; why: string };
+const completed = (result?: Result) => result?.state === "restored" || result?.state === "previous";
 
 /** How many rows show these changes, which is what the dialog counts. */
 const size = (changes: Change[]) => changes.reduce((sum, { rows }) => sum + rows.length, 0);
@@ -54,12 +55,18 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     throw error;
   }));
 
+  // A retry must leave completed writes alone, even if another tab has since edited them.
+  function preview(fresh: Session) {
+    setLive(fresh);
+    setResults(current => Object.fromEntries(Object.keys(current)
+      .filter(id => completed(current[id])).map(id => [id, { state: "previous" }])));
+  }
+
   const review = () => attempt(async () => {
     const fresh = await reread();
     if (!fresh) return;
     setProblem(undefined);
-    setResults({});
-    setLive(fresh);
+    preview(fresh);
   });
 
   async function read(file: File) {
@@ -72,6 +79,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
       const data = parseBackup(text, known);
       setBackup({ name: file.name, data });
       setLive(undefined);
+      setResults({});
       skip([]);
       await review();
     } catch (error) {
@@ -81,13 +89,14 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     }
   }
 
-  const pending = ({ id }: Change) => results[id]?.state !== "restored";
+  const pending = ({ id }: Change) => !completed(results[id]);
   const toRestore = (change: Change) => pending(change) && !skipped.includes(change.section);
   const plan = backup && live && compare(backup.data, live, names);
   const left = plan?.changes.filter(toRestore) ?? [];
-  const restored = size(plan?.changes.filter(change => !pending(change)) ?? []);
+  const written = ({ id }: Change) => results[id]?.state === "restored";
+  const restored = size(plan?.changes.filter(written) ?? []);
   const total = size(left);
-  const success = `${plan?.changes.every(change => !pending(change) || toRestore(change)) ? "Backup" : "Selected sections"} restored. Live within a minute.`;
+  const success = `${plan?.changes.every(change => written(change) || toRestore(change)) ? "Backup" : "Selected sections"} restored. Live within a minute.`;
 
   async function write(change: Change) {
     if ("route" in change) return keepLocks({ [change.route]: change.lock });
@@ -104,8 +113,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
       if (!fresh) return;
       const current = compare(backup!.data, fresh, names);
       if (JSON.stringify(current.changes.filter(toRestore)) !== JSON.stringify(left)) {
-        setLive(fresh);
-        setResults({});
+        preview(fresh);
         setProblem(current.changes.length ? "The site changed. Review the updated preview before restoring." : undefined);
         return;
       }
@@ -144,7 +152,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     : !online ? <Status tone="red">Offline. Nothing can be restored until the Worker answers.</Status>
     : finished ? <Status tone="green">{success}</Status>
     : plan && (total ? <Status tone="amber">{counted(total, "change")} to restore</Status>
-      : changed.length ? <Status tone="off">Nothing selected. Check a section to restore it.</Status>
+      : changed.length ? <Status tone="off">{plan.changes.some(pending) ? "Nothing selected. Check a section to restore it." : "Only changes made since restore remain."}</Status>
       : <Status tone="green">Everything in this file is already live.</Status>);
 
   return <dialog ref={ref} className={cx("palette shortcuts", styles.dialog)} aria-labelledby={id} onClose={onClose}
@@ -207,6 +215,7 @@ function Preview({ row: { title, path, verdict, settings, texts }, result }: { r
     <summary>
       <Icon name="down" /><strong>{title}</strong><code>{path}</code>
       {result?.state === "saving" ? <Status tone="amber">Saving</Status> : result?.state === "restored" ? <Status tone="green">Restored</Status>
+        : result?.state === "previous" ? <Status tone="amber">Changed since restore</Status>
         : result ? <Status tone="red">Not restored</Status> : <Badge>{verdict}</Badge>}
     </summary>
     {result?.state === "failed" && <p className={styles.why}>{result.why}</p>}

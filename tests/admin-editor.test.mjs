@@ -270,6 +270,23 @@ test("a snapshot rejects games and rack settings refused by the Worker", async (
   assert.throws(() => parse(({ content }) => { content.rack.pinned = content.rack.hidden = ["list1"]; }), /rack/);
 });
 
+test("a snapshot can fit in the file picker but exceed the write limit for one record", async () => {
+  const { api, parse, content } = await exported();
+  const games = Array.from({ length: 150 }, (_, i) => ({
+    ...content.games[0], id: String(i), mark: String(i), order: i, featuredRank: i < 3 ? i + 1 : null,
+    coverUrl: "https://site.test/" + "a".repeat(1800),
+  }));
+  const rack = { pinned: [], hidden: [], order: Array.from({ length: 4000 }, (_, i) => String(i).padStart(64, "a")) };
+  for (const [field, key, value] of [["games", "games", games], ["rack", "playlists", rack]]) {
+    assert.ok(valid(key, value));
+    const body = JSON.stringify(value);
+    await assert.rejects(api.request("/admin/" + key, {
+      method: "PUT", headers: { "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(body)) }, body,
+    }), /256 KiB/);
+    assert.throws(() => parse(({ content }) => { content[field] = value; }), /256 KiB/);
+  }
+});
+
 test("an article is accepted exactly when the Worker would accept it", async () => {
   const { parse } = await exported();
   const frame = (copy, change) => ({ ...copy, frames: copy.frames.map((item, i) => i ? item : { ...item, ...change }) });
@@ -381,6 +398,25 @@ test("the games compare field by field, with what is added, removed, featured an
   assert.deepEqual(rows(() => [inFront, ...content.games]).rows.map(({ title }) => title), ["Added", "Order"]);
 });
 
+test("a reorder distinguishes games and playlists with the same name", async () => {
+  const { backup, content, locks, parse } = await exported();
+  const [first, second] = content.games;
+  second.title = first.title;
+  content.playlistsConfig.order = ["a", "b"];
+  const saved = parse(({ content }) => {
+    content.games.splice(0, 2, { ...second, order: 0 }, { ...first, order: 1 });
+    content.rack.order.reverse();
+  });
+  const { changes, same } = backup.compare(saved, { content, locks }, new Map([["a", "Mix"], ["b", "Mix"]]));
+  assert.equal(same.games, content.games.length);
+  assert.equal(same.rack, false);
+  const [games, rack] = changes.map(change => change.rows[0].texts[0]);
+  assert.ok(games.live.startsWith(`${first.title} (${first.id}) · ${second.title} (${second.id})`));
+  assert.notEqual(games.live, games.next);
+  assert.equal(rack.live, "Mix (a) · Mix (b)");
+  assert.equal(rack.next, "Mix (b) · Mix (a)");
+});
+
 test("the rack compares by playlist and by order, and names the playlists it can", async () => {
   const { api, backup, live, parse } = await exported();
   await api.send("/admin/playlists", { pinned: ["a", "b"], hidden: ["c"], order: ["a", "b", "c"] }, "PUT");
@@ -399,6 +435,9 @@ test("the rack compares by playlist and by order, and names the playlists it can
       { label: "Alpha", live: "Pinned", next: "Visible" }, { label: "Beta", live: "Pinned", next: "Hidden" }, { label: "c", live: "Hidden", next: "Pinned" }] },
     { title: "Order", verdict: "Reordered", settings: [], texts: [{ label: "First to last", live: "Alpha · Beta · c", next: "Beta · Alpha · c" }] },
   ] });
+  // Rechecking the same shelves must produce the same preview.
+  current.content.playlistsConfig.pinned.reverse();
+  assert.deepEqual(changes(rack)[0].rows, change.rows);
   const [untouched] = changes({ pinned: ["a", "b"], hidden: ["c"], order: [] });
   assert.deepEqual(untouched.rows.map(({ texts }) => texts[0].next), ["As Spotify lists them"]);
 });
