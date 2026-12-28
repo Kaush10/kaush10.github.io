@@ -267,12 +267,98 @@ test("the palette finds locked pages and passkeys, and a jump beats a filter tha
   await page.waitForFunction(() => document.activeElement.id === "pages/cyberworlds");
 });
 
+test("edited searches only offer live article overrides, including after save and reset", async t => {
+  const { page, palette, selected } = await signedIn(t);
+  const results = palette.getByRole("option");
+  await page.keyboard.press("Control+k");
+  await palette.getByRole("combobox").fill("edited wirt-dash");
+  assert.deepEqual(await results.allInnerTexts(), []);
+  await page.keyboard.press("Escape");
+  await palette.waitFor({ state: "detached" });
+  await show(page, "articles");
+  await page.getByLabel("Summary").fill("Saved summary");
+  await page.keyboard.press("Control+s");
+  await said(page, "Saved. Live within a minute.");
+  await page.keyboard.press("Control+k");
+  await palette.getByRole("combobox").fill("edited");
+  assert.equal(await results.count(), 1);
+  assert.match(await selected.textContent(), /articleEdited/);
+  await page.keyboard.press("Enter");
+  await palette.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Reset to Default" }).click();
+  await page.getByRole("button", { name: "Confirm reset" }).click();
+  await page.getByRole("button", { name: "Undo reset" }).waitFor();
+  await page.keyboard.press("Control+k");
+  await palette.getByRole("combobox").fill("edited");
+  assert.equal(await results.count(), 0);
+});
+
+test("Back from an article keeps the visible filter after a jump widened Pages", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  await page.getByRole("button", { name: /^Locked/ }).click();
+  await page.getByLabel("Find a page").fill("cyber");
+  await command(page, "corp");
+  await page.waitForFunction(() => document.activeElement.id === "pages/corp");
+  const count = await page.locator(".route").count();
+  await page.route(api + "/admin/locks", route => route.request().method() === "PUT"
+    ? route.fulfill({ status: 500, headers: cors, json: { error: "Lock refused" } }) : route.fallback());
+  await page.getByRole("switch", { name: "Lock Corp", exact: true }).click();
+  await said(page, "Lock refused");
+  await page.goBack();
+  await page.locator(".route[data-current]").waitFor({ state: "detached" });
+  assert.equal(await page.getByLabel("Find a page").inputValue(), "cyber");
+  assert.equal(await page.locator(".route").count(), 1);
+  await page.goForward();
+  await page.waitForFunction(() => document.activeElement.id === "pages/corp");
+  await page.getByRole("link", { name: "Edit Cyberworlds article" }).click();
+  await title(page, "Articles").waitFor();
+  await page.goBack();
+  await page.waitForFunction(() => document.activeElement.id === "pages/cyberworlds");
+  assert.equal(await page.locator(".route").count(), count);
+  assert.equal(await page.getByLabel("Find a page").inputValue(), "");
+  await page.goForward();
+  await page.waitForURL("**/#articles/cyberworlds");
+});
+
+test("modified article clicks leave the original Pages address intact", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  const jump = page.getByRole("link", { name: "Edit kslop article" });
+  const tab = page.context().waitForEvent("page");
+  await jump.click({ button: "middle" });
+  await (await tab).close();
+  assert.equal(await page.evaluate(() => location.hash), "#pages");
+  await jump.click({ modifiers: ["Alt"] });
+  assert.equal(await page.evaluate(() => location.hash), "#pages");
+});
+
+test("landscape tablet navigation has finger-sized links", async t => {
+  const { page } = await signedIn(t, { ...phone, viewport: { width: 1194, height: 834 } });
+  const heights = await page.getByRole("navigation", { name: "Console" }).getByRole("link").evaluateAll(links => links.map(link => link.offsetHeight));
+  assert.equal(heights.length, views.length);
+  assert.ok(Math.min(...heights) >= 44, heights.join(", "));
+});
+
+test("a phone article jump moves the keyboard into the editor that scrolled into view", async t => {
+  const { page } = await signedIn(t, phone);
+  await show(page, "pages");
+  await page.getByRole("link", { name: "Edit kslop article" }).press("Enter");
+  await title(page, "Articles").waitFor();
+  await page.waitForFunction(() => document.getElementById("article").getBoundingClientRect().top < innerHeight / 2);
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest("#article")));
+});
+
 test("a jump to a page starts the next search in the visible All filter", async t => {
   const { page } = await signedIn(t);
   await show(page, "pages");
   await page.getByRole("button", { name: /^Locked/ }).click();
   await command(page, "corp");
   await page.waitForFunction(() => document.activeElement.id === "pages/corp");
+  await page.getByRole("switch", { name: "Lock Corp", exact: true }).click();
+  await said(page, "Corp is locked.");
+  assert.equal(await page.locator(".route").count(), 16);
   await page.getByLabel("Find a page").fill("about");
   await page.waitForURL("**/#pages");
   // The address changes a moment before the page hears of it.
@@ -1602,6 +1688,50 @@ const wide = page => page.evaluate(() => document.documentElement.scrollWidth - 
 
 for (const engine of ["chromium", "webkit"]) {
   for (const [label, options] of [["desktop", undefined], ["phone", phone]]) {
+    test(`the palette fits short results and scrolls to the keyboard selection (${engine}, ${label})`, async t => {
+      const { page, palette, selected } = await signedIn(t, options, { engine });
+      await page.keyboard.press("Meta+k");
+      const input = palette.getByRole("combobox");
+      const list = palette.getByRole("listbox");
+      const size = () => list.evaluate(el => [el.clientHeight, el.scrollHeight]);
+      const [height, content] = await size();
+      assert.ok(height > 400 && height < content, `list shows ${height} of ${content}px`);
+      assert.equal(await palette.evaluate(el => el.offsetHeight), 560);
+      const box = await list.boundingBox();
+      const stationary = () => page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      if (!options) {
+        await stationary();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height - 5);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        assert.equal(await list.evaluate(el => el.scrollTop), 0, "hover leaves the item under the pointer");
+        await stationary();
+      }
+      for (const [key, name] of [["End", "Open build history"], ["Home", "Overview"]]) {
+        await input.press(key);
+        await page.waitForFunction(end => {
+          const list = document.querySelector('.palette [role="listbox"]');
+          return end ? list.scrollTop + list.clientHeight >= list.scrollHeight : list.scrollTop < 10;
+        }, key === "End");
+        // WebKit sends a mousemove at the same coordinates when the list scrolls under the pointer.
+        if (!options) await stationary();
+        assert.equal(await selected.locator("span").first().innerText(), name);
+        const row = await selected.boundingBox();
+        assert.ok(row.y >= box.y && row.y + row.height <= box.y + box.height);
+      }
+      if (!options) {
+        await list.getByRole("option", { name: "Pages", exact: true }).hover();
+        assert.equal(await selected.locator("span").first().innerText(), "Pages");
+      }
+      await input.fill("refresh");
+      assert.equal(await list.getByRole("option").count(), 1);
+      const [short, total] = await size();
+      assert.ok(short < height && short === total);
+      await input.fill("zzz");
+      await list.getByText("Nothing matches “zzz”.").waitFor();
+      const [empty, message] = await size();
+      assert.equal(empty, message);
+    });
+
     test(`Live services tells a healthy Spotify Worker from one that fails or doesn't answer (${engine}, ${label})`, async t => {
       const { page } = await signedIn(t, options, { engine });
       const row = page.locator(".games-up > li").filter({ hasText: "Spotify Worker" });
@@ -1635,7 +1765,7 @@ for (const engine of ["chromium", "webkit"]) {
       await title(page, "Overview").waitFor();
       await show(page, "rack");
       const banner = page.locator(".rack .banner");
-      await banner.getByText("502 · Playlists unavailable", { exact: true }).waitFor();
+      await banner.getByText("Playlists unavailable · Follow-up check (502)", { exact: true }).waitFor();
       const names = () => page.locator(".playlist strong").allInnerTexts();
       assert.deepEqual(await names(), ["list2", gone, "list1"]);
       assert.equal(await page.locator(".playlist").nth(1).getAttribute("data-hidden"), "true");
@@ -1778,6 +1908,7 @@ for (const engine of ["chromium", "webkit"]) {
     await page.getByRole("button", { name: "Check again" }).click();
     await third;
     assert.match(await row.innerText(), /\d+ ms/);
+    assert.equal(await page.getByRole("button", { name: "Check again" }).getAttribute("aria-busy"), "true");
     assert.deepEqual(await stopped(), [true, true, false]);
     await page.getByRole("button", { name: "Sign out" }).click();
     await page.getByLabel("Admin passphrase").waitFor();
@@ -1785,6 +1916,26 @@ for (const engine of ["chromium", "webkit"]) {
     held.resolve();
   });
 }
+
+test("a pending service check cannot keep a refused lock looking locked", async t => {
+  const { page } = await signedIn(t);
+  const held = Promise.withResolvers();
+  const started = page.waitForRequest(music + "/");
+  await page.route(music + "/", async route => { await held.promise; await route.fallback(); });
+  await page.getByRole("button", { name: "Check again" }).click();
+  await started;
+  await show(page, "pages");
+  await page.route(api + "/admin/locks", route => route.request().method() === "PUT"
+    ? route.fulfill({ status: 500, headers: cors, json: { error: "Lock refused" } }) : route.fallback());
+  const lock = page.getByRole("switch", { name: "Lock About" });
+  await lock.click();
+  await said(page, "Lock refused");
+  try {
+    await page.getByRole("switch", { name: "Lock About", checked: false }).waitFor({ timeout: 2000 });
+  } finally {
+    held.resolve();
+  }
+});
 
 test("a malformed save receipt keeps the article draft", async t => {
   const { page } = await signedIn(t);
@@ -1879,6 +2030,109 @@ async function reauthenticate(page, env) {
   await page.locator(".console:visible").waitFor();
 }
 
+test("closing Import stops its pending playlist lookup", async t => {
+  const { page } = await signedIn(t);
+  await page.evaluate(url => {
+    const { fetch } = window;
+    window.fetch = (to, options) => {
+      if (to === url) window.lookup = options.signal;
+      return fetch(to, options);
+    };
+  }, music + "/playlists");
+  const held = Promise.withResolvers();
+  await page.route(music + "/playlists", async route => { await held.promise; await route.fallback(); });
+  await startImport(page);
+  await page.waitForFunction(() => window.lookup);
+  await page.keyboard.press("Escape");
+  await importer(page).waitFor({ state: "detached" });
+  const aborted = await page.evaluate(() => window.lookup.aborted);
+  held.resolve();
+  assert.ok(aborted);
+});
+
+test("a failed playlist request and its follow-up can disagree without signing anyone out", async t => {
+  const { page } = await signedIn(t);
+  const feed = await spotify(page, 401);
+  await page.route(music + "/playlists", route => route.fulfill({ status: 502, headers: cors, json: { error: "Bad gateway" } }), { times: 1 });
+  await page.reload();
+  await title(page, "Overview").waitFor();
+  await show(page, "rack");
+  const status = page.locator(".rack .banner [role=status]");
+  await status.getByText(/401/).waitFor();
+  assert.equal(await status.innerText(), "Bad gateway · Follow-up check (401)");
+  feed.answer = 500;
+  await page.route(music + "/playlists", route => route.fulfill({ headers: cors, body: "{" }), { times: 1 });
+  await page.getByRole("button", { name: "Retry" }).click();
+  await status.getByText(/500/).waitFor();
+  assert.equal(await status.innerText(), "The answer wasn’t a list of playlists. · Follow-up check (500)");
+  assert.ok(await title(page, "CD Rack").isVisible());
+});
+
+test("a slow Spotify recovery cannot dismiss a rack save error", async t => {
+  const { page } = await signedIn(t);
+  await elsewhere(page, "/admin/playlists", { order: ["list0"], pinned: [], hidden: [] });
+  const feed = await spotify(page, "down");
+  await page.reload();
+  await title(page, "Overview").waitFor();
+  await show(page, "rack");
+  const held = Promise.withResolvers();
+  await page.locator(".rack .banner").waitFor();
+  feed.answer = "up";
+  await page.route(music + "/playlists", async route => { await held.promise; await route.fallback(); });
+  await page.route(api + "/admin/playlists", route => route.abort());
+  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Pin", exact: true }).click();
+  await page.keyboard.press("Control+s");
+  const failure = page.locator(".toast [data-failed]");
+  await failure.waitFor();
+  held.resolve();
+  await page.getByText("Night shift").waitFor();
+  assert.ok(await failure.isVisible());
+  assert.ok(await page.getByRole("button", { name: "Save rack" }).isEnabled());
+});
+
+test("a restored rack keeps IDs found only on a shelf when Spotify is down", async t => {
+  const { page, data, env } = await withBackup(t);
+  await spotify(page, 502);
+  await page.reload();
+  await title(page, "Overview").waitFor();
+  data.content.rack = { order: ["one"], pinned: ["two"], hidden: ["three"] };
+  await startImport(page);
+  await pick(page, data);
+  const dialog = importer(page);
+  await dialog.getByRole("button", { name: "Restore 6 changes" }).click();
+  await dialog.getByRole("button", { name: "Confirm 6 changes" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await show(page, "pages");
+  assert.equal(await page.locator(".route").getByText("Edited", { exact: true }).count(), 2);
+  await show(page, "rack");
+  await page.getByRole("button", { name: "Pinned", exact: true }).press("Enter");
+  const held = Promise.withResolvers();
+  await page.route(api + "/admin/playlists", async route => { await held.promise; await route.fallback(); }, { times: 1 });
+  const writing = page.waitForRequest(request => request.method() === "PUT" && request.url() === api + "/admin/playlists");
+  await page.keyboard.press("Control+s");
+  await writing;
+  await page.getByRole("button", { name: "Hidden", exact: true }).press("Enter");
+  held.resolve();
+  await said(page, "Saved. Live within a minute.");
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await page.getByRole("button", { name: "Save rack" }).click();
+  await said(page, "Saved. Live within a minute.");
+  assert.deepEqual((await env.SITE_CONTENT.get("playlists", { type: "json" })).value,
+    { order: ["one", "two", "three"], pinned: [], hidden: [] });
+});
+
+test("an empty Spotify feed leaves saved IDs available to edit", async t => {
+  const { page } = await signedIn(t);
+  await elsewhere(page, "/admin/playlists", { order: ["one"], pinned: [], hidden: [] });
+  await page.route(music + "/playlists", route => route.fulfill({ headers: cors, json: { playlists: [] } }));
+  await page.reload();
+  await title(page, "Overview").waitFor();
+  await show(page, "rack");
+  await page.getByText("Loading playlists from Spotify…").waitFor({ state: "detached" });
+  assert.deepEqual(await page.locator(".playlist strong").allInnerTexts(), ["one"]);
+});
+
 test("signing back in while Spotify is down keeps the names it had and every saved ID", async t => {
   const { page, env } = await signedIn(t);
   await elsewhere(page, "/admin/playlists", { pinned: [], hidden: ["gone1"], order: ["list0", "gone1", "list1", "list2"] });
@@ -1887,16 +2141,18 @@ test("signing back in while Spotify is down keeps the names it had and every sav
   await said(page, "Console data refreshed.");
   assert.equal(await page.locator(".playlist").count(), 3);
   await spotify(page, 502);
+  const held = Promise.withResolvers();
+  await page.route(music + "/playlists", async route => { await held.promise; await route.fallback(); }, { times: 1 });
   await page.route(api + "/admin/passkeys", route => route.fulfill({ headers: cors, status: 401, json: {} }), { times: 1 });
   await command(page, "refresh");
-  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.locator(".rack .banner").waitFor();
-  assert.deepEqual(await page.locator(".playlist strong").allInnerTexts(), ["Night shift", "gone1", "After hours", "Sunday drive"]);
+  await reauthenticate(page, env);
   await page.getByRole("button", { name: "Pin", exact: true }).first().click();
   await page.keyboard.press("Control+s");
   await said(page, "Saved. Live within a minute.");
+  held.resolve();
   assert.deepEqual((await env.SITE_CONTENT.get("playlists", { type: "json" })).value, { pinned: ["list0"], hidden: ["gone1"], order: ["list0", "gone1", "list1", "list2"] });
+  await page.locator(".rack .banner").getByText(/502/).waitFor();
+  assert.deepEqual(await page.locator(".playlist strong").allInnerTexts(), ["Night shift", "gone1", "After hours", "Sunday drive"]);
 });
 
 test("an expired session keeps editor drafts in memory through sign-in", async t => {

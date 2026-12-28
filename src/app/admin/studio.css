@@ -31,7 +31,7 @@ a.brand { gap: 11px; margin: 0; padding: 0 8px; font-weight: 500; line-height: 1
   display: flex;
   align-items: center;
   gap: 11px;
-  min-height: 36px;
+  min-height: var(--c-control);
   padding: 0 10px;
   border-radius: 7px;
   color: var(--c-soft);
@@ -356,7 +356,7 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
 .query input::placeholder { color: var(--c-faint); }
 .query small { flex: none; color: var(--c-faint); font: 400 12px/1 var(--c-mono); letter-spacing: 0; }
 .query button { display: none; margin-right: -12px; }
-.palette [role="listbox"] { flex: 1; min-height: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
+.palette [role="listbox"] { padding: 6px; overflow-y: auto; overscroll-behavior: contain; }
 .palette [role="group"] > small { display: block; padding: 10px 10px 6px; color: var(--c-faint); font-size: 12px; }
 .palette [role="option"] { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 10px; border-radius: 6px; color: var(--c-soft); cursor: pointer; scroll-margin: 34px 6px; }
 .palette [role="option"] > svg { flex: none; }

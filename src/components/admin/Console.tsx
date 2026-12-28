@@ -52,7 +52,11 @@ function merge(locks: RouteLocks, [changes, order]: [LockChanges, Partial<ListOr
 /** Shows what a link points at: the page's row, the article, or the field that names a new passkey. */
 function reveal(view: View, target?: string) {
   if (!target) return;
-  if (view === "articles") return bringIntoView(document.getElementById("article")!);
+  if (view === "articles") {
+    const editor = document.getElementById("article")!;
+    if (bringIntoView(editor)) editor.focus({ preventScroll: true });
+    return;
+  }
   const found = document.getElementById(`${view}/${target}`);
   found?.scrollIntoView({ block: "center" });
   found?.focus({ preventScroll: true });
@@ -122,7 +126,7 @@ function download(name: string, text: string) {
 }
 
 export default function Console({ initial, projects, end, report }: {
-  initial: Session; projects: string[]; end(expired: boolean): void; report(toast: Toast): void;
+  initial: Session; projects: string[]; end(expired: boolean): void; report: React.Dispatch<React.SetStateAction<Toast | undefined>>;
 }) {
   const [session, setSession] = useState(initial);
   const [health, check] = useState<Health>({ online: true });
@@ -184,6 +188,9 @@ export default function Console({ initial, projects, end, report }: {
   };
   const actions: Actions = {
     run, update, signOut, write,
+    notify(text) {
+      if (active.current === auth) report(current => current?.failed ? current : { text, failed: false });
+    },
     save: (...args) => run(async () => {
       await write(...args);
       return "Saved. Live within a minute.";
@@ -398,7 +405,7 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
         <GameEditor initial={content.games} actions={actions} mark={mark("games")} />
       </Pane>
       <Pane id="rack" {...pane} note="Public Spotify playlists on the listening table.">
-        <RackEditor initial={content.playlistsConfig} actions={actions} mark={mark("rack")} />
+        <RackEditor session={session} actions={actions} mark={mark("rack")} />
       </Pane>
     </main>
     {opened === "palette" && <Palette ref={dialog} commands={commands} onClose={closed("palette")} />}

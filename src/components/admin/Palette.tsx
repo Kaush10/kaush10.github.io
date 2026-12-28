@@ -50,6 +50,7 @@ function distance({ label, words = "" }: Command, typed: string[]) {
   let total = 0;
   for (const word of typed) {
     if (text.includes(" " + word)) continue;
+    if (word === "edited") return;
     if (text.includes(word)) { total += 1; continue; }
     const letters = [...word].map(letter => letter.replace(/\W/, "\\$&")).join(".{0,6}?");
     const loose = word.length > 1 && text.match(letters);
@@ -79,13 +80,13 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
   const [picked, setPicked] = useState(0);
   const [armed, arm] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const pointer = useRef<MouseEvent>(null);
   const id = useId();
   const results = find(commands, query);
   const flat = results.flatMap(group => group.commands);
   if (picked && picked >= flat.length) pick(0);
 
   useEffect(() => { ref.current!.showModal(); }, [ref]);
-  useEffect(() => { list.current!.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [picked, query]);
 
   function pick(index: number) {
     setPicked(index);
@@ -106,19 +107,23 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
     const steps: Record<string, number> = { ArrowDown: picked + 1, ArrowUp: picked - 1, Home: 0, End: flat.length - 1 };
     if (event.nativeEvent.isComposing || !flat.length) return;
     if (event.key === "Enter" && !event.repeat) run(picked);
-    else if (event.key in steps) pick((steps[event.key] + flat.length) % flat.length);
-    else return;
+    else if (event.key in steps) {
+      const index = (steps[event.key] + flat.length) % flat.length;
+      pick(index);
+      list.current!.querySelectorAll('[role="option"]')[index].scrollIntoView({ block: "nearest" });
+    } else return;
     event.preventDefault();
   }
 
   return <dialog ref={ref} className="palette" aria-label="Go to or do" onClose={onClose}
+    onMouseMove={event => { pointer.current = event.nativeEvent; }}
     onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="query">
       <Icon name="search" />
       <input role="combobox" aria-label="Go to or do" aria-expanded aria-autocomplete="list" aria-controls={id}
         aria-activedescendant={flat.length ? `${id}-${picked}` : undefined} placeholder="Go to or do" autoFocus
         autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go"
-        value={query} onChange={event => { setQuery(event.target.value); pick(0); }} onKeyDown={key} onBlur={() => arm(false)} />
+        value={query} onChange={event => { setQuery(event.target.value); pick(0); list.current!.scrollTop = 0; }} onKeyDown={key} onBlur={() => arm(false)} />
       <small role="status">{query.trim() && `${flat.length} found`}</small>
       <Button square variant="ghost" aria-label="Close" onClick={() => ref.current!.close()}><Icon name="close" /></Button>
     </div>
@@ -129,7 +134,12 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
           const index = flat.indexOf(command);
           return <div role="option" id={`${id}-${index}`} key={index} aria-selected={index === picked}
             data-armed={(armed && index === picked) || undefined}
-            onMouseMove={() => { if (index !== picked) pick(index); }} onClick={() => run(index)}>
+            onMouseMove={event => {
+              // WebKit sends mousemove when a keyboard scroll moves the list under a stationary pointer.
+              const last = pointer.current;
+              const moved = last ? last.clientX !== event.clientX || last.clientY !== event.clientY : event.movementX || event.movementY;
+              if (moved && index !== picked) pick(index);
+            }} onClick={() => run(index)}>
             <Icon name={command.icon} /><span>{armed && index === picked ? command.confirm : command.label}</span>
             {command.hint && <code>{command.hint}</code>}
             {index === picked && <Badge>↵</Badge>}

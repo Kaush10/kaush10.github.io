@@ -15,6 +15,7 @@ export type Session = { auth: SessionInfo; content: WorldContent; devices: Devic
 export type Actions = {
   /** Reports what the task returns, or why it failed. Resolves to whether it worked. */
   run(task: () => Promise<string | void>, source?: "worker" | "local"): Promise<boolean>;
+  notify(text: string): void;
   update(patch: (current: Session) => Partial<Session>): void;
   /** Saves one content record. `null` goes back to the copy in the repository. */
   write(key: string, data: unknown, apply: (content: WorldContent) => WorldContent): Promise<void>;

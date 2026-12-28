@@ -960,7 +960,7 @@ async function services(screen) {
   await shoot("services-502");
   await go("CD Rack");
   const banner = page.locator(".rack .banner");
-  await banner.getByText("502 · Playlists unavailable", { exact: true }).waitFor();
+  await banner.getByText("Playlists unavailable · Follow-up check (502)", { exact: true }).waitFor();
   assert.deepEqual(await page.locator(".playlist strong").allInnerTexts(), ["list0", "list2", "list1"]);
   await shoot("rack-502");
   await button("Pin").last().click();
