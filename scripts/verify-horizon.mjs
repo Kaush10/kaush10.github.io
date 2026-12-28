@@ -927,6 +927,8 @@ async function checkFrame(page, size) {
 // /about/'s hero: zoomed crops of a flat dark patch and of the wireframe's
 // edges, and a grain number (mean step between neighbouring pixels in the
 // dark patch, in 8-bit levels; ~0 is velvet, static reads as >1).
+// The hero is a shade off black, so the scene's one-level dither shows whole:
+// about 0.4 to 0.6, where black used to clip half of it.
 async function checkAboutHero(browser, origin) {
   const zoom = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   await zoom.goto(`${origin}/about/`, { waitUntil: "networkidle" });
@@ -936,7 +938,7 @@ async function checkAboutHero(browser, origin) {
   await zoom.close();
   const darkStats = await imageStats(browser, join(SHOTS, "about-zoom-dark.png"));
   console.log(`about dark patch: mean level ${darkStats.mean.toFixed(2)}, grain ${darkStats.grain.toFixed(2)}`);
-  if (darkStats.grain > 0.5) problems.push(`/about/ hero is grainy: ${darkStats.grain.toFixed(2)} levels between neighbouring pixels`);
+  if (darkStats.grain > 0.7) problems.push(`/about/ hero is grainy: ${darkStats.grain.toFixed(2)} levels between neighbouring pixels`);
 }
 
 // /about/'s entry, frame by frame from navigation. The frame, the title and the text come first,
@@ -953,7 +955,7 @@ async function checkAboutEntry(browser, origin) {
     const st = await imageStats(browser, join(SHOTS, file));
     const entered = await entry.evaluate(() => "entered" in document.documentElement.dataset);
     entryLog.push(`${at}ms mean ${st.mean.toFixed(1)} lit>40: ${(st.lit * 100).toFixed(1)}%${entered ? " entered" : ""}`);
-    if (!entered && st.mean > 1) problems.push(`/about/ entry: before the scene is ready its band should be black, mean level ${st.mean.toFixed(1)} at ${at}ms`);
+    if (!entered && st.mean > 21.5) problems.push(`/about/ entry: before the scene is ready its band should be bare (#141416 is 20.2), mean level ${st.mean.toFixed(1)} at ${at}ms`);
   }
   console.log(`about entry: ${entryLog.join(" | ")}`);
   await entry.close();

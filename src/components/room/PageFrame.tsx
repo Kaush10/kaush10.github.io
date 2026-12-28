@@ -23,7 +23,7 @@ export function FrameRails() {
 /**
  * A section's header rule, spanning rail to rail with something at its centre
  * (usually a FrameNode). It draws outward from the centre the first time it's seen.
- * `index` and `label` are set small under each end, like a page header.
+ * `index` and `label`, if given, are set small under each end, like a page header.
  */
 export function FrameRule({
   index,
@@ -31,8 +31,8 @@ export function FrameRule({
   position = "top",
   children,
 }: {
-  index: string;
-  label: string;
+  index?: string;
+  label?: string;
   /** `top`: a header, 7.1% down the section. `bottom`: the closing rule, 7.1% up from its end. */
   position?: "top" | "bottom";
   children?: ReactNode;
@@ -50,12 +50,16 @@ export function FrameRule({
       <span aria-hidden className="frame-line" />
       <i aria-hidden className="frame-cross -left-0.5" />
       <i aria-hidden className="frame-cross -right-0.5" />
-      <div aria-hidden className="frame-label left-3">
-        {index}
-      </div>
-      <div aria-hidden className="frame-label right-3">
-        {label}
-      </div>
+      {index && (
+        <div aria-hidden className="frame-label left-3">
+          {index}
+        </div>
+      )}
+      {label && (
+        <div aria-hidden className="frame-label right-3">
+          {label}
+        </div>
+      )}
       {children && (
         <div aria-hidden className="frame-centre">
           {children}

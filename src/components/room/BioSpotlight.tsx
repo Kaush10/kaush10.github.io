@@ -7,10 +7,10 @@ import { FrameNode, FrameRule } from "@/components/room/PageFrame";
 // The bio's first lines show under the hero, dim. Scroll toward them and the
 // square on the bio's header rule flickers on like a lamp and lights them.
 //
-// The rule is the lip of a step down from the hero. Everything the lamp throws
-// (halo, beam, pool, grain) hangs in one box that starts at the rule, so
-// none of it reaches the hero, and every layer fades out inside that box, so
-// no edge crosses the words. The lip's shadow falls over all of it.
+// The rule is the lip of a step down from the hero (`.well` in room.css).
+// Everything the lamp throws (halo, beam) hangs in one box that starts at the
+// rule, so none of it reaches the hero, and falls over the lip's shadow, so the
+// light starts at the lamp.
 //
 // The text itself never moves. Everything animates opacity and transform only
 // (see `.spot` in room.css); JS switches the light and leans
@@ -103,8 +103,6 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       className="spot relative flex flex-col items-center px-12 pt-[calc(var(--frame-top)+6.5rem)] pb-14 md:px-6"
     >
       <div aria-hidden className="spot-light">
-        <div className="spot-wash" />
-        <div className="spot-grain" />
         <div ref={leanRef} className="spot-lean">
           <div className="spot-beam" />
         </div>

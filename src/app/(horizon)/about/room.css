@@ -2,7 +2,12 @@
    to this room with `:has(.room)` (see shared.css). */
 
 :root {
-  --background: #000000;
+  /* The page is two planes: the hero and the margins, and the well below them
+     (see "The step"). */
+  --background: var(--plane);
+  --plane: #141416;
+  --floor: #0b0b0c;
+  --shade: rgb(0 0 0);
   --foreground: #ededed;
   --muted: #aaa;
   --faint: #999;
@@ -76,6 +81,8 @@ html:has(.room) {
 .hero-scene {
   inset: var(--sink) 0 auto;
   height: 100svh;
+  /* The scene is light on black, so its black takes the plane's tone. */
+  mix-blend-mode: screen;
   --sink: 4svh;
   mask-image: linear-gradient(to bottom, transparent, #000 16%);
   opacity: 0;
@@ -357,42 +364,49 @@ html[data-theme="light"] .frame-boba {
   }
 }
 
+/* ---- The step ---------------------------------------------------------
+ * Below the bio's rule the page between the rails is cut one step deeper than
+ * the hero and the margins. One floor runs to the closing rule. The rule is
+ * the lip, and shades the floor under it: tight at the lip, then wider and
+ * fainter. The offsets leave a little on the side walls and none at the foot.
+ */
+.well {
+  --background: var(--floor);
+}
+.well::before {
+  content: "";
+  position: absolute;
+  inset: var(--frame-top) var(--frame-x);
+  /* The squares hang below the lip, so the shade bends round each of them. */
+  background:
+    radial-gradient(10px 10px at 50% 0, var(--shade), transparent),
+    radial-gradient(8px 8px at 0 0, var(--shade), transparent),
+    radial-gradient(8px 8px at 100% 0, var(--shade), transparent),
+    var(--floor);
+  box-shadow:
+    inset 0 2px 3px color-mix(in srgb, var(--shade) 60%, transparent),
+    inset 0 6px 9px -2px color-mix(in srgb, var(--shade) 50%, transparent),
+    inset 0 14px 22px -6px color-mix(in srgb, var(--shade) 45%, transparent),
+    inset 0 30px 48px -16px color-mix(in srgb, var(--shade) 40%, transparent),
+    inset 0 0 24px color-mix(in srgb, var(--shade) 35%, transparent);
+}
+/* Each square's faces toward the well are turned from the light. */
+.spot .frame-cross:first-of-type {
+  box-shadow: inset -1px -1px rgb(0 0 0 / 0.35);
+}
+.spot .frame-cross:last-of-type {
+  box-shadow: inset 1px -1px rgb(0 0 0 / 0.35);
+}
+
 /* ---- Bio spotlight ----------------------------------------------------
- * The bio is a step down from the hero, and its rule is the lip. BioSpotlight
- * sets data-lit on .spot while the reader is down in it. Then the lamp, its
- * halo, its beam and the words catch together (lamp-warm); the beam unrolls as
- * it does. Back at the top of the page they fade out again.
+ * BioSpotlight sets data-lit on .spot while the reader is down in it. Then the
+ * lamp, its halo, its beam and the words catch together (lamp-warm); the beam
+ * unrolls as it does. Back at the top of the page they fade out again.
  * Everything animates opacity and transform only.
  */
 
 .spot {
   overflow-x: clip;
-  /* The lower floor, a shade off black so the lip has something to shade. */
-  --floor: rgb(17 19 23);
-  --shade: rgb(0 0 0 / 0.95);
-  --drop: 0 9px 7px 1px var(--shade);
-}
-/* On white paper the step is all shadow. This is inverted, so white is dark. */
-html[data-theme="light"] .spot {
-  --floor: transparent;
-  --shade: rgb(214 229 250 / 0.13);
-}
-/* The shadow the lip casts down onto the bio, its light and the rails. */
-.spot::before {
-  content: "";
-  position: absolute;
-  inset: calc(var(--frame-top) + 1px) var(--frame-x) auto;
-  z-index: 6;
-  height: 30px;
-  background: linear-gradient(var(--shade) 15%, transparent);
-  pointer-events: none;
-}
-.spot > .frame-rule {
-  z-index: 6;
-}
-/* The squares hang below the rule, so their shadows fall further. */
-.spot .frame-cross {
-  box-shadow: var(--drop);
 }
 
 /* `--dark` is how lit a thing is before the lamp comes on. */
@@ -402,7 +416,7 @@ html[data-theme="light"] .spot {
   56% { opacity: calc(var(--dark, 0) + 0.5 * (1 - var(--dark, 0))); }
   100% { opacity: 1; }
 }
-:is(.spot-filament, .spot-halo, .spot-wash, .spot-grain, .spot-beam),
+:is(.spot-filament, .spot-halo, .spot-beam),
 .spot-light::before {
   opacity: 0;
   transition: opacity 0.6s ease;
@@ -412,7 +426,7 @@ html[data-theme="light"] .spot {
   opacity: var(--dark);
   transition: opacity 0.6s ease;
 }
-.spot[data-lit] :is(.spot-filament, .spot-halo, .spot-wash, .spot-grain, .spot-beam),
+.spot[data-lit] :is(.spot-filament, .spot-halo, .spot-beam),
 .spot[data-lit] .spot-light::before {
   opacity: 1;
   transition: none;
@@ -427,20 +441,20 @@ html[data-theme="light"] .spot {
 /* Lamp: a dark square, with a filament that comes on. */
 .spot-lamp {
   background: #18181a;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22), var(--drop);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
 }
 .spot-filament {
   background: var(--filament);
+  box-shadow: inset 0 -1px rgb(0 0 0 / 0.3), inset 0 -3px 2px -1px rgb(0 0 0 / 0.16);
 }
 
 /* What the lamp throws. The box starts at the rule and cuts off anything above
    it. Inside, each layer is a gradient that reaches nothing before the box's
-   other edges. The floor is painted here too, between the rails. */
+   other edges. */
 .spot-light {
   position: absolute;
   inset: var(--frame-top) 0 0;
   overflow: clip;
-  background: linear-gradient(var(--floor), transparent) 50% 0 / calc(100% - 2 * var(--frame-x)) no-repeat;
   pointer-events: none;
 }
 /* The rule catches the light either side of the lamp. */
@@ -455,13 +469,13 @@ html[data-theme="light"] .spot {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 26rem;
-  height: 26rem;
+  width: 13rem;
+  height: 13rem;
   translate: -50% -50%;
   background: radial-gradient(
     closest-side,
-    rgb(var(--light) / calc(0.1 * var(--glow))),
-    rgb(var(--light) / calc(0.055 * var(--glow))) 12%,
+    rgb(var(--light) / calc(0.16 * var(--glow))),
+    rgb(var(--light) / calc(0.07 * var(--glow))) 12%,
     rgb(var(--light) / calc(0.028 * var(--glow))) 30%,
     rgb(var(--light) / calc(0.008 * var(--glow))) 60%,
     transparent
@@ -530,18 +544,18 @@ html[data-theme="light"] .spot {
   inset: 0;
   background: conic-gradient(
     from 180deg at 50% 0,
-    rgb(var(--light) / calc(0.05 * var(--glow))),
-    rgb(var(--light) / calc(0.042 * var(--glow))) 9deg,
-    rgb(var(--light) / calc(0.024 * var(--glow))) 20deg,
-    rgb(var(--light) / calc(0.007 * var(--glow))) 32deg,
-    transparent 44deg 316deg,
-    rgb(var(--light) / calc(0.007 * var(--glow))) 328deg,
-    rgb(var(--light) / calc(0.024 * var(--glow))) 340deg,
-    rgb(var(--light) / calc(0.042 * var(--glow))) 351deg,
-    rgb(var(--light) / calc(0.05 * var(--glow)))
+    rgb(var(--light) / calc(0.06 * var(--glow))),
+    rgb(var(--light) / calc(0.05 * var(--glow))) 6deg,
+    rgb(var(--light) / calc(0.026 * var(--glow))) 13deg,
+    rgb(var(--light) / calc(0.007 * var(--glow))) 20deg,
+    transparent 27deg 333deg,
+    rgb(var(--light) / calc(0.007 * var(--glow))) 340deg,
+    rgb(var(--light) / calc(0.026 * var(--glow))) 347deg,
+    rgb(var(--light) / calc(0.05 * var(--glow))) 354deg,
+    rgb(var(--light) / calc(0.06 * var(--glow)))
   );
   mask-image: radial-gradient(
-    ellipse 48% 92% at 50% 0,
+    ellipse 48% 66% at 50% 0,
     #000,
     rgb(0 0 0 / 0.72) 25%,
     rgb(0 0 0 / 0.4) 50%,
@@ -558,32 +572,6 @@ html[data-theme="light"] .spot {
   transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-/* The pool where the beam lands: on the paragraphs, a little wider than they are. */
-.spot-wash,
-.spot-grain {
-  position: absolute;
-  inset: 0;
-  width: min(100%, 72rem);
-  margin-inline: auto;
-  --pool: ellipse 50% 46% at 50% 47%;
-}
-.spot-wash {
-  background: radial-gradient(
-    var(--pool),
-    rgb(var(--light) / calc(0.02 * var(--glow))),
-    rgb(var(--light) / calc(0.016 * var(--glow))) 30%,
-    rgb(var(--light) / calc(0.007 * var(--glow))) 60%,
-    rgb(var(--light) / calc(0.002 * var(--glow))) 82%,
-    transparent
-  );
-}
-/* The wall's grain, seen only in the pool. It also breaks up the steps a
-   gradient this faint would show. */
-.spot-grain {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .84 0 0 0 0 .9 0 0 0 0 .98 0 0 0 1.4 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mask-image: radial-gradient(var(--pool), rgb(0 0 0 / 0.03), rgb(0 0 0 / 0.012) 55%, transparent);
-}
-
 /* Already lit where nothing can flicker it on, or nothing should. */
 @media (scripting: none), (prefers-reduced-motion: reduce) {
   .entry-dim { --lit: 1; }
@@ -592,7 +580,7 @@ html[data-theme="light"] .spot {
     animation: none !important;
     transition: none !important;
   }
-  :is(.spot-filament, .spot-halo, .spot-wash, .spot-grain, .spot-beam),
+  :is(.spot-filament, .spot-halo, .spot-beam),
   .spot-light::before,
   .spot-text :is(p, li) {
     opacity: 1;
@@ -818,11 +806,18 @@ html[data-theme="light"] .spot {
   inherits: true;
   initial-value: 1;
 }
+/* The step's tones (see "The step") ease with it too. */
+@property --plane { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --floor { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --shade { syntax: "<color>"; inherits: true; initial-value: #000; }
 html:has(.is-pulled) {
   transition:
     filter 0.7s cubic-bezier(0.4, 0, 0.2, 1),
     background-color 0.7s cubic-bezier(0.4, 0, 0.2, 1),
-    --glow 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+    --glow 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+    --plane 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+    --floor 0.7s cubic-bezier(0.4, 0, 0.2, 1),
+    --shade 0.7s cubic-bezier(0.4, 0, 0.2, 1);
 }
 /* A locked door brings its own light mode, so nothing is inverted while one is up. */
 html:has([data-door]) {
@@ -836,6 +831,20 @@ html[data-theme="light"]:has(.room):not(:has([data-door])) {
   background-color: #ffffff;
   /* Bulb glows read heavier as ink than as light, so they're cut by 60%. */
   --glow: 0.4;
+  /* White paper, a floor just off it, and a shade that comes out as grey. */
+  --plane: #000;
+  --floor: #0a0a0a;
+  --shade: rgb(255 255 255 / 0.11);
+  --filament: var(--node);
+}
+/* On paper the bio's light is white too, so it shows only where its glow lifts
+   the shade. */
+html[data-theme="light"] .spot {
+  --light: 0 0 0;
+  --glow: 4;
+}
+html[data-theme="light"] .spot-beam {
+  visibility: hidden;
 }
 /* The theme switch: a pendant lamp hanging from the top edge. Dim until
    hovered or focused; pulling it dips the cord and flickers the bulb. */

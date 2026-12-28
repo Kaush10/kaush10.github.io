@@ -35,12 +35,12 @@ function RoomContent() {
     <main className="relative flex flex-1 flex-col bg-background">
       <FrameRails />
 
-      <section className="hero relative overflow-hidden bg-black select-none">
+      <section className="hero relative overflow-hidden bg-background select-none">
         <UnicornHero />
 
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-black"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-background"
         />
 
         <HeroOverlay />
@@ -53,81 +53,84 @@ function RoomContent() {
           About <span>&amp;</span> Resume
         </h1>
 
-        <FrameRule index="00" label="about">
+        <FrameRule>
           <FrameNode className="frame-lamp" />
         </FrameRule>
       </section>
 
-      <BioSpotlight>
-        <p className="font-mono text-[11px] tracking-widest text-pretty text-white/60">
-          LAST UPDATED: <span className="whitespace-nowrap">SEPTEMBER 2026</span>{" // CHAMPAIGN, IL"}
-        </p>
+      {/* The rest of the page is a step down from the hero: one floor, from the bio's rule to the closing rule. */}
+      <div className="well relative">
+        <BioSpotlight>
+          <p className="font-mono text-[11px] tracking-widest text-pretty text-white/60">
+            LAST UPDATED: <span className="whitespace-nowrap">SEPTEMBER 2026</span>{" // CHAMPAIGN, IL"}
+          </p>
 
-        <div className="mt-6 space-y-5 md:mt-9 md:space-y-6 font-serif text-[clamp(1.26rem,2.16vw,1.575rem)] leading-[1.5] text-pretty text-white/90">
-          <p>
-            im a senior studying brain & cognitive science with cs & informatics
-            at{" "}
-            <MorphLink href="https://illinois.edu" glyph={<UiucGlyph />}>
-              uiuc
-            </MorphLink>
-            . im currently designing and building{" "}
-            <MorphLink href="https://vinskal.com" glyph={<VinskalGlyph />}>
-              vinskal
-            </MorphLink>{" "}
-            to fix the job search.
-          </p>
-          <p>
-            previously, i’ve explored multimodal interaction models and human-ai
-            interaction principles at{" "}
-            <MorphLink href="https://www.yonsei.ac.kr" glyph={<YonseiGlyph />}>
-              yonsei
-            </MorphLink>
-            , and engineered enterprise systems across{" "}
-            <MorphLink href="#enterprise" glyph={<IndustrialGlyph />}>
-              industrial environments
-            </MorphLink>
-            .
-          </p>
-          <p>
-            outside of screens & design, my time’s spent climbing, hardware
-            tinkering, and late nights chipping away at my{" "}
-            <MorphLink href={STEAM_URL} glyph={<SteamGlyph />}>
-              steam
-            </MorphLink>{" "}
-            backlog.
-          </p>
+          <div className="mt-6 space-y-5 md:mt-9 md:space-y-6 font-serif text-[clamp(1.26rem,2.16vw,1.575rem)] leading-[1.5] text-pretty text-white/90">
+            <p>
+              im a senior studying brain & cognitive science with cs & informatics
+              at{" "}
+              <MorphLink href="https://illinois.edu" glyph={<UiucGlyph />}>
+                uiuc
+              </MorphLink>
+              . im currently designing and building{" "}
+              <MorphLink href="https://vinskal.com" glyph={<VinskalGlyph />}>
+                vinskal
+              </MorphLink>{" "}
+              to fix the job search.
+            </p>
+            <p>
+              previously, i’ve explored multimodal interaction models and human-ai
+              interaction principles at{" "}
+              <MorphLink href="https://www.yonsei.ac.kr" glyph={<YonseiGlyph />}>
+                yonsei
+              </MorphLink>
+              , and engineered enterprise systems across{" "}
+              <MorphLink href="#enterprise" glyph={<IndustrialGlyph />}>
+                industrial environments
+              </MorphLink>
+              .
+            </p>
+            <p>
+              outside of screens & design, my time’s spent climbing, hardware
+              tinkering, and late nights chipping away at my{" "}
+              <MorphLink href={STEAM_URL} glyph={<SteamGlyph />}>
+                steam
+              </MorphLink>{" "}
+              backlog.
+            </p>
+          </div>
+
+          <nav aria-label="Links" className="mt-16 md:mt-14">
+            <ul className="bio-links">
+              {links.map((link) => (
+                <li key={link.label}>
+                  <a href={link.href} target="_blank" rel="noreferrer">
+                    {link.label} <span aria-hidden>↗</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </BioSpotlight>
+
+        <div id="archive-page" className="relative pt-[calc(var(--frame-top)*1.5)]">
+          <FrameRule index="02" label="archive">
+            <FrameNode className="frame-hollow" />
+          </FrameRule>
+          <SpatialTimeline resumeHref={RESUME_URL} />
         </div>
 
-        <nav aria-label="Links" className="mt-16 md:mt-14">
-          <ul className="bio-links">
-            {links.map((link) => (
-              <li key={link.label}>
-                <a href={link.href} target="_blank" rel="noreferrer">
-                  {link.label} <span aria-hidden>↗</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </BioSpotlight>
-
-      <div id="archive-page" className="relative pt-[calc(var(--frame-top)*1.5)]">
-        <FrameRule index="02" label="archive">
-          <FrameNode className="frame-hollow" />
-        </FrameRule>
-        <SpatialTimeline resumeHref={RESUME_URL} />
+        {/* The frame closes here, with the face from the corner, sat on the rule with its boba. */}
+        <footer className="relative h-[13svh] md:h-[22svh]">
+          <FrameRule
+            index="end"
+            label={`© ${new Date().getFullYear()}`}
+            position="bottom"
+          >
+            <Image src="/brand/boba.webp" alt="" width={64} height={64} unoptimized className="frame-boba" />
+          </FrameRule>
+        </footer>
       </div>
-
-      {/* The frame closes here, with the face from the corner, sat on the rule with its boba. */}
-      <footer className="relative h-[13svh] md:h-[22svh]">
-        <FrameRule
-          index="end"
-          label={`© ${new Date().getFullYear()}`}
-          position="bottom"
-        >
-          <Image src="/brand/boba.webp" alt="" width={64} height={64} unoptimized className="frame-boba" />
-        </FrameRule>
-      </footer>
 
       <RoomRail />
     </main>
