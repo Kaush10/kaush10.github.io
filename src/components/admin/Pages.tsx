@@ -20,6 +20,7 @@ const filters = {
   Hidden: isHidden,
   Locked: (_: string, lock: Lock) => lock.locked,
   Unwritten: (_: string, lock: Lock) => !!lock.unwritten,
+  Edited: (route: string, _: Lock, edited: object) => routeKey(route) in edited,
 };
 type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
@@ -49,7 +50,7 @@ export function Pages({ routes, order, projects: slugs, edited, place: save, tar
     if (target) location.replace("#pages");
   }
 
-  const matching = all.filter(route => kept.includes(route) || (filters[filter](route, routes[route]) && matches(route, routes[route], query)));
+  const matching = all.filter(route => kept.includes(route) || (filters[filter](route, routes[route], edited) && matches(route, routes[route], query)));
   const wide = !!target && (target === wideAt || !matching.some(route => routeKey(route) === target));
   const shown = wide ? all : matching;
   const visible = wide ? { filter: "All" as const, query: "" } : { filter, query };
@@ -65,7 +66,7 @@ export function Pages({ routes, order, projects: slugs, edited, place: save, tar
       : { filter, query, kept: shown.filter(route => kept.includes(route) || Object.hasOwn(changes, route)) });
     return save(changes, message);
   };
-  const count = (test: (route: string, lock: Lock) => boolean | undefined) => all.filter(route => test(route, routes[route])).length;
+  const count = (test: (route: string, lock: Lock, edited: object) => boolean | undefined) => all.filter(route => test(route, routes[route], edited)).length;
   const projects = count(isProject);
   const tally = [
     [`${count((_, lock) => lock.showOnHome)}/${projects}`, "on Landing"], [`${count((_, lock) => lock.showInProjects)}/${projects}`, "in Work"],

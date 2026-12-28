@@ -1685,6 +1685,12 @@ async function spotify(page, answer) {
   return state;
 }
 const wide = page => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+/** The menu's links, out of their drawer on a phone. */
+async function menu(page) {
+  const nav = page.getByRole("navigation", { name: "Console" });
+  if (!await nav.isVisible()) await page.getByRole("button", { name: "Menu" }).click();
+  return nav.getByRole("link");
+}
 
 for (const engine of ["chromium", "webkit"]) {
   for (const [label, options] of [["desktop", undefined], ["phone", phone]]) {
@@ -1750,7 +1756,273 @@ for (const engine of ["chromium", "webkit"]) {
       feed.answer = "up";
       await check.click();
       await row.getByText(/^\d+ ms$/).waitFor();
-      assert.equal(await page.locator(".games-up > li").filter({ hasText: /\d+ ms/ }).count(), 7);
+      assert.equal(await page.locator(".games-up > li").filter({ hasText: /\d+ ms/ }).count(), 8);
+    });
+
+    test(`the services say when a whole round last answered, without moving their card (${engine}, ${label})`, async t => {
+      const { page, env } = await open(t, options, { engine });
+      const asked = [];
+      let held = Promise.withResolvers();
+      await page.route("https://kaushrajesh.com/ThorDDD/", async route => {
+        asked.push(route.request().method());
+        await held.promise;
+        await route.fallback();
+      });
+      // In the past, where no session has ended yet.
+      await page.clock.setFixedTime(new Date(2026, 0, 28, 14, 5));
+      await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+      await page.getByRole("button", { name: "Sign in" }).click();
+      const rows = page.locator(".games-up > li");
+      const head = page.locator(".overview section > :first-child").filter({ has: page.getByRole("heading", { name: "Live services" }) });
+      // The note's room and the button's: a narrower note wraps, and moves all below it.
+      const size = () => head.evaluate(el => [...el.children].map(half => [half.offsetWidth, half.offsetHeight]));
+      await rows.filter({ hasText: /\d+ ms/ }).nth(6).waitFor();
+      await rows.filter({ hasText: "ThorDDD" }).getByText("Checking").waitFor();
+      assert.equal(await head.getByText(/^Checked/).count(), 0);
+      const before = await size();
+      held.resolve();
+      const first = head.getByText(/^Checked 2:05\sPM$/);
+      await first.waitFor();
+      assert.deepEqual(await size(), before);
+      assert.equal(await first.evaluate(el => getComputedStyle(el).fontVariantNumeric), "tabular-nums");
+      // The last row is full, and a phone has one column.
+      const edges = await rows.evaluateAll(all => all.map(row => Math.round(row.getBoundingClientRect().right)));
+      assert.equal(edges.at(-1), Math.max(...edges));
+      assert.equal(new Set(edges).size, options ? 1 : 3);
+
+      held = Promise.withResolvers();
+      await page.clock.setFixedTime(new Date(2026, 0, 28, 15, 7));
+      const check = page.getByRole("button", { name: "Check again" });
+      const again = page.waitForRequest("https://kaushrajesh.com/ThorDDD/");
+      await check.click();
+      await again;
+      assert.equal(await check.getAttribute("aria-busy"), "true");
+      assert.equal(await first.count(), 1);
+      held.resolve();
+      await head.getByText(/^Checked 3:07\sPM$/).waitFor();
+      assert.deepEqual(asked, ["HEAD", "HEAD"]);
+    });
+
+    test(`a draft shows on its workspace in the menu and the palette until it is saved or dropped (${engine}, ${label})`, async t => {
+      const { page, palette } = await signedIn(t, options, { engine });
+      const inMenu = async drafts => {
+        // An editor tells the menu a moment after it has changed.
+        await page.waitForFunction(count => document.querySelectorAll("#console-nav .todo").length === count, drafts);
+        const links = await menu(page);
+        const marked = links.filter({ has: page.getByRole("img", { name: "Unsaved changes", exact: true }) });
+        const found = {
+          boxes: await links.evaluateAll(all => all.map(link => JSON.stringify(link.getBoundingClientRect()))),
+          marked: await marked.allInnerTexts(),
+          inks: await marked.getByRole("img").evaluateAll(all => all.map(dot => getComputedStyle(dot).backgroundColor)),
+          current: await links.and(page.locator("[aria-current=page]")).allInnerTexts(),
+        };
+        if (options) await page.keyboard.press("Escape");
+        return found;
+      };
+      /** What the palette marks, and what each word finds. */
+      const inPalette = async () => {
+        await page.keyboard.press("Control+k");
+        const all = palette.getByRole("option");
+        const label = "> span:first-of-type";
+        const found = [await all.filter({ has: page.locator("code", { hasText: /^Unsaved$/ }) }).locator(label).allInnerTexts()];
+        for (const word of ["unsaved", "draft"]) {
+          await palette.getByRole("combobox").fill(word);
+          found.push(await all.locator(label).allInnerTexts());
+        }
+        await page.keyboard.press("Escape");
+        await palette.waitFor({ state: "detached" });
+        return found;
+      };
+      const clean = await inMenu(0);
+      assert.deepEqual(clean.marked, []);
+      assert.deepEqual(await inPalette(), [[], [], []]);
+
+      await show(page, "pages");
+      await page.getByLabel("Cyberworlds lock note").fill("Back soon");
+      await show(page, "articles");
+      await page.getByLabel("Summary", { exact: true }).fill("A draft.");
+      const both = ["Pages", "Articles"];
+      assert.deepEqual(await inMenu(2), { boxes: clean.boxes, marked: both, inks: both.map(() => "rgb(245, 165, 36)"), current: ["Articles"] });
+      assert.deepEqual(await inPalette(), [both, both, both]);
+
+      await command(page, "draft");
+      await title(page, "Pages").waitFor();
+      await page.locator('[id="pages/cyberworlds"]').getByRole("button", { name: "Save", exact: true }).click();
+      await said(page, "Lock note saved.");
+      assert.deepEqual((await inMenu(1)).marked, ["Articles"]);
+      assert.deepEqual(await inPalette(), [["Articles"], ["Articles"], ["Articles"]]);
+      await command(page, "unsaved");
+      await title(page, "Articles").waitFor();
+      await page.getByRole("button", { name: "Discard" }).click();
+      await page.getByRole("button", { name: "Confirm discard" }).click();
+      await page.locator(".articles .savebar").waitFor({ state: "detached" });
+      assert.deepEqual((await inMenu(0)).marked, []);
+      assert.deepEqual(await inPalette(), [[], [], []]);
+    });
+
+    test(`arrows, Home and End move between the menu's links, and only Enter goes there (${engine}, ${label})`, async t => {
+      const { page, palette, selected } = await signedIn(t, options, { engine });
+      const links = await menu(page);
+      const names = await links.allInnerTexts();
+      assert.equal(names.length, views.length);
+      await links.first().focus();
+      const walk = [...names.slice(1), names[0]];
+      for (const [key, name] of [...walk.map(name => ["ArrowDown", name]), ["ArrowUp", "CD Rack"], ["ArrowUp", "World Games"], ["Home", "Overview"], ["End", "CD Rack"], ["Home", "Overview"]]) {
+        await page.keyboard.press(key);
+        assert.equal(await focused(page), name, key);
+      }
+      for (const modifier of ["Alt", "Control", "Meta", "Shift"]) {
+        await page.keyboard.press(modifier + "+ArrowDown");
+        assert.equal(await focused(page), "Overview", modifier);
+      }
+      const current = links.and(page.locator("[aria-current=page]"));
+      assert.deepEqual([await current.allInnerTexts(), await page.evaluate(() => location.hash)], [["Overview"], ""]);
+
+      // The palette has the arrows while it is up.
+      await page.keyboard.press("Control+k");
+      await palette.waitFor();
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await selected.locator("span").first().innerText(), "Pages");
+      assert.equal(await focused(page), "Go to or do");
+      await page.keyboard.press("Escape");
+      await palette.waitFor({ state: "detached" });
+
+      await (await menu(page)).first().focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await title(page, "Pages").waitFor();
+      assert.equal(await page.evaluate(() => location.hash), "#pages");
+      assert.equal(await page.locator("#console-nav [aria-current=page]").textContent(), "Pages");
+
+      // A field keeps its own.
+      const field = page.getByLabel("Find a page");
+      await field.fill("about");
+      await field.press("Home");
+      assert.equal(await field.evaluate(el => el.selectionStart), 0);
+      await field.press("ArrowDown");
+      assert.equal(await focused(page), "Find a page");
+    });
+
+    test(`the Edited filter follows the live overrides, and Back finds the row again (${engine}, ${label})`, async t => {
+      const { page } = await signedIn(t, options, { engine });
+      await show(page, "pages");
+      const chip = page.getByRole("group", { name: "Filter" }).getByRole("button", { name: /^Edited/ });
+      const counts = n => chip.getByText(String(n), { exact: true }).waitFor();
+      const ids = () => page.locator(".route").evaluateAll(all => all.map(row => row.id.slice("pages/".length)).sort());
+      await counts(0);
+      await chip.click();
+      await page.getByText("No edited page matches").waitFor();
+      await page.getByRole("button", { name: "Show all pages" }).click();
+      assert.equal((await ids()).length, 16);
+
+      for (const slug of ["corp", "kslop"]) await elsewhere(page, "/admin/articles/" + slug, { ...articles[slug], summary: "Saved on the site" });
+      await command(page, "refresh");
+      await counts(2);
+      await chip.click();
+      assert.deepEqual(await ids(), ["corp", "kslop"]);
+      assert.equal(await wide(page), 0);
+      const field = page.getByLabel("Find a page");
+      await field.fill("corp");
+      assert.deepEqual(await ids(), ["corp"]);
+      await field.fill("");
+
+      // A row under the hand that edits it stays, also once its override is gone.
+      await page.getByRole("switch", { name: "Lock Corp", exact: true }).click();
+      await said(page, "Corp is locked.");
+      await elsewhere(page, "/admin/articles/corp", null);
+      await command(page, "refresh");
+      await counts(1);
+      assert.deepEqual(await ids(), ["corp", "kslop"]);
+
+      const back = async () => {
+        await page.goBack();
+        await title(page, "Pages").waitFor();
+        await page.waitForFunction(() => document.activeElement.id === "pages/kslop");
+      };
+      await page.getByRole("link", { name: "Edit kslop article" }).click();
+      await title(page, "Articles").waitFor();
+      await back();
+      assert.equal(await chip.getAttribute("aria-pressed"), "true");
+      assert.deepEqual(await ids(), ["corp", "kslop"]);
+      // Its reset takes it out of the filter, which gives way.
+      await page.goForward();
+      await title(page, "Articles").waitFor();
+      await page.getByRole("button", { name: "Reset to Default" }).click();
+      await page.getByRole("button", { name: "Confirm reset" }).click();
+      await page.getByRole("button", { name: "Undo reset" }).waitFor();
+      await back();
+      await counts(0);
+      assert.equal((await ids()).length, 16);
+    });
+
+    test(`however a passkey's rename ends, the focus goes back to its row (${engine}, ${label})`, async t => {
+      const { page, devices } = await signedIn(t, options, { engine });
+      await show(page, "access");
+      const row = page.locator('[id="access/bbbbbbbb2222"]');
+      const rename = row.getByRole("button", { name: "Rename" });
+      const field = page.getByLabel("Passkey name");
+      const cancel = page.getByRole("button", { name: "Cancel" });
+      const returned = async () => {
+        await rename.waitFor();
+        assert.ok(await rename.evaluate(el => el === document.activeElement), "the focus is somewhere else");
+      };
+      /** Enter, held long enough to repeat after what it pressed has gone. */
+      const hold = async () => {
+        await page.keyboard.down("Enter");
+        await returned();
+        for (let i = 0; i < 3; i++) await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+        await returned();
+      };
+      const sent = [];
+      let slow;
+      await page.route(api + "/admin/passkeys/*", async route => {
+        if (route.request().method() !== "PATCH") return route.fallback();
+        const { label } = route.request().postDataJSON();
+        sent.push(label);
+        await slow?.promise;
+        await route.fulfill({ headers: cors, json: { passkeys: devices.map(item => item.id === "bbbbbbbb2222" ? { ...item, label } : item) } });
+      });
+
+      await rename.click();
+      await field.fill("Travel phone");
+      // One of these belongs to the browser, and one to what is still being composed.
+      for (const modifier of ["Alt", "Control", "Meta", "Shift"]) await page.keyboard.press(modifier + "+Escape");
+      await field.evaluate(el => { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, isComposing: true })); });
+      assert.equal(await field.inputValue(), "Travel phone");
+      await page.keyboard.press("Escape");
+      await returned();
+      assert.equal(await row.locator("strong").innerText(), "iPhone");
+      await rename.click();
+      await cancel.click();
+      await returned();
+      await rename.press("Enter");
+      await cancel.focus();
+      await hold();
+      assert.deepEqual(sent, []);
+
+      await rename.press("Enter");
+      await field.fill("Travel phone");
+      await hold();
+      assert.equal(await row.locator("strong").innerText(), "Travel phone");
+      assert.deepEqual(sent, ["Travel phone"]);
+      // Whoever moved on during a slow save keeps their place, on the page too.
+      const save = async meanwhile => {
+        slow = Promise.withResolvers();
+        await rename.press("Enter");
+        const out = page.waitForRequest(request => request.method() === "PATCH");
+        await field.press("Enter");
+        await out;
+        await meanwhile();
+        slow.resolve();
+        await rename.waitFor();
+      };
+      await save(() => page.getByLabel("Find a passkey").focus());
+      assert.equal(await focused(page), "Find a passkey");
+      await page.setViewportSize({ width: page.viewportSize().width, height: 300 });
+      await save(() => page.evaluate(() => { document.activeElement.blur(); scrollTo(0, 0); }));
+      await returned();
+      assert.deepEqual(await rename.evaluate(el => [scrollY, el.getBoundingClientRect().top > innerHeight]), [0, true]);
     });
 
     test(`the CD rack stays editable by ID while Spotify fails, and gets its names back (${engine}, ${label})`, async t => {

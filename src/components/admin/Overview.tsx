@@ -87,6 +87,7 @@ const services: Service[] = [
   { title: "Wirt Dash", url: site + "/wirt-dash/" },
   { title: "Fuh You Dev Tycoon", url: site + "/fuhdev/" },
   { title: "Cyberworlds", url: site + "/cyberworlds/" },
+  { title: "ThorDDD", url: site + "/ThorDDD/" },
   ...spotify ? [{ title: "Spotify Worker", note: "Now playing and CD Rack", url: spotify, method: "GET" } as const] : [],
 ];
 export type Answer = { tone: Tone; text: string };
@@ -109,6 +110,7 @@ export async function reach({ url, method = "HEAD", opaque }: Pick<Service, "url
 function Services() {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState("");
   const round = useRef<AbortController>(null);
   /** Only the latest round may answer. */
   async function checkAll() {
@@ -118,7 +120,9 @@ function Services() {
       const answer = await reach(service, signal);
       if (!signal.aborted) setAnswers(current => ({ ...current, [service.url]: answer }));
     }));
-    if (!signal.aborted) setChecking(false);
+    if (signal.aborted) return;
+    setChecking(false);
+    setChecked("Checked " + new Date().toLocaleTimeString("en-US", { timeStyle: "short" }));
   }
   const first = useEffectEvent(checkAll);
   useEffect(() => {
@@ -126,11 +130,11 @@ function Services() {
     return () => round.current?.abort();
   }, []);
   return <Card title="Live services" note="The playable games, kslop and Spotify, checked from this browser. Locks and visibility don’t change them."
-    aside={<Button aria-label="Check again" aria-busy={checking} onClick={() => {
+    aside={<><small className="checked">{checked}</small><Button aria-label="Check again" aria-busy={checking} onClick={() => {
       setChecking(true);
       void checkAll();
-    }}>{checking ? "Checking…" : "Check again"}</Button>}>
-    <ul className="games-up">{services.map(({ title, note, url }) => <li key={url} style={url === spotify ? { gridColumn: "1 / -1" } : undefined}>
+    }}>{checking ? "Checking…" : "Check again"}</Button></>}>
+    <ul className="games-up">{services.map(({ title, note, url }) => <li key={url}>
       <a href={url} target="_blank" rel="noreferrer" style={{ outlineOffset: -2 }}>
         <span><strong>{title}</strong><small>{note ?? new URL(url).pathname}</small></span>
         <Status tone={answers[url]?.tone ?? "off"}>{answers[url]?.text ?? "Checking"}</Status><Icon name="out" />

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { Button, Card, ConfirmButton, Count, Field, Input, Search, Status } from "@/components/console/ui";
 import { ceremony, deviceLabel, send, type Device } from "@/lib/site-auth";
 import { date, dateTime, timestamp } from "./format";
@@ -78,19 +79,35 @@ function Passkey({ device: { id, label, createdAt, lastUsedAt }, current, aimed,
   device: Device; current: boolean; aimed: boolean; change(id: string, name?: string): Promise<boolean>;
 }) {
   const [editing, edit] = useState(false);
-  if (editing) return <li className="passkey">
-    <form action={async data => { if (await change(id, String(data.get("name")))) edit(false); }}>
+  const rename = useRef<HTMLButtonElement>(null);
+
+  function close() {
+    flushSync(() => edit(false));
+    // A slow save can end after the focus went somewhere else, or after the row did.
+    if (document.activeElement === document.body) rename.current?.focus({ preventScroll: true });
+  }
+
+  function key(event: KeyboardEvent) {
+    // The Enter that ended a rename may still be down, and would start another.
+    if (event.key === "Enter" && event.repeat) event.preventDefault();
+    if (!editing || event.key !== "Escape" || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    close();
+  }
+
+  if (editing) return <li className="passkey" onKeyDown={key}>
+    <form action={async data => { if (await change(id, String(data.get("name")))) close(); }}>
       <Input name="name" aria-label="Passkey name" required maxLength={64} defaultValue={label} autoFocus />
       <Button type="submit" variant="primary">Save</Button>
-      <Button variant="ghost" onClick={() => edit(false)}>Cancel</Button>
+      <Button variant="ghost" onClick={close}>Cancel</Button>
     </form>
   </li>;
-  return <li className="passkey" id={"access/" + id} tabIndex={-1} data-current={aimed || undefined}>
+  return <li className="passkey" id={"access/" + id} tabIndex={-1} data-current={aimed || undefined} onKeyDown={key}>
     <div><strong>{label}</strong>{current && <Status tone="green">This session</Status>}<code>{id.slice(0, 8)}</code></div>
     <time dateTime={createdAt}><span>Created </span>{date(createdAt)}</time>
     {lastUsedAt ? <time dateTime={lastUsedAt}><span>Last used </span>{date(lastUsedAt)}</time> : <span className="never">Never used</span>}
     <div className="tools">
-      <Button variant="ghost" onClick={() => edit(true)}>Rename</Button>
+      <Button ref={rename} variant="ghost" onClick={() => edit(true)}>Rename</Button>
       <ConfirmButton confirm="Confirm" action={() => change(id)}>Revoke</ConfirmButton>
     </div>
   </li>;
