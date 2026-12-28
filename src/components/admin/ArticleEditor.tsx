@@ -5,7 +5,7 @@ import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, Field, Status, Textarea } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock } from "@/lib/site-auth";
 import {
-  analyzeArticle, diffMarked, sameArticle, setArticleField, withArticle, withLinks,
+  analyzeArticle, diffMarked, sameArticle, setArticleField, withArticle, withDefaults,
   type ArticleAnalysis, type FieldKey, type MarkedSlices, type TextField,
 } from "./article-diff";
 import { standing, writing } from "./format";
@@ -83,9 +83,8 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
   const [removed, setRemoved] = useState<{ slug: string; copy: FullArticle }>();
 
   const base = defaults[slug];
-  // The site ignores an override that no longer has the article's sections.
   const lives = useMemo(() => Object.fromEntries(articleEntries.map(([id, base]) =>
-    [id, saved[id]?.frames.length === base.frames.length ? withLinks(saved[id], base) : base])), [saved]);
+    [id, saved[id] ? withDefaults(saved[id], base) : base])), [saved]);
   const override = saved[slug];
   const live = lives[slug];
   const draft = drafts[slug] ?? live;
@@ -142,7 +141,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
   async function reset() {
     if (override && !await write(null)) return;
     setDrafts(current => current[slug] === drafts[slug] ? { ...current, [slug]: undefined } : current);
-    setRemoved(override && { slug, copy: withLinks(override, base) });
+    setRemoved(override && { slug, copy: withDefaults(override, base) });
   }
 
   const renderField = (item: TextField) => (

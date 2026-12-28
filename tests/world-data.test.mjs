@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import test from "node:test";
+import { articles } from "../src/content/article-copy.mjs";
 import games from "../src/content/games.json" with { type: "json" };
 
 register("../scripts/world/ts-loader.mjs", import.meta.url);
 process.env.NEXT_PUBLIC_SITE_ADMIN_API_URL = "https://site.example";
 process.env.NEXT_PUBLIC_SPOTIFY_API_URL = "https://music.example";
-const { fetchWorldContent, fetchPublicPlaylists } = await import("../src/lib/world-data.ts");
+const { fetchWorldContent, fetchPublicPlaylists, mergeArticleCopy } = await import("../src/lib/world-data.ts");
 
 test("rejects broken game, article and rack records and recovers on the next read", async t => {
   const content = { updatedAt: null, games, articles: {}, playlistsConfig: { order: [], hidden: [], pinned: [] } };
@@ -36,4 +37,17 @@ test("failed world reads release the unused response stream", async t => {
   t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({ cancel }), { status: 503 }));
   await assert.rejects(fetchWorldContent(), /World content unavailable/);
   assert.equal(cancel.mock.callCount(), 1);
+});
+
+test("an override saved when an article had fewer frames still applies, and the newer frames keep the repository's words", () => {
+  const project = { ...articles.corp, frames: articles.corp.frames.map((frame, i) => ({ ...frame, image: "shot-" + i, alt: "Screen " + i })) };
+  assert.equal(project.frames.length, 6);
+  const words = { heading: "", caption: "Older caption", paragraphs: ["Older paragraph"] };
+  const { links, ...copy } = { ...articles.corp, title: "Older title", summary: "Older summary", lead: "Older lead",
+    closing: { heading: "", paragraphs: ["Older closing"] }, frames: [words, { ...words, caption: "Second older caption" }] };
+  const merged = mergeArticleCopy(project, copy);
+  assert.deepEqual(merged, { ...project, ...copy, links, frames: [
+    { ...words, image: "shot-0", alt: "Screen 0" }, { ...words, caption: "Second older caption", image: "shot-1", alt: "Screen 1" }, ...project.frames.slice(2),
+  ] });
+  assert.equal(mergeArticleCopy(project), project);
 });

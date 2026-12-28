@@ -47,16 +47,17 @@ const seoulwalk = pathToFileURL(join(root, "scripts/seoulwalk/index.html"));
  * frame makes it jump, empty and fill again on camera.
  */
 const films = {
-  // One take, so nothing has to load under a dissolve: Mara's work and what her helper found, the mail between
-  // agents, a release that waits for a yes, and the whole company.
+  // One take, so nothing has to load under a dissolve: Mara's work and what her helper found, a post-mortem in the
+  // mail, a release that waits for a yes, the release line, every running step, and the whole company.
   corp: [
     {
-      url: `${corp}/S59`, ready: "Mara Ellis", rooms: ["S59/mail", "S65", "now", "S59"], after: ["Run the whole suite on the joined version", 2], seconds: 18.4,
+      url: `${corp}/S59`, ready: "Mara Ellis", rooms: ["S59/mail", "S65", "releases", "picture", "now", "S59"], after: ["Run the whole suite on the joined version", 2], seconds: 18.4,
       cues: [[-2.8, "click", ".k-task-plan-head [data-plan-toggle] >> nth=0"], [-2.4, "click", "[data-subagent^=slow-pages] >> visible=true >> nth=-1"],
-        [-1.4, "click", ".k-chat-jump"], [-1, "show", ".k-subchat-said table"], [1.9, "click", ".k-subchat >> text=Worked 26s"], [2.7, "click", ".k-subchat >> text=Read src/pages.ts"],
-        [6.2, "go", "S59/mail"], [6.2, "skip", 0.6], [8.4, "click", "text=Where the place is lost after a reload"],
-        [10.6, "click", ".ca-row[data-id=S65]"], [10.6, "skip", 0.6], [10.6, "show", "text=What changes"],
-        [12.6, "click", "text=Approve"], [12.6, "skip", 0.6], [14.6, "click", ".ca-now"], [14.6, "skip", 0.6]],
+        [-1.4, "click", ".k-chat-jump"], [-1, "show", ".k-subchat-said table"], [1.6, "click", ".k-subchat >> text=Worked 26s"], [2.3, "click", ".k-subchat >> text=Read src/pages.ts"],
+        [5, "go", "S59/mail"], [5, "skip", 0.6], [6.3, "click", "text=Post-mortem: the station search"],
+        [8.2, "click", ".ca-row[data-id=S65]"], [8.2, "skip", 0.6], [8.2, "show", "text=What changes"],
+        [9.6, "click", "text=Approve"], [9.6, "skip", 0.6], [11, "go", "releases"], [11, "skip", 0.6],
+        [13.2, "go", "picture"], [13.2, "skip", 0.6], [15.2, "click", ".ca-now"], [15.2, "skip", 0.6]],
     },
   ],
   "rr-custom-homes": [

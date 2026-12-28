@@ -2,7 +2,7 @@ import { articles } from "@/content/article-copy.mjs";
 import { lockPath, type ListOrder, type Lock } from "@/lib/site-auth";
 import { parseWorldContent, type Game, type Rack, type WorldContent } from "@/lib/world-data";
 import { valid, validOrder } from "../../../workers/site-admin/src/content.mjs";
-import { analyzeArticle, sameArticle, withArticle, withLinks } from "./article-diff";
+import { analyzeArticle, sameArticle, withArticle, withDefaults } from "./article-diff";
 import { placesOf, routeTitle, standing } from "./format";
 import type { ArticleCopy, FullArticle } from "./github-publish";
 import type { Session } from "./Studio";
@@ -52,10 +52,10 @@ function checkArticle(slug: string, copy: ArticleCopy) {
   const base = defaults[slug];
   const where = `the ${base.title} article`;
   only(copy, Object.keys(base), where);
-  if (copy.frames.length !== base.frames.length || !copy.closing !== !base.closing) throw new Error(`The sections of ${where} don’t match the site’s.`);
+  if (copy.frames.length > base.frames.length || !copy.closing !== !base.closing) throw new Error(`The sections of ${where} don’t match the site’s.`);
   for (const frame of copy.frames) only(frame, ["heading", "caption", "paragraphs"], where);
   if (copy.closing) only(copy.closing, ["heading", "paragraphs"], where);
-  const { missing, overLimit } = analyzeArticle(withLinks(copy, base), base);
+  const { missing, overLimit } = analyzeArticle(withDefaults(copy, base), base);
   if (missing || [...copy.frames, copy.closing].some(section => section?.paragraphs.length === 0)) throw new Error(`A required field is empty in ${where}.`);
   if (overLimit) throw new Error(`${overLimit.label} is longer than ${overLimit.limit} characters in ${where}.`);
   checkSize(copy, `The ${base.title} article`);
@@ -132,12 +132,11 @@ function compareLock(route: string, live: Lock, saved: Lock): Change | undefined
 
 function compareArticle(slug: string, live?: ArticleCopy, saved?: ArticleCopy): Change | undefined {
   const base = defaults[slug];
-  const before = live && withLinks(live, base);
-  const next = saved ? withLinks(saved, base) : base;
+  const before = live && withDefaults(live, base);
+  const next = saved ? withDefaults(saved, base) : base;
   const copy = saved && !sameArticle(next, base) ? saved : null;
   if (copy ? before && sameArticle(before, next) : !live) return;
-  // The site ignores an override that no longer has the article's sections.
-  const shown = before?.frames.length === base.frames.length ? before : base;
+  const shown = before ?? base;
   const texts = [
     ...analyzeArticle(next, shown).edited.map(({ label, repo = "", value }) => ({ label, live: repo, next: value })),
     // Paragraphs that only the live text has.
