@@ -61,20 +61,27 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
     const line = readingLine.current;
     if (!line) return;
     let frame = 0;
+    let maxScroll = 0;
     const update = () => {
       frame = 0;
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
       line.style.transform = `scaleX(${ratio})`;
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    update();
+    const measure = () => {
+      maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      schedule();
+    };
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(document.documentElement);
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("resize", measure, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
+      observer?.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", measure);
     };
   }, [unwritten]);
 

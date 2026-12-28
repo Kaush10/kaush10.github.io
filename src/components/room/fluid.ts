@@ -22,8 +22,8 @@ type Body = {
   vx: number;
   vy: number;
   r: number;
-  cx: number;
-  cy: number;
+  docX: number;
+  docY: number;
   visible: boolean;
 };
 
@@ -37,7 +37,19 @@ const MAX_SCROLL_DRAG = 30;
 const bodies = new Set<Body>();
 const byParent = new Map<Element, Body>();
 let observer: IntersectionObserver | null = null;
+let resizeObserver: ResizeObserver | null = null;
 let visibleCount = 0;
+
+function measureBody(body: Body) {
+  if (!body.parent) return;
+  const rect = body.parent.getBoundingClientRect();
+  body.docX = rect.left + rect.width / 2 + window.scrollX;
+  body.docY = rect.top + rect.height / 2 + window.scrollY;
+}
+
+function measureAll() {
+  for (const body of bodies) measureBody(body);
+}
 
 const field = {
   scrollY: 0,
@@ -116,15 +128,7 @@ function tick(now: number) {
   field.pointerVY *= decay;
 
   const s = now / 1000;
-
-  // Read every visible anchor's layout first, then write every transform, so the
-  // browser never has to lay the page out more than once per frame.
-  for (const body of bodies) {
-    if (!body.visible || !body.parent) continue;
-    const rect = body.parent.getBoundingClientRect();
-    body.cx = rect.left + rect.width / 2;
-    body.cy = rect.top + rect.height / 2;
-  }
+  const scrollX = field.pointerActive ? window.scrollX : 0;
 
   for (const body of bodies) {
     if (!body.visible) continue;
@@ -138,8 +142,8 @@ function tick(now: number) {
     let fx = 0;
     let fy = 0;
     if (field.pointerActive) {
-      const dx = field.pointerX - body.cx;
-      const dy = field.pointerY - body.cy;
+      const dx = field.pointerX - (body.docX - scrollX);
+      const dy = field.pointerY - (body.docY - scrollY);
       const influence = Math.exp(-(dx * dx + dy * dy) / (2 * POINTER_RADIUS * POINTER_RADIUS));
       // In the page's frame, a resting pointer moves as the page scrolls.
       const currentY = field.pointerVY + field.scrollV * SCROLL_WAKE_GAIN;
@@ -183,12 +187,19 @@ function start() {
         const body = byParent.get(entry.target);
         if (!body || body.visible === entry.isIntersecting) continue;
         body.visible = entry.isIntersecting;
+        body.el.style.willChange = body.visible ? "transform" : "";
+        if (body.visible) measureBody(body);
         visibleCount += body.visible ? 1 : -1;
       }
       syncLoop();
     },
     { rootMargin: "200px 0px" },
   );
+  if (typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(measureAll);
+    resizeObserver.observe(document.body);
+  }
+  window.addEventListener("resize", measureAll, { passive: true });
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("pointerup", onPointerUp, { passive: true });
   window.addEventListener("pointercancel", onPointerGone, { passive: true });
@@ -202,8 +213,11 @@ function stop() {
   field.lastT = 0;
   observer?.disconnect();
   observer = null;
+  resizeObserver?.disconnect();
+  resizeObserver = null;
   byParent.clear();
   visibleCount = 0;
+  window.removeEventListener("resize", measureAll);
   window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("pointerup", onPointerUp);
   window.removeEventListener("pointercancel", onPointerGone);
@@ -233,13 +247,14 @@ export function float(el: HTMLElement, index: number, anchor: Anchor) {
     vx: 0,
     vy: 0,
     r: 0,
-    cx: 0,
-    cy: 0,
+    docX: 0,
+    docY: 0,
     visible: false,
   };
   if (bodies.size === 0) start();
   bodies.add(body);
   if (parent && observer) {
+    measureBody(body);
     byParent.set(parent, body);
     observer.observe(parent);
   }
@@ -252,6 +267,7 @@ export function float(el: HTMLElement, index: number, anchor: Anchor) {
     }
     bodies.delete(body);
     el.style.transform = "";
+    el.style.willChange = "";
     if (bodies.size === 0) stop();
     else syncLoop();
   };

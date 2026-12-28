@@ -7,6 +7,7 @@ const SDK_URL =
 
 type Scene = {
   destroy: () => void;
+  paused?: boolean;
 };
 
 type UnicornStudioSDK = {
@@ -137,8 +138,23 @@ export function UnicornHero() {
     if (!element) return;
     let cancelled = false;
     let settled = false;
+    let ready = false;
+    let inView = true;
     let scene: Scene | undefined;
     const controller = new AbortController();
+
+    const syncPaused = () => {
+      if (!scene || !ready) return;
+      scene.paused = !inView || document.hidden;
+    };
+
+    const target = element.closest(".hero") ?? element.parentElement ?? element;
+    const visibility = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      syncPaused();
+    });
+    visibility.observe(target);
+    document.addEventListener("visibilitychange", syncPaused, { signal: controller.signal });
 
     const destroyScene = () => {
       if (!scene) return;
@@ -189,7 +205,9 @@ export function UnicornHero() {
           destroyScene();
           return;
         }
+        ready = true;
         settle("ready");
+        syncPaused();
       })
       .catch((error: unknown) => {
         if (cancelled || settled) return;
@@ -201,6 +219,7 @@ export function UnicornHero() {
       cancelled = true;
       settled = true;
       clearTimeout(giveUp);
+      visibility.disconnect();
       controller.abort();
       destroyScene();
       delete root.dataset.entered;

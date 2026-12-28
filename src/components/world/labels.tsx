@@ -26,8 +26,17 @@ function Strip({ label, kind, choices, at, onPick }: {
   at: string | null;
   onPick(id: string): void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  // A pick on the model scrolls the strip too, once committed and only when the strip overflows.
+  useEffect(() => {
+    const el = list.current;
+    if (!el || at === null) return;
+    if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return;
+    el.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [at]);
+
   return (
-    <ul className={`strip ${kind}`} aria-label={label}>
+    <ul ref={list} className={`strip ${kind}`} aria-label={label}>
       {choices.map(({ id, face, name }) => (
         <li key={id}>
           <button
@@ -35,10 +44,6 @@ function Strip({ label, kind, choices, at, onPick }: {
             aria-label={name}
             aria-pressed={id === at}
             onClick={() => onPick(id)}
-            // A pick on the model scrolls the strip too, so the two never disagree.
-            ref={(button) => {
-              if (id === at) button?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-            }}
           >
             {face}
           </button>

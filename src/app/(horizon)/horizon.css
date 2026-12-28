@@ -33,7 +33,8 @@ html:has(.acts) {
 :is(html, body):has(.acts) {
   background: var(--bone);
 }
-:is(html, body):has([data-edge="bottom"][data-tone="night"]) {
+html[data-horizon-bottom="night"],
+html[data-horizon-bottom="night"] > body {
   background: var(--midnight);
 }
 
@@ -103,7 +104,7 @@ body:has(.acts) {
     display: block;
   }
   /* In act 3 the sky over the rim is already blue. It comes out of the bar's night, not out from under it. */
-  .acts:has([data-edge="top"][data-tone="night"]) .horizon-header::before {
+  .horizon-header[data-tone="night"]::before {
     content: "";
     position: absolute;
     inset: 0 0 30%;
@@ -448,9 +449,11 @@ body:has(.acts) {
   inset: 0;
   aspect-ratio: auto;
   opacity: 0;
+  visibility: hidden;
 }
 .preview-card[data-active="true"] .project-cover {
   opacity: 1;
+  visibility: visible;
 }
 .preview-link:is(:hover, :focus-visible) .preview-card {
   box-shadow:
@@ -459,7 +462,10 @@ body:has(.acts) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .preview-link .project-cover {
-    transition: opacity 0.4s var(--ease);
+    transition: opacity 0.4s var(--ease), visibility 0s 0.4s;
+  }
+  .preview-card[data-active="true"] .project-cover {
+    transition: opacity 0.4s var(--ease), visibility 0s;
   }
   .preview-link:is(:hover, :focus-visible) .preview-card {
     translate: 0 -5px;

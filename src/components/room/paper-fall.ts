@@ -175,19 +175,33 @@ function paperTexture(anisotropy: number) {
     }
     y += 8;
   }
-  // Matte paper: grain over everything, a few faint fibers, and edges a shade
-  // darker, so it never reads as a flat white card.
-  const image = c.getImageData(0, 0, W, H);
-  const px = image.data;
+  // Matte paper: tiled grain over everything (avoids a full-canvas GPU readback),
+  // a few faint fibers, and edges a shade lighter so it never reads as a flat card.
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < px.length; i += 4) {
-    const n = (random() - 0.5) * 30;
-    px[i] += n;
-    px[i + 1] += n;
-    px[i + 2] += n;
+  const TILE = 128;
+  const grainCanvas = document.createElement("canvas");
+  grainCanvas.width = TILE;
+  grainCanvas.height = TILE;
+  const gc = grainCanvas.getContext("2d")!;
+  const grain = gc.createImageData(TILE, TILE);
+  const gpx = grain.data;
+  for (let i = 0; i < gpx.length; i += 4) {
+    const v = 128 + (random() - 0.5) * 60;
+    gpx[i] = v;
+    gpx[i + 1] = v;
+    gpx[i + 2] = v;
+    gpx[i + 3] = 64;
   }
-  c.putImageData(image, 0, 0);
+  gc.putImageData(grain, 0, 0);
+  const pattern = c.createPattern(grainCanvas, "repeat");
+  if (pattern) {
+    c.save();
+    c.globalCompositeOperation = "overlay";
+    c.fillStyle = pattern;
+    c.fillRect(0, 0, W, H);
+    c.restore();
+  }
   c.lineWidth = 1;
   for (let i = 0; i < 260; i++) {
     const x = random() * W;
@@ -214,6 +228,8 @@ function paperTexture(anisotropy: number) {
 }
 
 export type PaperScene = {
+  /** Precompile WebGL shaders without blocking the main thread. */
+  compile: () => Promise<void>;
   /** Draw the scene `t` seconds into the drop. */
   render: (t: number) => Pose;
   /** The spotlight's pool on the ground, in canvas pixels. */
@@ -287,18 +303,30 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
 
   const bend = (dish: number, lead: number, curl: number) => {
     const pos = geometry.attributes.position.array as Float32Array;
+    const norm = geometry.attributes.normal.array as Float32Array;
+    const invW = 1 / HALF_DEPTH;
+    const invH = 1 / HALF_SIDE;
+    const sq = 0.5 * (dish * dish + lead * lead);
     for (let i = 0; i < pos.length; i += 3) {
       // v runs along the length, which lies side to side; u along the width, front to back.
-      const u = rest[i] / (PAPER_W / 2);
-      const v = rest[i + 1] / (PAPER_H / 2);
+      const u = rest[i] * invW;
+      const v = rest[i + 1] * invH;
+      const v2 = v * v;
       // local z is the sheet's normal; after lying flat it points up. The
       // dish and the lifted leading edge are across the swing (along v).
-      pos[i + 2] = dish * v * v + lead * v * v * v + curl * u * u;
+      pos[i + 2] = dish * v2 + lead * v2 * v + curl * u * u;
       // keep the sheet's length roughly constant as it bends
-      pos[i + 1] = rest[i + 1] * (1 - 0.5 * (dish * dish + lead * lead) * v * v);
+      pos[i + 1] = rest[i + 1] * (1 - sq * v2);
+      // Exact analytical surface normal: normalize(-dz/dx, -dz/dy, 1) avoids 2,000-triangle computeVertexNormals().
+      const nx = -2 * curl * u * invW;
+      const ny = -(2 * dish * v + 3 * lead * v2) * invH;
+      const invLen = 1 / Math.hypot(nx, ny, 1);
+      norm[i] = nx * invLen;
+      norm[i + 1] = ny * invLen;
+      norm[i + 2] = invLen;
     }
     geometry.attributes.position.needsUpdate = true;
-    geometry.computeVertexNormals();
+    geometry.attributes.normal.needsUpdate = true;
   };
 
   const resize = () => {
@@ -350,6 +378,7 @@ export function createPaperScene(canvas: HTMLCanvasElement): PaperScene {
   };
 
   return {
+    compile: () => renderer.compileAsync(scene, camera).then(() => {}),
     render,
     pool,
     resize,

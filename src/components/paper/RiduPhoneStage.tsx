@@ -19,19 +19,60 @@ function timestamp(seconds: number) {
   return `0:${String(Math.floor(seconds)).padStart(2, "0")}`;
 }
 
+function chapterAt(seconds: number) {
+  return Math.max(0, chapters.findLastIndex(([start]) => seconds >= start));
+}
+
+function playedIn(i: number, seconds: number) {
+  const start = chapters[i][0];
+  const end = chapters[i + 1]?.[0] ?? duration;
+  return Math.min(1, Math.max(0, (seconds - start) / (end - start)));
+}
+
 export function RiduPhoneStage() {
   const stage = useRef<HTMLElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   useViewportVideo(player);
   const expand = useRef<HTMLButtonElement>(null);
-  const [time, setTime] = useState(0);
+  const timeLabel = useRef<HTMLSpanElement>(null);
+  const slider = useRef<HTMLInputElement>(null);
+  const segmentBars = useRef<(HTMLSpanElement | null)[]>([]);
+  const chapterBar = useRef<HTMLElement>(null);
+  const timeRef = useRef(0);
+  const lastSecRef = useRef(0);
+  const chapterRef = useRef(0);
+  const [chapter, setChapter] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [source, setSource] = useState<"stream" | "copy" | "failed">("stream");
   const [loading, setLoading] = useState(false);
   const pendingSeek = useRef<number | null>(null);
   const failed = source === "failed";
-  const chapter = chapters.findLastIndex(([start]) => time >= start);
+
+  // Drive scrubber, playhead, and timestamp directly via refs to avoid 33Hz React re-renders.
+  function syncPlayhead(seconds: number) {
+    timeRef.current = seconds;
+    const ch = chapterAt(seconds);
+    for (let i = 0; i < chapters.length; i++) {
+      const bar = segmentBars.current[i];
+      if (bar) bar.style.transform = `scaleX(${playedIn(i, seconds).toFixed(4)})`;
+    }
+    if (chapterBar.current) {
+      chapterBar.current.style.transform = `scaleX(${playedIn(ch, seconds).toFixed(4)})`;
+    }
+    if (slider.current) slider.current.value = String(seconds);
+    const sec = Math.floor(seconds);
+    if (sec !== lastSecRef.current || ch !== chapterRef.current) {
+      lastSecRef.current = sec;
+      const label = timestamp(seconds);
+      if (timeLabel.current) timeLabel.current.textContent = label;
+      slider.current?.setAttribute("aria-valuetext", `${label}, ${chapters[ch][1]}`);
+    }
+    if (ch !== chapterRef.current) {
+      chapterRef.current = ch;
+      setChapter(ch);
+    }
+  }
 
   // On hosts without byte ranges, use a seekable local copy after the first jump.
   useEffect(() => {
@@ -61,6 +102,13 @@ export function RiduPhoneStage() {
     };
   }, [source]);
 
+  // Keep the active chapter's progress bar aligned right after React swaps the chapter element.
+  useEffect(() => {
+    if (chapterBar.current) {
+      chapterBar.current.style.transform = `scaleX(${playedIn(chapter, timeRef.current).toFixed(4)})`;
+    }
+  }, [chapter]);
+
   // timeupdate fires about four times a second, too coarse for the playhead.
   useEffect(() => {
     if (!playing) return;
@@ -70,7 +118,7 @@ export function RiduPhoneStage() {
         const current = player.current!.currentTime;
         if (Math.abs(current - last) >= 0.03) {
           last = current;
-          setTime(current);
+          syncPlayhead(current);
         }
       }
       frame = requestAnimationFrame(follow);
@@ -122,7 +170,7 @@ export function RiduPhoneStage() {
     const video = player.current!;
     video.autoplay = false;
     video.pause();
-    setTime(seconds);
+    syncPlayhead(seconds);
     setLoading(true);
     const canSeek = video.seekable.length && video.seekable.end(0) > 0;
     if (pendingSeek.current !== null || failed || (source === "stream" && video.readyState > 0 && !canSeek)) {
@@ -142,31 +190,32 @@ export function RiduPhoneStage() {
   }
 
   function toggle() {
-    if (failed) seek(time);
+    if (failed) seek(timeRef.current);
     togglePlayback(player.current!);
   }
 
   function scrub(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const back = Math.max(0, time - 1);
-    const forward = Math.min(duration, time + 1);
+    const current = timeRef.current;
+    const ch = chapterRef.current;
+    const back = Math.max(0, current - 1);
+    const forward = Math.min(duration, current + 1);
     const target = {
       ArrowLeft: back,
       ArrowDown: back,
       ArrowRight: forward,
       ArrowUp: forward,
-      PageDown: chapters[chapter - 1]?.[0] ?? 0,
-      PageUp: chapters[chapter + 1]?.[0] ?? duration,
+      PageDown: chapters[ch - 1]?.[0] ?? 0,
+      PageUp: chapters[ch + 1]?.[0] ?? duration,
     }[event.key];
     if (target === undefined && event.key !== " ") return;
     event.preventDefault();
     if (target === undefined) toggle();
     // Seeking to the end twice would loop the film back to the start.
-    else if (target !== time) seek(target);
+    else if (target !== current) seek(target);
   }
 
   const end = (i: number) => chapters[i + 1]?.[0] ?? duration;
-  const played = (i: number) => Math.min(1, Math.max(0, (time - chapters[i][0]) / (end(i) - chapters[i][0])));
 
   return (
     <section id="demo" ref={stage} className="ridu-player" aria-label="Ridu Station iPhone walkthrough"
@@ -175,13 +224,17 @@ export function RiduPhoneStage() {
       }}>
       <div className="stage-bar">
         <button onClick={toggle}>{failed ? "Retry" : playing ? "Pause" : "Play"}</button>
-        <span className="font-mono text-xs tabular-nums">{timestamp(time)}</span>
+        <span ref={timeLabel} className="font-mono text-xs tabular-nums">{timestamp(0)}</span>
         <div className="ridu-scrubber">
           <div aria-hidden>
-            {chapters.map(([start], i) => <i key={start} style={{ flexGrow: end(i) - start, backgroundSize: `${played(i) * 100}%` }} />)}
+            {chapters.map(([start], i) => (
+              <i key={start} style={{ flexGrow: end(i) - start }}>
+                <span ref={(el) => { segmentBars.current[i] = el; }} style={{ transform: "scaleX(0)" }} />
+              </i>
+            ))}
           </div>
-          <input type="range" min="0" max={duration} step="0.1" value={time} aria-label="Walkthrough position"
-            aria-valuetext={`${timestamp(time)}, ${chapters[chapter][1]}`} onKeyDown={scrub}
+          <input ref={slider} type="range" min="0" max={duration} step="0.1" defaultValue={0} aria-label="Walkthrough position"
+            aria-valuetext={`${timestamp(0)}, ${chapters[0][1]}`} onKeyDown={scrub}
             onChange={event => seek(event.target.valueAsNumber)} />
         </div>
         <span className="font-mono text-xs">{timestamp(duration)}</span>
@@ -202,7 +255,7 @@ export function RiduPhoneStage() {
           {chapters.map(([start, name], i) =>
             <button key={start} tabIndex={chapter === i ? 0 : -1} aria-current={chapter === i ? "step" : undefined} onClick={() => seek(start)}>
               {name}<span aria-hidden>{timestamp(start)}</span>
-              {chapter === i && <i aria-hidden style={{ transform: `scaleX(${played(i)})` }} />}
+              {chapter === i && <i ref={chapterBar} aria-hidden style={{ transform: "scaleX(0)" }} />}
             </button>
           )}
         </div>

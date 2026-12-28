@@ -118,7 +118,15 @@ function StageEdges({ progress }: Pick<ActProps, "progress">) {
   const bottom = useTone(progress, 1);
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", TONES[top]);
+    document.querySelector(".horizon-header")?.setAttribute("data-tone", top);
   }, [top]);
+  useEffect(() => {
+    document.documentElement.dataset.horizonBottom = bottom;
+  }, [bottom]);
+  useEffect(() => () => {
+    document.querySelector(".horizon-header")?.removeAttribute("data-tone");
+    delete document.documentElement.dataset.horizonBottom;
+  }, []);
   return (
     <>
       <div key={`top ${top}`} aria-hidden data-edge="top" data-tone={top} className="stage-edge" />

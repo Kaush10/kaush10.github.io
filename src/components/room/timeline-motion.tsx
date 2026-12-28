@@ -2,6 +2,7 @@
 
 import {
   motion,
+  useMotionValue,
   useMotionValueEvent,
   useReducedMotion,
   useScroll,
@@ -119,6 +120,7 @@ export function lightAt(t: number) {
  */
 export function SpineNode({ className = "" }: { className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const reduceMotion = useReducedMotion();
   const [at, setAt] = useState(0);
   const { scrollYProgress } = useScroll({
     target: ref,
@@ -149,23 +151,33 @@ export function SpineNode({ className = "" }: { className?: string }) {
     };
   }, []);
 
-  // The entry this square belongs to (its <li>) lights with it: --lit goes 0→1
-  // as the square does, and `.entry-dim` in room.css reads it.
+  // Apply opacity & translate directly on `.entry-dim` (sibling) rather than an
+  // inherited `--lit` custom property on `<li>`, avoiding subtree style recalcs.
   useMotionValueEvent(lit, "change", (v) => {
-    ref.current?.parentElement?.style.setProperty(
-      "--lit",
-      (Number.isFinite(v) ? v : 0).toFixed(3),
-    );
+    if (reduceMotion) return;
+    const target = ref.current?.nextElementSibling as HTMLElement | null;
+    if (!target) return;
+    const k = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+    target.style.setProperty("opacity", (0.9 + 0.1 * k).toFixed(4));
+    target.style.setProperty("translate", k >= 0.999 ? "0 0px" : `0 ${(10 * (1 - k)).toFixed(2)}px`);
   });
   useEffect(() => {
-    const parent = ref.current?.parentElement;
-    if (!parent) return;
+    const target = ref.current?.nextElementSibling as HTMLElement | null;
+    if (!target) return;
+    if (reduceMotion) {
+      target.style.removeProperty("opacity");
+      target.style.removeProperty("translate");
+      return;
+    }
     const v = lit.get();
-    parent.style.setProperty("--lit", (Number.isFinite(v) ? v : 0).toFixed(3));
+    const k = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+    target.style.setProperty("opacity", (0.9 + 0.1 * k).toFixed(4));
+    target.style.setProperty("translate", k >= 0.999 ? "0 0px" : `0 ${(10 * (1 - k)).toFixed(2)}px`);
     return () => {
-      parent.style.removeProperty("--lit");
+      target.style.removeProperty("opacity");
+      target.style.removeProperty("translate");
     };
-  }, [lit]);
+  }, [lit, reduceMotion]);
 
   const light = lightAt(at);
 
@@ -189,34 +201,52 @@ export function SpineNode({ className = "" }: { className?: string }) {
 }
 
 function TimelineSpine({ progress }: { progress: MotionValue<number> }) {
-  const beadTop = useTransform(progress, (p) => `${p * 100}%`);
+  const spineRef = useRef<HTMLSpanElement>(null);
+  const spineHeight = useMotionValue(0);
+  const beadY = useTransform(() => progress.get() * spineHeight.get());
   const beadOpacity = useTransform(progress, [0, 0.01, 0.97, 1], [0, 1, 1, 0]);
-  const beadColor = useTransform(progress, (p) => lightAt(p).color);
-  const beadGlow = useTransform(progress, (p) => lightAt(p).glow);
+  const beadStep = useTransform(progress, (p) => Math.round(p * 40) / 40);
+  const beadColor = useTransform(beadStep, (p) => lightAt(p).color);
+  const beadGlow = useTransform(beadStep, (p) => lightAt(p).glow);
   // The lit part of the spine is one gradient over the whole track, revealed
   // from the top, so each point keeps the brightness of the light that passed it.
   const filled = useTransform(
     progress,
-    (p) => `inset(0 0 ${(1 - p) * 100}% 0)`,
+    (p) => `inset(0 0 ${((1 - p) * 100).toFixed(2)}% 0)`,
   );
+
+  useEffect(() => {
+    const spine = spineRef.current;
+    if (!spine) return;
+    const measure = () => spineHeight.set(spine.clientHeight);
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(spine);
+    window.addEventListener("resize", measure, { passive: true });
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [spineHeight]);
 
   return (
     <span
+      ref={spineRef}
       aria-hidden
       className="absolute inset-y-0 left-[var(--spine)] w-px from-white/10 via-white/[0.06] to-transparent md:left-1/2 md:bg-gradient-to-b"
     >
       <motion.span
         style={{ clipPath: filled }}
-        className="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(255_255_255/0.7),rgb(255_255_255/0.35)_45%,rgb(92_92_98/0.3))]"
+        className="absolute inset-0 will-change-[clip-path] bg-[linear-gradient(to_bottom,rgb(255_255_255/0.7),rgb(255_255_255/0.35)_45%,rgb(92_92_98/0.3))]"
       />
       <motion.span
         style={{
-          top: beadTop,
+          y: beadY,
           opacity: beadOpacity,
           backgroundColor: beadColor,
           boxShadow: beadGlow,
         }}
-        className="absolute -left-0.5 size-[5px] -translate-y-1/2"
+        className="pointer-events-none absolute top-0 -left-0.5 size-[5px] -translate-y-1/2 will-change-transform"
       />
     </span>
   );

@@ -59,17 +59,38 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     // Off at the very top of the page, on once the bio has climbed to 45% of the
     // way down the screen, and as it was in between. A page that opens further
     // down is past the line already.
+    let lit = section.dataset.lit === "true";
     const onScroll = () => {
-      if (window.scrollY <= 16) delete section.dataset.lit;
-      else if (section.getBoundingClientRect().top < window.innerHeight * 0.45) section.dataset.lit = "true";
+      if (window.scrollY <= 16) {
+        if (lit) {
+          lit = false;
+          delete section.dataset.lit;
+        }
+      } else if (!lit && section.getBoundingClientRect().top < window.innerHeight * 0.45) {
+        lit = true;
+        section.dataset.lit = "true";
+      }
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
+
+    let sectionLeft = 0;
+    let sectionWidth = 0;
+    const measureSection = () => {
+      const s = section.getBoundingClientRect();
+      sectionLeft = s.left;
+      sectionWidth = s.width;
+    };
+    measureSection();
+    const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measureSection) : null;
+    resize?.observe(section);
+    window.addEventListener("resize", measureSection, { passive: true });
 
     const visibility = new IntersectionObserver(
       ([entry]) => {
         active = entry.isIntersecting;
         if (active) {
+          measureSection();
           frame();
         } else {
           cancelAnimationFrame(raf);
@@ -80,15 +101,16 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     visibility.observe(section);
 
     const onPointer = (event: PointerEvent) => {
-      const s = section.getBoundingClientRect();
-      if (s.width <= 0) return;
-      pointer.tx = ((event.clientX - s.left) / s.width - 0.5) * 2;
+      if (sectionWidth <= 0) return;
+      pointer.tx = ((event.clientX - sectionLeft) / sectionWidth - 0.5) * 2;
       frame();
     };
-    section.addEventListener("pointermove", onPointer);
+    section.addEventListener("pointermove", onPointer, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", measureSection);
+      resize?.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       section.removeEventListener("pointermove", onPointer);
