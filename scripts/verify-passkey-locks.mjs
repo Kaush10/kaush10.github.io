@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { admin as adminOrigin, api, authenticator, DARK, doorLight, LIGHT, localWorker, serve, site as origin } from "./site-admin-harness.mjs";
 import { SOFTWARE_GL, settled } from "./world/capture.mjs";
 import { launchChrome } from "./launch-chrome.mjs";
+import { articles } from "../src/content/article-copy.mjs";
 
 const shots = process.argv[2] || ".verify-shots/passkeys";
 const env = localWorker();
@@ -44,11 +45,14 @@ async function capture(page, screen) {
 
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const open = (page, view) => page.getByRole("navigation", { name: "Console" }).getByRole("link", { name: view }).click();
+/** An article's door has the article's links where the others lead to the Console. */
 async function gate(page, light) {
-  const link = page.getByRole("link", { name: "Site Console", exact: true });
-  await link.waitFor();
-  assert.equal(await link.getAttribute("href"), consoleUrl);
-  assert.equal(await link.getAttribute("target"), "_blank");
+  await page.locator("[data-door]").getByText("Locked", { exact: true }).waitFor();
+  const slug = new URL(page.url()).pathname.match(/^\/work\/(.+)\/$/)?.[1];
+  const links = slug ? articles[slug].links : [{ label: "Site Console", href: consoleUrl }];
+  assert.deepEqual(await page.locator("[data-door] section a").evaluateAll(all => all.map(a =>
+    ({ label: a.textContent, href: a.getAttribute("href"), target: a.target }))),
+  links.map(link => ({ ...link, target: link.href.startsWith("/") ? "" : "_blank" })));
   assert.equal(await page.getByLabel("Admin passphrase").count(), 0);
   assert.equal(await button(page, "Unlock with Passkey").count(), 0);
   assert.deepEqual(await doorLight(page), light);
