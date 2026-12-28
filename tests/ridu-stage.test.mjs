@@ -238,6 +238,13 @@ test("Wirt Dash gallery clips play inline, keep their posters and stop for reduc
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => [...document.querySelectorAll("article video")].every(el => el.paused));
+  await clips.last().evaluate(async video => {
+    await video.play();
+    video.pause();
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForTimeout(150);
+  assert.ok(await clips.last().evaluate(video => video.paused));
 });
 
 test("all exported articles match their editable copy and frame order, and unwritten ones leave the prose out", () => {

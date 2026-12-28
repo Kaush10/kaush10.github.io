@@ -42,7 +42,7 @@ export function RoomRail() {
   /** Where each part starts, in px of scroll. Measured only when the page changes size. */
   const starts = useMotionValue(PLACES);
   const progress = useTransform(() => carry(scrollY.get(), starts.get(), PLACES));
-  const grip = useRef<{ y: number; top: number; height: number; offset: number; dragging: boolean } | null>(null);
+  const grip = useRef<{ id: number; y: number; top: number; height: number; offset: number; dragging: boolean } | null>(null);
   const dragged = useRef(false);
   const rail = useRef<HTMLElement>(null);
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -79,11 +79,11 @@ export function RoomRail() {
     if (!e.isPrimary || e.button > 0) return;
     const { top, height } = e.currentTarget.getBoundingClientRect();
     const toPill = top + progress.get() * height - e.clientY;
-    grip.current = { y: e.clientY, top, height, offset: Math.abs(toPill) < PILL_REACH ? toPill : 0, dragging: false };
+    grip.current = { id: e.pointerId, y: e.clientY, top, height, offset: Math.abs(toPill) < PILL_REACH ? toPill : 0, dragging: false };
   };
   const move = (e: PointerEvent<HTMLElement>) => {
     const held = grip.current;
-    if (!held) return;
+    if (held?.id !== e.pointerId) return;
     if (!held.dragging) {
       if (Math.abs(e.clientY - held.y) < SLOP) return;
       held.dragging = dragged.current = true;
@@ -94,6 +94,7 @@ export function RoomRail() {
     window.scrollTo({ top: carry(place, PLACES, starts.get()), behavior: "instant" });
   };
   const lift = (e: PointerEvent<HTMLElement>) => {
+    if (grip.current?.id !== e.pointerId) return;
     grip.current = null;
     e.currentTarget.toggleAttribute("data-scrubbing", false);
   };
@@ -112,6 +113,8 @@ export function RoomRail() {
       onPointerMove={move}
       onPointerUp={lift}
       onPointerCancel={lift}
+      onLostPointerCapture={e => { if (e.target === e.currentTarget) lift(e); }}
+      onPointerLeave={e => { if (!grip.current?.dragging) lift(e); }}
       // The click that can follow a drag must not also seek. One from the keyboard has no detail.
       onClickCapture={(e) => { if (dragged.current && e.detail) e.stopPropagation(); }}
     />

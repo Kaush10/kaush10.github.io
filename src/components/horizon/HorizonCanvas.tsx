@@ -2,6 +2,7 @@
 
 import { type MotionValue, motion, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { observeCanvasSize } from "@/components/observeCanvasSize";
 import { LUT_ROWS, LUT_WIDTH, bakeLut, cssHorizon } from "./horizon-optics";
 import { ECLIPSE, NARROWEST, frameWidth, limbSign, poseAt } from "./horizon-pose";
 import { FRAGMENT_SHADER, VERTEX_SHADER } from "./horizon-shader";
@@ -10,9 +11,13 @@ const MAX_DPR = 2;
 
 function buildProgram(gl: WebGLRenderingContext) {
   const program = gl.createProgram();
+  if (!program) return null;
   for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX_SHADER], [gl.FRAGMENT_SHADER, FRAGMENT_SHADER]] as const) {
     const shader = gl.createShader(type);
-    if (!shader) return null;
+    if (!shader) {
+      gl.deleteProgram(program);
+      return null;
+    }
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     gl.attachShader(program, shader);
@@ -29,7 +34,7 @@ function buildProgram(gl: WebGLRenderingContext) {
  * The horizon, drawn by one full-screen shader triangle. It reads the scroll
  * progress each frame rather than through React, so scrolling never
  * re-renders. The same light in CSS shows until the shader's first frame, and
- * for good if WebGL is unavailable or its context is lost.
+ * while WebGL is unavailable or its context is lost.
  */
 export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValue<number>; reduceMotion: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -39,7 +44,7 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
     const canvas = canvasRef.current!;
     let dispose: (() => void) | undefined;
     // Let CssLight and the heading paint first before synchronous WebGL context/shader compilation.
-    const boot = requestAnimationFrame(() => {
+    const start = () => {
       const attrs: WebGLContextAttributes = {
         antialias: false,
         alpha: false,
@@ -48,18 +53,28 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
         powerPreference: "high-performance",
       };
       const gl = canvas.getContext("webgl2", attrs) ?? canvas.getContext("webgl", attrs);
-      const program = gl && buildProgram(gl);
-      if (!gl || !program) return;
-      gl.useProgram(program);
-
+      if (!gl || gl.isContextLost()) return setLive(false);
+      const program = buildProgram(gl);
+      if (!program) return setLive(false);
       const buffer = gl.createBuffer();
+      const lut = gl.createTexture();
+      const release = () => {
+        gl.useProgram(null);
+        gl.deleteBuffer(buffer);
+        gl.deleteTexture(lut);
+        gl.deleteProgram(program);
+      };
+      if (!buffer || !lut) {
+        release();
+        return setLive(false);
+      }
+      gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const position = gl.getAttribLocation(program, "position");
       gl.enableVertexAttribArray(position);
       gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
-      const lut = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, lut);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -101,8 +116,13 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
       };
 
       // Resizing clears the canvas, so repaint in the same frame.
-      const observer = new ResizeObserver(() => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      let ultrawide = false;
+      observeCanvasSize(canvas, () => {
         const { clientWidth: w, clientHeight: h } = canvas;
+        if (!w || !h || gl.isContextLost()) return;
+        ultrawide = w / h > 21 / 9;
         const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
         canvas.width = Math.floor(w * dpr);
         canvas.height = Math.floor(h * dpr);
@@ -111,11 +131,8 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
         gl.uniform1f(u.frameWidth, frameWidth(w / h));
         draw();
         setLive(true);
-      });
-      observer.observe(canvas);
+      }, signal);
 
-      const controller = new AbortController();
-      const { signal } = controller;
       let frame = 0;
       if (reduceMotion) {
         // No motion of its own: a frame only when the scroll moves.
@@ -148,7 +165,10 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
           frame = requestAnimationFrame(loop);
         };
         const unsubscribe = progress.on("change", (p) => {
-          if (!frame && !document.hidden && !(p > ECLIPSE.start && p < ECLIPSE.end)) run();
+          if (frame || document.hidden) return;
+          if (p <= ECLIPSE.start || p >= ECLIPSE.end) run();
+          // ECLIPSE guarantees full coverage only up to 21:9. Follow the last sliver into the corners.
+          else if (ultrawide) draw();
         });
         signal.addEventListener("abort", unsubscribe);
         document.addEventListener("visibilitychange", run, { signal });
@@ -158,25 +178,35 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
         }, { signal, passive: true });
         run();
       }
-      canvas.addEventListener("webglcontextlost", () => {
-        cancelAnimationFrame(frame);
-        frame = 0;
-        setLive(false);
-      }, { signal });
-
       dispose = () => {
         controller.abort();
         cancelAnimationFrame(frame);
-        observer.disconnect();
-        gl.deleteBuffer(buffer);
-        gl.deleteTexture(lut);
-        gl.deleteProgram(program);
+        release();
       };
-    });
+    };
 
-    return () => {
+    const boot = requestAnimationFrame(start);
+    const stop = () => {
       cancelAnimationFrame(boot);
       dispose?.();
+      dispose = undefined;
+    };
+    const lost = (event: Event) => {
+      event.preventDefault();
+      stop();
+      setLive(false);
+    };
+    const restored = () => {
+      // A motion change during loss may still have the first frame queued.
+      cancelAnimationFrame(boot);
+      start();
+    };
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", restored);
+    return () => {
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", restored);
+      stop();
     };
   }, [progress, reduceMotion]);
 

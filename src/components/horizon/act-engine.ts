@@ -201,8 +201,13 @@ export class ActEngine {
   }
 
   /** The finger left the stage: on to the next act its way, never further, or back. */
-  release(time: number) {
+  release(time: number, cancelled = false) {
     const { start, from, path, speed, time: moved, back, on } = this.finger!;
+    // Pinch zoom and other browser gestures take ownership without a flick.
+    if (cancelled) {
+      this.velocity = 0;
+      return this.goTo(Math.round(start) as Act);
+    }
     const way = Math.sign(path - from);
     const flicked = time - moved < STOPPED_MS && speed * way > FLICK;
     const enough = flicked ? FLICK_PX / this.length : this.decisive;
@@ -219,6 +224,8 @@ export class ActEngine {
 
   /** The finger left the rail: the picture springs into the nearest act. */
   letGo() {
+    // The drag's much faster spring must not fling the pill through the next act.
+    this.velocity = 0;
     this.land(Math.round(this.goal) as Act);
     this.bouncing = true;
     this.finger = null;

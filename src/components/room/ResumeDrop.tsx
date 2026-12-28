@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { observeCanvasSize } from "@/components/observeCanvasSize";
 
 import type { PaperScene } from "@/components/room/paper-fall";
 import { timelineLit } from "@/components/room/timeline-light";
@@ -108,6 +109,8 @@ export function ResumeDrop({ href }: { href: string }) {
             setPool(widen(inStage(created.pool(), canvas)));
             created.render(finished ? duration : start);
             scene = created;
+            // Three restores its renderer first. A settled sheet has no RAF to repaint it.
+            canvas.addEventListener("webglcontextrestored", resize, { signal });
             return scene;
           } finally {
             if (!scene) created.dispose();
@@ -137,6 +140,7 @@ export function ResumeDrop({ href }: { href: string }) {
       }
       if (!didLand && t >= touchdown - UNLOCK_BEFORE) {
         didLand = true;
+        clearTimeout(fallback);
         setLanded(true);
       }
       if (t < duration) {
@@ -177,10 +181,9 @@ export function ResumeDrop({ href }: { href: string }) {
       timelineLit.set(1);
       setLit(true);
       // A stalled download or shader must not hold the link past a full fall.
-      fallback = window.setTimeout(finish, 3300);
+      fallback = window.setTimeout(() => scene ? setLanded(true) : finish(), 3300);
       sync();
       const s = await load();
-      clearTimeout(fallback);
       if (signal.aborted || finished) return;
       if (s) sync();
       else finish();
@@ -205,7 +208,7 @@ export function ResumeDrop({ href }: { href: string }) {
             visible = e.isIntersecting;
             stage.toggleAttribute("data-visible", visible);
           }
-          if (e.intersectionRatio >= 0.85) void play();
+          if (e.intersectionRatio >= 0.85 || (e.target !== stage && e.isIntersecting && e.boundingClientRect.top < 0)) void play();
         }
         sync();
       },
@@ -218,7 +221,7 @@ export function ResumeDrop({ href }: { href: string }) {
     // Short viewports can skip straight to the link without seeing 85% of the stage.
     inView.observe(stage.querySelector(".resume-link")!);
 
-    const resize = new ResizeObserver(() => {
+    const resize = () => {
       if (!scene) return;
       scene.resize();
       setPool(widen(inStage(scene.pool(), canvas)));
@@ -230,8 +233,8 @@ export function ResumeDrop({ href }: { href: string }) {
             : start;
         scene.render(t);
       }
-    });
-    resize.observe(stage);
+    };
+    observeCanvasSize(stage, resize, signal);
 
     return () => {
       controller.abort();
@@ -242,7 +245,6 @@ export function ResumeDrop({ href }: { href: string }) {
       raf = 0;
       near.disconnect();
       inView.disconnect();
-      resize.disconnect();
       canvas.style.filter = "";
       (scene as PaperScene | null)?.dispose();
       // The next visit starts with the timeline dark again.

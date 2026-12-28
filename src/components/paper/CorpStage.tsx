@@ -114,7 +114,7 @@ export function CorpStage({ expanded = false }: { expanded?: boolean }) {
     const doc = frame.current?.contentDocument;
     if (!doc) return;
     loaded.current = { doc, startupPath: startupPath(doc) };
-    if (paused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (paused || (!tour && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       setPaused(true);
       post({ type: "corp-playback", paused: true });
     }

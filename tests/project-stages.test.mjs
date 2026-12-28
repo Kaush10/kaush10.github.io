@@ -77,6 +77,23 @@ const contrast = locator => locator.evaluate(el => {
 });
 
 describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
+  test("a rejected fullscreen exit leaves the controls usable for a retry", async t => {
+    const { page, stage } = await ridu(t);
+    await stage.getByRole("button", { name: "Expand ↗" }).click();
+    const exit = stage.getByRole("button", { name: "Exit fullscreen" });
+    await page.evaluate(() => {
+      document.exitFullscreen = () => {
+        delete document.exitFullscreen;
+        return Promise.reject(new TypeError("Exit interrupted"));
+      };
+    });
+    await exit.click();
+    assert.ok(await page.evaluate(() => !!document.fullscreenElement));
+    await exit.click();
+    await stage.getByRole("button", { name: "Expand ↗" }).waitFor();
+    await page.waitForFunction(() => !document.querySelector(".article-header").inert);
+  });
+
   test("fullscreen keeps the toolbar readable", async t => {
     const { page, stage } = await ridu(t);
     await stage.getByRole("button", { name: "Expand ↗" }).click();
@@ -106,6 +123,16 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
     await exit.tap();
     await stage.getByRole("button", { name: "Expand ↗" }).waitFor();
     assert.equal(await page.evaluate(() => scrollY), top);
+  });
+
+  test("Escape exits fallback fullscreen after focus leaves the toolbar", async t => {
+    const { page, stage } = await ridu(t, { reduced: true });
+    await stage.evaluate(el => { el.requestFullscreen = undefined; });
+    await stage.getByRole("button", { name: "Expand ↗" }).click();
+    await stage.locator(".ridu-theater").click({ position: { x: 4, y: 4 } });
+    await page.keyboard.press("Escape");
+    await stage.getByRole("button", { name: "Expand ↗" }).waitFor({ timeout: 1200 });
+    assert.ok(await focused(stage.getByRole("button", { name: "Expand ↗" })));
   });
 
   test("chapters are one tab stop and arrow keys jump between them", async t => {
@@ -173,6 +200,16 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
 });
 
 describe("Wirt Dash preview", { concurrency: 2 }, () => {
+  test("Play retries a failed preview once the network returns", async t => {
+    const page = await open(t, "/work/wirt-dash/", { reduced: true });
+    await page.route("**/previews/wirt-dash.mp4", route => route.abort(), { times: 1 });
+    const play = page.locator("#demo button");
+    await play.click();
+    await page.waitForFunction(() => !!document.querySelector("#demo video").error);
+    await play.click();
+    await playing(page);
+  });
+
   test("the preview pauses from the keyboard and stays paused after scrolling away", async t => {
     const page = await open(t, "/work/wirt-dash/");
     await playing(page);
@@ -236,6 +273,8 @@ describe("Project index", { concurrency: 2 }, () => {
   test("the category menu works from the keyboard and leaves browser shortcuts alone", async t => {
     const page = await open(t, "/work/");
     const item = name => page.getByRole("menuitemradio", { name, exact: true });
+    await trigger(page).press("Control+ArrowDown");
+    assert.equal(await trigger(page).getAttribute("aria-expanded"), "false");
     await trigger(page).press("ArrowDown");
     assert.equal(await trigger(page).getAttribute("aria-expanded"), "true");
     assert.ok(await focused(item("All")));
@@ -263,6 +302,25 @@ describe("Project index", { concurrency: 2 }, () => {
     assert.ok(await focused(page.locator(".specimens li[aria-hidden=false] .specimen-label").first()));
     await page.keyboard.press("Shift+Tab");
     assert.ok(await focused(trigger(page)));
+  });
+
+  test("Shift+Tab closes the list when focus goes back to the category trigger", async t => {
+    const page = await open(t, "/work/");
+    await trigger(page).press("ArrowDown");
+    await page.keyboard.press("Shift+Tab");
+    assert.ok(await focused(trigger(page)));
+    assert.equal(await trigger(page).getAttribute("aria-expanded"), "false");
+  });
+
+  test("Tab skips outgoing rows during a category change", async t => {
+    const page = await open(t, "/work/");
+    await trigger(page).press("ArrowDown");
+    await page.keyboard.press("e");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.closest("li")?.dataset.category), "Experiments");
+    await page.waitForFunction(() => !document.querySelector('.specimens li[aria-hidden=false]:not([data-category=Experiments])'));
+    assert.ok(await page.evaluate(() => document.activeElement.closest("li")?.dataset.active === "true"));
   });
 
   test("a press outside closes the menu, and the category stays", async t => {

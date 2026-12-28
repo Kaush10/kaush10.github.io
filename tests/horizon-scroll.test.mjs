@@ -306,6 +306,29 @@ for (const [place, to] of [[0.1, 0], [0.45, 0], [0.55, 1], [0.7, 1], [1.44, 1], 
   });
 }
 
+test("a cancelled drag comes straight back without carrying momentum into the next act", () => {
+  const engine = new ActEngine(390, 0);
+  engine.hold(0);
+  engine.drag(300, 16);
+  engine.step(1 / 60);
+  const released = engine.at;
+  engine.release(17, true);
+  while (engine.step(1 / 60)) assert.ok(engine.at <= released);
+  assert.equal(engine.at, 0);
+});
+
+test("a fast rail release at Act 2 never exposes Act 3", () => {
+  const engine = new ActEngine(LENGTH, 0);
+  engine.hold(0);
+  for (let i = 1; i <= 4; i++) {
+    engine.scrub(i / 4);
+    engine.step(1 / 60);
+  }
+  engine.letGo();
+  while (engine.step(1 / 60)) assert.ok(engine.at / 2 < 0.66);
+  assert.equal(engine.at, 1);
+});
+
 test("a scrollbar drag stays where it is left", () => {
   const engine = new ActEngine(LENGTH, 0);
   engine.scrolled(0.3 * LENGTH);

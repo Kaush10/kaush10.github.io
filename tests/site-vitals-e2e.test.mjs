@@ -128,6 +128,105 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     document.dispatchEvent(new Event("visibilitychange"));
   }, hidden);
 
+  async function loseContext(canvas) {
+    return canvas.evaluate(el => new Promise(resolve => {
+      window.loss = el.getContext("webgl2").getExtension("WEBGL_lose_context");
+      el.addEventListener("webglcontextlost", e => resolve(e.defaultPrevented), { once: true });
+      window.loss.loseContext();
+    }));
+  }
+
+  test("Horizon keeps the CSS light through a lost-context resize and rebuilds on restore", async t => {
+    const { page, errors } = await openTracked(t, "/");
+    const canvas = page.locator("canvas.horizon-light");
+    await canvas.waitFor();
+    const recoverable = await loseContext(canvas);
+    await page.locator("[data-css-light]").waitFor();
+    await page.setViewportSize({ width: 1100, height: 720 });
+    await page.keyboard.press("End");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-act="3"]')).opacity === "1");
+    assert.equal(await canvas.getAttribute("data-live"), "false");
+    assert.ok(recoverable);
+    await page.evaluate(() => window.loss.restoreContext());
+    await canvas.waitFor();
+    assert.ok(await canvas.evaluate(el => {
+      const gl = el.getContext("webgl2");
+      return el.width === el.clientWidth && !!gl.getParameter(gl.CURRENT_PROGRAM);
+    }));
+    assert.deepEqual(errors, []);
+  });
+
+  test("restoring before the first reduced-motion frame starts just one renderer", async t => {
+    const { page } = await openTracked(t, "/");
+    const canvas = page.locator("canvas.horizon-light");
+    await canvas.waitFor();
+    await loseContext(canvas);
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(now + 1000);
+    await canvas.evaluate(el => {
+      const gl = el.getContext("webgl2");
+      const create = gl.createProgram.bind(gl);
+      window.programs = 0;
+      gl.createProgram = () => { window.programs++; return create(); };
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, cancelable: true })));
+    await canvas.evaluate(el => new Promise(resolve => {
+      el.addEventListener("webglcontextrestored", () => resolve(), { once: true });
+      window.loss.restoreContext();
+    }));
+    await page.clock.runFor(50);
+    await page.clock.resume();
+    assert.equal(await page.evaluate(() => window.programs), 1);
+  });
+
+  for (const resource of ["Program", "Shader", "Buffer", "Texture"]) {
+    test(`Horizon keeps the CSS light and releases partial resources without a WebGL ${resource}`, async t => {
+      const { page, errors } = await openTracked(t, "/", DESKTOP, `{
+        const gl = WebGL2RenderingContext.prototype;
+        const create = gl.createProgram, remove = gl.deleteProgram;
+        window.programs = 0;
+        gl.createProgram = function() { window.programs++; return create.call(this); };
+        gl.deleteProgram = function(p) { window.programs--; remove.call(this, p); };
+        gl.create${resource} = () => { window.denied = true; return null; };
+      }`);
+      assert.deepEqual(await page.evaluate(() => [window.denied, window.programs, !!document.querySelector("[data-css-light]")]), [true, 0, true]);
+      assert.deepEqual(errors, []);
+    });
+  }
+
+  test("an intersection queued before blur cannot restart the old film", async t => {
+    const { page } = await openTracked(t, "/work/", DESKTOP, () => {
+      window.IntersectionObserver = class extends IntersectionObserver {
+        constructor(callback, options) {
+          super((entries, observer) => {
+            if (entries[0].target.matches("video")) window.deliver = () => callback(entries, observer);
+            else callback(entries, observer);
+          }, options);
+        }
+      };
+    });
+    const row = page.locator(".specimen-label").first();
+    await row.focus();
+    await page.waitForFunction(() => window.deliver);
+    await row.blur();
+    await page.evaluate(() => window.deliver());
+    assert.equal(await page.locator(".specimens video[src]").count(), 0);
+  });
+
+  test("leaving home releases the preview even during its fade-out", async t => {
+    const { page } = await openTracked(t, "/");
+    await page.keyboard.press("End");
+    const card = page.locator('.preview-link[href="/work/vinskal/"]');
+    await card.hover();
+    await page.waitForFunction(() => (window.film = document.querySelector(".previews video[src]")) && !window.film.paused);
+    await page.locator('header a[href="/about/"]').click();
+    await page.locator(".hero-scene").waitFor();
+    await page.waitForFunction(() => window.film.paused && window.film.networkState === HTMLMediaElement.NETWORK_EMPTY
+      && !window.film.hasAttribute("src"));
+  });
+
   test("/ PreviewStrip rests on prints, plays cleanly on hover/focus, and releases decoders when unhovered, scrolled away or hidden", async (t) => {
     const { page, errors } = await openTracked(t, "/", DESKTOP, batchedVisibility);
 
@@ -138,7 +237,8 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
       const rail = document.querySelector("[data-scroll-rail]").getBoundingClientRect();
       const pill = document.querySelector("[data-rail-thumb]");
       const { top, height } = pill.getBoundingClientRect();
-      const atMid = Math.abs((top + height / 2 - rail.top) / rail.height - 0.5) < 0.002;
+      // The pill can already be square in the last fraction of the landing spring.
+      const atMid = (top + height / 2 - rail.top) / rail.height === 0.5;
       const rested = getComputedStyle(pill).clipPath === "inset(3.5px 0px round 1px)";
       return act2 && atMid && rested;
     }, null, { polling: 50 });
@@ -206,6 +306,91 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     await setHidden(page, false);
     await page.waitForFunction((card) => !card.querySelector("video").paused, await vinskal.elementHandle());
     assert.deepEqual(errors, []);
+  });
+
+  test("a lost hero hands off to the still and recovers without two scenes", async t => {
+    const { page, errors } = await openTracked(t, "/about/");
+    const hero = page.locator(".hero-scene[data-ready] canvas");
+    await hero.waitFor();
+    await loseContext(hero);
+    await page.locator(".hero-fallback").waitFor({ timeout: 1500 });
+    const reload = page.waitForEvent("request", req => req.url().includes("hero-scene.json"));
+    const { promise, resolve } = Promise.withResolvers();
+    await page.route("**/hero-scene.json*", async route => { await promise; await route.continue(); });
+    await page.evaluate(() => window.loss.restoreContext());
+    await reload;
+    const still = await page.locator(".hero-fallback").isVisible();
+    resolve();
+    assert.ok(still);
+    await hero.waitFor();
+    assert.equal(await page.evaluate(() => window.UnicornStudio.scenes.length), 1);
+    assert.deepEqual(errors, []);
+  });
+
+  test("a background tab does not time out a healthy hero before its first paint", async t => {
+    const { page } = await openTracked(t, "/about/", DESKTOP, () => {
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      const timeout = window.setTimeout;
+      window.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 10000 ? 100 : ms, ...args);
+      window.UnicornStudio = {
+        addScene: () => new Promise(resolve => { window.ready = () => resolve({ destroy() {} }); }),
+      };
+    });
+    await setHidden(page, false);
+    await page.evaluate(() => window.ready());
+    await page.locator(".hero-scene[data-ready]").waitFor({ timeout: 1500 });
+  });
+
+  test("the landed paper draws again after WebGL restoration without replaying the fall", async t => {
+    const { page, errors } = await openTracked(t, "/about/", { ...DESKTOP, reducedMotion: "reduce" });
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await page.locator(".resume-beam").waitFor();
+    const canvas = page.locator(".resume-canvas");
+    assert.ok(await loseContext(canvas));
+    await canvas.evaluate(el => {
+      const gl = el.getContext("webgl2");
+      const draw = gl.drawElements;
+      gl.drawElements = function (...args) { window.redrawn = true; draw.apply(this, args); };
+      window.loss.restoreContext();
+    });
+    await page.waitForFunction(() => window.redrawn, null, { timeout: 2000 });
+    assert.equal(await canvas.evaluate(el => el.style.filter), "");
+    assert.deepEqual(errors, []);
+  });
+
+  for (const [route, selector] of [["/", "canvas.horizon-light"], ["/about/", ".resume-canvas"]]) {
+    test(`${route} matches a new display density without a layout resize`, async t => {
+      const { page } = await openTracked(t, route, { ...DESKTOP, reducedMotion: "reduce" });
+      if (route === "/about/") {
+        await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+        await page.locator(".resume-beam").waitFor();
+      }
+      const canvas = page.locator(selector);
+      await canvas.waitFor();
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Emulation.setDeviceMetricsOverride", { ...DESKTOP.viewport, deviceScaleFactor: 2, mobile: false });
+      // CDP changes devicePixelRatio silently until Chrome reevaluates media queries.
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.waitForFunction(el => el.width === el.clientWidth * 2, await canvas.elementHandle(), { timeout: 1500 });
+    });
+  }
+
+  test("the archive wakes without a shove from a pointer that stopped on the hero", async t => {
+    const { page } = await openTracked(t, "/about/");
+    const entry = page.locator("#archive .entry-dim > div").first();
+    await entry.evaluate(el => {
+      const { left, width } = el.getBoundingClientRect();
+      const clientX = left + width / 2;
+      for (const x of [clientX + 650, clientX]) {
+        window.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: innerHeight / 2 }));
+      }
+    });
+    await page.waitForTimeout(1000);
+    await entry.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForFunction(el => !!el.style.transform, await entry.elementHandle());
+    await page.waitForTimeout(250);
+    const x = await entry.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41);
+    assert.ok(Math.abs(x) < 10, `entry drifted ${x}px`);
   });
 
   test("/about/ responds to live motion changes in the hero, bio, rail and archive", async t => {
@@ -287,6 +472,14 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     assert.deepEqual(errors, []);
   });
 
+  test("a late shader cannot extend the resume deadline by a second fall", async t => {
+    const { page } = await openTracked(t, "/about/");
+    await interruptShader(page, false);
+    await page.waitForTimeout(2700);
+    await page.evaluate(() => { window.releasePaper = true; });
+    await page.locator(".resume-link[data-open]").waitFor({ timeout: 1100 });
+  });
+
   test("the falling paper pauses offscreen and settles immediately when motion is reduced", async t => {
     const { page, errors } = await openTracked(t, "/about/");
     await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
@@ -305,7 +498,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
 
   test("a jump to the end reveals the resume after rotating to a short viewport", async t => {
     const { page } = await openTracked(t, "/about/", { ...MOBILE, reducedMotion: "reduce" });
-    await page.setViewportSize({ width: 844, height: 390 });
+    await page.setViewportSize({ width: 844, height: 320 });
     await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
     await page.locator(".resume-link[data-open]").waitFor();
     assert.equal(await page.locator(".resume-link").evaluate(el => getComputedStyle(el).pointerEvents), "auto");
