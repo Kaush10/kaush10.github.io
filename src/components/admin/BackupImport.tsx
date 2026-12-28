@@ -2,16 +2,18 @@ import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type 
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
 import { explain, send, SignedOut, unreachable, verifySession, type Lock, type LockChanges } from "@/lib/site-auth";
+import { fetchPublicPlaylists } from "@/lib/world-data";
 import { ChangeRow } from "./ArticleEditor";
-import { withArticle } from "./article-diff";
-import { compare, fileLimit, parseBackup, type Backup, type Change, type Plan } from "./backup";
+import { compare, counted, fileLimit, parseBackup, sections, type Backup, type Change, type Row, type Section } from "./backup";
 import styles from "./BackupImport.module.css";
 import { dateTime } from "./format";
 import type { Actions, Session } from "./Studio";
 
 type Result = { state: "saving" | "restored" } | { state: "failed"; why: string };
 
-const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+/** How many rows show these changes, which is what the dialog counts. */
+const size = (changes: Change[]) => changes.reduce((sum, { rows }) => sum + rows.length, 0);
+const listed = new Intl.ListFormat("en");
 
 /** It is mounted while open. Nothing is written before the preview has been confirmed. */
 export function BackupImport({ ref, known, online, actions, reread, keepLocks, offline, onClose }: {
@@ -26,7 +28,11 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
   onClose(): void;
 }) {
   const [backup, setBackup] = useState<{ name: string; data: Backup }>();
-  const [plan, setPlan] = useState<Plan>();
+  /** What was live when the preview was made. */
+  const [live, setLive] = useState<Session>();
+  const [names, setNames] = useState(new Map<string, string>());
+  /** The sections that stay as they are. */
+  const [skipped, skip] = useState<Section[]>([]);
   const [results, setResults] = useState<Record<string, Result>>({});
   const [problem, setProblem] = useState<string>();
   const [reading, startReading] = useTransition();
@@ -38,6 +44,8 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
   useEffect(() => {
     ref.current!.showModal();
     choose.current!.focus();
+    // Without their names the playlists go by their ids.
+    fetchPublicPlaylists().then(lists => setNames(new Map(lists.map(({ id, name }) => [id, name]))), () => {});
   }, [ref]);
 
   /** Says what went wrong here too, as the toast is behind the dialog. */
@@ -46,12 +54,12 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     throw error;
   }));
 
-  const review = (data: Backup) => attempt(async () => {
-    const live = await reread();
-    if (!live) return;
+  const review = () => attempt(async () => {
+    const fresh = await reread();
+    if (!fresh) return;
     setProblem(undefined);
     setResults({});
-    setPlan(compare(data, live));
+    setLive(fresh);
   });
 
   async function read(file: File) {
@@ -63,24 +71,28 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
       catch { throw new Error("This file isn’t valid UTF-8."); }
       const data = parseBackup(text, known);
       setBackup({ name: file.name, data });
-      setPlan(undefined);
-      await review(data);
+      setLive(undefined);
+      skip([]);
+      await review();
     } catch (error) {
       setBackup(undefined);
-      setPlan(undefined);
+      setLive(undefined);
       setProblem(explain(error));
     }
   }
 
   const pending = ({ id }: Change) => results[id]?.state !== "restored";
-  const left = plan?.changes.filter(pending) ?? [];
-  const restored = plan ? plan.changes.length - left.length : 0;
+  const toRestore = (change: Change) => pending(change) && !skipped.includes(change.section);
+  const plan = backup && live && compare(backup.data, live, names);
+  const left = plan?.changes.filter(toRestore) ?? [];
+  const restored = size(plan?.changes.filter(change => !pending(change)) ?? []);
+  const total = size(left);
+  const success = `${plan?.changes.every(change => !pending(change) || toRestore(change)) ? "Backup" : "Selected sections"} restored. Live within a minute.`;
 
   async function write(change: Change) {
     if ("route" in change) return keepLocks({ [change.route]: change.lock });
-    const { slug, copy } = change;
-    const { updatedAt } = await send("/admin/articles/" + slug, copy, "PUT");
-    actions.update(({ content }) => ({ content: { ...content, updatedAt, articles: withArticle(content.articles, slug, copy) } }));
+    const { updatedAt } = await send("/admin/" + change.id, change.data, "PUT");
+    actions.update(({ content }) => ({ content: { ...change.apply(content), updatedAt } }));
   }
 
   /** One at a time. A refused one is reported and the rest go on, but nothing more is sent once the Worker or the session is gone. */
@@ -88,11 +100,11 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
     setRestoring(true);
     return attempt(async () => {
       await verifySession();
-      const live = await reread();
-      if (!live) return;
-      const current = compare(backup!.data, live);
-      if (JSON.stringify(current.changes.filter(pending)) !== JSON.stringify(left)) {
-        setPlan(current);
+      const fresh = await reread();
+      if (!fresh) return;
+      const current = compare(backup!.data, fresh, names);
+      if (JSON.stringify(current.changes.filter(toRestore)) !== JSON.stringify(left)) {
+        setLive(fresh);
         setResults({});
         setProblem(current.changes.length ? "The site changed. Review the updated preview before restoring." : undefined);
         return;
@@ -101,13 +113,13 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
       const failed: string[] = [];
       let done = 0;
       const mark = (change: Change, result: Result) => setResults(current => ({ ...current, [change.id]: result }));
-      const stopped = () => `Restored ${done} of ${left.length}, then stopped.`;
+      const stopped = () => `Restored ${done} of ${total}, then stopped.`;
       for (const change of left) {
         mark(change, { state: "saving" });
         try {
           await write(change);
           mark(change, { state: "restored" });
-          done++;
+          done += change.rows.length;
         } catch (error) {
           if (error instanceof SignedOut) throw new SignedOut(`${stopped()} Sign in again and import the file once more.`);
           mark(change, { state: "failed", why: explain(error) });
@@ -118,18 +130,22 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
           failed.push(change.title);
         }
       }
-      if (failed.length) throw new Error(`Restored ${done} of ${left.length}. Not restored: ${failed.join(", ")}.`);
-      return "Backup restored. Live within a minute.";
+      if (failed.length) throw new Error(`Restored ${done} of ${total}. Not restored: ${failed.join(", ")}.`);
+      return success;
     });
   };
 
-  const finished = plan && plan.changes.length > 0 && !left.length;
+  const finished = restored > 0 && !total;
+  const changed = (Object.keys(sections) as Section[]).map(section => ({ section, changes: plan?.changes.filter(change => change.section === section) ?? [] }))
+    .filter(({ changes }) => changes.length);
   const standing = reading ? <Status tone="amber">Comparing with the live site…</Status>
-    : restoring ? <Status tone="amber">Restored {restored} of {plan!.changes.length}…</Status>
+    : restoring ? <Status tone="amber">Restored {restored} of {restored + total}…</Status>
     : problem ? <Status tone="red">{problem}</Status>
     : !online ? <Status tone="red">Offline. Nothing can be restored until the Worker answers.</Status>
-    : finished ? <Status tone="green">Backup restored. Live within a minute.</Status>
-    : plan && <Status tone={left.length ? "amber" : "green"}>{left.length ? counted(left.length, "change") + " to restore" : "Everything in this file is already live."}</Status>;
+    : finished ? <Status tone="green">{success}</Status>
+    : plan && (total ? <Status tone="amber">{counted(total, "change")} to restore</Status>
+      : changed.length ? <Status tone="off">Nothing selected. Check a section to restore it.</Status>
+      : <Status tone="green">Everything in this file is already live.</Status>);
 
   return <dialog ref={ref} className={cx("palette shortcuts", styles.dialog)} aria-labelledby={id} onClose={onClose}
     onCancel={event => { if (restoring) event.preventDefault(); }}
@@ -143,11 +159,20 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
         : <p>Choose a snapshot that this console exported. It is checked, compared with the live site and shown here before anything is saved.</p>}
       {plan && <>
         <p className={styles.same}>
-          Already the same: {counted(plan.same.pages, "page")} and {counted(plan.same.articles, "article")}.
+          Already the same: {listed.format([counted(plan.same.pages, "page"), counted(plan.same.articles, "article"), counted(plan.same.games, "game"), ...plan.same.rack ? ["the CD rack"] : []])}.
           {plan.absent > 0 && ` Not in the file, so left alone: ${counted(plan.absent, "page")}.`}
-          {" "}Games and the rack aren’t restored from here.
         </p>
-        <ul>{plan.changes.map(change => <Row key={change.id} change={change} result={results[change.id]} />)}</ul>
+        {changed.map(({ section, changes }) => {
+          const on = !skipped.includes(section);
+          return <section key={section} aria-label={sections[section]}>
+            <label className={styles.section} data-off={!on || undefined}>
+              <input type="checkbox" checked={on} disabled={restoring || reading || !changes.some(pending)}
+                onChange={() => skip(current => on ? [...current, section] : current.filter(other => other !== section))} />
+              <strong>{sections[section]}</strong><span>{on ? counted(size(changes), "change") : "Left as it is"}</span>
+            </label>
+            {on && <ul>{changes.flatMap(({ id, rows }) => rows.map((row, i) => <Preview key={id + i} row={row} result={results[id]} />))}</ul>}
+          </section>;
+        })}
       </>}
     </div>
     <footer className={styles.foot}>
@@ -158,20 +183,26 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
         event.target.value = "";
         if (file) startReading(() => read(file));
       }} />
-      {finished ? <Button variant="primary" autoFocus onClick={() => ref.current!.close()}>Done</Button> : <>
+      {finished ? <Button variant="primary" ref={takeOver} onClick={() => ref.current!.close()}>Done</Button> : <>
         <Button ref={choose} variant={plan ? undefined : "primary"} disabled={restoring} onClick={() => { if (!reading) picker.current!.click(); }}>
           {backup ? "Choose another…" : "Choose file…"}
         </Button>
-        {backup && (problem || !online) && <Button disabled={restoring || reading} onClick={() => startReading(async () => { await review(backup.data); })}>Compare again</Button>}
-        {left.length > 0 && <ConfirmButton variant={undefined} confirm={`Confirm ${counted(left.length, "change")}`} disabled={!online || reading} action={restore}>
-          {`Restore ${counted(left.length, "change")}`}
+        {backup && (problem || !online) && <Button disabled={restoring || reading} onClick={() => startReading(async () => { await review(); })}>Compare again</Button>}
+        {/* Another selection has to be confirmed again. */}
+        {changed.length > 0 && <ConfirmButton key={skipped.join()} variant={undefined} confirm={`Confirm ${counted(total, "change")}`} disabled={!online || reading || !total} action={restore}>
+          {`Restore ${counted(total, "change")}`}
         </ConfirmButton>}
       </>}
     </footer>
   </dialog>;
 }
 
-function Row({ change: { title, path, verdict, settings, texts }, result }: { change: Change; result?: Result }) {
+/** The button that had the focus is gone. A checkbox that has it keeps it. */
+function takeOver(button: HTMLButtonElement | null) {
+  if (document.activeElement === document.body) button?.focus();
+}
+
+function Preview({ row: { title, path, verdict, settings, texts }, result }: { row: Row; result?: Result }) {
   return <li><details className="changes" open>
     <summary>
       <Icon name="down" /><strong>{title}</strong><code>{path}</code>
@@ -179,7 +210,7 @@ function Row({ change: { title, path, verdict, settings, texts }, result }: { ch
         : result ? <Status tone="red">Not restored</Status> : <Badge>{verdict}</Badge>}
     </summary>
     {result?.state === "failed" && <p className={styles.why}>{result.why}</p>}
-    {settings.length > 0 && <dl>{settings.map(({ label, live, next }) => <div key={label}><dt>{label}</dt><dd>{live} → {next}</dd></div>)}</dl>}
+    {settings.length > 0 && <dl>{settings.map(({ label, live, next }, i) => <div key={i}><dt>{label}</dt><dd>{[live, next].filter(Boolean).join(" → ")}</dd></div>)}</dl>}
     {texts.length > 0 && <ul>{texts.map(({ label, live, next }) => <ChangeRow key={label} label={label} from="Live" repo={live} value={next} mode="After restore" />)}</ul>}
   </details></li>;
 }

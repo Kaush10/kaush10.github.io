@@ -831,7 +831,7 @@ test("importing a snapshot shows every change first, writes only those once conf
   await dialog.getByText("5 changes to restore").waitFor();
   assert.deepEqual(new Map(await rows(page)), new Map([["About", "Public → Locked"], ["Links", "Public → Unlisted"],
     [articles.corp.title + " article", "1 field"], [articles.vinskal.title + " article", "1 field"], [articles.kslop.title + " article", "Reset to repository"]]));
-  await dialog.getByText("Already the same: 13 pages and 8 articles.").waitFor();
+  await dialog.getByText(`Already the same: 13 pages, 8 articles, ${games.length} games, and the CD rack.`).waitFor();
   const reset = dialog.locator("details").filter({ hasText: "Reset to repository" });
   assert.deepEqual(await reset.locator("p").allTextContents(), ["Changed elsewhere", articles.kslop.title]);
   assert.deepEqual(await dialog.locator("details").filter({ hasText: "Back soon" }).locator("dl").allTextContents(), ["LockOff → On"]);
@@ -1026,6 +1026,164 @@ test("a session that ended before the confirmation sends no change at all", asyn
   assert.deepEqual(sent, []);
 });
 
+/** The backup above, and in it three changed games and a rearranged rack. */
+async function withWorld(t, options) {
+  const opened = await withBackup(t, options);
+  const { page, data } = opened;
+  const [first, second, ...rest] = data.content.games;
+  const removed = rest.pop();
+  data.content.games = [{ ...second, featuredRank: 1 }, { ...first, featuredRank: 2, note: "Restored note" }, ...rest].map((game, order) => ({ ...game, order }));
+  data.content.rack = { pinned: ["list2"], hidden: ["list0"], order: ["list2", "list0", "list1"] };
+  await startImport(page);
+  await pick(page, data);
+  const dialog = importer(page);
+  await dialog.getByText("10 changes to restore").waitFor();
+  const press = async (count, sections = "changes") => {
+    await dialog.getByRole("button", { name: `Restore ${count} ${sections}` }).click();
+    await dialog.getByRole("button", { name: `Confirm ${count} ${sections}` }).click();
+  };
+  return { ...opened, dialog, first, second, removed, press, section: name => dialog.getByRole("checkbox", { name }) };
+}
+
+test("the games and the rack show what changes, and the editors have it as soon as it is restored", async t => {
+  const { page, env, data, dialog, first, second, removed, press } = await withWorld(t);
+  assert.deepEqual((await rows(page)).slice(4), [[second.title, "1 field"], [first.title, "2 fields"], [removed.title, "Removed"], ["Order", "Reordered"], ["Shelves", "2 playlists"], ["Order", "Reordered"]]);
+  const rack = dialog.getByRole("region", { name: "CD Rack" });
+  await rack.getByText("Sunday drive · Night shift · After hours").waitFor();
+  assert.deepEqual(await rack.locator("dl > div").allTextContents(), ["Sunday driveVisible → Pinned", "Night shiftVisible → Hidden"]);
+  await dialog.getByText(`Already the same: 13 pages, 9 articles, and ${games.length - 3} games.`).waitFor();
+  const sent = writes(page);
+  await press(10);
+  await dialog.getByText("Backup restored. Live within a minute.").waitFor();
+  assert.deepEqual(sent.slice(-2), [["games", data.content.games], ["playlists", data.content.rack]]);
+  assert.deepEqual((await env.SITE_CONTENT.get("games", { type: "json" })).value, data.content.games);
+  assert.deepEqual((await env.SITE_CONTENT.get("playlists", { type: "json" })).value, data.content.rack);
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({ state: "detached" });
+  await show(page, "games");
+  assert.deepEqual(await page.locator(".entry .item > span:first-of-type").allTextContents(), data.content.games.map(({ title }) => title));
+  assert.equal(await page.locator(".ranks select").first().inputValue(), second.id);
+  await show(page, "rack");
+  assert.deepEqual(await page.locator(".playlist strong").allTextContents(), ["Sunday drive", "Night shift", "After hours"]);
+  assert.equal(await page.locator(".playlist").first().getByRole("button", { name: "Pinned" }).getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator(".savebar").count(), 0);
+});
+
+test("only the checked sections are restored, and the rest can follow", async t => {
+  const { page, dialog, press, section } = await withWorld(t);
+  const sent = writes(page);
+  const names = ["Pages", "Articles", "World Games", "CD Rack"];
+  for (const name of names) assert.ok(await section(name).isChecked(), name);
+  for (const name of names) await section(name).uncheck();
+  await dialog.getByText("Nothing selected. Check a section to restore it.").waitFor();
+  assert.ok(await dialog.getByRole("button", { name: "Restore 0 changes" }).isDisabled());
+  assert.equal(await dialog.locator("details").count(), 0);
+
+  await section("Articles").check();
+  // An armed button was armed for another selection.
+  await dialog.getByRole("button", { name: "Restore 2 changes" }).click();
+  await section("CD Rack").focus();
+  await page.keyboard.press("Space");
+  await dialog.getByRole("button", { name: "Restore 4 changes" }).waitFor();
+  assert.deepEqual(sent, []);
+  await press(4);
+  await dialog.getByText("Selected sections restored. Live within a minute.").waitFor();
+  assert.deepEqual(sent.map(([path]) => path), ["articles/corp", "articles/vinskal", "playlists"]);
+  assert.equal(await focused(page), "Done");
+  assert.ok(await section("Articles").isDisabled());
+
+  // Going back and forth doesn't take the keyboard to the button.
+  await section("World Games").focus();
+  for (const button of ["Restore 4 changes", "Done"]) {
+    await page.keyboard.press("Space");
+    await dialog.getByRole("button", { name: button }).waitFor();
+    assert.ok(await section("World Games").evaluate(el => el === document.activeElement), button);
+  }
+  await section("World Games").check();
+  await section("Pages").check();
+  await press(6);
+  await dialog.getByText("Backup restored. Live within a minute.").waitFor();
+  assert.deepEqual(sent.slice(3).map(([path]) => path), ["locks", "locks", "games"]);
+});
+
+test("a game or a rack that changed after the preview needs a new confirmation, unless its section stays as it is", async t => {
+  const { page, data, dialog, press, section } = await withWorld(t);
+  for (const name of ["Pages", "Articles"]) await section(name).uncheck();
+  const newer = games.map((game, i) => i ? game : { ...game, note: "Edited after preview" });
+  await elsewhere(page, "/admin/games", newer);
+  const sent = writes(page);
+  await press(6);
+  await dialog.getByText("The site changed. Review the updated preview before restoring.").waitFor();
+  await dialog.getByText("Edited after preview").waitFor();
+  assert.equal(await section("Pages").isChecked(), false);
+  await elsewhere(page, "/admin/playlists", { pinned: ["list1"], hidden: [], order: [] });
+  sent.length = 0;
+  await press(6);
+  await dialog.getByText("Pinned → Visible").waitFor();
+  assert.deepEqual(sent, []);
+
+  await section("World Games").uncheck();
+  await elsewhere(page, "/admin/games", games);
+  sent.length = 0;
+  await press(2);
+  await dialog.getByText("Selected sections restored. Live within a minute.").waitFor();
+  assert.deepEqual(sent, [["playlists", data.content.rack]]);
+});
+
+test("a refused games save fails as one, and only it is sent again", async t => {
+  const { page, env, data, dialog, press, section } = await withWorld(t);
+  await section("Articles").uncheck();
+  await page.route(api + "/admin/games", route => route.request().method() === "PUT"
+    ? route.fulfill({ status: 503, headers: { "Access-Control-Allow-Origin": admin, "Access-Control-Allow-Credentials": "true" }, json: { error: "Service unavailable." } })
+    : route.fallback());
+  await press(8);
+  await dialog.getByText("Restored 4 of 8. Not restored: World Games.").waitFor();
+  assert.equal(await dialog.getByRole("region", { name: "World Games" }).getByText("Not restored").count(), 4);
+  assert.equal(await env.SITE_CONTENT.get("games", { type: "json" }), null);
+  assert.ok(await section("CD Rack").isDisabled());
+  await page.unroute(api + "/admin/games");
+  const sent = writes(page);
+  await press(4);
+  await dialog.getByText("Selected sections restored. Live within a minute.").waitFor();
+  assert.deepEqual(sent, [["games", data.content.games]]);
+});
+
+test("the sections can't change while a restore is out, and one that loses the Worker goes on from the rack", async t => {
+  const { page, data, dialog, press, section } = await withWorld(t);
+  await section("Pages").uncheck();
+  const pending = Promise.withResolvers();
+  await page.route(api + "/admin/playlists", async route => { await pending.promise; await route.abort(); });
+  const writing = page.waitForRequest(api + "/admin/playlists");
+  await press(8);
+  await writing;
+  await dialog.getByText("Restored 6 of 8…").waitFor();
+  for (const name of ["Pages", "CD Rack"]) assert.ok(await section(name).isDisabled(), name);
+  await page.keyboard.press("Escape");
+  assert.ok(await dialog.isVisible());
+  pending.resolve();
+  await dialog.getByText("Restored 6 of 8, then stopped. Couldn’t reach the Worker. Check your connection and try again.").waitFor();
+  assert.ok(await dialog.getByRole("button", { name: "Restore 2 changes" }).isDisabled());
+  await page.unroute(api + "/admin/playlists");
+  await dialog.getByRole("button", { name: "Compare again" }).click();
+  await dialog.getByText("2 changes to restore").waitFor();
+  const sent = writes(page);
+  await press(2);
+  await dialog.getByText("Selected sections restored. Live within a minute.").waitFor();
+  assert.deepEqual(sent, [["playlists", data.content.rack]]);
+  await page.keyboard.press("Enter");
+  await dialog.waitFor({ state: "detached" });
+
+  // What was left out is all that still differs, and can still be left out or taken along.
+  await startImport(page);
+  await pick(page, data);
+  await dialog.getByText("2 changes to restore").waitFor();
+  await section("Pages").uncheck();
+  await dialog.getByRole("button", { name: "Restore 0 changes" }).waitFor();
+  await section("Pages").check();
+  await press(2);
+  await dialog.getByText("Backup restored. Live within a minute.").waitFor();
+});
+
 test("the route filters combine with the search, count every page, and never move the bar or the focus", async t => {
   const { page } = await signedIn(t);
   await show(page, "pages");
@@ -1131,9 +1289,10 @@ test("nothing on a phone overflows or is too small for a finger", { timeout: 600
   await fits("import");
   const locks = Object.fromEntries(["about", "links"].map(route => [route, { locked: true, note: "x".repeat(160) }]));
   await pick(page, { version: 1, exportedAt: "2026-12-01T12:00:00.000Z", locks: { updatedAt: null, routes: locks }, content: {
-    updatedAt: null, articles: { corp: { ...articles.corp, lead: "x".repeat(4400) } }, games, rack: { pinned: [], hidden: [], order: [] },
+    updatedAt: null, articles: { corp: { ...articles.corp, lead: "x".repeat(4400) } }, rack: { pinned: ["list0"], hidden: ["x".repeat(64)], order: ["x".repeat(64), "list0"] },
+    games: games.map((game, i) => i ? game : { ...game, title: "x".repeat(120), coverUrl: "https://site.test/" + "x".repeat(400) }),
   } }, "a-snapshot-with-quite-a-long-name-that-has-to-wrap-somewhere.json");
-  await importer(page).getByText("3 changes to restore").waitFor();
+  await importer(page).getByText("6 changes to restore").waitFor();
   await fits("an import to restore");
   assert.equal(await importer(page).evaluate(el => [...el.querySelectorAll("*")].some(child => child.scrollWidth > el.clientWidth)), false);
   await importer(page).getByRole("button", { name: "Close" }).tap();

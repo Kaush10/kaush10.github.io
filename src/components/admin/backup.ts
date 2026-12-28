@@ -1,8 +1,8 @@
 import { articles } from "@/content/article-copy.mjs";
 import { lockPath, type Lock } from "@/lib/site-auth";
-import { parseWorldContent, type WorldContent } from "@/lib/world-data";
+import { parseWorldContent, type Game, type Rack, type WorldContent } from "@/lib/world-data";
 import { valid } from "../../../workers/site-admin/src/content.mjs";
-import { analyzeArticle, sameArticle } from "./article-diff";
+import { analyzeArticle, sameArticle, withArticle } from "./article-diff";
 import { placesOf, routeTitle, standing } from "./format";
 import type { ArticleCopy } from "./github-publish";
 import type { Session } from "./Studio";
@@ -10,8 +10,8 @@ import type { Session } from "./Studio";
 const defaults: Record<string, ArticleCopy> = articles;
 type Routes = Record<string, Lock>;
 
-/** What a snapshot brings back. Its games and rack are checked like the rest, and stay in the file. */
-export type Backup = { exportedAt: string; routes: Routes; articles: Record<string, ArticleCopy> };
+/** What a snapshot brings back. */
+export type Backup = { exportedAt: string; routes: Routes; articles: Record<string, ArticleCopy>; games: Game[]; rack: Rack };
 
 export const fileLimit = 2 * 1024 * 1024;
 // The Worker's own limits for one lock note and one article. The article's field limits are in article-diff.
@@ -88,16 +88,23 @@ export function parseBackup(text: string, known: Routes): Backup {
   return {
     exportedAt: file.exportedAt,
     routes: Object.fromEntries(Object.entries(routes).map(([route, lock]) => [route, parseLock(route, lock, known)])),
-    articles: content.articles,
+    articles: content.articles, games: content.games, rack: content.playlistsConfig,
   };
 }
 
+export const sections = { pages: "Pages", articles: "Articles", games: "World Games", rack: "CD Rack" } as const;
+export type Section = keyof typeof sections;
 export type FieldChange = { label: string; live: string; next: string };
-/** One thing to write, as its row shows it. An article with no `copy` goes back to the repository's text. */
-export type Change = { id: string; title: string; path: string; verdict: string; settings: FieldChange[]; texts: FieldChange[] }
-  & ({ route: string; lock: Partial<Lock> } | { slug: string; copy: ArticleCopy | null });
-export type Plan = { changes: Change[]; same: { pages: number; articles: number }; absent: number };
+export type Row = { title: string; path?: string; verdict: string; settings: FieldChange[]; texts: FieldChange[] };
+/**
+ * One write to the Worker, and the rows that show it. The games are saved together, and so is the rack.
+ * Other than a lock's, the `id` is the record that `data` is saved under.
+ */
+export type Change = { id: string; section: Section; title: string; rows: Row[] }
+  & ({ route: string; lock: Partial<Lock> } | { data: unknown; apply(content: WorldContent): WorldContent });
+export type Plan = { changes: Change[]; same: { pages: number; articles: number; games: number; rack: boolean }; absent: number };
 
+export const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const onOff = (value?: boolean) => value ? "On" : "Off";
 
 function compareLock(route: string, live: Lock, saved: Lock): Change | undefined {
@@ -107,11 +114,12 @@ function compareLock(route: string, live: Lock, saved: Lock): Change | undefined
   const [before, after] = [live, next].map(state => standing(route, state).text);
   const settings = ([["locked", "Lock"], ...placesOf(route), ["unwritten", "Unwritten"]] as [Exclude<keyof Lock, "note">, string][])
     .filter(([key]) => key in lock).map(([key, label]) => ({ label, live: onOff(live[key]), next: onOff(next[key]) }));
-  return {
-    id: route, title: routeTitle(route), path: lockPath(route), route, lock, settings,
+  const title = routeTitle(route);
+  return { id: route, section: "pages", title, route, lock, rows: [{
+    title, path: lockPath(route), settings,
     verdict: before === after ? "Settings" : `${before} → ${after}`,
     texts: lock.note === undefined ? [] : [{ label: "Lock note", live: live.note, next: next.note }],
-  };
+  }] };
 }
 
 function compareArticle(slug: string, live?: ArticleCopy, saved?: ArticleCopy): Change | undefined {
@@ -126,20 +134,76 @@ function compareArticle(slug: string, live?: ArticleCopy, saved?: ArticleCopy): 
     // Paragraphs that only the live text has.
     ...analyzeArticle(shown, next).edited.filter(field => field.repo === undefined).map(({ label, value }) => ({ label, live: value, next: "" })),
   ];
+  const title = base.title + " article";
   return {
-    id: "articles/" + slug, title: base.title + " article", path: lockPath("project:" + slug), slug, copy, settings: [], texts,
-    verdict: copy ? `${texts.length} ${texts.length === 1 ? "field" : "fields"}` : "Reset to repository",
+    id: "articles/" + slug, section: "articles", title, data: copy,
+    apply: content => ({ ...content, articles: withArticle(content.articles, slug, copy) }),
+    rows: [{ title, path: lockPath("project:" + slug), settings: [], texts, verdict: copy ? counted(texts.length, "field") : "Reset to repository" }],
   };
 }
 
-/** What restoring would change. An article that the snapshot doesn't have had no override then, so it goes back to the repository's text. */
-export function compare(backup: Backup, { content, locks }: Pick<Session, "content" | "locks">): Plan {
-  const pages = Object.entries(backup.routes).map(([route, lock]) => compareLock(route, locks.routes[route], lock));
-  const copies = Object.keys(defaults).map(slug => compareArticle(slug, content.articles[slug], backup.articles[slug]));
+const facts = [["featuredRank", "Featured"], ["platform", "Platform"], ["status", "Status"], ["mark", "Mark"], ["ink", "Ink"]] as const;
+const prose = [["title", "Title"], ["note", "Note"], ["coverUrl", "Cover art"], ["audioSrc", "Hover audio"]] as const;
+
+/** An added game shows what comes with it, and a removed one what is lost. */
+function compareGame(live?: Game, saved?: Game): Row | undefined {
+  const both = live && saved;
+  const { id, title } = (saved ?? live)!;
+  const shown = (key: keyof Game, game?: Game) => {
+    const value = game?.[key] ?? "";
+    return key === "featuredRank" && value ? "#" + value : String(value);
+  };
+  const differing = (fields: readonly (readonly [keyof Game, string])[], none: string) => fields
+    .map(([key, label]) => ({ label, live: shown(key, live) || none, next: shown(key, saved) || none }))
+    .filter(field => field.live !== field.next);
+  const settings = differing(facts, both ? "None" : "");
+  const texts = differing(prose, "").filter(({ label }) => both || label !== "Title");
+  if (both && !settings.length && !texts.length) return;
+  return { title, path: id, settings, texts, verdict: !live ? "Added" : !saved ? "Removed" : counted(settings.length + texts.length, "field") };
+}
+
+const orderRow = (live: string, next: string): Row => ({ title: "Order", verdict: "Reordered", settings: [], texts: [{ label: "First to last", live, next }] });
+
+function compareGames(live: Game[], saved: Game[]): Row[] {
+  const [before, after] = [live, saved].map(games => new Map(games.map(game => [game.id, game])));
+  const rows = [...new Set([...after.keys(), ...before.keys()])].map(id => compareGame(before.get(id), after.get(id))).filter(row => row !== undefined);
+  // Games that only come or go don't reorder the rest, as long as the new ones come last.
+  const kept = [...live.filter(({ id }) => after.has(id)), ...saved.filter(({ id }) => !before.has(id))];
+  const listed = (games: Game[]) => games.map(({ title }) => title).join(" · ");
+  if (saved.some(({ id }, i) => id !== kept[i].id)) rows.push(orderRow(listed(live), listed(saved)));
+  return rows;
+}
+
+function compareRack(live: Rack, saved: Rack, names: Map<string, string>): Row[] {
+  const name = (id: string) => names.get(id) ?? id;
+  const shelf = (rack: Rack, id: string) => rack.pinned.includes(id) ? "Pinned" : rack.hidden.includes(id) ? "Hidden" : "Visible";
+  const settings = [...new Set([live, saved].flatMap(({ pinned, hidden }) => [...pinned, ...hidden]))]
+    .map(id => ({ label: name(id), live: shelf(live, id), next: shelf(saved, id) })).filter(({ live, next }) => live !== next);
+  const listed = ({ order }: Rack) => order.map(name).join(" · ") || "As Spotify lists them";
+  return [
+    ...settings.length ? [{ title: "Shelves", verdict: counted(settings.length, "playlist"), settings, texts: [] }] : [],
+    ...live.order.join() === saved.order.join() ? [] : [orderRow(listed(live), listed(saved))],
+  ];
+}
+
+/**
+ * What restoring would change. An article that the snapshot doesn't have had no override then, so it goes back to the repository's text.
+ * The rack only holds ids, so `names` are what its playlists are called.
+ */
+export function compare({ routes, articles, games, rack }: Backup, { content, locks }: Pick<Session, "content" | "locks">, names: Map<string, string>): Plan {
+  const pages = Object.entries(routes).map(([route, lock]) => compareLock(route, locks.routes[route], lock));
+  const copies = Object.keys(defaults).map(slug => compareArticle(slug, content.articles[slug], articles[slug]));
   const same = (changes: (Change | undefined)[]) => changes.filter(change => !change).length;
+  const gameRows = compareGames(content.games, games);
+  const rackRows = compareRack(content.playlistsConfig, rack, names);
+  const changed = new Set(gameRows.map(({ path }) => path));
+  const records: Change[] = [
+    { id: "games", section: "games", title: sections.games, rows: gameRows, data: games, apply: content => ({ ...content, games }) },
+    { id: "playlists", section: "rack", title: sections.rack, rows: rackRows, data: rack, apply: content => ({ ...content, playlistsConfig: rack }) },
+  ];
   return {
-    changes: [...pages, ...copies].filter(change => change !== undefined),
-    same: { pages: same(pages), articles: same(copies) },
-    absent: Object.keys(locks.routes).filter(route => !Object.hasOwn(backup.routes, route)).length,
+    changes: [...[...pages, ...copies].filter(change => change !== undefined), ...records.filter(({ rows }) => rows.length)],
+    same: { pages: same(pages), articles: same(copies), games: games.filter(({ id }) => !changed.has(id)).length, rack: !rackRows.length },
+    absent: Object.keys(locks.routes).filter(route => !Object.hasOwn(routes, route)).length,
   };
 }
