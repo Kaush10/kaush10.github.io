@@ -448,12 +448,12 @@ html[data-theme="light"] .frame-boba {
   box-shadow: inset 0 -1px rgb(0 0 0 / 0.3), inset 0 -3px 2px -1px rgb(0 0 0 / 0.16);
 }
 
-/* What the lamp throws. The box starts at the rule and cuts off anything above
-   it. Inside, each layer is a gradient that reaches nothing before the box's
-   other edges. */
+/* What the lamp throws. The box is the well's: it starts at the rule, runs
+   between the rails, and cuts off anything outside. Inside, each layer is a
+   gradient that reaches nothing before the box's other edges. */
 .spot-light {
   position: absolute;
-  inset: var(--frame-top) 0 0;
+  inset: var(--frame-top) var(--frame-x) 0;
   overflow: clip;
   pointer-events: none;
 }
@@ -570,6 +570,54 @@ html[data-theme="light"] .frame-boba {
 .spot[data-lit] .spot-beam {
   transform: none;
   transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* Where the well is wider than the words, the lamp lights all of them: the cone
+   opens past the column, and lands as a pool on the floor behind it. A very
+   wide well doesn't stretch it. */
+@media (min-width: 768px) {
+  .spot-beam {
+    inset-inline: max(0px, 50% - 46rem);
+    background:
+      radial-gradient(
+        ellipse 48% 48% at 50% 48%,
+        rgb(var(--light) / calc(0.036 * var(--glow))),
+        rgb(var(--light) / calc(0.032 * var(--glow))) 25%,
+        rgb(var(--light) / calc(0.021 * var(--glow))) 50%,
+        rgb(var(--light) / calc(0.007 * var(--glow))) 75%,
+        transparent
+      ),
+      conic-gradient(
+        from 100deg at 50% 0,
+        transparent,
+        rgb(var(--light) / calc(0.008 * var(--glow))) 10deg,
+        rgb(var(--light) / calc(0.024 * var(--glow))) 22deg,
+        rgb(var(--light) / calc(0.044 * var(--glow))) 34deg,
+        rgb(var(--light) / calc(0.066 * var(--glow))) 46deg,
+        rgb(var(--light) / calc(0.089 * var(--glow))) 58deg,
+        rgb(var(--light) / calc(0.108 * var(--glow))) 67deg,
+        rgb(var(--light) / calc(0.123 * var(--glow))) 74deg,
+        rgb(var(--light) / calc(0.13 * var(--glow))) 80deg,
+        rgb(var(--light) / calc(0.123 * var(--glow))) 86deg,
+        rgb(var(--light) / calc(0.108 * var(--glow))) 93deg,
+        rgb(var(--light) / calc(0.089 * var(--glow))) 102deg,
+        rgb(var(--light) / calc(0.066 * var(--glow))) 114deg,
+        rgb(var(--light) / calc(0.044 * var(--glow))) 126deg,
+        rgb(var(--light) / calc(0.024 * var(--glow))) 138deg,
+        rgb(var(--light) / calc(0.008 * var(--glow))) 150deg,
+        transparent 160deg
+      );
+    mask-image: radial-gradient(
+      ellipse 48% 97% at 50% 0,
+      #000,
+      rgb(0 0 0 / 0.93) 25%,
+      rgb(0 0 0 / 0.78) 45%,
+      rgb(0 0 0 / 0.58) 62%,
+      rgb(0 0 0 / 0.34) 77%,
+      rgb(0 0 0 / 0.13) 89%,
+      rgb(0 0 0 / 0.03) 96%,
+      transparent
+    );
+  }
 }
 
 /* Already lit where nothing can flicker it on, or nothing should. */
