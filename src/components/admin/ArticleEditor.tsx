@@ -3,7 +3,7 @@ import { articles } from "@/content/article-copy.mjs";
 import { validLinks } from "@/content/article-links.mjs";
 import { Icon } from "@/components/console/icons";
 import { ConfirmButton } from "@/components/console/ConfirmButton";
-import { Badge, Button, ButtonLink, Card, Choice, Choices, Field, Status, Textarea } from "@/components/console/ui";
+import { Badge, Button, ButtonLink, Card, Choice, Choices, Count, Field, Search, Status, Textarea } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock } from "@/lib/site-auth";
 import {
   analyzeArticle, diffMarked, sameArticle, setArticleField, withArticle, withDefaults,
@@ -12,6 +12,7 @@ import {
 import { standing, writing } from "./format";
 import type { ArticleCopy, FullArticle } from "./github-publish";
 import { LinksEditor } from "./LinksEditor";
+import { useNarrow } from "./Narrow";
 import type { Place } from "./Pages";
 import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
@@ -74,10 +75,11 @@ const ArticleField = memo(function ArticleField({
 });
 
 type Props = {
-  slug: string; saved: Record<string, ArticleCopy>; routes: Record<string, Lock>; place: Place; actions: Actions; mark(dirty: boolean): void;
+  slug: string; target?: string; saved: Record<string, ArticleCopy>; routes: Record<string, Lock>; place: Place; actions: Actions; mark(dirty: boolean): void;
 };
 
-export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Props) {
+/** `target` is the article that the address names, until the list is narrowed. */
+export function ArticleEditor({ slug, target, saved, routes, place, actions, mark }: Props) {
   const [drafts, setDrafts] = useState<Record<string, FullArticle | undefined>>({});
   const [saving, setSaving] = useOptimistic(false);
   /** What a reset took off the site, until the next one. */
@@ -103,6 +105,26 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
   if (!saving && unsavedSlugs.size !== Object.keys(drafts).length) {
     setDrafts(Object.fromEntries([...unsavedSlugs].map(id => [id, drafts[id]])));
   }
+
+  const list = useNarrow(articleEntries, {
+    idOf: ([id]) => id,
+    words: ([id, copy]) => `${copy.title} ${id}`,
+    filters: {
+      Edited: ([id]) => !!saved[id],
+      Unsaved: ([id]) => unsavedSlugs.has(id),
+      "Pics only": ([id]) => !!routes["project:" + id]?.unwritten,
+    },
+    onNarrow() { if (target) location.replace("#articles"); },
+  });
+  const listed = list.found.some(([id]) => id === slug);
+  const [seen, see] = useState(target);
+  if (target !== seen) {
+    see(target);
+    // A link beats a filter that leaves its article out.
+    if (target && !listed) list.widen();
+  }
+  // The open article stays listed through whatever an edit, a save or a reset makes of it.
+  if (listed && !list.kept.includes(slug)) list.keep(slug);
 
   const { sections: parts, totalFields, edited, missing, overLimit: long } = useMemo(
     () => analyzeArticle(draft, base),
@@ -154,8 +176,9 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
 
   const visibility = known && standing("project:" + slug, routes["project:" + slug]);
   return <><div className="split">
-    <Card title="All articles" aside={<Badge>{articleEntries.length}</Badge>}>
-      <ul>{articleEntries.map(([id, copy]) => {
+    <Card title="All articles" aside={<Count found={list.found.length} of={articleEntries.length} />}>
+      <div className="within"><Search label="Find an article" value={list.query} onChange={list.search} />{list.pills}</div>
+      <ul>{list.found.map(([id, copy]) => {
         const hasUnsaved = unsavedSlugs.has(id);
         return <li key={id}>
           <button className="item" aria-pressed={slug === id} onClick={() => location.replace("#articles/" + id)}>
@@ -165,6 +188,7 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
           </button>
         </li>;
       })}</ul>
+      {!list.found.length && <p className="empty">{list.none("article")}</p>}
     </Card>
     <Card id="article" tabIndex={-1} title={base.title} note={<code>{lockPath("project:" + slug)}</code>}
       aside={<>

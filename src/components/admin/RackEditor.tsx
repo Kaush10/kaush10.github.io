@@ -4,6 +4,7 @@ import { Icon } from "@/components/console/icons";
 import { Button, Card, Count, Search, Status } from "@/components/console/ui";
 import { explain, unreachable } from "@/lib/site-auth";
 import { fetchPublicPlaylists, type Playlist, type Rack } from "@/lib/world-data";
+import { useNarrow } from "./Narrow";
 import { moveItem, Order } from "./Order";
 import { reach, spotify, type Answer } from "./Overview";
 import { SaveBar, useDirty } from "./SaveBar";
@@ -29,7 +30,6 @@ export function RackEditor({ session, actions, mark }: { session: Session; actio
   const [draft, update] = useState<Rack>();
   const [saving, setSaving] = useOptimistic(false);
   const rack = draft ?? initial;
-  const [query, setQuery] = useState("");
 
   /** Resolves to whether the playlists came. */
   async function load() {
@@ -69,16 +69,24 @@ export function RackEditor({ session, actions, mark }: { session: Session; actio
     || draft.hidden.toSorted().join() !== initial.hidden.toSorted().join());
   if (draft && !dirty && !saving) update(undefined);
   useDirty(dirty, mark);
-  const text = query.trim().toLowerCase();
-  const found = order.filter(id => nameOf(id).toLowerCase().includes(text));
+  const { found, ...list } = useNarrow(order, {
+    idOf: id => id,
+    words: nameOf,
+    filters: {
+      Pinned: id => rack.pinned.includes(id),
+      Hidden: id => rack.hidden.includes(id),
+      Visible: id => !rack.hidden.includes(id),
+    },
+  });
   const notice = !failure && !feed ? "Loading playlists from Spotify…"
     : !failure && !order.length ? "No public playlists found. Check the Spotify Worker URL and playlist visibility."
     : !order.length ? "Nothing is saved for the rack yet."
-    : !found.length && `No playlist matches “${query}”.`;
+    : !found.length && list.none("playlist");
 
   function toggle(id: string, key: "pinned" | "hidden") {
     const other = key === "pinned" ? "hidden" : "pinned";
     const current = rack[key];
+    list.keep(id);
     update({
       ...rack, [other]: rack[other].filter(item => item !== id),
       [key]: current.includes(id) ? current.filter(item => item !== id) : [...current, id],
@@ -106,9 +114,10 @@ export function RackEditor({ session, actions, mark }: { session: Session; actio
       <Button onClick={retry}>Retry</Button>
     </div>}
     <Card title="Playlists" note="Pinned ones stand in the front row." aside={<>
-      <Search label="Find a playlist" value={query} onChange={setQuery} />
+      <Search label="Find a playlist" value={list.query} onChange={list.search} />
       <Count found={found.length} of={order.length} />
     </>}>
+      <div className="within">{list.pills}</div>
       {notice ? <p className="empty">{notice}</p> : <ul>{found.map((id, i) => {
         const playlist = byId.get(id);
         const name = nameOf(id);
@@ -119,7 +128,7 @@ export function RackEditor({ session, actions, mark }: { session: Session; actio
           <a href={"https://open.spotify.com/playlist/" + id} target="_blank" rel="noreferrer"><strong>{name}</strong><code>{playlist ? playlist.trackCount + " tracks" : "Saved playlist"}</code></a>
           <Button aria-pressed={pinned} onClick={() => toggle(id, "pinned")}>{pinned ? "Pinned" : "Pin"}</Button>
           <Button aria-pressed={!hidden} onClick={() => toggle(id, "hidden")}>{hidden ? "Hidden" : "Visible"}</Button>
-          {!text && <Order name={name} index={i} count={order.length} move={to => update({ ...rack, order: moveItem(order, i, to) })} />}
+          {list.whole && <Order name={name} index={i} count={order.length} move={to => update({ ...rack, order: moveItem(order, i, to) })} />}
         </li>;
       })}</ul>}
     </Card>

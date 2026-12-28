@@ -412,7 +412,7 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
         <Access session={session} actions={actions} target={view === "access" && devices.some(({ id }) => id === target) ? target : undefined} />
       </Pane>
       <Pane id="articles" {...pane} note="Saved text replaces the repository copy on the live site.">
-        <ArticleEditor slug={article} saved={content.articles} routes={routes} place={place} actions={actions} mark={mark("articles")} />
+        <ArticleEditor slug={article} target={view === "articles" && target === article ? target : undefined} saved={content.articles} routes={routes} place={place} actions={actions} mark={mark("articles")} />
       </Pane>
       <Pane id="games" {...pane} note="The games wall in World.">
         <GameEditor initial={content.games} actions={actions} mark={mark("games")} />

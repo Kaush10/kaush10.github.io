@@ -6,7 +6,10 @@ import { shortcut } from "./Palette";
 /** It is mounted while open. Closing hands the focus back to what had it. */
 export function Shortcuts({ ref, onClose }: { ref: RefObject<HTMLDialogElement | null>; onClose(): void }) {
   const id = useId();
-  const keys = [["Command palette", shortcut("K")], ["Save active editor", shortcut("S")], ["Keyboard shortcuts", "?"], ["Close dialog", "Esc"]];
+  const rows = [
+    ["Command palette", shortcut("K")], ["Save active editor", shortcut("S")], ["Sidebar links", "↑", "↓", "Home", "End"],
+    ["Open Console from site", shortcut(".", true)], ["Keyboard shortcuts", "?"], ["Close dialog", "Esc"],
+  ];
 
   useEffect(() => { ref.current!.showModal(); }, [ref]);
 
@@ -16,6 +19,6 @@ export function Shortcuts({ ref, onClose }: { ref: RefObject<HTMLDialogElement |
       <h2 id={id}>Keyboard shortcuts</h2>
       <Button square variant="ghost" aria-label="Close" onClick={() => ref.current!.close()}><Icon name="close" /></Button>
     </header>
-    <dl>{keys.map(([does, key]) => <div key={does}><dt>{does}</dt><dd><Badge>{key}</Badge></dd></div>)}</dl>
+    <dl>{rows.map(([does, ...keys]) => <div key={does}><dt>{does}</dt><dd>{keys.map(key => <Badge key={key}>{key}</Badge>)}</dd></div>)}</dl>
   </dialog>;
 }

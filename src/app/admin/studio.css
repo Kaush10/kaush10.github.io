@@ -207,7 +207,7 @@ main .tally li { display: flex; gap: 7px; border: 0; }
 .saved { display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--c-faint); font-size: 13px; }
 
 /* Articles and games: a list, and what it picks */
-.split { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; gap: 20px; }
+.split { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; gap: 20px; }
 .split > * { scroll-margin-top: 72px; }
 .entry { display: flex; align-items: center; }
 .item {
@@ -235,11 +235,13 @@ main .tally li { display: flex; gap: 7px; border: 0; }
 .item[aria-pressed="true"] { background: var(--c-raised); color: var(--c-text); box-shadow: inset 2px 0 var(--c-text); }
 /* On its own: the minifier drops :has() from a list it merges. */
 .entry:has([aria-pressed="true"]) { background: var(--c-raised); }
-.entry .item { padding-right: 4px; }
+.entry .item:not(:last-child) { padding-right: 4px; }
 .order { display: flex; }
 .entry .order { padding-right: 6px; }
 .entry .order button { width: 32px; }
-.within { padding: 0 12px 12px; }
+.within { display: grid; gap: 12px; padding: 0 12px 14px; }
+/* Four of them stand in one row of a list's column, or of a phone. */
+.within button[aria-pressed] { gap: 5px; padding: 0 8px; }
 .split .bar { padding: 10px 12px 10px 20px; border-block: 1px solid var(--c-line); }
 .mode { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 20px; border-bottom: 1px solid var(--c-line); }
 .mode[data-unwritten] { background: var(--c-raised); box-shadow: inset 2px 0 var(--c-text); }
@@ -307,6 +309,7 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
 ::file-selector-button { min-height: 32px; margin-right: 12px; padding: 0 12px; border: 1px solid var(--c-line); border-radius: 7px; background: var(--c-raised); color: var(--c-text); font: 500 13px var(--font-geist-sans), sans-serif; cursor: pointer; }
 
 /* CD Rack */
+.rack .within { padding-inline: 20px; }
 .playlist { display: flex; align-items: center; gap: 8px; min-height: 68px; padding: 10px 10px 10px 20px; }
 .playlist img { flex: none; border-radius: 5px; }
 .playlist .mark { width: 44px; height: 44px; }
@@ -375,6 +378,7 @@ input[type="file"] { max-width: 100%; color: var(--c-soft); font: 400 13px var(-
 .shortcuts h2 { font: 500 15px/1.4 var(--font-geist-sans), sans-serif; letter-spacing: -0.012em; }
 .shortcuts dl { padding: 6px 16px; }
 .shortcuts dl > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; color: var(--c-soft); }
+.shortcuts dd { display: flex; gap: 4px; }
 @media (pointer: coarse) {
   .savebar kbd { display: none; }
   .palette [role="option"] { min-height: 44px; }
