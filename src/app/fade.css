@@ -1,0 +1,17 @@
+/* Moving between a light page and a dark one is a fade (see CrossFade.tsx). */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* A press during the fade belongs to the page under it. */
+::view-transition { pointer-events: none; }
+
+/* Where no cross-fade can run, the page settles into the colour of the next one first (see lib/fade.ts). */
+.leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: var(--veil, #000);
+}

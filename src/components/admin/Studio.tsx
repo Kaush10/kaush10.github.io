@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { AuthCard, AuthFrame, type AuthState } from "@/components/auth/AuthCard";
 import { Icon } from "@/components/console/icons";
 import { Button, Status } from "@/components/console/ui";
+import { leave } from "@/lib/fade";
 import {
   explain, readAdminLocks, readLocks, request, send, sessionEnded, signIn, SignedOut, unreachable, verifySession,
   type Device, type RouteLocks, type SessionInfo,
@@ -74,6 +75,19 @@ export function Studio() {
     const timer = setTimeout(() => setToast(undefined), TOAST_MS);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  // The Console's own origin sends `/` on to the public site, and no browser cross-fades between origins.
+  // Signed in, an unsaved draft can stop the page from leaving, so that link is left alone.
+  useEffect(() => {
+    if (session) return;
+    function home(event: MouseEvent) {
+      if (!(event.target as Element).closest('a[href="/"]') || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      leave("/");
+    }
+    document.addEventListener("click", home);
+    return () => document.removeEventListener("click", home);
+  }, [session]);
 
   function signOut() {
     sessionEnded();

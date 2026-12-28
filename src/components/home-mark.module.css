@@ -23,13 +23,10 @@
   width: var(--face, 32px);
   height: auto;
   max-width: none;
+  /* /about/'s light mode inverts the page. The face keeps its own colours. */
+  filter: var(--upright, none);
   -webkit-user-drag: none;
 }
-/* The room's light mode inverts the page. The face keeps its own colours. */
-:global(html[data-theme="light"]) .mark img {
-  filter: invert(1) hue-rotate(180deg);
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .mark img {
     transform-origin: 50% 85%;

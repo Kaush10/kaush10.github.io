@@ -2,7 +2,7 @@
 // See site-admin-harness.mjs for the build variables.
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { admin as origin, api, authenticator, localWorker, serve, site } from "./site-admin-harness.mjs";
+import { admin as origin, api, authenticator, DARK, doorLight, LIGHT, localWorker, serve, site } from "./site-admin-harness.mjs";
 import { launchChrome, launchWebKit } from "./launch-chrome.mjs";
 import { articles } from "../src/content/article-copy.mjs";
 
@@ -316,9 +316,10 @@ async function entrance(screen) {
   await close();
 }
 
-/** /about/ in its light mode inverts the page. The gate must stay black there. */
+/** /about/'s light mode inverts the page, but not its door, which has a light mode of its own. Then what is behind it fades in. */
 async function lightAbout() {
-  const { page, shoot, signIn, go, button, close } = await open(localWorker());
+  const env = localWorker();
+  const { page, shoot, signIn, go, button, close } = await open(env);
   await signIn();
   await go("Pages");
   await page.getByRole("switch", { name: "Lock About" }).click();
@@ -329,6 +330,34 @@ async function lightAbout() {
   await page.goto(origin + "/about/");
   await button("Owner").waitFor();
   await shoot("gate-about-light");
+  assert.deepEqual(await doorLight(page), LIGHT);
+  const pull = to => button(`Switch to ${to} mode`).press("Enter");
+  await pull("dark");
+  assert.deepEqual(await doorLight(page), DARK);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // By the fade's own clock, so a busy machine can't blur it.
+  const grounds = await page.evaluate(() => {
+    const door = document.querySelector("[data-door]");
+    // Its arrival is over by the time anyone pulls the lamp.
+    for (const arrival of door.getAnimations()) arrival.finish();
+    document.querySelector(".theme-lamp").click();
+    const fades = door.getAnimations();
+    const steps = [0, 70, 140, 210].map(time => {
+      for (const fade of fades) { fade.pause(); fade.currentTime = time; }
+      return Number(getComputedStyle(door).backgroundColor.match(/\d+/)[0]);
+    });
+    for (const fade of fades) fade.finish();
+    return steps;
+  });
+  assert.ok(grounds[0] === 0 && grounds[3] < 238 && grounds.every((ground, i) => !i || ground > grounds[i - 1]), `the door's ground goes ${grounds}`);
+  assert.deepEqual(await doorLight(page), LIGHT);
+  await button("Owner").click();
+  await page.getByLabel("Admin passphrase").fill(env.ADMIN_SECRET);
+  const faded = page.waitForFunction(() => document.body.getAnimations().some(a => a.effect.getTiming().duration === 280), null, { polling: "raf" });
+  await button("Unlock").click();
+  await faded;
+  await page.locator(".hero").waitFor();
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).filter), "none");
   await close();
 }
 

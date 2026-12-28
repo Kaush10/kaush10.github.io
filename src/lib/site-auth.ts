@@ -1,4 +1,5 @@
 import { lockedByDefault, routeDefaults } from "@/content/locks.mjs";
+import { crossfades, leave } from "./fade";
 import { parseWorldContent, siteApi } from "./world-data";
 
 if (typeof window !== "undefined") {
@@ -34,8 +35,11 @@ export function lockRoute(path: string) {
 }
 
 /** The Console has its own root layout, so getting there is always a page load. */
-// eslint-disable-next-line @next/next/no-location-assign-relative-destination
-export const openConsole = () => location.assign("/admin/");
+export function openConsole() {
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  if (crossfades()) location.assign("/admin/");
+  else leave("/admin/");
+}
 
 /** `fetch` rejects with a TypeError when the Worker can't be reached, and a DOMException when it times out. */
 export const unreachable = (error: unknown) => error instanceof TypeError || error instanceof DOMException;

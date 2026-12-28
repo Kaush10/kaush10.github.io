@@ -17,7 +17,7 @@ type FrameProps = {
 /** The locked door: one card on a hairline grid. Its note and status lines are always there, so nothing that arrives moves anything. */
 export function AuthFrame({ path, title, note, tone, status, alert, aside, children }: FrameProps) {
   const body = children && <div className={styles.body}>{children}</div>;
-  return <div className={cx(scope, styles.screen)}>
+  return <div className={cx(scope, styles.screen)} data-door>
     <HomeMark className={styles.home} />
     <section className={styles.card} aria-labelledby="auth-title">
       <div className={styles.head}>
@@ -46,13 +46,15 @@ type Props = Pick<FrameProps, "path" | "title" | "note"> & {
   setup?: ReactNode;
   /** Keeps the controls behind a word in the foot, on a page that visitors see. */
   tucked?: boolean;
+  /** Leads to where sign-in happens, when that isn't here. */
+  elsewhere?: ReactNode;
 };
 
 /**
  * Asks for whichever credential can work. With a passkey registered that leads,
  * and the passphrase is a disclosure. Without one the passphrase leads.
  */
-export function AuthCard({ state, verb, signIn, retry, setup, tucked, ...frame }: Props) {
+export function AuthCard({ state, verb, signIn, retry, setup, tucked, elsewhere, ...frame }: Props) {
   const [message, report] = useState("");
   const [opened, open] = useState(false);
   async function attempt(secret?: string) {
@@ -71,6 +73,8 @@ export function AuthCard({ state, verb, signIn, retry, setup, tucked, ...frame }
       {!tucked && <Button className={styles.wide} onClick={retry}>Retry</Button>}
     </AuthFrame>
   );
+
+  if (elsewhere) return <AuthFrame {...frame} tone="amber" status="Locked" aside={elsewhere} />;
 
   const passphrase = <form className={styles.form} action={data => attempt(String(data.get("secret")).trim())}>
     <Input aria-label="Admin passphrase" placeholder="Admin passphrase" name="secret" type="password"

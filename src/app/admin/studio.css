@@ -1,6 +1,6 @@
 /* The Site Console's layout. Its surfaces, controls and colours come from
    src/components/console, which the lock gate and quick sheet share. */
-html { background: #000; -webkit-text-size-adjust: 100%; }
+html { --veil: #eeeeea; background: #000; -webkit-text-size-adjust: 100%; }
 body { min-height: 100dvh; margin: 0; background: var(--c-bg); }
 code, small, time, .stats dd { font-variant-numeric: tabular-nums; }
 code { color: var(--c-faint); font: 400 12px/1.5 var(--c-mono); letter-spacing: 0; }
