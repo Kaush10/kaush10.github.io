@@ -44,7 +44,7 @@ function syncThemeColor(theme: Theme) {
   document
     .querySelectorAll('meta[name="theme-color"]')
     .forEach((meta) =>
-      meta.setAttribute("content", theme === "light" ? "#ffffff" : "#000000"),
+      meta.setAttribute("content", theme === "light" ? "#ffffff" : "#141416"),
     );
 }
 

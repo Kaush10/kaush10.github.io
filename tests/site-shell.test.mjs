@@ -255,7 +255,7 @@ describe("/about/", { concurrency: 3 }, () => {
     assert.equal(await lit(), false, "the lamp came on by itself");
     await rail("0");
 
-    const bio = await page.locator("#about").evaluate(el => el.offsetTop);
+    const bio = await page.locator("#about").evaluate(el => el.getBoundingClientRect().top + scrollY);
     await jump(page, bio);
     await rail("1");
     await rail("0");
@@ -288,9 +288,9 @@ describe("/about/", { concurrency: 3 }, () => {
     assert.equal(await lit(), true, "the lamp came on only once");
   });
 
-  for (const options of [DESKTOP, PHONE]) test(`the bio sits in the shadow of its rule, and its light is cool and stays below it, at ${options.viewport.width}`, async t => {
+  for (const options of [DESKTOP, PHONE]) test(`the bio is a step below its rule, in the rule's shadow, and its light is cool and stays below it, at ${options.viewport.width}`, async t => {
     const page = await open(t, "/about/", options);
-    const bio = await page.locator("#about").evaluate(el => el.offsetTop);
+    const bio = await page.locator("#about").evaluate(el => el.getBoundingClientRect().top + scrollY);
     const { width } = options.viewport;
     await jump(page, 40);
     await page.waitForTimeout(1500);
@@ -301,11 +301,11 @@ describe("/about/", { concurrency: 3 }, () => {
     const before = await pixels(page);
     for (const x of [left + 60, width * .35, width * .65, right - 60]) {
       const [lip, fall, floor] = [4, 16, 45].map(y => light(before(x, rule + y)));
-      assert.ok(lip < fall && fall < floor && floor - lip > 25, `no shadow under the rule at ${x}: ${[lip, fall, floor]}`);
-      assert.equal(light(before(x, rule - 12)), 0, `shade above the rule at ${x}`);
+      assert.ok(lip < fall && fall < floor && floor - lip > 12, `no shadow under the rule at ${x}: ${[lip, fall, floor]}`);
+      assert.ok(light(before(x, rule - 12)) - floor > 15, `the bio is no lower than the hero at ${x}`);
     }
-    for (const [name, x, beside] of [["left", left + 3, left + 14], ["centre", width / 2, width / 2 + 24], ["right", right - 4, right - 15]]) {
-      assert.ok(light(before(x, rule + 13)) < light(before(beside, rule + 13)), `the ${name} square casts no shadow`);
+    for (const [name, x] of [["left", left], ["right", right - 1]]) {
+      assert.ok(light(before(x, rule + 2)) < light(before(x, rule)) - 100, `the ${name} square has no shaded face`);
     }
 
     await jump(page, bio);
@@ -320,7 +320,43 @@ describe("/about/", { concurrency: 3 }, () => {
     const [dark, beam, lamp] = [before(width / 2, rule + 45), after(width / 2, rule + 45), after(width / 2, rule)];
     assert.ok(light(beam) > light(dark), "the lamp lights nothing");
     assert.ok(beam[0] < 60, `the beam glares: ${beam}`);
+    for (let y = rule + 8; y < rule + 60; y++) {
+      assert.ok(light(after(width / 2, y)) >= light(after(width / 2, y + 4)) - 6, `a gap in the beam ${y - rule}px under the lamp`);
+    }
     for (const colour of [beam, lamp]) assert.ok(colour[2] > colour[0], `a warm light: ${colour}`);
+  });
+
+  test("only the hero's rule has no labels", async t => {
+    const page = await open(t, "/about/");
+    assert.equal(await page.locator(".hero .frame-label").count(), 0);
+    assert.equal(await page.locator(".hero .frame-cross").count(), 2);
+    assert.equal(await page.locator(".hero .frame-lamp").count(), 1);
+    assert.deepEqual(await page.locator(".frame-label").allTextContents(), ["01", "bio", "02", "archive", "end", `© ${new Date().getFullYear()}`]);
+  });
+
+  for (const theme of ["dark", "light"]) test(`one even floor, lower than the margins, runs from the bio to the closing rule, ${theme}`, async t => {
+    const page = await open(t, "/about/", { ...DESKTOP, reducedMotion: "reduce" });
+    if (theme === "light") await page.getByRole("button", { name: "Switch to light mode" }).click();
+    const [from, to, left] = await page.evaluate(() => {
+      const [bio, end] = ["#about .frame-line", "footer .frame-line"].map(rule => document.querySelector(rule).getBoundingClientRect());
+      return [bio.top + scrollY, end.top + scrollY, bio.left];
+    });
+    const floor = new Set(), margin = new Set();
+    for (let top = from; top < to; top += 800) {
+      await jump(page, top);
+      await page.waitForTimeout(150);
+      const at = await pixels(page);
+      const scrolled = await page.evaluate(() => scrollY);
+      for (let y = Math.max(top, from + 90); y < Math.min(top + 800, to - 40); y += 20) {
+        floor.add(at(left + 120, y - scrolled).join());
+        margin.add(at(left / 2, y - scrolled).join());
+      }
+    }
+    assert.equal(floor.size, 1, `the floor changes on the way down: ${[...floor]}`);
+    assert.equal(margin.size, 1, `the margin changes on the way down: ${[...margin]}`);
+    const [[low], [high]] = [floor, margin].map(tones => [...tones].map(tone => tone.split(",").map(Number)));
+    assert.ok(light(high) - light(low) > 15, `no step: the floor is ${low}, the margin ${high}`);
+    for (const tone of [low, high]) assert.ok(Math.max(...tone) - Math.min(...tone) <= 2, `a tint: ${tone}`);
   });
 
   test("the resume and its lamp are cool", async t => {
