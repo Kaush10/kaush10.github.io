@@ -239,7 +239,7 @@ try {
   await button(recovery, "Sign out").waitFor();
   await crossing.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await scene.waitFor({ state: "attached" });
-  await crossing.getByRole("link", { name: "Home" }).click();
+  await crossing.locator(".room-chrome").getByRole("link", { name: "Home" }).click();
   await crossing.locator(".acts").waitFor();
   assert.equal(await crossing.evaluate(() => window.sameDocument), true);
   console.log("About opens from the horizon in one document, locks there and on a hard load, and unlocks in place.");

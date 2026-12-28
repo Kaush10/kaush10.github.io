@@ -1,6 +1,7 @@
 "use client";
 
-import { useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { useMotionValue, useMotionValueEvent, useScroll, useTransform } from "motion/react";
+import { useReducedMotion } from "@/components/useReducedMotion";
 import { type PointerEvent, useLayoutEffect, useRef } from "react";
 import { ScrollRail } from "@/components/ScrollRail";
 
@@ -36,7 +37,7 @@ const PLACES = STOPS.map((_, i) => i / (STOPS.length - 1));
  * page is moving or the rail is in use (`.room-rail` in room.css).
  */
 export function RoomRail() {
-  const reduceMotion = useReducedMotion() ?? false;
+  const reduceMotion = useReducedMotion();
   const { scrollY } = useScroll();
   /** Where each part starts, in px of scroll. Measured only when the page changes size. */
   const starts = useMotionValue(PLACES);
@@ -67,6 +68,7 @@ export function RoomRail() {
     observer.observe(document.body);
     window.addEventListener("resize", measure);
     return () => {
+      clearTimeout(rest.current);
       observer.disconnect();
       window.removeEventListener("resize", measure);
     };

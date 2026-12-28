@@ -520,15 +520,13 @@ body:has(.acts) {
 
 /* Riding the ends of the row, centred on the cards rather than the captions. */
 .preview-controls {
-  position: absolute;
-  inset: 0 calc(var(--m) + 4px) 44px 10px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  pointer-events: none;
+  /* Let the buttons inherit the act's hit testing without covering the row. */
+  display: contents;
 }
 .preview-controls button {
-  position: relative;
+  position: absolute;
+  top: calc(50% - 22px);
+  translate: 0 -50%;
   display: grid;
   place-items: center;
   width: 36px;
@@ -544,9 +542,10 @@ body:has(.acts) {
   color: #fdf0d8;
   font-size: 15px;
   cursor: pointer;
-  pointer-events: auto;
   transition: opacity 0.3s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, scale 0.3s var(--ease);
 }
+.preview-controls button:first-child { left: 10px; }
+.preview-controls button:last-child { right: calc(var(--m) + 6px); }
 /* Still a 48px target. */
 .preview-controls button::before {
   content: "";

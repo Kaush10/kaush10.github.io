@@ -25,7 +25,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     const lean = leanRef.current;
     if (!section || !lean) return;
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let active = false;
     const pointer = { x: 0, tx: 0 };
     let raf = 0;
@@ -41,37 +41,41 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       raf = active && settling && !document.hidden ? requestAnimationFrame(step) : 0;
     };
     const frame = () => {
-      if (reduceMotion || document.hidden) return;
-      cancelAnimationFrame(raf);
+      if (raf || !active || reduced.matches || document.hidden) return;
       raf = requestAnimationFrame(step);
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden) {
+      if (reduced.matches) {
+        pointer.x = 0;
+        lean.style.transform = "";
+      }
+      if (!active || document.hidden || reduced.matches) {
         cancelAnimationFrame(raf);
         raf = 0;
-      } else if (active) {
+      } else {
         frame();
       }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
+    reduced.addEventListener("change", onVisibilityChange);
 
     // Off at the very top of the page, on once the bio has climbed to 45% of the
     // way down the screen, and as it was in between. A page that opens further
     // down is past the line already.
     let lit = section.dataset.lit === "true";
+    let lightAt = 0;
     const onScroll = () => {
       if (window.scrollY <= 16) {
         if (lit) {
           lit = false;
           delete section.dataset.lit;
         }
-      } else if (!lit && section.getBoundingClientRect().top < window.innerHeight * 0.45) {
+      } else if (!lit && window.scrollY > lightAt) {
         lit = true;
         section.dataset.lit = "true";
       }
     };
-    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
 
     let sectionLeft = 0;
@@ -80,6 +84,8 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       const s = section.getBoundingClientRect();
       sectionLeft = s.left;
       sectionWidth = s.width;
+      lightAt = s.top + window.scrollY - window.innerHeight * 0.45;
+      onScroll();
     };
     measureSection();
     const resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measureSection) : null;
@@ -87,15 +93,10 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
     window.addEventListener("resize", measureSection, { passive: true });
 
     const visibility = new IntersectionObserver(
-      ([entry]) => {
-        active = entry.isIntersecting;
-        if (active) {
-          measureSection();
-          frame();
-        } else {
-          cancelAnimationFrame(raf);
-          raf = 0;
-        }
+      (entries) => {
+        active = entries.at(-1)!.isIntersecting;
+        if (active) measureSection();
+        onVisibilityChange();
       },
     );
     visibility.observe(section);
@@ -113,6 +114,7 @@ export function BioSpotlight({ children }: { children: ReactNode }) {
       resize?.disconnect();
       visibility.disconnect();
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      reduced.removeEventListener("change", onVisibilityChange);
       section.removeEventListener("pointermove", onPointer);
       cancelAnimationFrame(raf);
     };

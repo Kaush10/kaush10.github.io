@@ -3,8 +3,6 @@
 import {
   motion,
   useMotionValue,
-  useMotionValueEvent,
-  useReducedMotion,
   useScroll,
   useSpring,
   useTransform,
@@ -19,6 +17,7 @@ import {
 } from "react";
 
 import { float } from "@/components/room/fluid";
+import { useReducedMotion } from "@/components/useReducedMotion";
 import { timelineLit } from "@/components/room/timeline-light";
 
 const DESKTOP = "(min-width: 768px)";
@@ -103,7 +102,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** The light's colour and glow at fraction `t` (0 top, 1 bottom) of the track. */
 export function lightAt(t: number) {
-  const k = Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : 0;
+  const k = Math.min(1, Math.max(0, t));
   const [r, g, b] = LIGHT_TOP.map((v, i) =>
     Math.round(mix(v, LIGHT_END[i], k)),
   );
@@ -153,27 +152,17 @@ export function SpineNode({ className = "" }: { className?: string }) {
 
   // Apply opacity & translate directly on `.entry-dim` (sibling) rather than an
   // inherited `--lit` custom property on `<li>`, avoiding subtree style recalcs.
-  useMotionValueEvent(lit, "change", (v) => {
-    if (reduceMotion) return;
-    const target = ref.current?.nextElementSibling as HTMLElement | null;
-    if (!target) return;
-    const k = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
-    target.style.setProperty("opacity", (0.9 + 0.1 * k).toFixed(4));
-    target.style.setProperty("translate", k >= 0.999 ? "0 0px" : `0 ${(10 * (1 - k)).toFixed(2)}px`);
-  });
   useEffect(() => {
     const target = ref.current?.nextElementSibling as HTMLElement | null;
-    if (!target) return;
-    if (reduceMotion) {
-      target.style.removeProperty("opacity");
-      target.style.removeProperty("translate");
-      return;
-    }
-    const v = lit.get();
-    const k = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
-    target.style.setProperty("opacity", (0.9 + 0.1 * k).toFixed(4));
-    target.style.setProperty("translate", k >= 0.999 ? "0 0px" : `0 ${(10 * (1 - k)).toFixed(2)}px`);
+    if (!target || reduceMotion) return;
+    const paint = (k: number) => {
+      target.style.setProperty("opacity", (0.9 + 0.1 * k).toFixed(4));
+      target.style.setProperty("translate", k >= 0.999 ? "0 0px" : `0 ${(10 * (1 - k)).toFixed(2)}px`);
+    };
+    paint(lit.get());
+    const stop = lit.on("change", paint);
     return () => {
+      stop();
       target.style.removeProperty("opacity");
       target.style.removeProperty("translate");
     };

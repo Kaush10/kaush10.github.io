@@ -82,6 +82,9 @@ async function openInspector(t, reducedMotion = "reduce") {
   const view = dialog.locator(".inspector-view");
   const toggle = dialog.getByRole("button", { name: /^(1:1|Fit)$/ });
   await view.evaluate(el => {
+    // Flush the initial reading-line update before counting zoom frames.
+    for (const callback of pending.values()) callback();
+    pending.clear();
     Object.defineProperties(el, {
       clientWidth: { value: 400 }, clientHeight: { value: 240 },
       scrollWidth: { value: 910 }, scrollHeight: { value: 590 },

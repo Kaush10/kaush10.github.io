@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { routeDefaults } from "@/content/locks.mjs";
 import { appear } from "@/lib/fade";
 import { liveRoutes, readLocks, request, signIn, verifySession } from "@/lib/site-auth";
@@ -72,10 +72,11 @@ function Gate({ children, route, title, links }: Props) {
   };
   const update = useEffectEvent((next: State) => { if (next === "open") open(); else setState(next); });
 
-  const signingIn = state !== "open" && typeof state.auth === "object" && !state.adminOrigin;
+  const stop = useRef<() => void>(null);
   useEffect(() => {
-    if (!signingIn) return watchAccess(route, next => update(next));
-  }, [route, attempt, signingIn]);
+    stop.current = watchAccess(route, next => update(next));
+    return stop.current;
+  }, [route, attempt]);
 
   if (state === "open") return children;
   if (checking) return <div role="status" className={styles.checking}>Checking access…</div>;
@@ -87,7 +88,17 @@ function Gate({ children, route, title, links }: Props) {
       auth={state.auth}
       note={state.note}
       adminOrigin={state.adminOrigin}
-      signIn={async secret => { await signIn(secret); open(); }}
+      signIn={async secret => {
+        // Returning focus from a credential prompt must not check the old
+        // session. Stop synchronously, before the form transition commits.
+        stop.current?.();
+        try {
+          await signIn(secret);
+          open();
+        } finally {
+          retry(n => n + 1);
+        }
+      }}
       retry={() => { setState({ auth: "checking" }); retry(attempt + 1); }}
     />
   );

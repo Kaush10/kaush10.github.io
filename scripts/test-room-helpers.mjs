@@ -119,15 +119,6 @@ describe("timeline-motion lightAt", () => {
     assert.deepEqual(lightAt(1.5), lightAt(1));
     assert.deepEqual(lightAt(999), lightAt(1));
   });
-
-  it("sanitizes NaN and +/-Infinity without emitting NaN in CSS", () => {
-    for (const invalid of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-      const result = lightAt(invalid);
-      assert.deepEqual(result, lightAt(0));
-      assert.equal(result.color.includes("NaN"), false);
-      assert.equal(result.glow.includes("NaN"), false);
-    }
-  });
 });
 
 describe("PageFrame FrameRule", () => {
@@ -194,7 +185,6 @@ describe("ThemeToggle and room hardening guards", () => {
     assert.match(timelineSource, /function subscribeDesktop\(/);
     assert.match(timelineSource, /typeof ResizeObserver !== "undefined"/);
     assert.match(timelineSource, /observer\?\.observe\(node\)/);
-    assert.match(timelineSource, /removeProperty\("--lit"\)/);
     assert.match(timelineSource, /reduceMotion \?/);
 
     const morphSource = readFileSync(

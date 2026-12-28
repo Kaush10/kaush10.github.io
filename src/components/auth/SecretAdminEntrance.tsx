@@ -18,7 +18,7 @@ const tapsKey = "site.taps";
 /** The face at the top left of every page, or the empty corner it sits in. Never another control. */
 function inZone({ target, clientX, clientY }: PointerEvent) {
   const control = (target as Element).closest("a, button, input, textarea, select, dialog, [contenteditable]");
-  return control ? control.matches('a[href="/"]') : clientX < CORNER.width && clientY < CORNER.height;
+  return control ? control.matches("[data-home-mark]") : clientX < CORNER.width && clientY < CORNER.height;
 }
 
 /** Whether this tap is the fifth in two seconds. The first can load the horizon, so the count is kept in the tab. */

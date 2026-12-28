@@ -54,7 +54,7 @@ async function holdCopy(page) {
   return settle;
 }
 
-async function article(t, slug, { mobile = false, ranges = !mobile && slug === "ridu-station" } = {}) {
+async function article(t, slug, { mobile = false, ranges = !mobile && slug === "ridu-station", failStream = false } = {}) {
   const page = await browser.newPage({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     deviceScaleFactor: 2, isMobile: mobile, hasTouch: mobile,
@@ -71,10 +71,40 @@ async function article(t, slug, { mobile = false, ranges = !mobile && slug === "
     assert.deepEqual(errors, []);
   });
   if (ranges) await supportRanges(page);
+  if (failStream) await page.route("**/ridu-iphone-walkthrough.mp4", route =>
+    route.request().resourceType() === "media" ? route.abort() : route.fallback());
   await page.goto(`http://127.0.0.1:${server.address().port}/work/${slug}/`);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   return page;
 }
+
+test("crossing the viewport under reduced motion preserves autoplay and manual pause separately", async t => {
+  const page = await article(t, "ridu-station");
+  const video = page.locator("#demo video");
+  const cycle = async () => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => document.querySelector("#demo video").paused);
+    await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    await video.evaluate(v => new Promise(resolve => {
+      const observer = new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) return;
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(v);
+    }));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await video.scrollIntoViewIfNeeded();
+  };
+  await video.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 0);
+  await cycle();
+  await page.waitForFunction(() => !document.querySelector("#demo video").paused);
+  await page.getByRole("button", { name: "Pause walkthrough" }).click();
+  await cycle();
+  await page.waitForTimeout(200);
+  assert.ok(await video.evaluate(v => v.paused));
+});
 
 test("the exported walkthrough loops, pauses on each chapter and keeps position across fullscreen", async t => {
   const page = await article(t, "ridu-station");
@@ -125,8 +155,17 @@ test("without byte ranges, jumps share one local copy and Play starts at the lat
   await button("Remielle's discs").click();
   await button("Play").click();
   await button("Pause").waitFor();
-  // Long enough for a stream that kept playing to show a position.
-  await page.waitForTimeout(800);
+  // No playhead loop while Play is waiting for the copy.
+  const frames = await page.evaluate(async () => {
+    const raf = window.requestAnimationFrame.bind(window);
+    await new Promise(resolve => raf(() => raf(resolve)));
+    let count = 0;
+    window.requestAnimationFrame = callback => { count++; return raf(callback); };
+    await new Promise(resolve => setTimeout(resolve, 800));
+    window.requestAnimationFrame = raf;
+    return count;
+  });
+  assert.equal(frames, 0);
   assert.equal(await button("Remielle's discs").getAttribute("aria-current"), "step");
   assert.deepEqual(await page.evaluate(() => window.shown), []);
   settle(true);
@@ -137,6 +176,13 @@ test("without byte ranges, jumps share one local copy and Play starts at the lat
   await button("Pause").waitFor();
   assert.deepEqual(await page.evaluate(() => window.shown.filter(time => time < 10)), []);
   assert.equal(copies.length, 1);
+});
+
+test("an initial media failure offers a working retry even when it precedes hydration", async t => {
+  const page = await article(t, "ridu-station", { ranges: false, failStream: true });
+  await page.getByRole("button", { name: "Retry walkthrough" }).click();
+  await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 0);
+  assert.equal(await page.locator("#demo [role=alert]").count(), 0);
 });
 
 test("a failed local copy stops the walkthrough and offers a retry", async t => {
@@ -151,6 +197,7 @@ test("a failed local copy stops the walkthrough and offers a retry", async t => 
   await button("Pause").waitFor();
   settle(false);
   await host.getByRole("alert").waitFor();
+  await button("Retry walkthrough").waitFor();
   assert.deepEqual(await host.evaluate(el => {
     const play = el.querySelector(".stage-bar button");
     return [play.textContent, play.disabled, el.querySelector("video").paused];
@@ -168,13 +215,14 @@ test("mobile reduced motion keeps the poster still and supports chapters without
     const video = document.querySelector("#demo video");
     return video.paused && Math.abs(video.currentTime - 15) < .05 && video.readyState >= 2 && !video.seeking;
   });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await host.getByText("Expand ↗").tap();
   await host.getByText("Exit fullscreen").waitFor();
   assert.ok(await page.locator("article > header").evaluate(el => el.inert));
   assert.ok(await host.evaluate(el => el.scrollWidth <= innerWidth && el.scrollHeight <= innerHeight + 1));
   await page.keyboard.press("Escape");
   await host.getByText("Expand ↗").waitFor();
-  assert.ok(await host.locator("video").evaluate(v => Math.abs(v.currentTime - 15) < .05));
+  assert.ok(await host.locator("video").evaluate(v => v.paused && Math.abs(v.currentTime - 15) < .05));
   assert.equal(await page.locator("article > header").evaluate(el => el.inert), false);
 });
 

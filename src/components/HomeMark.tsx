@@ -4,7 +4,7 @@ import styles from "./home-mark.module.css";
 /** The way home from every room, in the same corner of each. `/about/` passes its own kind of link, and has one more at its foot, with another `face`. */
 export function HomeMark({ as: Tag = "a", face = "/brand/face.webp", className = "", children, ...props }: ComponentProps<"a"> & { as?: ElementType; face?: string }) {
   return (
-    <Tag href="/" aria-label="Home" {...props} className={`${styles.mark} ${className}`}>
+    <Tag href="/" aria-label="Home" data-home-mark {...props} className={`${styles.mark} ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={face} alt="" width={32} height={32} draggable={false} />
       {children}

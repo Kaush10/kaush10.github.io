@@ -63,9 +63,7 @@ export function ResumeDrop({ href }: { href: string }) {
     const stage = stageRef.current;
     const canvas = canvasRef.current;
     if (!stage || !canvas) return;
-    const reduceMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     let scene: PaperScene | null = null;
     let start = 0;
@@ -73,10 +71,12 @@ export function ResumeDrop({ href }: { href: string }) {
     let touchdown = 0;
     let raf = 0;
     let started = false;
-    let playing = false;
+    let visible = false;
+    let fallback = 0;
     let finished = false;
     let didLand = false;
-    let disposed = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     let elapsed = -LIGHT_LEAD;
     let lastNow = 0;
     let lastFilter = "";
@@ -87,28 +87,31 @@ export function ResumeDrop({ href }: { href: string }) {
     // Preload and parse the three.js module while idle so scrolling to the archive never stalls on script evaluation.
     const hasIdle = typeof window.requestIdleCallback === "function";
     const idleWarm = hasIdle
-      ? window.requestIdleCallback(() => { if (!disposed) void warmModule().catch(() => {}); }, { timeout: 350 })
-      : window.setTimeout(() => { if (!disposed) void warmModule().catch(() => {}); }, 250);
+      ? window.requestIdleCallback(() => { if (!signal.aborted) void warmModule().catch(() => {}); }, { timeout: 350 })
+      : window.setTimeout(() => { if (!signal.aborted) void warmModule().catch(() => {}); }, 250);
 
     let pending: Promise<PaperScene | null> | null = null;
     const load = () => {
       if (pending) return pending;
       pending = warmModule()
         .then(async (m) => {
-          if (disposed) return null;
+          if (signal.aborted) return null;
           const created = m.createPaperScene(canvas);
           start = m.START;
           duration = m.DURATION;
           touchdown = m.FALL;
-          setPool(widen(inStage(created.pool(), canvas)));
-          await created.compile();
-          if (disposed) {
-            created.dispose();
-            return null;
+          try {
+            await created.compile(signal);
+            if (signal.aborted) return null;
+            // A rotation while compiling precedes the first observed scene resize.
+            created.resize();
+            setPool(widen(inStage(created.pool(), canvas)));
+            created.render(finished ? duration : start);
+            scene = created;
+            return scene;
+          } finally {
+            if (!scene) created.dispose();
           }
-          scene = created;
-          scene.render(start);
-          return scene;
         })
         // No WebGL: no paper, but the link below still has to appear.
         .catch(() => null);
@@ -117,7 +120,7 @@ export function ResumeDrop({ href }: { href: string }) {
 
     const tick = (now: number) => {
       raf = 0;
-      if (disposed || !playing || !scene || document.hidden) return;
+      if (signal.aborted || !visible || !scene || document.hidden) return;
       if (lastNow) {
         elapsed += Math.max(0, (now - lastNow) / 1000);
       }
@@ -139,65 +142,55 @@ export function ResumeDrop({ href }: { href: string }) {
       if (t < duration) {
         raf = requestAnimationFrame(tick);
       } else {
-        playing = false;
         finished = true;
       }
     };
 
-    const onVisibilityChange = () => {
-      if (disposed || !playing || !scene) return;
-      if (document.hidden) {
-        if (lastNow) {
-          elapsed += Math.max(0, (performance.now() - lastNow) / 1000);
-          lastNow = 0;
-        }
+    const finish = () => {
+      finished = true;
+      clearTimeout(fallback);
+      cancelAnimationFrame(raf);
+      raf = 0;
+      setLanded(true);
+      canvas.style.filter = "";
+      scene?.render(duration);
+    };
+    const sync = () => {
+      if (!started || finished || signal.aborted) return;
+      if (reduceMotion.matches) {
+        finish();
+      } else if (document.hidden || !visible) {
+        lastNow = 0;
         cancelAnimationFrame(raf);
         raf = 0;
-      } else if (!raf) {
+      } else if (scene && !raf) {
         lastNow = performance.now();
         raf = requestAnimationFrame(tick);
       }
     };
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    document.addEventListener("visibilitychange", sync, { signal });
+    reduceMotion.addEventListener("change", sync, { signal });
 
     const play = async () => {
-      if (started) return;
+      if (started || signal.aborted) return;
       started = true;
       timelineLit.set(1);
       setLit(true);
+      // A stalled download or shader must not hold the link past a full fall.
+      fallback = window.setTimeout(finish, 3300);
+      sync();
       const s = await load();
-      if (disposed) return;
-      if (!s) {
-        finished = true;
-        if (!didLand) {
-          didLand = true;
-          setLanded(true);
-        }
-        return;
-      }
-      if (reduceMotion) {
-        s.render(duration);
-        canvas.style.filter = "";
-        finished = true;
-        if (!didLand) {
-          didLand = true;
-          setLanded(true);
-        }
-        return;
-      }
-      elapsed = -LIGHT_LEAD;
-      playing = true;
-      if (!document.hidden) {
-        lastNow = performance.now();
-        raf = requestAnimationFrame(tick);
-      }
+      clearTimeout(fallback);
+      if (signal.aborted || finished) return;
+      if (s) sync();
+      else finish();
     };
 
     // Load three.js a screen early. The light comes on once the stage is all
     // but fully in view, which is the bottom of the page.
     const near = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
+      (entries) => {
+        if (!entries.at(-1)!.isIntersecting) return;
         near.disconnect();
         void load();
       },
@@ -206,9 +199,15 @@ export function ResumeDrop({ href }: { href: string }) {
       },
     );
     const inView = new IntersectionObserver(
-      ([e]) => {
-        stage.toggleAttribute("data-visible", e.isIntersecting);
-        if (e.intersectionRatio > 0.85) void play();
+      (entries) => {
+        for (const e of entries) {
+          if (e.target === stage) {
+            visible = e.isIntersecting;
+            stage.toggleAttribute("data-visible", visible);
+          }
+          if (e.intersectionRatio >= 0.85) void play();
+        }
+        sync();
       },
       {
         threshold: [0, 0.5, 0.85, 1],
@@ -216,6 +215,8 @@ export function ResumeDrop({ href }: { href: string }) {
     );
     near.observe(stage);
     inView.observe(stage);
+    // Short viewports can skip straight to the link without seeing 85% of the stage.
+    inView.observe(stage.querySelector(".resume-link")!);
 
     const resize = new ResizeObserver(() => {
       if (!scene) return;
@@ -224,7 +225,7 @@ export function ResumeDrop({ href }: { href: string }) {
       if (!raf) {
         const t = finished
           ? duration
-          : playing
+          : started
             ? start + Math.max(0, elapsed)
             : start;
         scene.render(t);
@@ -233,13 +234,12 @@ export function ResumeDrop({ href }: { href: string }) {
     resize.observe(stage);
 
     return () => {
-      disposed = true;
-      playing = false;
+      controller.abort();
+      clearTimeout(fallback);
       if (hasIdle) window.cancelIdleCallback(idleWarm as number);
       else window.clearTimeout(idleWarm);
       cancelAnimationFrame(raf);
       raf = 0;
-      document.removeEventListener("visibilitychange", onVisibilityChange);
       near.disconnect();
       inView.disconnect();
       resize.disconnect();

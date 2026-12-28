@@ -29,10 +29,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
 
   // Leaving Act 3 can hide the strip without firing pointerleave; drop active playback immediately.
   useMotionValueEvent(progress, "change", (p) => {
-    if (p <= 0.78) {
-      setHovered(undefined);
-      setFocused(undefined);
-    }
+    if (p <= 0.78 && hovered) setHovered(undefined);
   });
 
   useWarmImages(list, canHover);
@@ -54,6 +51,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
           </a>
         </div>
         <ul ref={list} className="previews" data-end={edges.end} onKeyDown={(event) => {
+          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           const links = Array.from(event.currentTarget.querySelectorAll("a"));
           const index = links.findIndex(link => link === event.target);
@@ -66,7 +64,10 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
               <a
                 className="preview-link"
                 href={`/work/${slug}/`}
-                onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(slug); }}
+                aria-label={title}
+                // Focus can scroll a different card under a stationary pointer.
+                onPointerEnter={event => { if (!focused && event.pointerType === "mouse") setHovered(slug); }}
+                onPointerMove={event => { if (focused && hovered !== slug && event.pointerType === "mouse") setHovered(slug); }}
                 onPointerLeave={() => setHovered(undefined)}
                 onFocus={event => {
                   if (!event.currentTarget.matches(":focus-visible")) return;
@@ -87,7 +88,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
           ))}
         </ul>
       </div>
-      {!(edges.start && edges.end) && (
+      {previews.length > 1 && !(edges.start && edges.end) && (
         <div className="preview-controls">
           <button type="button" disabled={edges.start} aria-label="Previous preview" onClick={() => advance(-1)}><Arrow direction="left" /></button>
           <button type="button" disabled={edges.end} aria-label="Next preview" onClick={() => advance(1)}><Arrow /></button>
