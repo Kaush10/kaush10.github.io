@@ -1,6 +1,6 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "./useReducedMotion";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ComponentProps, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useState } from "react";

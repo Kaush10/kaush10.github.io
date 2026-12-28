@@ -347,7 +347,7 @@ async function checkInspector(page, size, images) {
   if (!await dialog.locator("img").evaluate((el) => el.clientWidth === el.naturalWidth)) problems.push(`${label} zoom failed`);
   await dialog.getByRole("button", { name: "Fit" }).click();
   await dialog.locator("img").click();
-  await page.waitForFunction(() => document.querySelector("dialog img").parentElement.scrollLeft > 0);
+  await page.waitForFunction(() => document.querySelector(".inspector-view").scrollLeft > 0);
   await dialog.getByRole("button", { name: "Fit" }).click();
   await page.mouse.click(6, 300);
   await dialog.waitFor({ state: "hidden" });
@@ -424,6 +424,8 @@ async function checkGestures(browser, origin, touch) {
   };
   const turn = async (deltas) => { for (const dy of deltas) await page.mouse.wheel(0, dy); };
   if (!touch) await page.mouse.move(700, 300);
+  const thumb = page.locator("[data-rail-thumb]");
+  const resting = await thumb.evaluate(el => getComputedStyle(el).clipPath);
 
   const moves = touch
     ? [["swipe up", () => swipe(0, -205), 0.5], ["swipe up", () => swipe(0, -205), 1], ["swipe down", () => swipe(0, 205), 0.5], ["short swipe down", () => swipe(0, 90), 0], ["hard swipe", () => swipe(0, -440), 0.5], ["hard swipe", () => swipe(0, -440), 1], ["hard swipe back", () => swipe(0, 340), 0.5], ["hard swipe back", () => swipe(0, 340), 0]]
@@ -443,12 +445,12 @@ async function checkGestures(browser, origin, touch) {
       const tallest = film.map(({ clipPath }) => shape(clipPath)).reduce((a, b) => (b.height > a.height ? b : a));
       if (tallest.height < 8 || tallest.width > 9) problems.push(`${label}: the pill did not stretch on ${name}: ${tallest.width}x${tallest.height}`);
     }
-    // The gesture's own scrolling is over, so this is where it stays.
-    await page.waitForTimeout(250);
+    // The spring can be settling even after the scroll has stopped.
+    await page.waitForFunction(rest => getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === rest, resting, { timeout: 4000 });
     await arrive(page, to, `${label}: after ${name}`);
     const shown = await page.evaluate(() => ["h1", '[data-act="2"]', '[data-act="3"]'].map((act) => Number(getComputedStyle(document.querySelector(act)).opacity)));
     if (shown.join() !== [0, 0.5, 1].map((act) => Number(act === to)).join()) problems.push(`${label}: wrong act showing after ${name}: ${shown}`);
-    const { width, height } = shape(await page.locator("[data-rail-thumb]").evaluate((el) => getComputedStyle(el).clipPath));
+    const { width, height } = shape(await thumb.evaluate(el => getComputedStyle(el).clipPath));
     if (width !== 12 || height !== 3) problems.push(`${label}: the pill rests at ${width}x${height}, not 12x3`);
     from = to;
   }

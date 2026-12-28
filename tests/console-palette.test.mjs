@@ -870,7 +870,7 @@ test("a refused file says why, writes nothing, and can be picked again", async t
   for (const [file, reason] of [
     ["{", "This file isn’t valid JSON."],
     [{ ...data, session: "x" }, "Unexpected “session” in the file. A snapshot never has it."],
-    [" ".repeat(2 * 1024 * 1024 + 1), "This file is larger than 2 MiB, so it isn’t a console snapshot."],
+    [" ".repeat(5 * 1024 * 1024), "This file is too large to be a console snapshot."],
   ]) {
     await pick(page, file);
     await dialog.getByText(reason, { exact: true }).waitFor();

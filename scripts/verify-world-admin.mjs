@@ -178,6 +178,15 @@ try {
 
   await page.goto(origin + "/world/#music");
   await settled(page, "music");
+  const rack = page.locator(".strip.covers");
+  await rack.getByRole("button", { name: "After hours" }).waitFor();
+  assert.equal(await rack.getByRole("button", { name: "Sunday drive" }).count(), 0);
+  await env.SITE_CONTENT.put("playlists", JSON.stringify({
+    updatedAt: new Date().toISOString(), value: { pinned: [], hidden: ["list1"], order: [] },
+  }));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await rack.getByRole("button", { name: "Sunday drive" }).waitFor();
+  assert.equal(await rack.getByRole("button", { name: "After hours" }).count(), 0);
   for (playing of [false, true, false]) {
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await page.getByText(playing ? "playing now" : "last played", { exact: true }).first().waitFor();

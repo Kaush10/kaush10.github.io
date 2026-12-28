@@ -48,7 +48,7 @@ function client(env, jar, origin) {
   modules["../../../workers/site-admin/src/content.mjs"] = { valid, validOrder };
   modules["./article-diff"] = load("components/admin/article-diff.ts");
   modules["./format"] = load("components/admin/format.ts");
-  return { api, watchAccess, stored, requests, document, diff: modules["./article-diff"], backup: load("components/admin/backup.ts") };
+  return { api, watchAccess, stored, requests, document, diff: modules["./article-diff"], format: modules["./format"], backup: load("components/admin/backup.ts") };
 }
 
 test("every repository article is valid unchanged, edited and reset", async () => {
@@ -205,7 +205,7 @@ test("article-diff helpers preserve structural sharing, validation and exact wor
 /** What the Worker has, and a snapshot of it that `change` may edit. */
 async function exported() {
   const env = memoryEnv();
-  const { api, backup, diff } = client(env, {}, admin);
+  const { api, backup, diff, format } = client(env, {}, admin);
   await api.signIn(env.ADMIN_SECRET);
   const live = async () => ({ content: await api.request("/admin/content"), locks: await api.readAdminLocks() });
   const { content, locks } = await live();
@@ -216,7 +216,7 @@ async function exported() {
     return data;
   };
   const parse = change => backup.parseBackup(JSON.stringify(file(change)), locks.routes);
-  return { api, backup, diff, content, locks, live, parse };
+  return { api, backup, diff, content, locks, live, parse, file, format };
 }
 
 test("a snapshot of the live site reads back with nothing to restore, also from before snapshots had a version", async () => {
@@ -273,6 +273,15 @@ test("a snapshot rejects games and rack settings refused by the Worker", async (
   assert.throws(() => parse(({ content }) => { content.rack.pinned = content.rack.hidden = ["list1"]; }), /rack/);
 });
 
+test("one snapshot can hold the full set of individually valid articles", async () => {
+  const { backup, file, format, locks } = await exported();
+  const copies = structuredClone(articles);
+  for (const copy of Object.values(copies)) copy.frames[0].paragraphs = Array(6000).fill("x".repeat(38));
+  const text = format.snapshotText(file(data => { data.content.articles = copies; }));
+  assert.ok(Buffer.byteLength(text) <= format.fileLimit);
+  assert.deepEqual(backup.parseBackup(text, locks.routes).articles, copies);
+});
+
 test("a snapshot can fit in the file picker but exceed the write limit for one record", async () => {
   const { api, parse, content } = await exported();
   const games = Array.from({ length: 150 }, (_, i) => ({
@@ -305,6 +314,7 @@ test("an article is accepted exactly when the Worker would accept it", async () 
     ...[undefined, [], null, [{ label: "Site", href: "/work/" }], [{ label: "Site", href: "//evil.com" }], [{ label: "", href: "/" }], [{ label: "Site", href: "/", token: "x" }]]
       .map(links => copy => ({ ...copy, links })),
     copy => ({ ...copy, frames: copy.frames.slice(1) }),
+    ...[undefined, [], null, [null]].map(frames => copy => ({ ...copy, frames })),
     copy => ({ ...copy, frames: [...copy.frames, copy.frames[0]] }),
     copy => ({ ...copy, closing: undefined }),
     copy => ({ ...copy, closing: { heading: "", paragraphs: ["x"] } }),
@@ -390,6 +400,25 @@ test("an article saved with fewer frames opens in full, saves in full, and comes
   const [{ data }] = backup.compare(saved, await live(), new Map()).changes;
   await api.send("/admin/articles/corp", data, "PUT");
   assert.deepEqual(backup.compare(saved, await live(), new Map()).changes, []);
+});
+
+test("restoring an unchanged override with no frames or links never resets it", async () => {
+  const { api, backup, live, parse } = await exported();
+  const copy = { ...articles.corp, frames: [], links: [] };
+  await api.send("/admin/articles/corp", copy, "PUT");
+  const saved = parse(data => { data.content.articles.corp = copy; });
+  assert.deepEqual(backup.compare(saved, await live(), new Map()).changes, []);
+});
+
+test("the editor and restore preview both show a removed paragraph", async () => {
+  const { backup, diff, live, parse } = await exported();
+  const copy = structuredClone(articles.corp);
+  const removed = copy.frames[0].paragraphs.pop();
+  const label = "Section 1 paragraph " + (copy.frames[0].paragraphs.length + 1);
+  assert.deepEqual(diff.analyzeArticle(copy, articles.corp).edited, [{ label, repo: removed, value: "" }]);
+  const saved = parse(data => { data.content.articles.corp = copy; });
+  const [change] = backup.compare(saved, await live(), new Map()).changes;
+  assert.deepEqual(change.rows[0].texts, [{ label, live: removed, next: "" }]);
 });
 
 test("a snapshot brings back edited links", async () => {

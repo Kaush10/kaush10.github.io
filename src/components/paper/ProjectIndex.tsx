@@ -1,8 +1,8 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "@/components/useReducedMotion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useArticles } from "@/components/useArticles";
+import { useWorldContent } from "@/components/useWorldContent";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import { useOrdered, useShown } from "@/components/useShown";
 import type { Category, Project } from "@/content/projects";
@@ -47,7 +47,7 @@ const rowsOf = (list: HTMLElement) =>
 
 export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   const isShown = useShown("showInProjects");
-  const articles = useArticles();
+  const articles = useWorldContent()?.articles ?? {};
   const entries = useOrdered("work", all).filter(({ slug }) => isShown(`project:${slug}`)).map((entry) => ({
     ...entry,
     title: articles[entry.slug]?.title ?? entry.title,
@@ -61,6 +61,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   /** Where each row stood before the list changed. */
   const stood = useRef(new Map<HTMLElement, number>());
   const settle = useRef(0);
+  const keyboard = useRef(false);
   const [pointed, setPointed] = useState<string>();
   const [focused, setFocused] = useState<string>();
   const [pile, setPile] = useState<Pile>({ up: entries.slice(0, 1).map(({ slug }) => slug), height: {}, down: false });
@@ -79,8 +80,24 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
     setPile({ up: next ? [next.slug] : [], height: {}, down: false });
   }
   const show = (slug: string) => setPile((old) => (old.up.at(-1) === slug ? old : raise(old, slug, entries.map((entry) => entry.slug))));
+  const point = (slug: string) => {
+    keyboard.current = false;
+    clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => {
+      show(slug);
+      setPointed(slug);
+    }, SETTLE_MS);
+  };
 
-  useEffect(() => () => clearTimeout(settle.current), []);
+  useEffect(() => {
+    const wide = matchMedia("(min-width: 900px) and (hover: hover)");
+    const reveal = () => list.current?.querySelector(".specimen-label:focus-visible")?.scrollIntoView({ block: "nearest" });
+    wide.addEventListener("change", reveal);
+    return () => {
+      clearTimeout(settle.current);
+      wide.removeEventListener("change", reveal);
+    };
+  }, []);
 
   useEffect(() => {
     if (pile.up.length < 2) return;
@@ -160,15 +177,11 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
             data-category={category}
             data-active={shown === slug}
             data-stage-tone={stageTone}
-            onPointerEnter={(event) => {
-              if (event.pointerType !== "mouse") return;
-              clearTimeout(settle.current);
-              settle.current = window.setTimeout(() => {
-                show(slug);
-                setPointed(slug);
-              }, SETTLE_MS);
-            }}
+            // Focusing a distant row scrolls other rows under a stationary pointer.
+            onPointerEnter={event => { if (event.pointerType === "mouse" && !keyboard.current) point(slug); }}
+            onPointerMove={event => { if (event.pointerType === "mouse" && keyboard.current) point(slug); }}
             onPointerLeave={() => {
+              if (keyboard.current) return;
               clearTimeout(settle.current);
               settle.current = window.setTimeout(() => {
                 setPointed(undefined);
@@ -182,6 +195,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
               href={`/work/${slug}/`}
               onFocus={(event) => {
                 if (!event.currentTarget.matches(":focus-visible")) return;
+                keyboard.current = true;
                 clearTimeout(settle.current);
                 show(slug);
                 setPointed(undefined);

@@ -4,9 +4,9 @@ import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/u
 import { explain, send, SignedOut, unreachable, verifySession, type ListOrder, type Lock, type LockChanges } from "@/lib/site-auth";
 import { fetchPublicPlaylists } from "@/lib/world-data";
 import { ChangeRow } from "./ArticleEditor";
-import { compare, counted, fileLimit, parseBackup, sections, type Backup, type Change, type Row, type Section } from "./backup";
+import { compare, counted, parseBackup, sections, type Backup, type Change, type Row, type Section } from "./backup";
 import styles from "./BackupImport.module.css";
-import { dateTime } from "./format";
+import { dateTime, fileLimit } from "./format";
 import type { Actions, Session } from "./Studio";
 
 type Result = { state: "saving" | "restored" | "previous" } | { state: "failed"; why: string };
@@ -71,7 +71,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
 
   async function read(file: File) {
     try {
-      if (file.size > fileLimit) throw new Error("This file is larger than 2 MiB, so it isn’t a console snapshot.");
+      if (file.size > fileLimit) throw new Error("This file is too large to be a console snapshot.");
       const bytes = await file.arrayBuffer();
       let text: string;
       try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
