@@ -31,10 +31,11 @@ export function Pages({ routes, saved, order, projects: slugs, edited, place: sa
   routes: Routes; saved: Routes; order: ListOrder; projects: string[]; edited: object; place: Place; target?: string; mark(dirty: boolean): void;
 }) {
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const drafts = Object.entries(notes).filter(([route, note]) => saved[route] && note !== saved[route].note);
-  useDirty(drafts.some(([route, note]) => note.trim() !== saved[route].note), mark);
   // An optimistic note can still be refused, or edited again before the save finishes.
-  if (routes === saved && drafts.length !== Object.keys(notes).length) setNotes(Object.fromEntries(drafts));
+  const settled = (route: string, note: string) => note === saved[route].note && note === routes[route].note;
+  const drafts = Object.entries(notes).filter(([route, note]) => saved[route] && !settled(route, note));
+  useDirty(drafts.some(([route, note]) => !settled(route, note.trim())), mark);
+  if (drafts.length !== Object.keys(notes).length) setNotes(Object.fromEntries(drafts));
   const [searching, look] = useState<{ filter: Filter; query: string; kept: string[]; wideAt?: string }>({ filter: "All", query: "", kept: [] });
   const { filter, query, kept, wideAt } = searching;
   const search = useRef<HTMLInputElement>(null);

@@ -151,17 +151,20 @@ let reading: Promise<Locks> | undefined;
 export function invalidateLocks() {
   reading = undefined;
 }
-function publish(locks: RouteLocks) {
+function publish<T extends RouteLocks>(locks: T, before: RouteLocks | undefined): T {
+  // Only order overlapping responses. A later read can legitimately return the defaults.
+  if (live !== before && live?.updatedAt && (!locks.updatedAt || locks.updatedAt < live.updatedAt)) return { ...locks, ...live };
   live = locks;
   followers.forEach(changed => changed());
+  return locks;
 }
 /** A page's gate, nav and lists ask at the same time, and share one answer. */
 export function readLocks(): Promise<Locks> {
   if (reading) return reading;
+  const before = live;
   const pending = request("/locks").then((data): Locks => {
     const locks = current<Locks>(data);
-    if (reading === pending) publish(locks);
-    return locks;
+    return reading === pending ? publish(locks, before) : locks;
   }).finally(() => { if (reading === pending) reading = undefined; });
   return reading = pending;
 }
@@ -214,10 +217,8 @@ export function saveLocks(changes: LockChanges, order?: Partial<ListOrder>, revi
 
 // Keep the quick sheet's call signatures without forwarding its hint as a credential.
 export async function saveLock(_hint: string, route: string, lock: Partial<Lock>) {
-  const saved = current(await saveLocks({ [route]: lock }));
-  invalidateLocks();
-  publish(saved);
-  return saved;
+  const before = live;
+  return publish(current(await saveLocks({ [route]: lock })), before);
 }
 export const verifySession: (hint?: string) => Promise<SessionInfo> = async () => {
   const version = sessionVersion;
