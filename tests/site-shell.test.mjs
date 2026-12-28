@@ -500,11 +500,11 @@ describe("The scroll cue", { concurrency: 3 }, () => {
     });
   };
   /** The cue comes up in act 2, but not until its words have been there for 0.7s. */
-  const dwells = async page => {
+  const dwells = async (page, restoredAt) => {
     const frames = await filmed(page, 1, .6);
     // The wait can start later in the last frame without all the words, but no sooner. Clocks round to a few ms.
     const before = Math.max(0, frames.findLastIndex(({ words }) => words < 1));
-    const wait = frames.find(({ cue }, i) => i > before && cue > 0).at - frames[before].at;
+    const wait = frames.find(({ cue }, i) => i > before && cue > 0).at - (restoredAt ?? frames[before].at);
     assert.ok(wait > 690 && wait < 1500, `the cue came after ${wait}ms`);
   };
   /** The cue is on the screen, in its ink, and touches none of the act's words, rows or marks. */
@@ -601,13 +601,18 @@ describe("The scroll cue", { concurrency: 3 }, () => {
     await hide(false);
     await dwells(page);
 
-    const pageshow = persisted => page.evaluate(persisted => { dispatchEvent(new PageTransitionEvent("pageshow", { persisted })); }, persisted);
+    const pageshow = persisted => page.evaluate(persisted => {
+      // The words are already visible. The first frame after restoration can come much later.
+      const at = performance.now();
+      dispatchEvent(new PageTransitionEvent("pageshow", { persisted }));
+      return at;
+    }, persisted);
     await pageshow(false);
     await page.waitForTimeout(300);
     assert.deepEqual((await filmed(page, 1, .6)).filter(({ cue }) => cue < .59), [], "the end of the load put it out");
-    await pageshow(true);
+    const restoredAt = await pageshow(true);
     await filmed(page, 1, 0);
-    await dwells(page);
+    await dwells(page, restoredAt);
 
     await page.locator('[data-act="2"] a[href="/about/"]').click();
     await filmed(page, 0, 0);
