@@ -1,8 +1,16 @@
 import { useState } from "react";
 import { Button, Card, ConfirmButton, Count, Field, Input, Search, Status } from "@/components/console/ui";
 import { ceremony, deviceLabel, send, type Device } from "@/lib/site-auth";
-import { date, dateTime } from "./format";
+import { date, dateTime, timestamp } from "./format";
 import type { Actions, Session } from "./Studio";
+
+export function deviceList(response: { passkeys?: Device[] }): Device[] {
+  const list = response?.passkeys;
+  if (!Array.isArray(list) || list.some(item => typeof item?.id !== "string" || !/^[\w-]+$/.test(item.id)
+    || typeof item.label !== "string" || !timestamp(item.createdAt) || item.lastUsedAt !== null && !timestamp(item.lastUsedAt))
+    || new Set(list.map(item => item.id)).size !== list.length) throw new Error("Request failed.");
+  return list;
+}
 
 /** `target` is a passkey that a link pointed at. It shows whatever the filter says. */
 export function Access({ session: { auth, devices }, actions: { run, update, signOut }, target }: { session: Session; actions: Actions; target?: string }) {
@@ -20,11 +28,12 @@ export function Access({ session: { auth, devices }, actions: { run, update, sig
   }
 
   const change = (id: string, name?: string) => run(async () => {
-    const { passkeys } = await send("/admin/passkeys/" + id, { label: name }, name === undefined ? "DELETE" : "PATCH");
+    const passkeys = deviceList(await send("/admin/passkeys/" + id, { label: name }, name === undefined ? "DELETE" : "PATCH"));
     if (name === undefined && location.hash === "#access/" + id) location.replace("#access");
     // Its own session went with it.
     if (name === undefined && id === auth.credentialId) signOut();
-    else update(() => ({ devices: passkeys }));
+    else update(current => ({ devices: current.devices === devices ? passkeys : current.devices.flatMap(device =>
+      device.id === id ? passkeys.filter(item => item.id === id) : device) }));
     return name === undefined ? "Passkey revoked." : "Passkey renamed.";
   });
 
@@ -32,7 +41,7 @@ export function Access({ session: { auth, devices }, actions: { run, update, sig
     <Card title="Register a passkey" note="Face ID, Touch ID or a security key on the device you’re holding.">
       <form className="register" action={async () => {
         await run(async () => {
-          const { passkeys } = await ceremony(true, label);
+          const passkeys = deviceList(await ceremony(true, label));
           update(() => ({ devices: passkeys }));
           setLabel(deviceLabel());
           return "Passkey registered.";

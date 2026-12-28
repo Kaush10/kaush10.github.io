@@ -918,30 +918,39 @@ async function regressions() {
 
 const each = check => Promise.all(Object.keys(screens).map(check));
 try {
-  await Promise.all([
-    (!part || part === "screens") && Promise.all([each(withoutPasskeys), each(withPasskeys), each(publicPages), lightAbout()]).then(() => {
-      console.log("Without the browser's JSON helpers, one press registered a passkey and it signed in.");
-      console.log("Both gate states, sign-in, every workspace and the quick sheet fit on four screens.");
-    }),
-    (!part || part === "visibility") && visibility().then(() => {
-      console.log("Fuh You Dev Tycoon never showed on / or /work/, with the Worker held back or not. Switches, presets, ⌘K, drafts and ⌘S work, and the public lists follow.");
-    }),
-    (!part || part === "order") && order().then(() => {
-      console.log("Landing and Work each followed the order set in the Console, with hidden projects out, categories and arrow keys intact and no layout shift, until each was reset.");
-    }),
-    (!part || part === "unwritten") && unwritten().then(() => {
-      console.log("Unwritten turned a project into its pictures and back, from its row, ⌘K and its article, and no visit showed the wrong one first.");
-    }),
-    (!part || part === "links") && Promise.all(["chromium", "webkit"].map(links)).then(() => {
-      console.log("In Chromium and WebKit, links added, edited, moved, removed and reverted in the Console showed on the article, unsafe ones couldn't be saved, and an older override kept the repository's.");
-    }),
-    (!part || part === "entrance") && each(entrance).then(() => {
-      console.log("The hold, five taps and the shortcut open the way in from every page. Taps, drags and holds elsewhere don't.");
-    }),
-    (!part || part === "regressions") && regressions().then(() => {
-      console.log("Muted Chromium and WebKit verified meters, revert, diff panel, shortcut precedence and secret-free snapshots across desktop and mobile.");
-    }),
-  ]);
+  // Run one group at a time so screenshot work cannot stall a held request past its deadline.
+  if (!part || part === "screens") {
+    await each(withoutPasskeys);
+    await each(withPasskeys);
+    await each(publicPages);
+    await lightAbout();
+    console.log("Without the browser's JSON helpers, one press registered a passkey and it signed in.");
+    console.log("Both gate states, sign-in, every workspace and the quick sheet fit on four screens.");
+  }
+  if (!part || part === "visibility") {
+    await visibility();
+    console.log("Fuh You Dev Tycoon never showed on / or /work/, with the Worker held back or not. Switches, presets, ⌘K, drafts and ⌘S work, and the public lists follow.");
+  }
+  if (!part || part === "order") {
+    await order();
+    console.log("Landing and Work each followed the order set in the Console, with hidden projects out, categories and arrow keys intact and no layout shift, until each was reset.");
+  }
+  if (!part || part === "unwritten") {
+    await unwritten();
+    console.log("Unwritten turned a project into its pictures and back, from its row, ⌘K and its article, and no visit showed the wrong one first.");
+  }
+  if (!part || part === "links") {
+    await Promise.all(["chromium", "webkit"].map(links));
+    console.log("In Chromium and WebKit, links added, edited, moved, removed and reverted in the Console showed on the article, unsafe ones couldn't be saved, and an older override kept the repository's.");
+  }
+  if (!part || part === "entrance") {
+    await each(entrance);
+    console.log("The hold, five taps and the shortcut open the way in from every page. Taps, drags and holds elsewhere don't.");
+  }
+  if (!part || part === "regressions") {
+    await regressions();
+    console.log("Muted Chromium and WebKit verified meters, revert, diff panel, shortcut precedence and secret-free snapshots across desktop and mobile.");
+  }
   assert.deepEqual(errors, []);
 } finally {
   await Promise.all([browser.close(), webkitBrowser?.close()]);

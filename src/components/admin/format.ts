@@ -4,6 +4,7 @@ import { lockPath, type Lock, type Placement } from "@/lib/site-auth";
 
 // One compact record per article, plus games, rack and room for locks and metadata.
 export const recordLimit = 256 * 1024;
+export const timestamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 export const fileLimit = (Object.keys(articles).length + 3) * recordLimit;
 
 export function snapshotText(data: object) {

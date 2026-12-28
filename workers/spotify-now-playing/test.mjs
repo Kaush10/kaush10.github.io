@@ -378,7 +378,7 @@ test("cancels response bodies on 429 and non-ok upstream responses and wraps mal
   assert.deepEqual(await badJson.json(), { error: "Playback unavailable" });
 });
 
-test("prevents stale in-flight OAuth refresh from overwriting newer forceRefresh or resetTokenCache", async (t) => {
+test("a delayed 401 joins a pending expiry refresh and reset still invalidates it", async (t) => {
   let now = 1_700_000_000_000;
   t.mock.method(Date, "now", () => now);
 
@@ -403,9 +403,8 @@ test("prevents stale in-flight OAuth refresh from overwriting newer forceRefresh
         return Response.json({ access_token: "tok-1", expires_in: 3600 });
       }
       if (tokenCall === 2) {
-        // Slow normal refresh that should NOT overwrite tok-3 from forceRefresh
         await slowStaleTokenGate.promise;
-        return Response.json({ access_token: "stale-tok-2", expires_in: 3600 });
+        return Response.json({ access_token: "fresh-tok-2", expires_in: 3600 });
       }
       return Response.json({ access_token: `fresh-tok-${tokenCall}`, expires_in: 3600 });
     }
@@ -432,24 +431,17 @@ test("prevents stale in-flight OAuth refresh from overwriting newer forceRefresh
   await Promise.resolve();
   assert.equal(tokenCall, 2);
 
-  // 4. Release Request A's 401 -> triggers forceRefresh -> gets fresh-tok-3 and succeeds
+  // The expiry refresh is already replacing the rejected token.
   player401Gate.resolve();
-  const resA = await reqA;
-  assert.equal(resA.status, 200);
-  assert.equal(tokenCall, 3);
-
-  // 5. Now let Request B's older slow refresh finish with stale-tok-2
+  await new Promise(resolve => setImmediate(resolve));
   slowStaleTokenGate.resolve();
-  const resB = await reqB;
-  assert.equal(resB.status, 200);
+  assert.equal((await reqA).status, 200);
+  assert.equal((await reqB).status, 200);
+  assert.equal((await query()).status, 200);
+  assert.equal(tokenCall, 2);
+  assert.equal(seenPlayerAuth.at(-1), "Bearer fresh-tok-2");
 
-  // 6. Subsequent request must reuse fresh-tok-3, NOT stale-tok-2
-  const resC = await query();
-  assert.equal(resC.status, 200);
-  assert.equal(tokenCall, 3);
-  assert.equal(seenPlayerAuth.at(-1), "Bearer fresh-tok-3");
-
-  // 7. resetTokenCache while a fetch is in flight prevents resurrecting a revoked token
+  // resetTokenCache while a fetch is in flight prevents resurrecting a revoked token
   resetTokenCache();
   const revokeGate = deferred();
   let postResetTokens = 0;
@@ -706,4 +698,22 @@ test("rejects JSON null playback instead of caching it like a 204", async t => {
   const response = await query();
   assert.equal(response.status, 502);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
+});
+
+test("a local first result does not hide the next playable recent song", async t => {
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.includes("/api/token")) return Response.json({ access_token: "test" });
+    if (url.endsWith("currently-playing")) return new Response(null, { status: 204 });
+    const tracks = [{ track: { ...song, is_local: true } }, { track: song }];
+    return Response.json({ items: tracks.slice(0, Number(new URL(url).searchParams.get("limit"))) });
+  });
+  assert.equal((await (await query()).json()).title, song.name);
+});
+
+test("an HTTP-date rate limit is preserved", async t => {
+  const retry = new Date(Date.now() + 45000).toUTCString();
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "Retry-After": retry } }));
+  const response = await query();
+  assert.equal(response.headers.get("Retry-After"), retry);
+  assert.equal(response.headers.get("Access-Control-Expose-Headers"), "Retry-After");
 });

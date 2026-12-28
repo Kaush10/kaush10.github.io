@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { contentKey, locks as registry, references, saveContent, validOrder } from "./content.mjs";
 import { error, mediaKey, readBytes } from "./media.mjs";
-import { assertion, check, clientData, hash, registration, user } from "./webauthn.mjs";
+import { assertion, check, checkPasskeys, clientData, hash, registration, user } from "./webauthn.mjs";
 
 const now = () => Math.floor(Date.now() / 1000);
 const date = seconds => new Date(seconds * 1000).toISOString();
@@ -44,7 +44,9 @@ function updateLocks(current, body) {
     if (route.note.length > 160) return;
     next[key] = route;
   }
-  return { updatedAt: new Date().toISOString(), routes: next, order: { ...current.order, ...order } };
+  // Consecutive writes can land in the same millisecond.
+  const updatedAt = new Date(Math.max(Date.now(), new Date(current.updatedAt).getTime() + 1)).toISOString();
+  return { updatedAt, routes: next, order: { ...current.order, ...order } };
 }
 
 async function body(request) {
@@ -67,7 +69,7 @@ export class SiteAccess {
 
   async get(key, fallback) {
     const saved = await this.storage.get(key);
-    if (saved != null) return saved;
+    if (saved != null) return key === "locks" ? registry(saved) : saved;
     const kv = this.env.SITE_CONTENT;
     const initial = await kv.get(key, { type: "json" });
     if (initial == null) {
@@ -78,8 +80,11 @@ export class SiteAccess {
       }
     }
     const value = initial ?? fallback;
+    if (key === "passkeys") await checkPasskeys(value);
+    if (key === "auth_epoch" && (!Number.isSafeInteger(value) || value < 0)) throw new Error("Invalid session epoch.");
+    const result = key === "locks" ? registry(value) : value;
     if (value != null) await this.storage.put(key, value);
-    return value;
+    return result;
   }
 
   async put(key, value) {
@@ -155,7 +160,7 @@ export class SiteAccess {
     const keys = await this.get("passkeys", []);
     const available = keys.filter(key => key.rpId === rpId);
     if (action === "GET /locks") {
-      return json({ ...registry(await this.get("locks", null)), hasPasskeys: (origin ? available : keys).length > 0 });
+      return json({ ...await this.get("locks", null), hasPasskeys: (origin ? available : keys).length > 0 });
     }
     if (!secret) return error(503, "Admin access is not configured.");
     const epoch = await this.get("auth_epoch", 0);
@@ -167,15 +172,17 @@ export class SiteAccess {
       return this.issue(origin, epoch);
     }
     const login = action === "POST /auth/passkey/options" || action === "POST /auth/passkey/verify";
+    let session;
     if (!login) {
       const id = /(?:^|;\s*)__Host-site_session=([\w-]{43})(?:;|$)/.exec(request.headers.get("Cookie"))?.[1];
       const key = id && sessionKey(secret, id);
       const sessions = await this.storage.get("sessions") ?? [];
-      const current = sessions.find(s => s.key === key && s.epoch === epoch && s.expires > now());
+      const current = key && sessions.find(s => s.key === key && s.epoch === epoch && s.expires > now());
       if (!current || (current.origin !== origin && action !== "GET /auth/session")
         || (current.info.credentialId && !keys.some(k => k.id === current.info.credentialId))) {
         return error(401, "Sign in again.");
       }
+      session = current.key;
       if (action === "GET /auth/session" || action === "GET /admin/session") {
         return json(current.origin === origin ? current.info : { authenticated: true });
       }
@@ -199,9 +206,12 @@ export class SiteAccess {
       await this.put("auth_epoch", epoch + 1);
       return withCookie({ revoked: true });
     }
-    if (action === "GET /admin/locks") return json(registry(await this.get("locks", null)));
+    if (action === "GET /admin/locks") return json(await this.get("locks", null));
     if (action === "PUT /admin/locks") {
-      const locks = updateLocks(registry(await this.get("locks", null)), await body(request));
+      const current = await this.get("locks", null);
+      const change = await body(request);
+      if (change?.expected !== undefined && change.expected !== current.updatedAt) return error(409, "The site changed.");
+      const locks = updateLocks(current, change);
       if (!locks) return error(400, "Invalid route, lock or order settings.");
       await this.put("locks", locks);
       return json(locks);
@@ -234,7 +244,7 @@ export class SiteAccess {
       const time = now();
       const challenges = (await this.storage.get("challenges") ?? []).filter(c => c.expires > time && c.epoch === epoch);
       if (challenges.length >= 128) return limited(challenges[0].expires - time);
-      challenges.push({ challenge, purpose, origin, epoch, expires: time + 300 });
+      challenges.push({ challenge, purpose, origin, epoch, session, expires: time + 300 });
       await this.storage.put("challenges", challenges);
       const credentials = available.map(descriptor);
       return json(register ? {
@@ -257,7 +267,8 @@ export class SiteAccess {
     }
     const challenges = await this.storage.get("challenges") ?? [];
     const record = challenges.find(c => c.challenge === client.challenge);
-    if (!record || record.origin !== origin || record.purpose !== purpose || record.epoch !== epoch || record.expires <= now()) return invalid();
+    if (!record || record.origin !== origin || record.purpose !== purpose || record.epoch !== epoch
+      || record.session !== session || record.expires <= now()) return invalid();
     await this.storage.put("challenges", challenges.filter(c => c !== record));
     try {
       if (register) {

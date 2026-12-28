@@ -99,7 +99,9 @@ export function ArticleEditor({ slug, saved, routes, place, actions, mark }: Pro
   }, [drafts, lives]);
 
   useDirty(unsavedSlugs.size > 0, mark);
-  if (drafts[slug] && !dirty && !saving) setDrafts({ ...drafts, [slug]: undefined });
+  if (!saving && unsavedSlugs.size !== Object.keys(drafts).length) {
+    setDrafts(Object.fromEntries([...unsavedSlugs].map(id => [id, drafts[id]])));
+  }
 
   const { sections: parts, totalFields, edited, missing, overLimit: long } = useMemo(
     () => analyzeArticle(draft, base),

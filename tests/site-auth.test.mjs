@@ -147,8 +147,8 @@ test("the first save brings along the new defaults the Worker will take, and lat
     return seen.posts.at(-1);
   };
   const url = "https://worker.example/admin/locks";
-  assert.deepEqual(await put(older, "links", { locked: true }), [url, { routes: { world, "project:cyberworlds": cyberworlds, links: { locked: true } } }]);
-  assert.deepEqual(await put(older, "project:cyberworlds", { locked: false }), [url, { routes: { world, "project:cyberworlds": { ...cyberworlds, locked: false } } }]);
+  assert.deepEqual(await put(older, "links", { locked: true }), [url, { expected: null, routes: { world, "project:cyberworlds": cyberworlds, links: { locked: true } } }]);
+  assert.deepEqual(await put(older, "project:cyberworlds", { locked: false }), [url, { expected: null, routes: { world, "project:cyberworlds": { ...cyberworlds, locked: false } } }]);
   assert.deepEqual(await put(later, "project:corp", { showOnHome: false }), [url, { routes: { "project:corp": { showOnHome: false } } }]);
 });
 
@@ -159,7 +159,7 @@ test("an order goes out alone, without the projects the Worker doesn't know, and
     return seen.posts.at(-1)[1];
   };
   assert.deepEqual(await put(later), { routes: {}, order: { home: ["corp"] } });
-  assert.deepEqual(await put(older), { routes: { world, "project:cyberworlds": cyberworlds }, order: { home: ["corp"] } });
+  assert.deepEqual(await put(older), { expected: null, routes: { world, "project:cyberworlds": cyberworlds }, order: { home: ["corp"] } });
 });
 
 test("a saved order leads, new projects follow in theirs, and an older Worker or a bad list changes nothing", async () => {
@@ -263,4 +263,99 @@ test("a stale verification cannot overwrite the newer expiry", async () => {
 test("overlapping checks can confirm the same session in request order", async () => {
   const { api } = browser({ respond: () => Response.json(session) });
   assert.deepEqual(await Promise.all([api.verifySession(), api.verifySession()]), [session, session]);
+});
+
+test("older Safari refuses noncanonical options before prompting", async () => {
+  for (const id of ["", "AA==", "+w", "/w", "A B", "AB"]) {
+    const { api, seen } = browser({ options: { challenge: "AQID", allowCredentials: [{ id }] } });
+    await assert.rejects(api.ceremony());
+    assert.equal(seen.publicKey, undefined, id);
+  }
+});
+
+test("a lock save and the queue behind it stop when the session changes", async () => {
+  const pending = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const calls = [];
+  const { api } = browser({ respond: (url, init) => {
+    if (url.endsWith("/logout")) return Response.json({ revoked: true });
+    if (!url.endsWith("/locks")) return Response.json(session);
+    calls.push(init.method ?? "GET");
+    started.resolve();
+    return calls.length === 1 ? pending.promise : Response.json(later);
+  } });
+  const change = () => api.saveLocks({ world: { locked: false } });
+  const old = Promise.allSettled([change(), change()]);
+  await started.promise;
+  await api.logout();
+  await api.signIn("fixture");
+  pending.resolve(Response.json(later));
+  for (const result of await old) assert.ok(result.reason instanceof api.SignedOut);
+  assert.deepEqual(calls, ["GET"]);
+  await change();
+  assert.deepEqual(calls, ["GET", "GET", "PUT"]);
+});
+
+test("an older unauthorized check cannot cancel a newer pending verification", async () => {
+  const newer = Promise.withResolvers();
+  let first = true;
+  const { api } = browser({ respond: () => first ? new Response(null, { status: 401 }) : newer.promise });
+  const old = api.verifySession();
+  first = false;
+  const next = api.verifySession();
+  await assert.rejects(old, api.SignedOut);
+  newer.resolve(Response.json(session));
+  assert.deepEqual(await next, session);
+  assert.equal(api.savedToken(), session.expiresAt);
+});
+
+test("a stale malformed session with the same expiry does not end the confirmed session", async () => {
+  const pending = Promise.withResolvers();
+  let first = true;
+  const { api } = browser({ respond: () => first ? pending.promise : Response.json(session) });
+  const old = api.verifySession();
+  first = false;
+  await api.verifySession();
+  pending.resolve(Response.json({ expiresAt: session.expiresAt }));
+  await assert.rejects(old, api.SignedOut);
+  assert.equal(api.savedToken(), session.expiresAt);
+});
+
+test("a visible tab reads after a pre-hide request and ignores its late answer", async t => {
+  const pending = Promise.withResolvers();
+  let reads = 0;
+  const { api, document } = browser({ respond: () => ++reads === 1 ? pending.promise : Response.json(later) });
+  t.after(api.followRoutes(() => {}));
+  const first = api.readLocks();
+  document.hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(reads, 1);
+  document.hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  const fresh = api.readLocks();
+  pending.resolve(Response.json(older));
+  await Promise.all([first, fresh]);
+  assert.equal(reads, 2);
+  assert.equal(api.liveRoutes()["project:cyberworlds"].locked, false);
+});
+
+test("damaged order or timestamps cannot replace the live routes", async () => {
+  for (const bad of [{ updatedAt: "invalid" }, { order: { home: ["corp", "corp"], work: [] } }]) {
+    const { api } = browser({ locks: { ...later, ...bad } });
+    await assert.rejects(api.readLocks());
+    assert.equal(api.liveRoutes(), undefined);
+  }
+});
+
+test("a newer 401 ends the session even when an older check completed successfully", async () => {
+  const pending = Promise.withResolvers();
+  let first = true;
+  const { api } = browser({ respond: () => first ? Response.json(session) : pending.promise });
+  const old = api.verifySession();
+  first = false;
+  const next = api.verifySession();
+  await old;
+  pending.resolve(new Response(null, { status: 401 }));
+  await assert.rejects(next, api.SignedOut);
+  assert.equal(api.savedToken(), undefined);
 });

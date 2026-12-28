@@ -61,10 +61,14 @@ let sessionVersion = 0;
 let nextCheck = 0;
 let confirmedCheck = 0;
 export const savedToken = () => expiresAt;
-export class SignedOut extends Error {}
+export class SignedOut extends Error {
+  constructor(message = "Sign in again.") { super(message); }
+}
+class LockConflict extends Error {}
 
 export async function request(path: string, options: RequestInit = {}) {
   const version = sessionVersion;
+  const check = nextCheck;
   const confirmed = confirmedCheck;
   const timeout = AbortSignal.timeout(options.body instanceof File ? 30000 : 10000);
   const response = await fetch(siteApi + path, {
@@ -73,11 +77,15 @@ export async function request(path: string, options: RequestInit = {}) {
   });
   if (response.status === 401 && path !== "/auth/recovery") {
     void response.body?.cancel().catch(() => {});
-    if (version === sessionVersion && confirmed === confirmedCheck) sessionEnded();
-    throw new SignedOut("Sign in again.");
+    if (version === sessionVersion && (path === "/admin/session" ? check === nextCheck : confirmed === confirmedCheck)) sessionEnded();
+    throw new SignedOut();
   }
   const data = await response.json();
-  if (!response.ok) throw new Error(typeof data?.error === "string" && data.error ? data.error : "Request failed.");
+  if (version !== sessionVersion && path.startsWith("/admin/")) throw new SignedOut();
+  if (!response.ok) {
+    const Failure = response.status === 409 && path === "/admin/locks" ? LockConflict : Error;
+    throw new Failure(typeof data?.error === "string" && data.error ? data.error : "Request failed.");
+  }
   if (path === "/admin/content") return parseWorldContent(data);
   if (path === "/locks" || path === "/admin/locks") checkLocks(data);
   return data;
@@ -112,11 +120,12 @@ function checkLocks(data: Locks) {
   const origin = data?.adminOrigin;
   const flags = ["showOnHome", "showInProjects", "showInNav", "unwritten"] as const;
   if (!data?.routes || typeof data.routes !== "object" || Array.isArray(data.routes)
-    || (data.updatedAt !== null && typeof data.updatedAt !== "string")
+    || (data.updatedAt !== null && (typeof data.updatedAt !== "string" || Number.isNaN(Date.parse(data.updatedAt))))
     || (data.hasPasskeys !== undefined && typeof data.hasPasskeys !== "boolean")
     || (origin !== undefined && (typeof origin !== "string" || !origin.startsWith("https://")
       || !URL.canParse(origin) || new URL(origin).origin !== origin))
-    || [data.order.home, data.order.work].some(list => !Array.isArray(list) || list.some(slug => typeof slug !== "string"))
+    || [data.order.home, data.order.work].some(list => !Array.isArray(list) || new Set(list).size !== list.length
+      || list.some(slug => typeof slug !== "string" || !/^[a-z0-9-]+$/.test(slug)))
     || Object.values(data.routes).some(lock => typeof lock?.locked !== "boolean" || typeof lock.note !== "string"
       || flags.some(key => key in lock && typeof lock[key] !== "boolean"))) {
     throw new Error("Request failed.");
@@ -139,20 +148,28 @@ function current<T extends RouteLocks>(locks: T): T {
 let live: RouteLocks | undefined;
 const followers = new Set<() => void>();
 let reading: Promise<Locks> | undefined;
-const read = async () => {
-  const locks: Locks = current(await request("/locks"));
-  live = locks;
-  followers.forEach(changed => changed());
-  return locks;
-};
 /** A page's gate, nav and lists ask at the same time, and share one answer. */
-export const readLocks = () => reading ??= read().finally(() => { reading = undefined; });
+export function readLocks(): Promise<Locks> {
+  if (reading) return reading;
+  const pending = request("/locks").then((data): Locks => {
+    const locks = current<Locks>(data);
+    if (reading === pending) {
+      live = locks;
+      followers.forEach(changed => changed());
+    }
+    return locks;
+  }).finally(() => { if (reading === pending) reading = undefined; });
+  return reading = pending;
+}
 export const liveRoutes = () => live?.routes;
 export const liveOrder = () => live?.order;
-const refresh = () => { if (!document.hidden) readLocks().catch(() => {}); };
+const refresh = () => {
+  if (document.hidden) reading = undefined;
+  else readLocks().catch(() => {});
+};
 export function followRoutes(changed: () => void) {
   if (siteApi && !followers.size) {
-    if (!live) refresh();
+    refresh();
     document.addEventListener("visibilitychange", refresh);
   }
   followers.add(changed);
@@ -165,17 +182,28 @@ export const readAdminLocks = async (): Promise<RouteLocks> => current(await req
 
 let saving: Promise<unknown> = Promise.resolve();
 /** Saves one after another, as the first one also stores the defaults and would undo a change made beside it. */
-export function saveLocks(changes: LockChanges, order?: Partial<ListOrder>): Promise<RouteLocks> {
-  const save = async () => {
+export function saveLocks(changes: LockChanges, order?: Partial<ListOrder>, review?: (locks: RouteLocks) => void): Promise<RouteLocks> {
+  const version = sessionVersion;
+  const save = async (retry: boolean): Promise<RouteLocks> => {
+    if (version !== sessionVersion) throw new SignedOut();
     // The first save stores every route as the Worker knows it, so it has to bring this build's defaults.
     // The Worker refuses a save that names a page it doesn't know, so those are left out, of the lists too.
-    const { updatedAt, routes } = await request("/admin/locks");
+    const locks = await request("/admin/locks");
+    review?.(current(locks));
+    const { updatedAt, routes } = locks;
     const defaults: LockChanges = updatedAt ? {} : Object.fromEntries(Object.entries(lockedByDefault).filter(([route]) => route in routes));
     const merged = Object.entries(changes).map(([route, change]) => [route, { ...defaults[route], ...change }]);
     const lists = order && Object.entries(order).map(([list, slugs]) => [list, slugs.filter(slug => "project:" + slug in routes)]);
-    return send("/admin/locks", { routes: { ...defaults, ...Object.fromEntries(merged) }, order: lists && Object.fromEntries(lists) }, "PUT");
+    // A second tab may have saved between this read and the write. Rebuild and review once.
+    const expected = !updatedAt || review ? updatedAt : undefined;
+    try {
+      return await send("/admin/locks", { expected, routes: { ...defaults, ...Object.fromEntries(merged) }, order: lists && Object.fromEntries(lists) }, "PUT");
+    } catch (error) {
+      if (retry && error instanceof LockConflict) return save(false);
+      throw error;
+    }
   };
-  const saved = saving.then(save);
+  const saved = saving.then(() => save(true));
   saving = saved.catch(() => {});
   return saved;
 }
@@ -187,12 +215,12 @@ export const verifySession: (hint?: string) => Promise<SessionInfo> = async () =
   const check = ++nextCheck;
   const session = await request("/admin/session");
   if (version !== sessionVersion || (check < confirmedCheck && session?.expiresAt !== expiresAt)) {
-    throw new SignedOut("Sign in again.");
+    throw new SignedOut();
   }
   if (session?.authenticated !== true || !["secret", "passkey"].includes(session.method)
     || typeof session.expiresAt !== "string" || !(Date.parse(session.expiresAt) > Date.now())) {
-    sessionEnded();
-    throw new SignedOut("Sign in again.");
+    if (check === nextCheck) sessionEnded();
+    throw new SignedOut();
   }
   confirmedCheck = Math.max(check, confirmedCheck);
   expiresAt = session.expiresAt;
@@ -203,7 +231,7 @@ export async function signIn(passphrase?: string) {
   const version = ++sessionVersion;
   if (passphrase === undefined) await ceremony();
   else await send("/auth/recovery", { passphrase });
-  if (version !== sessionVersion) throw new SignedOut("Sign in again.");
+  if (version !== sessionVersion) throw new SignedOut();
   return verifySession();
 }
 
@@ -217,7 +245,9 @@ export function deviceLabel() {
 }
 
 function toBytes(value: string) {
-  return Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), char => char.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), char => char.charCodeAt(0));
+  if (!bytes.length || toBase64url(bytes.buffer) !== value) throw new Error("Request failed.");
+  return bytes;
 }
 
 function toBase64url(buffer: ArrayBuffer) {
@@ -266,6 +296,7 @@ const refusals: Record<string, string> = {
 };
 
 export async function ceremony(register = false, label?: string) {
+  const version = sessionVersion;
   if (!window.PublicKeyCredential) {
     throw new Error("Use a recent browser with passkey support or sign in with your passphrase.");
   }
@@ -282,5 +313,6 @@ export async function ceremony(register = false, label?: string) {
     throw error;
   }
   if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey selected.");
+  if (version !== sessionVersion) throw new SignedOut();
   return send(path + "verify", { ...serialize(credential), label });
 }

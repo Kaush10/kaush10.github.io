@@ -2,25 +2,38 @@ import games from "../../../src/content/games.json" with { type: "json" };
 import { articles } from "../../../src/content/article-copy.mjs";
 import { validLinks } from "../../../src/content/article-links.mjs";
 import { routeDefaults } from "../../../src/content/locks.mjs";
-import { error, readBytes, uploads } from "./media.mjs";
+import { contentType, error, readBytes, uploads } from "./media.mjs";
 
 const slugs = Object.keys(articles);
 const defaults = Object.fromEntries(["world", "projects", "about", "links", ...slugs.map(slug => "project:" + slug)]
   .map(route => [route, routeDefaults(route)]));
 
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const dated = record => record.updatedAt == null || typeof record.updatedAt === "string" && !Number.isNaN(Date.parse(record.updatedAt));
+
 /** A record saved before a setting existed takes that setting's default. */
 export function locks(record) {
-  const routes = Object.fromEntries(Object.entries(defaults).map(([route, fallback]) =>
-    [route, { ...fallback, ...record?.routes[route] }]));
-  // An older build must not discard saved routes it doesn't know yet.
-  return { updatedAt: record?.updatedAt ?? null, routes: { ...record?.routes, ...routes }, order: { home: [], work: [], ...record?.order } };
+  const routes = { ...defaults };
+  if (record != null) {
+    if (!object(record.routes) || !dated(record)) throw new Error("Invalid saved locks.");
+    // Keep projects from a newer build, including their place in each list.
+    for (const [name, saved] of Object.entries(record.routes)) {
+      const fallback = routeDefaults(name);
+      if (!/^(?:[a-z0-9-]+|project:[a-z0-9-]+)$/.test(name) || !object(saved)
+        || Object.entries(saved).some(([key, value]) => !Object.hasOwn(fallback, key) || typeof value !== typeof fallback[key])
+        || saved.note?.length > 160) throw new Error("Invalid saved lock.");
+      routes[name] = { ...fallback, ...saved };
+    }
+    if (record.order !== undefined && !validOrder(record.order, routes)) throw new Error("Invalid saved order.");
+  }
+  return { updatedAt: record?.updatedAt ?? null, routes, order: { home: [], work: [], ...record?.order } };
 }
 
 const keys = ["locks", "games", "playlists", ...slugs.map(slug => "articles/" + slug)];
 export const contentKey = /^(games|playlists|articles\/[a-z0-9-]+)$/;
 
 export async function saveContent(request, key, kv, storage) {
-  if (request.headers.get("Content-Type")?.split(";")[0] !== "application/json") return error(415, "Expected JSON.");
+  if (contentType(request) !== "application/json") return error(415, "Expected JSON.");
   const body = await readBytes(request, 256 * 1024);
   if (!body) return error(413, "Content exceeds 256 KiB.");
   const value = await new Response(body).json().catch(() => undefined);
@@ -65,19 +78,24 @@ export async function references(kv, storage) {
   return key => text.includes(key) || text.includes("/" + key.slice("media/".length));
 }
 
-export async function content(kv) {
-  const records = await kv.get(keys, { type: "json" });
-  const times = [...records.values()].filter(Boolean).map(record => record.updatedAt);
+export async function content(kv, registry) {
+  const records = await kv.get(registry ? keys.slice(1) : keys, { type: "json" });
+  const saved = registry ?? locks(records.get("locks"));
+  const times = [saved.updatedAt];
+  for (const [key, record] of records) {
+    if (record == null || key === "locks") continue;
+    if (!dated(record) || !valid(key, record.value)) throw new Error("Invalid saved content.");
+    if (record.updatedAt) times.push(record.updatedAt);
+  }
+  const library = records.get("games")?.value;
   return {
-    updatedAt: times.sort().at(-1) ?? null,
-    locks: locks(records.get("locks")),
-    games: (records.get("games")?.value ?? games).map(game => ({ coverUrl: null, audioSrc: null, ...game })),
+    updatedAt: times.filter(Boolean).sort().at(-1) ?? null,
+    locks: saved,
+    games: library ?? games.map(game => ({ coverUrl: null, audioSrc: null, ...game })),
     articles: Object.fromEntries(slugs.flatMap(slug => {
       const key = "articles/" + slug;
       const record = records.get(key);
       if (record == null || record.value === null) return [];
-      // A damaged override must not look like a reset or become an unrestorable snapshot.
-      if (!valid(key, record.value)) throw new Error("Invalid saved article.");
       return [[slug, record.value]];
     })),
     playlistsConfig: records.get("playlists")?.value ?? { pinned: [], hidden: [], order: [] },
@@ -86,7 +104,7 @@ export async function content(kv) {
 
 const text = (value, limit) => typeof value === "string" && value.trim().length > 0 && value.length <= limit;
 const unique = values => new Set(values).size === values.length;
-const only = (value, fields) => value && typeof value === "object" && Object.keys(value).every(key => fields.includes(key));
+const only = (value, fields) => object(value) && Object.keys(value).every(key => fields.includes(key));
 
 /** The lists of projects on the front page and in Work. One that a list leaves out follows in the site's own order, so an empty list is that order. */
 export const validOrder = (order, routes) => only(order, ["home", "work"]) && Object.values(order).every(list =>
