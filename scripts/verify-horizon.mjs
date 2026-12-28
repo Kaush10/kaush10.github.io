@@ -849,7 +849,7 @@ async function checkCrossing(browser, origin, size) {
       await page.waitForFunction(() => getComputedStyle(document.documentElement).filter === "invert(1) hue-rotate(180deg)");
       await page.waitForTimeout(800);
     }
-    await watched(`about-to-home-${act}`, () => page.getByRole("link", { name: "Home" }).click(), isHome, act === 3 ? 2 : 1);
+    await watched(`about-to-home-${act}`, () => page.getByRole("link", { name: "Home" }).first().click(), isHome, act === 3 ? 2 : 1);
     await arrive(page, 0, `${label}: home again`);
     const look = await outside();
     if (look !== `none||rgb(9, 8, 16)|Kaush Rajesh|${act === 3 ? "light" : ""}`) problems.push(`${label}: / kept something of /about/: ${look}`);

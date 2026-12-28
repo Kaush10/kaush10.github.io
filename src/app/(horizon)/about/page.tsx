@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { CrossingLink } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
 import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
@@ -120,15 +119,14 @@ function RoomContent() {
           <SpatialTimeline resumeHref={RESUME_URL} />
         </div>
 
-        {/* The frame closes here, with the face from the corner, sat on the rule with its boba. */}
+        {/* The frame closes here, under the face from the corner, with its boba. It leads home too. */}
         <footer className="frame-foot">
           <FrameRule
             index="end"
             label={`© ${new Date().getFullYear()}`}
             position="bottom"
-          >
-            <Image src="/brand/boba.webp" alt="" width={64} height={64} unoptimized className="frame-boba" />
-          </FrameRule>
+          />
+          <HomeMark as={CrossingLink} face="/brand/boba.webp" className="frame-boba" />
         </footer>
       </div>
 
