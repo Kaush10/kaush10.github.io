@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
+import { missingInk } from "../scripts/print-ink.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
 /** What the lists show. Fuh You Dev Tycoon stays out of them until the Console says otherwise. */
@@ -112,7 +113,19 @@ test("every published project has a print for the strip and a stage for the inde
       await image.decode();
       return [image.naturalWidth, image.naturalHeight];
     }, `/prints/${slug}.webp`), [1700, 1096], slug);
+    assert.deepEqual(await missingInk(page, `/prints/${slug}.webp`), [], `${slug}'s print has parts missing`);
   }
+  // Only the light, as a print once went out.
+  const light = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 1700, height: 1096 });
+    const context = canvas.getContext("2d");
+    context.fillStyle = context.createLinearGradient(0, 0, 1700, 200);
+    context.fillStyle.addColorStop(0, "#fdebcd");
+    context.fillStyle.addColorStop(1, "#fccf90");
+    context.fillRect(0, 0, 1700, 1096);
+    return canvas.toDataURL();
+  });
+  assert.deepEqual(await missingInk(page, light), ["wordmark", "drawing"]);
 });
 
 test("a card rests on its print, and its stage plays only while pointed at or focused", async t => {

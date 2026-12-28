@@ -19,7 +19,9 @@ export type Placement = "showOnHome" | "showInProjects" | "showInNav";
 /** An `unwritten` project shows its pictures without the article. */
 export type Lock = { locked: boolean; note: string; unwritten?: boolean } & { [place in Placement]?: boolean };
 export type LockChanges = Record<string, Partial<Lock>>;
-export type RouteLocks = { updatedAt: string | null; routes: Record<string, Lock> };
+/** The projects on the front page and in Work, first to last. One that a list leaves out comes after, so an empty list is the site's own order. */
+export type ListOrder = { home: string[]; work: string[] };
+export type RouteLocks = { updatedAt: string | null; routes: Record<string, Lock>; order: ListOrder };
 export type Locks = RouteLocks & { hasPasskeys: boolean; adminOrigin?: string };
 export type Device = { id: string; label: string; createdAt: string; lastUsedAt: string | null };
 export type SessionInfo = { authenticated: true; method: "secret" | "passkey"; credentialId?: string; expiresAt: string };
@@ -32,6 +34,11 @@ export function lockRoute(path: string) {
   if (rest.length || (slug && room !== "work")) return;
   if (slug) return "project:" + slug;
   return room === "work" ? "projects" : room;
+}
+
+export function inOrder<T extends { slug: string }>(projects: T[], order: string[]) {
+  const place = ({ slug }: T) => order.includes(slug) ? order.indexOf(slug) : order.length;
+  return [...projects].sort((a, b) => place(a) - place(b));
 }
 
 /** The Console has its own root layout, so getting there is always a page load. */
@@ -100,6 +107,8 @@ export function clearSession() {
 }
 
 function checkLocks(data: Locks) {
+  // A Worker deployed before the lists could be ordered doesn't send one.
+  if (data) data.order ??= { home: [], work: [] };
   const origin = data?.adminOrigin;
   const flags = ["showOnHome", "showInProjects", "showInNav", "unwritten"] as const;
   if (!data?.routes || typeof data.routes !== "object" || Array.isArray(data.routes)
@@ -107,6 +116,7 @@ function checkLocks(data: Locks) {
     || (data.hasPasskeys !== undefined && typeof data.hasPasskeys !== "boolean")
     || (origin !== undefined && (typeof origin !== "string" || !origin.startsWith("https://")
       || !URL.canParse(origin) || new URL(origin).origin !== origin))
+    || [data.order.home, data.order.work].some(list => !Array.isArray(list) || list.some(slug => typeof slug !== "string"))
     || Object.values(data.routes).some(lock => typeof lock?.locked !== "boolean" || typeof lock.note !== "string"
       || flags.some(key => key in lock && typeof lock[key] !== "boolean"))) {
     throw new Error("Request failed.");
@@ -126,18 +136,19 @@ function current<T extends RouteLocks>(locks: T): T {
 }
 
 /** The settings the public pages follow. Until the Worker answers there are none, and they keep to their defaults. */
-let live: RouteLocks["routes"] | undefined;
+let live: RouteLocks | undefined;
 const followers = new Set<() => void>();
 let reading: Promise<Locks> | undefined;
 const read = async () => {
   const locks: Locks = current(await request("/locks"));
-  live = locks.routes;
+  live = locks;
   followers.forEach(changed => changed());
   return locks;
 };
 /** A page's gate, nav and lists ask at the same time, and share one answer. */
 export const readLocks = () => reading ??= read().finally(() => { reading = undefined; });
-export const liveRoutes = () => live;
+export const liveRoutes = () => live?.routes;
+export const liveOrder = () => live?.order;
 const refresh = () => { if (!document.hidden) readLocks().catch(() => {}); };
 export function followRoutes(changed: () => void) {
   if (siteApi && !followers.size) {
@@ -154,14 +165,15 @@ export const readAdminLocks = async (): Promise<RouteLocks> => current(await req
 
 let saving: Promise<unknown> = Promise.resolve();
 /** Saves one after another, as the first one also stores the defaults and would undo a change made beside it. */
-export function saveLocks(changes: LockChanges): Promise<RouteLocks> {
+export function saveLocks(changes: LockChanges, order?: Partial<ListOrder>): Promise<RouteLocks> {
   const save = async () => {
     // The first save stores every route as the Worker knows it, so it has to bring this build's defaults.
-    // The Worker refuses a save that names a page it doesn't know, so those are left out.
+    // The Worker refuses a save that names a page it doesn't know, so those are left out, of the lists too.
     const { updatedAt, routes } = await request("/admin/locks");
     const defaults: LockChanges = updatedAt ? {} : Object.fromEntries(Object.entries(lockedByDefault).filter(([route]) => route in routes));
     const merged = Object.entries(changes).map(([route, change]) => [route, { ...defaults[route], ...change }]);
-    return send("/admin/locks", { routes: { ...defaults, ...Object.fromEntries(merged) } }, "PUT");
+    const lists = order && Object.entries(order).map(([list, slugs]) => [list, slugs.filter(slug => "project:" + slug in routes)]);
+    return send("/admin/locks", { routes: { ...defaults, ...Object.fromEntries(merged) }, order: lists && Object.fromEntries(lists) }, "PUT");
   };
   const saved = saving.then(save);
   saving = saved.catch(() => {});

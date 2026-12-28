@@ -482,6 +482,56 @@ test("locks default to World, Cyberworlds and Fuh You Dev Tycoon, validate known
   assert.deepEqual(saved.routes["project:corp"], { locked: true, note: "Draft", showOnHome: true, showInProjects: true, unwritten: false });
 });
 
+test("each list of projects keeps its own order beside the locks, and an empty one is the default again", async () => {
+  const { env, query, put } = fixture();
+  const read = async () => (await query("/locks", { auth: null, origin: null })).json();
+  const before = await read();
+  assert.deepEqual(before.order, { home: [], work: [] });
+  // Only some of the projects is enough. The site puts the rest after them.
+  const saved = await put("locks", { order: { home: ["kslop", "corp"] } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json()).order, { home: ["kslop", "corp"], work: [] });
+  assert.equal((await put("locks", { routes: { about: { locked: true } }, order: { work: ["seoulwalk"] } })).status, 200);
+  assert.equal((await put("locks", { routes: { links: { locked: true } } })).status, 200);
+  const { order, routes } = await read();
+  assert.deepEqual(order, { home: ["kslop", "corp"], work: ["seoulwalk"] });
+  assert.deepEqual(routes, { ...before.routes, about: { ...before.routes.about, locked: true }, links: { ...before.routes.links, locked: true } });
+  assert.deepEqual((await env.SITE_CONTENT.get("locks", { type: "json" })).order, order);
+  assert.deepEqual((await (await query("/admin/locks")).json()).order, order);
+  assert.equal((await put("locks", { order: { home: [] } })).status, 200);
+  assert.deepEqual((await read()).order, { home: [], work: ["seoulwalk"] });
+});
+
+test("an order with an unknown or repeated project or an unknown list is refused, and nothing beside it is saved", async () => {
+  const { query, put } = fixture();
+  const read = async () => (await query("/locks", { auth: null, origin: null })).json();
+  await put("locks", { order: { home: ["corp"], work: ["kslop"] } });
+  const before = await read();
+  for (const order of [
+    { home: ["missing"] }, { home: ["about"] }, { home: ["project:corp"] }, { home: ["toString"] }, { home: ["corp", "corp"] }, { home: [["corp"]] },
+    { home: "corp" }, { home: null }, { nav: ["corp"] }, { home: ["kslop"], work: ["missing"] }, {}, [], null, "corp",
+  ]) {
+    assert.equal((await put("locks", { order })).status, 400, JSON.stringify(order));
+  }
+  for (const body of [null, 5, {}, { routes: {} }, { routes: { about: { locked: true } }, order: { home: ["missing"] } }, { routes: { missing: {} }, order: { home: ["kslop"] } }]) {
+    assert.equal((await put("locks", body)).status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(await read(), before);
+});
+
+test("locks saved before the lists had an order read with the default one, and an order for a project this build lacks is kept", async () => {
+  const { env, query, put } = fixture();
+  const routes = { about: { locked: true, note: "Soon" }, "project:later": { locked: false, note: "" } };
+  await env.SITE_CONTENT.put("locks", JSON.stringify({ updatedAt: "2026-12-25T00:00:00.000Z", routes, order: { home: ["later", "corp"] } }));
+  const read = async () => (await query("/locks", { auth: null, origin: null })).json();
+  assert.deepEqual((await read()).order, { home: ["later", "corp"], work: [] });
+  assert.equal((await put("locks", { routes: { about: { locked: false } } })).status, 200);
+  assert.deepEqual((await read()).order, { home: ["later", "corp"], work: [] });
+  const older = fixture();
+  await older.env.SITE_CONTENT.put("locks", JSON.stringify({ updatedAt: "2026-12-25T00:00:00.000Z", routes }));
+  assert.deepEqual((await (await older.query("/locks", { auth: null, origin: null })).json()).order, { home: [], work: [] });
+});
+
 test("every page is listed by default except Fuh You Dev Tycoon, and a change to one setting leaves the others", async () => {
   const { query, put } = fixture();
   const read = async () => (await (await query("/locks", { auth: null, origin: null })).json()).routes;

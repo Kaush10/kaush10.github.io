@@ -4,7 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 import { articles } from "../src/content/article-copy.mjs";
 import { lockedByDefault, routeDefaults } from "../src/content/locks.mjs";
-import { valid } from "../workers/site-admin/src/content.mjs";
+import { valid, validOrder } from "../workers/site-admin/src/content.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
 
@@ -44,7 +44,7 @@ function client(env, jar, origin) {
   modules["./world-data"].parseWorldContent = modules["@/lib/world-data"].parseWorldContent = load("lib/world-data.ts").parseWorldContent;
   const api = modules["@/lib/site-auth"] = load("lib/site-auth.ts");
   const { watchAccess } = load("components/auth/PasskeyLockGate.tsx");
-  modules["../../../workers/site-admin/src/content.mjs"] = { valid };
+  modules["../../../workers/site-admin/src/content.mjs"] = { valid, validOrder };
   modules["./article-diff"] = load("components/admin/article-diff.ts");
   modules["./format"] = load("components/admin/format.ts");
   return { api, watchAccess, stored, requests, document, backup: load("components/admin/backup.ts") };
@@ -209,7 +209,7 @@ async function exported() {
   const live = async () => ({ content: await api.request("/admin/content"), locks: await api.readAdminLocks() });
   const { content, locks } = await live();
   const file = change => {
-    const data = structuredClone({ version: 1, exportedAt: "2026-12-01T12:00:00.000Z", locks: { updatedAt: locks.updatedAt, routes: locks.routes },
+    const data = structuredClone({ version: 1, exportedAt: "2026-12-01T12:00:00.000Z", locks: { updatedAt: locks.updatedAt, routes: locks.routes, order: locks.order },
       content: { updatedAt: content.updatedAt, articles: content.articles, games: content.games, rack: content.playlistsConfig } });
     change?.(data);
     return data;
@@ -220,7 +220,7 @@ async function exported() {
 
 test("a snapshot of the live site reads back with nothing to restore, also from before snapshots had a version", async () => {
   const { backup, parse, content, locks } = await exported();
-  for (const change of [undefined, data => { delete data.version; }, data => { data.exportedAt = new Date(0).toISOString(); },
+  for (const change of [undefined, data => { delete data.version; }, data => { delete data.locks.order; }, data => { data.exportedAt = new Date(0).toISOString(); },
     // The repository's games name no cover or sound.
     data => { for (const game of data.content.games) { delete game.coverUrl; delete game.audioSrc; } }]) {
     assert.deepEqual(backup.compare(parse(change), { content, locks }, new Map()), {
@@ -245,6 +245,8 @@ test("a file that isn't exactly a snapshot is refused, and the reason names the 
     [data => { delete data.locks.routes.about.note; }, /“note”.*About/],
     [data => { data.locks.routes.about.unwritten = true; }, /“unwritten”.*About/],
     [data => { data.locks.routes.about.note = "x".repeat(161); }, /160 characters/],
+    ...[null, "corp", { nav: ["corp"] }, { home: "corp" }, { work: ["corp", "corp"] }, { home: ["nope"] }, { home: [["corp"]] }, { home: ["toString"] }]
+      .map(order => [data => { data.locks.order = order; }, /Landing or Work order/]),
     [data => { data.content.articles.nope = articles.corp; }, /no article “nope”/],
     [data => { data.content.articles = []; }, /damaged/],
     [data => { data.content.games[0].order = "first"; }, /damaged/],
@@ -351,6 +353,18 @@ test("the comparison names each setting and field that differs, and writes only 
   assert.equal(kslop.rows[0].verdict, "Reset to repository");
   assert.equal(kslop.data, null);
   assert.deepEqual(kslop.rows[0].texts, [{ label: "Headline", live: "Live title", next: articles.kslop.title }]);
+});
+
+test("an order compares list by list, reads as titles, and one from before there was any is left alone", async () => {
+  const { api, backup, live, parse } = await exported();
+  const wanted = parse(data => { data.locks.order = { home: ["kslop", "corp"], work: [] }; });
+  const orders = async saved => backup.compare(saved, await live(), new Map()).changes.map(({ id, section, order, rows }) => [id, section, order, rows[0].title, rows[0].texts[0]]);
+  assert.deepEqual(await orders(wanted), [
+    ["order/home", "pages", { home: ["kslop", "corp"] }, "Landing order", { label: "First to last", live: "Default order", next: "kslop · Corp" }]]);
+  await api.saveLocks({}, { home: ["kslop", "corp"], work: ["vinskal"] });
+  assert.deepEqual(await orders(wanted), [
+    ["order/work", "pages", { work: [] }, "Work order", { label: "First to last", live: "Vinskal", next: "Default order" }]]);
+  assert.deepEqual(await orders(parse(data => { delete data.locks.order; })), []);
 });
 
 test("the games compare field by field, with what is added, removed, featured and moved", async () => {

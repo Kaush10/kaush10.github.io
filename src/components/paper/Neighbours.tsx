@@ -1,11 +1,11 @@
 "use client";
 
-import { useShown } from "@/components/useShown";
+import { useOrdered, useShown } from "@/components/useShown";
 
-/** The projects on either side of this one, among those that are listed. */
+/** The projects on either side of this one in Work, among those that are listed. */
 export function Neighbours({ slug, projects }: { slug: string; projects: { slug: string; title: string }[] }) {
   const shown = useShown("showInProjects");
-  const around = projects.filter((project) => project.slug === slug || shown(`project:${project.slug}`));
+  const around = useOrdered("work", projects).filter((project) => project.slug === slug || shown(`project:${project.slug}`));
   if (around.length < 2) return null;
   const position = around.findIndex((project) => project.slug === slug);
   const previous = around.at(position - 1)!;

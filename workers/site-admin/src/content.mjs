@@ -12,7 +12,7 @@ export function locks(record) {
   const routes = Object.fromEntries(Object.entries(defaults).map(([route, fallback]) =>
     [route, { ...fallback, ...record?.routes[route] }]));
   // An older build must not discard saved routes it doesn't know yet.
-  return { updatedAt: record?.updatedAt ?? null, routes: { ...record?.routes, ...routes } };
+  return { updatedAt: record?.updatedAt ?? null, routes: { ...record?.routes, ...routes }, order: { home: [], work: [], ...record?.order } };
 }
 
 const keys = ["locks", "games", "playlists", ...slugs.map(slug => "articles/" + slug)];
@@ -82,6 +82,10 @@ export async function content(kv) {
 const text = (value, limit) => typeof value === "string" && value.trim().length > 0 && value.length <= limit;
 const unique = values => new Set(values).size === values.length;
 const only = (value, fields) => value && typeof value === "object" && Object.keys(value).every(key => fields.includes(key));
+
+/** The lists of projects on the front page and in Work. One that a list leaves out follows in the site's own order, so an empty list is that order. */
+export const validOrder = (order, routes) => only(order, ["home", "work"]) && Object.values(order).every(list =>
+  Array.isArray(list) && unique(list) && list.every(slug => typeof slug === "string" && Object.hasOwn(routes, "project:" + slug)));
 
 function mediaUrl(value) {
   if (value == null) return true;

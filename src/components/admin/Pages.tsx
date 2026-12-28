@@ -2,12 +2,13 @@ import { useRef, useState } from "react";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button, ButtonLink, Card, Choice, Choices, ConfirmButton, CopyButton, Count, cx, Input, Search, Status, Switch } from "@/components/console/ui";
 import { routeDefaults } from "@/content/locks.mjs";
-import { lockPath, publicPage, type Lock, type LockChanges } from "@/lib/site-auth";
+import { inOrder, lockPath, publicPage, type ListOrder, type Lock, type LockChanges } from "@/lib/site-auth";
 import { fits, isHidden, isProject, matches, placesOf, presets, routeKey, routeTitle, standing, writing, type Preset } from "./format";
+import { moveItem, Order } from "./Order";
 
 type Routes = Record<string, Lock>;
 /** Shows the change at once, and takes it back if the Worker refuses it. */
-export type Place = (changes: LockChanges, message: string) => Promise<boolean>;
+export type Place = (changes: LockChanges, message: string, order?: Partial<ListOrder>) => Promise<boolean>;
 
 const filters = {
   All: () => true,
@@ -22,7 +23,9 @@ type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
 
 /** `target` is a page that a link pointed at. It shows whatever the filter says. */
-export function Pages({ routes, place: save, target }: { routes: Routes; place: Place; target?: string }) {
+export function Pages({ routes, order, projects: slugs, place: save, target }: {
+  routes: Routes; order: ListOrder; projects: string[]; place: Place; target?: string;
+}) {
   const [{ filter, query, kept }, look] = useState<{ filter: Filter; query: string; kept: string[] }>({ filter: "All", query: "", kept: [] });
   const search = useRef<HTMLInputElement>(null);
   const all = Object.keys(routes);
@@ -46,9 +49,13 @@ export function Pages({ routes, place: save, target }: { routes: Routes; place: 
     [`${count(filters.Unwritten)}/${projects}`, "Unwritten"],
   ];
 
+  const listed = slugs.filter(slug => routes["project:" + slug]);
   const rows = (title: string, note: string, routesIn: string[]) => {
     const rooms = !isProject(routesIn[0]);
-    return <Card title={title} note={note} aside={<Count found={routesIn.length} of={rooms ? all.length - projects : projects} />}>
+    return <Card title={title} note={note} aside={<>
+      {!rooms && <a className="more" href="#pages/order">Change order<Icon name="down" /></a>}
+      <Count found={routesIn.length} of={rooms ? all.length - projects : projects} />
+    </>}>
       <div className={cx("lanes", rooms ? "rooms" : undefined)} aria-hidden>
         <span>Page</span>{!rooms && <span>Preset</span>}
         <span className="toggles">{placesOf(routesIn[0]).map(([, name]) => <span key={name}>{name}</span>)}<span>Lock</span>{!rooms && <span>Unwritten</span>}</span>
@@ -78,7 +85,41 @@ export function Pages({ routes, place: save, target }: { routes: Routes; place: 
       search.current!.focus();
       narrow("All", "");
     }}>Show all pages</button></p>}
+    <div className="orders">
+      <ListCard id="pages/order" list="home" note="The cover row on the front page, left to right." {...{ routes, projects: listed, order, save }} />
+      <ListCard list="work" note="The list at /work/ before a category is picked." {...{ routes, projects: listed, order, save }} />
+    </div>
   </>;
+}
+
+const lists = { home: ["Landing", "showOnHome"], work: ["Work", "showInProjects"] } as const;
+
+/** One list of projects, first to last. A hidden one keeps its place for when it shows again. */
+function ListCard({ id, list, note, routes, projects, order, save }: {
+  id?: string; list: keyof ListOrder; note: string; routes: Routes; projects: string[]; order: ListOrder; save: Place;
+}) {
+  const [name, place] = lists[list];
+  const slugs = inOrder(projects.map(slug => ({ slug })), order[list]).map(({ slug }) => slug);
+  const shown = slugs.filter(slug => routes["project:" + slug][place]);
+
+  function move(from: number, to: number) {
+    const next = moveItem(slugs, from, to);
+    // Back in the site's own order it is saved as that, so a new project takes its own place in it.
+    save({}, `${name} order saved.`, { [list]: next.join() === projects.join() ? [] : next });
+  }
+
+  return <Card id={id} tabIndex={-1} title={name + " order"} note={note} aside={<ConfirmButton confirm="Confirm reset" disabled={!order[list].length}
+    action={() => save({}, `${name} is back to its default order.`, { [list]: [] })}>Reset {name} order</ConfirmButton>}>
+    <ol>{slugs.map((slug, i) => {
+      const lock = routes["project:" + slug];
+      const title = routeTitle("project:" + slug);
+      return <li key={slug} data-hidden={!lock[place] || undefined}>
+        <code>{lock[place] ? String(shown.indexOf(slug) + 1).padStart(2, "0") : "–"}</code>
+        <div><strong>{title}</strong><span>{!lock[place] && <Badge>Hidden</Badge>} {lock.locked && <Badge>Locked</Badge>}</span></div>
+        <Order name={`${title} in ${name}`} index={i} count={slugs.length} move={to => move(i, to)} />
+      </li>;
+    })}</ol>
+  </Card>;
 }
 
 function Row({ route, lock, place, current }: { route: string; lock: Lock; place: Place; current: boolean }) {

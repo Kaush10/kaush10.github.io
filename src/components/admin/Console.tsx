@@ -6,7 +6,7 @@ import { Icon } from "@/components/console/icons";
 import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
 import { articles } from "@/content/article-copy.mjs";
 import {
-  logout, readAdminLocks, request, saveLocks, send, type Lock, type LockChanges, type SessionInfo,
+  logout, readAdminLocks, request, saveLocks, send, type ListOrder, type LockChanges, type RouteLocks, type SessionInfo,
 } from "@/lib/site-auth";
 import { Access } from "./Access";
 import { ArticleEditor } from "./ArticleEditor";
@@ -43,8 +43,9 @@ function useHash(): [View, string | undefined] {
   return [Object.hasOwn(views, view) ? view as View : "overview", target];
 }
 
-function merge(routes: Record<string, Lock>, changes: LockChanges) {
-  return { ...routes, ...Object.fromEntries(Object.entries(changes).map(([route, change]) => [route, { ...routes[route], ...change }])) };
+function merge(locks: RouteLocks, [changes, order]: [LockChanges, Partial<ListOrder>?]) {
+  const changed = Object.entries(changes).map(([route, change]) => [route, { ...locks.routes[route], ...change }]);
+  return { ...locks, routes: { ...locks.routes, ...Object.fromEntries(changed) }, order: { ...locks.order, ...order } };
 }
 
 /** Shows what a link points at: the page's row, the article, or the field that names a new passkey. */
@@ -106,7 +107,7 @@ export function snapshot({ content, locks }: Session) {
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
-    locks: { updatedAt: locks.updatedAt, routes: locks.routes },
+    locks: { updatedAt: locks.updatedAt, routes: locks.routes, order: locks.order },
     content: { updatedAt: content.updatedAt, articles: content.articles, games: content.games, rack: content.playlistsConfig },
   };
 }
@@ -120,10 +121,10 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
-export default function Console({ session, actions, health, check }: { session: Session; actions: Actions; health: Health; check(health: Health): void }) {
+export default function Console({ session, projects, actions, health, check }: { session: Session; projects: string[]; actions: Actions; health: Health; check(health: Health): void }) {
   const [view, target] = useHash();
   const { auth, content, devices, locks } = session;
-  const [routes, preview] = useOptimistic(locks.routes, merge);
+  const [{ routes, order }, preview] = useOptimistic(locks, merge);
   const [published, setPublished] = useState<Publish>();
   /** The one dialog that is up. */
   const [opened, open] = useState<"palette" | "shortcuts" | "import">();
@@ -140,15 +141,15 @@ export default function Console({ session, actions, health, check }: { session: 
   if (view === "articles" && target && Object.hasOwn(articles, target) && target !== article) pickArticle(target);
   const page = view === "pages" && Object.keys(routes).some(route => routeKey(route) === target) ? target : undefined;
 
-  async function keepLocks(changes: LockChanges) {
-    const saved = await saveLocks(changes);
+  async function keepLocks(changes: LockChanges, order?: Partial<ListOrder>) {
+    const saved = await saveLocks(changes, order);
     actions.update(current => ({ locks: { ...saved, routes: { ...current.locks.routes, ...saved.routes } } }));
   }
 
-  const place: Place = (changes, message) => new Promise(done => startTransition(async () => {
-    preview(changes);
+  const place: Place = (changes, message, order) => new Promise(done => startTransition(async () => {
+    preview([changes, order]);
     done(await actions.run(async () => {
-      await keepLocks(changes);
+      await keepLocks(changes, order);
       return message;
     }));
   }));
@@ -214,6 +215,7 @@ export default function Console({ session, actions, health, check }: { session: 
     { group: "Do", icon: "power", label: "Trigger Site Publish", words: "build deploy", run: () => void publish() },
     { group: "Do", icon: "key", label: "Register a passkey", words: "face id touch id", run: () => go("access/register") },
     { group: "Do", icon: "restart", label: "Refresh console data", words: "reload sync locks passkeys", run: () => void refresh() },
+    { group: "Do", icon: "route", label: "Reorder Landing and Work", words: "order sort move projects list default", run: () => go("pages/order") },
     { group: "Do", icon: "copy", label: "Copy diagnostics", words: "debug status worker report", run: () => void copyDiagnostics() },
     { group: "Do", icon: "storage", label: "Export snapshot", words: "backup download json", run: () => void exportSnapshot() },
     { group: "Do", icon: "storage", label: "Import backup…", words: "restore snapshot upload json", run: () => void importBackup() },
@@ -321,8 +323,8 @@ export default function Console({ session, actions, health, check }: { session: 
       <Pane id="overview" {...pane} note="What is live on kaushrajesh.com right now.">
         <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} exportSnapshot={exportSnapshot} importBackup={importBackup} />
       </Pane>
-      <Pane id="pages" {...pane} note="Where each page is listed, and which ones are locked or only pictures. A change is live at once.">
-        <Pages routes={routes} place={place} target={page} />
+      <Pane id="pages" {...pane} note="Where each page is listed and in what order, and which ones are locked or only pictures. A change is live at once.">
+        <Pages routes={routes} order={order} projects={projects} place={place} target={page} />
       </Pane>
       <Pane id="access" {...pane} note="Who can sign in, and from which devices.">
         <Access session={session} actions={actions} target={view === "access" && devices.some(({ id }) => id === target) ? target : undefined} />

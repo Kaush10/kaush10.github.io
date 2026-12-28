@@ -53,7 +53,8 @@ async function resume(): Promise<Session | AuthState> {
   }
 }
 
-export function Studio() {
+/** `projects` are the slugs in the site's own order. */
+export function Studio({ projects }: { projects: string[] }) {
   const [auth, setAuth] = useState<AuthState>("checking");
   const [session, setSession] = useState<Session>();
   const [health, setHealth] = useState<Health>({ online: true });
@@ -134,7 +135,7 @@ export function Studio() {
           const [loaded] = await Promise.all([load(authSession), loadConsole()]);
           setSession(loaded);
         }} />
-      : <Suspense fallback={null}><Console session={session} actions={actions} health={health} check={setHealth} /></Suspense>}
+      : <Suspense fallback={null}><Console session={session} projects={projects} actions={actions} health={health} check={setHealth} /></Suspense>}
     <div className="toast" role="status">{toast && <div data-failed={toast.failed || undefined}>
       <Status tone={toast.failed ? "red" : "green"}>{toast.text}</Status>
       <Button square variant="ghost" aria-label="Dismiss" onClick={() => setToast(undefined)}><Icon name="close" /></Button>

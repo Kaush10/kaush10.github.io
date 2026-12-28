@@ -6,7 +6,7 @@ import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
 import { ScrollRail } from "@/components/ScrollRail";
 import { warmHero } from "@/components/room/UnicornHero";
-import { useRooms, useShown } from "@/components/useShown";
+import { useOrdered, useRooms, useShown } from "@/components/useShown";
 import { lockRoute } from "@/lib/site-auth";
 import type { Preview } from "@/content/previews";
 import type { Act } from "./act-engine";
@@ -228,10 +228,11 @@ function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & 
   const y = useTransform(progress, [0.66, 1], ["44lvh", "0lvh"]);
   const pointerEvents = useTransform(progress, (p) => (p > 0.85 ? "auto" : "none"));
   const shown = useShown("showOnHome");
+  const ordered = useOrdered("home", previews);
 
   return (
     <motion.div data-act="3" style={{ opacity, y: reduceMotion ? 0 : y, pointerEvents }} className="act-three" onFocus={onFocusLink}>
-      <PreviewStrip previews={previews.filter(({ slug }) => shown(`project:${slug}`))} progress={progress} />
+      <PreviewStrip previews={ordered.filter(({ slug }) => shown(`project:${slug}`))} progress={progress} />
       <div className="act-three-footer">
         <h2 className="horizon-display">
           <span>Elsewhere</span> <span>&amp; links</span>

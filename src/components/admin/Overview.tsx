@@ -69,7 +69,7 @@ export function Overview({ session: { content, devices, locks }, routes, actions
         <a className="more" href={runs} target="_blank" rel="noreferrer">Build history <Icon name="out" /></a>
       </div>
     </Card>
-    <Card title="Backup" note="One JSON file with the locks, articles, World games and CD rack saved on the site. No passkeys, no session, and covers and sounds only as links. Importing one shows what changes in each, and restores the ones you pick."
+    <Card title="Backup" note="One JSON file with the locks, Landing and Work order, articles, World games and CD rack saved on the site. No passkeys, no session, and covers and sounds only as links. Importing one shows what changes in each, and restores the ones you pick."
       aside={<><Button action={importBackup}>Import backup…</Button><Button action={exportSnapshot}>Export snapshot</Button></>} />
   </>;
 }

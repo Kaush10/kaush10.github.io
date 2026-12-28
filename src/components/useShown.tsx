@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { lockedByDefault } from "@/content/locks.mjs";
-import { followRoutes, liveRoutes, lockRoute, type LockChanges, type Placement } from "@/lib/site-auth";
+import { followRoutes, inOrder, liveOrder, liveRoutes, lockRoute, type ListOrder, type LockChanges, type Placement } from "@/lib/site-auth";
 import { ROOMS } from "./rooms";
 
 const defaults: LockChanges = lockedByDefault;
@@ -16,6 +16,12 @@ const none = () => undefined;
 export function useShown(place: Placement) {
   const live = useSyncExternalStore(followRoutes, liveRoutes, none);
   return (route: string) => (live ?? defaults)[route]?.[place] !== false;
+}
+
+/** Projects in the order the Console gave a list. Like the rest, the first paint follows the default, which is the order they come in. */
+export function useOrdered<T extends { slug: string }>(list: keyof ListOrder, projects: T[]) {
+  const live = useSyncExternalStore(followRoutes, liveOrder, none);
+  return live ? inOrder(projects, live[list]) : projects;
 }
 
 /** Whether a project is only pictures. Behind its gate the Worker has already answered, so the article never shows first. */
