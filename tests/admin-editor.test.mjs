@@ -153,6 +153,42 @@ test("sign-out remembers a lock just saved from the page when the public check f
   assert.deepEqual(await next.promise, { auth: "offline" });
 });
 
+for (const readFirst of [false, true]) test(`a late unlock cannot undo a newer lock read ${readFirst ? "before" : "after"} it arrives`, async t => {
+  const env = memoryEnv();
+  const jar = {};
+  const page = client(env, jar, admin);
+  const other = client(env, jar, admin);
+  await page.api.signIn(env.ADMIN_SECRET);
+  const accepted = Promise.withResolvers();
+  const unlock = Promise.withResolvers();
+  const read = Promise.withResolvers();
+  const fetch = worker.fetch.bind(worker);
+  t.mock.method(worker, "fetch", async (request, env) => {
+    const response = await fetch(request, env);
+    if (request.method === "PUT" && !(await response.clone().json()).routes.world.locked) {
+      accepted.resolve();
+      await unlock.promise;
+    }
+    if (new URL(request.url).pathname === "/locks") await read.promise;
+    return response;
+  });
+  const saving = page.api.saveLock(page.api.savedToken(), "world", { locked: false });
+  await accepted.promise;
+  await other.api.saveLocks({ world: { locked: true } });
+  await other.api.logout();
+  const first = Promise.withResolvers();
+  t.after(page.watchAccess("world", first.resolve));
+  if (readFirst) {
+    read.resolve();
+    await page.api.readLocks();
+  }
+  unlock.resolve();
+  await saving;
+  read.resolve();
+  assert.notEqual(await first.promise, "open");
+  assert.equal(page.api.liveRoutes().world.locked, true);
+});
+
 test("a visible protected page re-locks when its session expires without a tab change", async t => {
   const env = memoryEnv();
   const jar = {};

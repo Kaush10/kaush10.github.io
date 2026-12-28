@@ -2346,6 +2346,29 @@ test("a trailing space in a saved lock note does not mark Pages unsaved", async 
   assert.equal(await note.inputValue(), "From another tab");
 });
 
+test("reverting a lock note while its save is pending keeps the unsaved warning", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "pages");
+  const note = page.getByLabel("World lock note");
+  const original = await note.inputValue();
+  const dot = page.locator('#console-nav [href="#pages"] [aria-label="Unsaved changes"]');
+  const held = Promise.withResolvers();
+  await page.route(api + "/admin/locks", async route => {
+    if (route.request().method() === "PUT") await held.promise;
+    await route.fallback();
+  });
+  await note.fill("Back soon");
+  await dot.waitFor();
+  await Promise.all([page.waitForRequest(r => r.method() === "PUT"), note.press("Enter")]);
+  await note.fill(original);
+  const warned = await dot.isVisible();
+  held.resolve();
+  await said(page, "Lock note saved.");
+  assert.ok(warned);
+  assert.equal(await note.inputValue(), original);
+  assert.ok(await dot.isVisible());
+});
+
 test("a refresh releases a matching lock note for later updates", async t => {
   const { page, palette } = await signedIn(t);
   await show(page, "pages");
