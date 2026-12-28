@@ -6,7 +6,7 @@ import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 import { routeDefaults } from "../src/content/locks.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
 /** This one has an article, and is in no list until the Console says otherwise. */
 const articles = [...slugs, "fuhdev"];
 const isUnwritten = slug => !!routeDefaults("project:" + slug).unwritten;
@@ -72,7 +72,7 @@ async function verify(mobile) {
       await shot("-strip");
     }
     if (name === "work") {
-      for (const [category, count] of [["Products", 2], ["Apps & Tools", 2], ["Web & Client", 2], ["Experiments", 4], ["All", slugs.length]]) {
+      for (const [category, count] of [["Products", 2], ["Apps & Tools", 3], ["Web & Client", 2], ["Experiments", 4], ["All", slugs.length]]) {
         await page.getByRole("button", { name: /^Category: / }).click();
         await page.getByRole("menuitemradio", { name: category, exact: true }).click();
         await page.waitForFunction(count => document.querySelectorAll(".specimens li[aria-hidden=false]").length === count, count);

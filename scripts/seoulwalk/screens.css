@@ -1,0 +1,183 @@
+/* Three colours, and each one means one thing. Red is SeoulWalk's: its stops and its places. Blue is the
+   visitor: where they are and what they say. Green leaves for Naver. The city underneath has no colour. */
+:root {
+  --ink: #15171a;
+  --soft: #595d66;
+  --rule: #e2e3e6;
+  --red: #c2331f;
+  --blue: #1a56f0;
+  --naver: #03c75a;
+  --press: #f1f2f4;
+}
+* { box-sizing: border-box; margin: 0; }
+body { width: 392px; height: 852px; overflow: hidden; background: #fff; color: var(--ink); font: 17px/1.4 system-ui, "Apple SD Gothic Neo", sans-serif; letter-spacing: -.012em; -webkit-font-smoothing: antialiased; }
+button { font: inherit; letter-spacing: inherit; color: inherit; border: 0; padding: 0; background: none; }
+svg { display: block; flex: none; fill: currentColor; }
+.line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+ol { list-style: none; padding: 0; }
+small { font-size: 13px; line-height: 18px; color: var(--soft); }
+main { position: relative; width: 392px; height: 852px; overflow: hidden; background: #fff; }
+main:not(:target) { display: none; }
+
+.status { position: absolute; z-index: 5; inset: 0 0 auto; height: 54px; padding: 21px 30px 0 46px; display: flex; justify-content: space-between; }
+.status b { font-size: 17px; line-height: 20px; font-weight: 600; }
+.status span { display: flex; align-items: center; gap: 6px; height: 20px; }
+main::before { content: ""; position: absolute; z-index: 6; left: 135px; top: 12px; width: 122px; height: 35px; border-radius: 18px; background: #000; }
+main::after { content: ""; position: absolute; z-index: 6; left: 126px; bottom: 8px; width: 140px; height: 5px; border-radius: 9px; background: var(--ink); }
+
+/* ---- The map ---- */
+.map { position: absolute; inset: 0 0 auto; height: 540px; background: #f3f3f2; overflow: hidden; }
+.map > svg { position: absolute; inset: 0; overflow: visible; }
+.map .green { fill: #e7ebe4; }
+.map .ground { fill: #ebebe8; }
+.map .water { fill: #d3dde3; }
+.map .stream { stroke: #d3dde3; stroke-width: 14; fill: none; }
+.map .city { fill: #e6e6e4; }
+.map .palace { fill: #c9c9c4; }
+.map .plaza { fill: #ebebe8; }
+.map :is(.path, .road, .major, .wall) { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.map .path { stroke: #fbfbfa; stroke-width: 3; }
+.map .road { stroke: #fff; stroke-width: 9; }
+.map .major { stroke: #fff; stroke-width: 17; }
+.map .wall { stroke: #b9b9b3; stroke-width: 2.4; }
+.map .way { fill: none; stroke: var(--red); stroke-width: 4; stroke-linecap: round; stroke-dasharray: .1 9; }
+.map .way.back { stroke: #15171a; stroke-opacity: .3; }
+.credit { position: absolute; z-index: 1; left: 14px; bottom: var(--credit, 34px); font-size: 10.5px; line-height: 14px; letter-spacing: 0; color: #4b4f57; }
+
+.stop { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--red); color: #fff; font: 700 16px/1 system-ui, sans-serif; letter-spacing: 0; }
+.stop.ahead { background: #fff; color: var(--red); box-shadow: inset 0 0 0 2.5px var(--red); }
+.stop.done { background: #6a6e76; }
+.pin { position: absolute; z-index: 2; translate: -50% -50%; display: grid; place-items: center; }
+.pin .stop { box-shadow: 0 0 0 3px #fff, 0 3px 8px rgb(21 23 26 / .28); }
+.pin .stop.ahead { box-shadow: inset 0 0 0 2.5px var(--red), 0 0 0 3px #fff, 0 3px 8px rgb(21 23 26 / .28); }
+.pin .dot { width: 15px; height: 15px; border: 0 solid var(--red); border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px #fff, 0 2px 5px rgb(21 23 26 / .3); }
+.pin.picked .dot { width: 26px; height: 26px; border: 8px solid var(--red); background: #fff; box-shadow: 0 0 0 3px #fff, 0 0 0 9px rgb(194 51 31 / .18), 0 3px 8px rgb(21 23 26 / .3); }
+.pin .you { width: 20px; height: 20px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3.5px #fff, 0 0 0 13px rgb(26 86 240 / .16), 0 3px 8px rgb(21 23 26 / .3); }
+button.pin { width: 44px; height: 44px; }
+.pin .dot { transition: .35s cubic-bezier(.3, 1.2, .4, 1); }
+.pin em { position: absolute; font-style: normal; font-size: 14px; line-height: 17px; font-weight: 600; white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 5px #fff; }
+.pin em.right { left: calc(100% + 9px); }
+.pin em.left { right: calc(100% + 9px); text-align: right; }
+button.pin em { text-align: left; }
+button.pin em.right { left: 41px; }
+button.pin em.left { right: 45px; }
+.pin em span { display: block; font-weight: 500; font-size: 12.5px; color: #43474f; }
+.pin em.is-you { padding: 3px 9px; border-radius: 9px; background: var(--blue); color: #fff; text-shadow: none; }
+.pin em.is-you.right { left: calc(100% + 15px); }
+.pin em.is-you.left { right: calc(100% + 15px); }
+
+.map::after { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 74px; background: linear-gradient(rgb(255 255 255 / .94) 40%, rgb(255 255 255 / 0)); }
+#route .map::after { display: none; }
+
+/* ---- What lies over it. A sheet has one height, so it stays put while someone walks. ---- */
+.sheet { position: absolute; z-index: 3; inset: auto 0 0; padding: 22px 20px 30px; border-radius: 26px 26px 0 0; background: #fff; box-shadow: 0 -1px 0 rgb(21 23 26 / .06), 0 -14px 34px rgb(21 23 26 / .11); }
+.korean { font-size: 16px; line-height: 22px; color: var(--soft); }
+
+/* Walking. Until a place is picked, only the question shows. */
+.place, .about-it { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .55s cubic-bezier(.22, 1, .36, 1), opacity .3s; }
+.place > div, .about-it > p { min-height: 0; }
+.place > div { overflow: hidden; }
+#walk[data-picked=""] :is(.place, .about-it) { grid-template-rows: 0fr; opacity: 0; }
+#walk[data-picked=""] .composer { border-color: transparent; margin-top: -26px; }
+.about-it { width: max-content; }
+#walk .map { height: 750px; --credit: 224px; }
+.next { position: absolute; z-index: 4; inset: 62px 14px auto; height: 66px; padding: 0 16px 0 14px; display: flex; align-items: center; gap: 12px; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px rgb(21 23 26 / .06), 0 8px 24px rgb(21 23 26 / .14); }
+.next div { flex: 1; }
+.next strong { display: block; font-size: 18px; line-height: 22px; font-weight: 650; letter-spacing: -.02em; }
+.next small { display: block; }
+.next > span { text-align: right; font-size: 14px; line-height: 17px; font-weight: 600; }
+.following { position: absolute; z-index: 2; left: 14px; bottom: calc(100% + 38px); display: flex; align-items: center; gap: 7px; height: 44px; padding: 0 15px 0 12px; border-radius: 22px; background: #fff; color: var(--blue); font-size: 15px; font-weight: 600; box-shadow: 0 0 0 1px rgb(21 23 26 / .06), 0 6px 18px rgb(21 23 26 / .16); }
+.following svg { width: 19px; }
+#walk h1 { font-size: 24px; line-height: 29px; font-weight: 700; letter-spacing: -.025em; }
+.about { margin-top: 9px; font-size: 16px; line-height: 22px; }
+.quiet { display: flex; align-items: center; gap: 7px; height: 44px; font-size: 16px; font-weight: 600; }
+.quiet svg { width: 20px; }
+.composer { margin: 3px -20px 0; padding: 12px 14px 0; border-top: 1px solid var(--rule); }
+.chip { display: flex; align-items: center; gap: 6px; width: max-content; height: 32px; padding: 0 9px 0 12px; border-radius: 16px; background: #fbeeec; color: #7c2114; font-size: 14px; }
+.chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+/* The cross is small and its target isn't. */
+.chip button { display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -13px -6px -11px; }
+.chip svg { width: 18px; }
+.chip b { font-weight: 650; }
+.tools { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.tools button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 54px; border-radius: 18px; font-size: 16px; font-weight: 600; }
+.tools svg { width: 22px; }
+.photo { width: 94px; background: var(--press); }
+.field { flex: 1; height: 54px; padding: 0 14px; border-radius: 18px; box-shadow: inset 0 0 0 1.5px #a6a9b0; font-size: 16px; line-height: 54px; color: var(--soft); white-space: nowrap; }
+.tools .talk { width: 98px; background: var(--blue); color: #fff; }
+
+/* The route, before it is kept */
+.bar { position: absolute; z-index: 4; inset: 54px 0 auto; height: 50px; padding: 0 16px 0 8px; display: flex; align-items: center; }
+.bar button { width: 44px; height: 44px; display: grid; place-items: center; }
+.bar button svg { width: 22px; stroke-width: 2.2; }
+.bar h1 { flex: 1; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.025em; }
+.unsaved { padding: 0 12px; border-radius: 15px; background: var(--press); font-size: 14px; line-height: 30px; font-weight: 600; }
+#route .map { top: 104px; height: 314px; }
+#route .sheet { inset: 392px 0 0; padding-top: 17px; }
+.sum { display: flex; justify-content: space-between; align-items: baseline; }
+.sum strong { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.sum span { font-size: 14px; color: var(--soft); }
+#route ol { margin-top: 10px; }
+#route li:not(.leg) { display: flex; align-items: center; gap: 13px; height: 52px; }
+#route li div { flex: 1; }
+#route li strong { display: block; font-size: 17px; line-height: 21px; font-weight: 650; letter-spacing: -.018em; }
+#route li span { display: block; margin-top: 2px; font-size: 14px; line-height: 18px; color: var(--soft); }
+.hold { width: 22px; color: #7a7e87; }
+.leg { position: relative; height: 32px; padding-left: 43px; font-size: 14px; line-height: 32px; color: var(--soft); }
+.leg::before { content: ""; position: absolute; left: 13px; top: 1px; bottom: 1px; border-left: 4px dotted var(--red); }
+.note { margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 14px; line-height: 19px; color: var(--soft); }
+.primary { display: block; width: 100%; height: 54px; margin-top: 13px; border-radius: 18px; background: var(--ink); color: #fff; font-weight: 650; }
+.second { display: block; width: 100%; height: 44px; margin-top: 3px; font-size: 16px; font-weight: 600; }
+
+/* Asking while walking */
+#ask .map { height: 262px; }
+#ask .sheet { inset: 236px 0 0; }
+.asked { display: flex; gap: 16px; align-items: center; }
+.asked img { width: 134px; height: 118px; border-radius: 16px; object-fit: cover; }
+.asked h2 { margin-top: 2px; font-size: 20px; line-height: 25px; font-weight: 650; letter-spacing: -.022em; }
+.asked button { display: flex; align-items: center; gap: 6px; height: 44px; margin: -2px 0 -10px; font-size: 15px; font-weight: 600; color: var(--blue); }
+.asked button svg { width: 18px; }
+.answer { margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--rule); }
+.state { display: flex; align-items: center; gap: 3px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.state i { width: 3px; border-radius: 3px; background: var(--ink); }
+.state i:nth-child(1) { height: 7px; } .state i:nth-child(2) { height: 14px; } .state i:nth-child(3) { height: 10px; } .state i:nth-child(4) { height: 5px; margin-right: 6px; }
+.said { margin-top: 9px; font-size: 27px; line-height: 32px; font-weight: 700; letter-spacing: -.024em; text-wrap: balance; }
+.more { margin-top: 10px; font-size: 18px; line-height: 26px; color: var(--soft); }
+.more span { transition: color .2s; }
+.more .read { color: var(--ink); }
+.state[data-on=true] i { animation: speak .7s ease-in-out infinite alternate; }
+.state i:nth-child(2) { animation-delay: -.5s !important; } .state i:nth-child(3) { animation-delay: -.25s !important; } .state i:nth-child(4) { animation-delay: -.6s !important; }
+@keyframes speak { from { scale: 1 .55; } to { scale: 1 1.25; } }
+.source { display: flex; align-items: center; gap: 6px; margin-top: 13px; font-size: 14px; line-height: 20px; color: var(--soft); }
+.source svg { width: 18px; color: var(--ink); }
+.controls { position: absolute; inset: auto 0 34px; display: flex; justify-content: center; align-items: flex-end; gap: 38px; }
+.round { display: grid; justify-items: center; gap: 7px; width: 76px; font-size: 14px; line-height: 18px; font-weight: 600; white-space: nowrap; }
+.round svg { box-sizing: content-box; width: 26px; height: 26px; padding: 15px; border-radius: 50%; background: var(--press); }
+.round.talk svg { width: 34px; height: 34px; padding: 21px; background: var(--blue); color: #fff; }
+
+/* Handing off to Naver */
+#home .map { height: 284px; }
+#home .sheet { inset: 256px 0 0; }
+.talked { display: grid; gap: 9px; }
+.talked p { width: max-content; max-width: 292px; padding: 10px 15px; border-radius: 19px; font-size: 17px; line-height: 23px; }
+.mine { justify-self: end; background: var(--blue); color: #fff; border-bottom-right-radius: 6px !important; }
+.theirs { background: var(--press); border-bottom-left-radius: 6px !important; }
+.handoff { position: absolute; inset: auto 14px 34px; padding: 17px 18px 16px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px #c9cbd0; }
+.handoff small { display: block; font-size: 14px; }
+.handoff h2 { margin-top: 5px; font-size: 33px; line-height: 40px; font-weight: 700; letter-spacing: -.03em; }
+.english { display: flex; justify-content: space-between; align-items: center; font-size: 17px; line-height: 24px; }
+.english button { height: 44px; margin: -10px 0; font-size: 16px; font-weight: 600; color: var(--blue); }
+.limit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 15px; line-height: 21px; }
+.naver { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 56px; margin-top: 14px; border-radius: 18px; background: var(--naver); color: #04150b; font-weight: 700; }
+.naver svg { width: 21px; stroke-width: 2.2; }
+.after { margin-top: 10px; font-size: 14px; line-height: 19px; color: var(--soft); text-align: center; text-wrap: balance; }
+
+/* While it waits for an address, it shows the words as it hears them. */
+.hearing { position: absolute; inset: auto 14px 34px; padding: 17px 18px 20px; border-radius: 22px; box-shadow: inset 0 0 0 2px var(--blue); }
+.hearing .state { color: var(--blue); }
+.hearing .state i { background: var(--blue); }
+.hearing input { width: 100%; height: 40px; margin-top: 8px; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: 600 17px/40px system-ui, sans-serif; letter-spacing: -.02em; caret-color: var(--blue); }
+[hidden] { display: none !important; }
+.enter { animation: enter .55s cubic-bezier(.22, 1, .36, 1) both; }
+.handoff.enter { animation-delay: .22s; }
+@keyframes enter { from { opacity: 0; translate: 0 26px; } }

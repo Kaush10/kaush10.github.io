@@ -2,7 +2,7 @@
 //
 //   node scripts/verify-stages.mjs [--shots <folder>]
 //
-// With a pointer: each of the ten projects, its device whole on the stage, its film running, the rooms' links
+// With a pointer: each of the eleven projects, its device whole on the stage, its film running, the rooms' links
 // bare and readable on the pixels behind them, no seam along an edge, a fast sweep down the list and back,
 // the wheel over both halves, the category menu and the keyboard. By touch: every card, whole and still.
 // `--shots` saves 2x pictures of it all to a folder, and checks nothing.
@@ -12,9 +12,9 @@ import { join, resolve } from "node:path";
 import { launchChrome } from "./launch-chrome.mjs";
 import { serve } from "./serve-export.mjs";
 
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
 const showcases = ["vinskal"];
-const devices = [...slugs.slice(1, 6), "kslop"];
+const devices = [...slugs.slice(1, 7), "kslop"];
 const stills = ["thorddd"];
 const views = [
   [1920, 1080], [1440, 900], [1120, 820], [960, 780],
@@ -388,7 +388,7 @@ async function touch(view) {
 async function still() {
   const page = await browser.newPage({ viewport: { width: 1120, height: 820 }, reducedMotion: "reduce" });
   await page.goto(`${origin}/work/`);
-  for (const slug of ["ridu-station", "thock-co", "cyberworlds"]) {
+  for (const slug of ["ridu-station", "thock-co", "seoulwalk", "cyberworlds"]) {
     await row(page, slug).hover();
     await up(page, slug);
     assert.deepEqual(await page.evaluate(() => [document.getAnimations().length, document.querySelectorAll("video[src]").length]), [0, 0], `${slug} holds still`);
@@ -409,7 +409,7 @@ async function shoot() {
     }
     await page.close();
   };
-  await Promise.all([take([1120, 820], slugs), take([1440, 900], ["vinskal", "ridu-station", "thorddd", "wirt-dash", "kslop"]), take([1920, 1080], ["vinskal", "corp", "thock-co", "cyberworlds"])]);
+  await Promise.all([take([1120, 820], slugs), take([1440, 900], ["vinskal", "ridu-station", "thorddd", "wirt-dash", "kslop"]), take([1920, 1080], ["vinskal", "corp", "thock-co", "seoulwalk", "cyberworlds"])]);
   await Promise.all([take([960, 780], ["vinskal", "ridu-station", "rr-custom-homes", "kslop"]), ...views.filter(([, , touch]) => touch).map((view) => take(view, ["cards"]))]);
   const { page } = await open([1440, 900], 2);
   await page.goto(`${origin}/`);
@@ -427,7 +427,7 @@ async function check() {
   await Promise.all([...views.filter(([, , touch]) => !touch).map(pointer), ...views.filter(([, , touch]) => touch).map(touch), still()]);
   console.log("Lowest contrast of the rooms' links on any pixel behind them, with a film read at six moments:");
   console.table(Object.fromEntries(Object.entries(contrast).map(([slug, sizes]) => [slug, Object.fromEntries(Object.entries(sizes).map(([size, low]) => [size, Number(low.toFixed(2))]))])));
-  console.log("Milliseconds between frames on a sweep of all ten projects and back:");
+  console.log("Milliseconds between frames on a sweep of all eleven projects and back:");
   console.table(Object.fromEntries(Object.entries(pacing).map(([size, all]) => [size, Object.fromEntries(Object.entries(all).map(([key, value]) => [key, Number(value.toFixed(1))]))])));
   console.log(`${views.length} screens, ${slugs.length} projects. Bare links, whole devices, no seams, no layout shift, no errors.`);
 }

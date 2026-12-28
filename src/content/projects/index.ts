@@ -5,6 +5,7 @@ import { riduStation } from "./ridu-station";
 import { thorDDD } from "./thorddd";
 import { rrCustomHomes } from "./rr-custom-homes";
 import { thockCo } from "./thock-co";
+import { seoulwalk } from "./seoulwalk";
 import { cyberworlds } from "./cyberworlds";
 import { nightline90 } from "./nightline-90";
 import { wirtDash } from "./wirt-dash";
@@ -15,6 +16,8 @@ export type Category = "Products" | "Apps & Tools" | "Web & Client" | "Experimen
 
 export type ProductScreen = {
   image: StaticImageData;
+  /** The same picture set for a phone, where the wide one would be too small to read. */
+  narrow?: StaticImageData;
   video?: string;
   alt: string;
 };
@@ -48,6 +51,7 @@ const projects: Record<string, Project> = {
   thorddd: thorDDD,
   "rr-custom-homes": rrCustomHomes,
   "thock-co": thockCo,
+  seoulwalk,
   cyberworlds,
   "nightline-90": nightline90,
   "wirt-dash": wirtDash,

@@ -92,3 +92,13 @@
   pointer-events: none;
 }
 .stage-mark { display: none; }
+/* What the picture is, across from the wordmark. Without one, as on a phone, the device makes room for it. */
+.stage-device:where(:has(~ .stage-label)) { --foot: 44px; }
+.stage-label {
+  position: absolute;
+  z-index: 2;
+  right: calc(var(--inset) + 12px);
+  bottom: calc(var(--inset) + 12px);
+  font: 500 14px/1 var(--font-geist-sans), sans-serif;
+  letter-spacing: -.015em;
+}

@@ -377,7 +377,7 @@ async function visibility() {
   });
   // Held back, then answered. The front page starts from the defaults, and the index waits behind its gate.
   const listed = list => guest.locator(list).evaluateAll(links => links.map(link => link.getAttribute("href")));
-  for (const [path, list, early] of [["/", ".preview-link", 10], ["/work/", ".specimen-label", 0]]) {
+  for (const [path, list, early] of [["/", ".preview-link", 11], ["/work/", ".specimen-label", 0]]) {
     let release;
     const held = new Promise(resolve => { release = resolve; });
     await guest.route("**/locks", async route => { await held; await route.fallback(); }, { times: 1 });
@@ -388,15 +388,15 @@ async function visibility() {
     const answered = guest.waitForResponse("**/locks");
     release();
     await answered;
-    await guest.locator(list).nth(9).waitFor();
+    await guest.locator(list).nth(10).waitFor();
     await wait(300);
     const after = await listed(list);
-    assert.ok(after.length === 10 && after.includes("/work/kslop/") && !after.includes("/work/fuhdev/"), path);
+    assert.ok(after.length === 11 && after.includes("/work/kslop/") && !after.includes("/work/fuhdev/"), path);
     assert.equal(await guest.evaluate(() => window.flashes), 0, path);
     if (early) assert.equal(await guest.evaluate(() => window.shift), 0, path);
   }
   const counter = () => guest.getByRole("status").innerText();
-  assert.match(await counter(), /^10 \/ 10/);
+  assert.match(await counter(), /^11 \/ 11/);
 
   await console_.signIn();
   const dot = page.locator('#console-nav [title="Unsaved changes"]');
@@ -423,7 +423,7 @@ async function visibility() {
   await toggle("Show Fuh You Dev Tycoon in Work", false).click();
   await told("Fuh You Dev Tycoon shows in Work.");
   await link("fuhdev").waitFor();
-  assert.match(await counter(), /^11 \/ 11/);
+  assert.match(await counter(), /^12 \/ 12/);
   await link("fuhdev").hover();
   await guest.locator('li[data-active="true"] .specimen-label[href="/work/fuhdev/"]').waitFor();
   // The one on the stage goes, and the stage moves on to one that is still listed.
@@ -431,7 +431,7 @@ async function visibility() {
   await told("Fuh You Dev Tycoon is private.");
   await link("fuhdev").waitFor({ state: "detached" });
   await guest.locator('li[data-active="true"] .specimen-label[href="/work/vinskal/"]').waitFor();
-  assert.match(await counter(), /^10 \/ 10/);
+  assert.match(await counter(), /^11 \/ 11/);
 
   // Two of two in a category go, so the category goes with them.
   const products = page.getByRole("group", { name: "Vinskal preset" }).getByRole("button", { name: "Unlisted", exact: true });
@@ -441,9 +441,9 @@ async function visibility() {
   await page.keyboard.type("kslop private");
   await page.keyboard.press("Enter");
   await told("kslop is private.");
-  await guest.locator(".specimen-label").nth(7).waitFor();
-  await guest.waitForFunction(() => document.querySelectorAll(".specimen-label").length === 8);
-  assert.deepEqual(await guest.locator(".specimen-number").allInnerTexts(), Array.from({ length: 8 }, (_, i) => "0" + (i + 1)));
+  await guest.locator(".specimen-label").nth(8).waitFor();
+  await guest.waitForFunction(() => document.querySelectorAll(".specimen-label").length === 9);
+  assert.deepEqual(await guest.locator(".specimen-number").allInnerTexts(), Array.from({ length: 9 }, (_, i) => "0" + (i + 1)));
   await guest.getByRole("button", { name: /^Category: / }).click();
   assert.equal(await guest.getByRole("menuitemradio", { name: "Products", exact: true }).count(), 0);
   await guest.keyboard.press("Escape");
@@ -453,7 +453,7 @@ async function visibility() {
   await told("World is hidden from Nav.");
   await guest.locator('.paper-nav a[href="/world/"]').waitFor({ state: "detached" });
   await guest.goto(site + "/");
-  await guest.waitForFunction(() => document.querySelectorAll(".preview-link").length === 8 && !document.querySelector('header a[href="/world/"]'));
+  await guest.waitForFunction(() => document.querySelectorAll(".preview-link").length === 9 && !document.querySelector('header a[href="/world/"]'));
 
   // A refused change is taken back.
   await page.route("**/admin/locks", route => route.abort(), { times: 1 });
@@ -468,7 +468,7 @@ async function visibility() {
   await console_.button("Confirm reset").click();
   await told("Every page is back to its defaults.");
   assert.equal(await page.locator(".route").count(), 4);
-  await guest.waitForFunction(() => document.querySelectorAll(".preview-link").length === 10 && document.querySelector('header a[href="/world/"]'));
+  await guest.waitForFunction(() => document.querySelectorAll(".preview-link").length === 11 && document.querySelector('header a[href="/world/"]'));
   assert.equal(await link("fuhdev").count(), 0);
 
   // A draft marks its workspace, warns before the tab goes, and ⌘S saves it.

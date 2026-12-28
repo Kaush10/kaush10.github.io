@@ -7,7 +7,7 @@ import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
 /** What the lists show. Fuh You Dev Tycoon stays out of them until the Console says otherwise. */
-const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
+const slugs = ["vinskal", "corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co", "seoulwalk", "cyberworlds", "nightline-90", "wirt-dash", "kslop"];
 const out = resolve(import.meta.dirname, "../out");
 let browser, server;
 before(async () => {
