@@ -522,21 +522,41 @@ body:has(.acts) {
   pointer-events: none;
 }
 .preview-controls button {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: var(--midnight);
-  box-shadow: 0 10px 22px -8px rgb(9 8 16 / 0.55);
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgb(255 244 226 / 0.26);
+  border-radius: 5px;
+  /* Translucent without a backdrop blur, which would repaint with every frame of the row's scroll. */
+  background: rgb(9 8 16 / 0.8);
+  /* Lit from above, like the cards. */
+  box-shadow:
+    inset 0 1px rgb(255 244 226 / 0.12),
+    0 6px 14px -6px rgb(9 8 16 / 0.5);
   color: #fdf0d8;
-  font-size: 18px;
+  font-size: 15px;
   cursor: pointer;
   pointer-events: auto;
-  transition: opacity 0.3s, background-color 0.3s, scale 0.3s var(--ease);
+  transition: opacity 0.3s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, scale 0.3s var(--ease);
+}
+/* Still a 48px target. */
+.preview-controls button::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
 }
 .preview-controls button:hover {
-  background: #1f4f78;
+  border-color: #000;
+  background: #000;
+  box-shadow:
+    inset 0 1px transparent,
+    0 6px 14px -6px rgb(9 8 16 / 0.5);
+}
+/* Inside, where it shows whatever the button is over. */
+.preview-controls button:focus-visible {
+  outline-offset: -5px;
 }
 .preview-controls button:disabled {
   opacity: 0;
