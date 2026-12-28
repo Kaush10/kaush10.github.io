@@ -37,14 +37,14 @@ body,
 }
 
 /* The rail fills the right margin, `--rail` wide, so it can never cover
-   content. Each room says how tall it is. */
+   content. Each room says how tall it is. Margins centre it and the lines on
+   it, never `translate`: half a pixel of that blurs a hairline over two. */
 .scroll-rail {
   position: absolute;
-  top: 50svh;
-  right: 0;
+  inset: 0 0 calc(100% - 100svh) auto;
   z-index: 3;
   width: var(--rail);
-  translate: 0 -50%;
+  margin-block: auto;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -57,16 +57,41 @@ body,
   z-index: -1;
   inset: -22px 0;
 }
-.scroll-rail::before {
-  content: "";
+/* From the top of the first tick to the top of the last. ScrollRail rounds this height in a browser that has round(). */
+.rail-track {
   position: absolute;
-  inset: 0 auto 0 50%;
-  width: 1px;
-  translate: -50%;
-  background: currentColor;
-  opacity: 0.28;
+  inset: 0 0 1px;
+  height: calc(100% - 1px);
+  margin-block: auto;
+}
+/* The line, its ticks and the pill share one 7px column, 3px either side of the line. */
+.rail-lines,
+.rail-pill {
+  position: absolute;
+  inset: 0;
+  width: 7px;
+  margin-inline: auto;
+  pointer-events: none;
+}
+/* Solid lines, faded as one, so where they cross is no brighter than the rest. */
+.rail-lines {
+  opacity: 0.38;
   transition: opacity 0.3s;
 }
+.rail-lines::before,
+.rail-lines > span {
+  content: "";
+  position: absolute;
+  background: currentColor;
+}
+.rail-lines::before {
+  inset: 0 3px -1px;
+}
+.rail-lines > span {
+  inset-inline: 0;
+  height: 1px;
+}
+/* 44px to hit, centred on its tick. */
 .scroll-rail button {
   position: absolute;
   left: 0;
@@ -74,7 +99,7 @@ body,
   place-items: center;
   width: 100%;
   height: 44px;
-  translate: 0 -50%;
+  margin-top: -21.5px;
   cursor: pointer;
 }
 .scroll-rail button::before {
@@ -82,8 +107,8 @@ body,
   width: 15px;
   height: 1px;
   background: currentColor;
-  opacity: 0.5;
-  scale: 0.47 1;
+  opacity: 0;
+  scale: calc(7 / 15) 1;
   transition: scale 0.3s var(--ease), opacity 0.3s;
 }
 .scroll-rail button:is(:hover, :focus-visible)::before {
@@ -93,28 +118,24 @@ body,
 .scroll-rail button:focus-visible {
   outline-offset: -8px;
 }
-/* As tall as the rail, so moving it by its own height runs the pill along it. */
+/* As tall as the track, so moving it by its own height runs the pill along it. */
 .rail-pill {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
   will-change: transform;
 }
+/* 14px centred on a 1px tick leaves half a pixel over. As an inset WebKit rounds it, and the pill comes out blurred and off its tick. */
 .rail-pill > span {
   position: absolute;
-  top: 0;
-  left: 50%;
-  width: 7px;
+  inset: -7px 0 auto;
   height: 14px;
+  translate: 0 0.5px;
   background: currentColor;
-  translate: -50% -50%;
   transition: scale 0.35s var(--ease);
 }
 .scroll-rail[data-scrubbing],
 .scroll-rail[data-scrubbing] button {
   cursor: grabbing;
 }
-.scroll-rail[data-scrubbing]::before {
+.scroll-rail[data-scrubbing] .rail-lines {
   opacity: 0.6;
 }
 .scroll-rail[data-scrubbing] .rail-pill > span {
