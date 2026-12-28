@@ -46,9 +46,9 @@ const pillAt = (page, place) => page.waitForFunction(place => {
 
 const jump = (page, top) => page.evaluate(top => scrollTo({ top, behavior: "instant" }), top);
 
-/** Reads the screen: a function from a place on the page, in CSS px, to its colour. */
-async function pixels(page) {
-  const shot = (await page.screenshot({ scale: "css" })).toString("base64");
+/** Reads the screen, or a `clip` of it: a function from a place in it, in CSS px or the "device"'s own, to its colour. */
+async function pixels(page, { scale = "css", clip } = {}) {
+  const shot = (await page.screenshot({ scale, clip })).toString("base64");
   const reader = await browser.newPage();
   const { width, url } = await reader.evaluate(async shot => {
     const image = await createImageBitmap(await (await fetch("data:image/png;base64," + shot)).blob());
@@ -298,6 +298,83 @@ for (const [path, reducedMotion] of [["/", "no-preference"], ["/about/", "no-pre
   else assert.ok(tallest.height > 12 && tallest.width < 5 && tallest.radius === 1, JSON.stringify(tallest));
   // It comes back to rest as a square.
   await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === "inset(3.5px 0px round 1px)");
+});
+
+describe("The rail, pixel by pixel", { concurrency: 4 }, () => {
+  let webkit;
+  before(async () => { webkit = await launchWebKit(); });
+  after(() => webkit?.close());
+
+  // Two windows, whose margins leave different fractions of a pixel over.
+  for (const engine of ["Chromium", "WebKit"]) for (const path of ["/", "/about/"]) for (const [scale, width, height] of [[1, 1440, 900], [2, 1536, 861]])
+    test(`the thumb on ${path} is centred on its line and tick, and no crossing stands out, in ${engine} at ${scale}x`, async t => {
+      const page = await open(t, path, { viewport: { width, height }, deviceScaleFactor: scale }, engine === "WebKit" ? webkit : browser);
+      const rail = await page.locator("[data-scroll-rail]").boundingBox();
+      const stops = await page.locator("[data-scroll-rail] button").count();
+      // The shape of its full stretch, to look at once it is still: up and down the page until the bar is as tall as it gets.
+      const stretched = await page.evaluate(async () => {
+        const thumb = document.querySelector("[data-rail-thumb]");
+        const bottom = document.documentElement.scrollHeight - innerHeight;
+        for (let i = 0; i < 300; i++) {
+          scrollTo({ top: bottom * Math.abs((i / 15) % 2 - 1), behavior: "instant" });
+          await new Promise(requestAnimationFrame);
+          const { clipPath } = getComputedStyle(thumb);
+          if (parseFloat(clipPath.slice("inset(".length)) < .01) return clipPath;
+        }
+      });
+      assert.ok(stretched, "the thumb never reached its full stretch");
+      // Without motion, a stop is reached at once.
+      await page.emulateMedia({ reducedMotion: "reduce" });
+
+      // White on black, with nothing else on the page, and `more` on top.
+      const clip = { x: Math.round(rail.x + rail.width / 2 - 12), y: Math.floor(rail.y) - 10, width: 24, height: Math.ceil(rail.height) + 22 };
+      const look = async more => {
+        const style = await page.addStyleTag({ content: `
+          * { visibility: hidden !important; transition: none !important; }
+          [data-scroll-rail], [data-scroll-rail] * { visibility: visible !important; }
+          html, body { background: #000 !important; }
+          [data-scroll-rail] { color: #fff !important; opacity: 1 !important; }
+          [data-rail-thumb] { ${more} !important; }` });
+        const at = await pixels(page, { scale: "device", clip });
+        await style.evaluate(el => el.remove());
+        return {
+          /** Brightness across the rail, `y` CSS px down it. */
+          across: y => Array.from({ length: clip.width * scale }, (_, i) => at(i, Math.floor((rail.y + y - clip.y) * scale))[0]),
+          /** Brightness down past `y`, `x` CSS px into the clip. */
+          down: (x, y) => Array.from({ length: 20 * scale }, (_, i) => at(Math.floor(x * scale), Math.floor((rail.y + y - 10 - clip.y) * scale) + i)[0]),
+        };
+      };
+      const sum = values => values.reduce((total, value) => total + value, 0);
+      const centre = values => sum(values.map((value, i) => value * (i + .5))) / sum(values) / scale;
+
+      const lines = await look("visibility: hidden");
+      const line = lines.across(rail.height * .6 / (stops - 1));
+      for (let stop = 0; stop < stops; stop++) {
+        const y = rail.height * stop / (stops - 1);
+        const tick = [-2, -1.5, -1, -.5, 0, .5, 1, 1.5].map(off => lines.across(y + off)).reduce((a, b) => sum(b) > sum(a) ? b : a);
+        const lit = tick.filter(value => value > 8);
+        assert.equal(lit.length, 7 * scale, `stop ${stop} is lit across ${tick}`);
+        assert.ok(Math.max(...lit) - Math.min(...lit) <= 2, `stop ${stop} is brighter where the line crosses it: ${lit}`);
+        assert.ok(Math.abs(Math.max(...lit) - Math.max(...line)) <= 2, `stop ${stop} is at ${lit[0]}, the line at ${Math.max(...line)}`);
+      }
+
+      const middle = centre(line);
+      for (let stop = 0; stop < stops; stop++) {
+        await page.locator("[data-scroll-rail] button").nth(stop).evaluate(el => el.click());
+        await pillAt(page, stop / (stops - 1));
+        const y = rail.height * stop / (stops - 1);
+        for (const shape of ["inset(3.5px 0px round 1px)", stretched]) {
+          const thumb = await look(`clip-path: ${shape}`);
+          const row = thumb.across(y);
+          assert.equal(Math.max(...row), 255, `${shape}: no thumb at stop ${stop}`);
+          assert.ok(Math.abs(centre(row) - middle) < .02, `${shape}: the thumb's middle is at ${centre(row)}, the line's at ${middle}`);
+          if (shape === stretched) continue;
+          // WebKit stops a page up to 1px short of a part, which is .13px on the rail.
+          const [pill, tick] = [thumb, lines].map(({ down }) => centre(down(middle - 2, y)));
+          assert.ok(Math.abs(pill - tick) < .15, `at stop ${stop} the thumb rests at ${pill}, its tick is at ${tick}`);
+        }
+      }
+    });
 });
 
 test("World keeps the selected project in view on rotation and draws the same link arrows as its plaque", async t => {
