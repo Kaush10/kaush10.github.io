@@ -29,7 +29,7 @@ const covers = [
   { slug: "thock-co", drawing: [322, -62, -22], mark: 240 },
   { slug: "seoulwalk", drawing: [294, -32, 15], text: "Seoul&#8202;Walk" },
   { slug: "cyberworlds", drawing: [322, -49, -20], mark: 236 },
-  { slug: "nightline-90", drawing: [322, -49, -20], mark: 200 },
+  { slug: "nightline-90", drawing: [322, -49, -20], mark: 168 },
   { slug: "wirt-dash", drawing: [300, -56, -14], mark: 152 },
   { slug: "kslop", drawing: [322, -34, 4], mark: 150 },
   { slug: "fuhdev", drawing: [300, -34, 4], mark: 150 },
