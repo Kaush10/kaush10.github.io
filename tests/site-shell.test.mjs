@@ -326,6 +326,25 @@ describe("/about/", { concurrency: 3 }, () => {
     for (const colour of [beam, lamp]) assert.ok(colour[2] > colour[0], `a warm light: ${colour}`);
   });
 
+  test("the bio's lamp lights the whole column of words, brightest under itself, and is spent before the rails and the next rule", async t => {
+    const page = await open(t, "/about/", { viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+    const { rule, next, rail, left, right, lines } = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      scrollTo({ top: box("#about .frame-line").top - 60, behavior: "instant" });
+      const [rule, words] = [box("#about .frame-line"), box(".spot-text")];
+      const lines = [...document.querySelectorAll(".spot-text p")].map(p => { const { top, height } = p.getBoundingClientRect(); return top + height / 2; });
+      document.querySelector(".spot-text").style.visibility = "hidden";
+      return { rule: rule.top, next: box("#archive-page .frame-line").top, rail: rule.left, left: words.left, right: words.right, lines };
+    });
+    const at = await pixels(page);
+    const floor = light(at(rail + 60, next - 20));
+    const axis = lines.map(y => light(at(720, y)));
+    assert.ok(axis.every((level, i) => level <= (axis[i - 1] ?? light(at(720, rule + 40))) + 3), `the light grows away from the lamp: ${axis}`);
+    for (const y of lines) for (const x of [left, right]) assert.ok(light(at(x, y)) > floor + 3, `the words are dark at ${x},${y}`);
+    for (let x = rail + 60; x < 1440 - rail - 60; x += 20) assert.ok(Math.abs(light(at(x, next - 20)) - floor) <= 1, `light reaches the next rule at ${x}`);
+    for (let y = rule + 60; y < next; y += 20) assert.ok(Math.abs(light(at(rail + 60, y)) - floor) <= 1, `light reaches the rail at ${y}`);
+  });
+
   test("only the hero's rule has no labels", async t => {
     const page = await open(t, "/about/");
     assert.equal(await page.locator(".hero .frame-label").count(), 0);
