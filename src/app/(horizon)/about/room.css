@@ -517,7 +517,7 @@ html[data-entered] .frame-lamp {
   color: rgb(255 255 255 / 0.8);
   transition: color 0.25s, background-color 0.25s;
 }
-:is(.bio-links a, .resume-link) > span {
+:is(.bio-links a, .resume-link) > span:last-child {
   font-size: 14px;
   transition: translate 0.4s var(--ease);
 }
@@ -541,7 +541,7 @@ html[data-entered] .frame-lamp {
 :is(.bio-links a, .resume-link):is(:hover, :focus-visible)::after {
   opacity: 1;
 }
-:is(.bio-links a, .resume-link):is(:hover, :focus-visible) > span {
+:is(.bio-links a, .resume-link):is(:hover, :focus-visible) > span:last-child {
   translate: 2px -2px;
 }
 
