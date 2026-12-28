@@ -21,23 +21,23 @@ const filters = {
 type Filter = keyof typeof filters;
 const names = Object.keys(filters) as Filter[];
 
-function match(routes: Routes, filter: Filter, query: string) {
-  return Object.entries(routes).filter(([route, lock]) => filters[filter](route, lock) && matches(route, lock, query)).map(([route]) => route);
-}
-
 /** `target` is a page that a link pointed at. It shows whatever the filter says. */
-export function Pages({ routes, place, target }: { routes: Routes; place: Place; target?: string }) {
-  const [{ filter, query, found }, look] = useState<{ filter: Filter; query: string; found?: string[] }>({ filter: "All", query: "" });
+export function Pages({ routes, place: save, target }: { routes: Routes; place: Place; target?: string }) {
+  const [{ filter, query, kept }, look] = useState<{ filter: Filter; query: string; kept: string[] }>({ filter: "All", query: "", kept: [] });
   const search = useRef<HTMLInputElement>(null);
   const all = Object.keys(routes);
 
-  // Who matches is settled when the filter changes, so a row stays under the hand that changes it.
   function narrow(filter: Filter, query: string) {
-    look({ filter, query, found: match(routes, filter, query) });
+    look({ filter, query, kept: [] });
     if (target) location.replace("#pages");
   }
 
-  const shown = target || !found ? all : found;
+  const shown = target ? all : all.filter(route => kept.includes(route) || (filters[filter](route, routes[route]) && matches(route, routes[route], query)));
+  // Keep a row under the hand that edits it. Other rows follow refreshes and restores.
+  const place: Place = (changes, message) => {
+    if (!target) look({ filter, query, kept: shown.filter(route => kept.includes(route) || Object.hasOwn(changes, route)) });
+    return save(changes, message);
+  };
   const count = (test: (route: string, lock: Lock) => boolean | undefined) => all.filter(route => test(route, routes[route])).length;
   const projects = count(isProject);
   const tally = [

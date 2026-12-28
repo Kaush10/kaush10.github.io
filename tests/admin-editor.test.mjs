@@ -44,6 +44,7 @@ function client(env, jar, origin) {
   modules["./world-data"].parseWorldContent = modules["@/lib/world-data"].parseWorldContent = load("lib/world-data.ts").parseWorldContent;
   const api = modules["@/lib/site-auth"] = load("lib/site-auth.ts");
   const { watchAccess } = load("components/auth/PasskeyLockGate.tsx");
+  modules["../../../workers/site-admin/src/content.mjs"] = { valid };
   modules["./article-diff"] = load("components/admin/article-diff.ts");
   modules["./format"] = load("components/admin/format.ts");
   return { api, watchAccess, stored, requests, document, backup: load("components/admin/backup.ts") };

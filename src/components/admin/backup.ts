@@ -1,6 +1,7 @@
 import { articles } from "@/content/article-copy.mjs";
 import { lockPath, type Lock } from "@/lib/site-auth";
 import { parseWorldContent, type WorldContent } from "@/lib/world-data";
+import { valid } from "../../../workers/site-admin/src/content.mjs";
 import { analyzeArticle, sameArticle } from "./article-diff";
 import { placesOf, routeTitle, standing } from "./format";
 import type { ArticleCopy } from "./github-publish";
@@ -16,6 +17,8 @@ export const fileLimit = 2 * 1024 * 1024;
 // The Worker's own limits for one lock note and one article. The article's field limits are in article-diff.
 const noteLimit = 160;
 const articleLimit = 256 * 1024;
+
+const timestamp = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 
 function record(value: unknown, where: string): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`This isn’t a console snapshot: ${where} is missing or damaged.`);
@@ -63,19 +66,23 @@ export function parseBackup(text: string, known: Routes): Backup {
   only(file, ["version", "exportedAt", "locks", "content"], "the file");
   // The first exports had no version, and are the same as version 1.
   if (file.version !== undefined && file.version !== 1) throw new Error("This snapshot has a version that this console can’t read.");
-  if (typeof file.exportedAt !== "string" || !Date.parse(file.exportedAt)) throw new Error("This isn’t a console snapshot: its export date is missing or damaged.");
+  if (!timestamp(file.exportedAt)) throw new Error("This isn’t a console snapshot: its export date is missing or damaged.");
 
   only(file.locks, ["updatedAt", "routes"], "its lock record");
+  if (file.locks.updatedAt !== null && !timestamp(file.locks.updatedAt)) throw new Error("The lock record has an invalid date.");
   const { routes } = file.locks;
   record(routes, "the list of pages");
 
   only(file.content, ["updatedAt", "articles", "games", "rack"], "its content");
+  if (file.content.updatedAt !== null && !timestamp(file.content.updatedAt)) throw new Error("The content has an invalid date.");
   let content: WorldContent;
   try { content = parseWorldContent({ ...file.content, playlistsConfig: file.content.rack } as unknown as WorldContent); }
   catch { throw new Error("The articles, games or rack in this file are damaged."); }
   for (const game of content.games)
     only(game, ["id", "title", "platform", "status", "note", "ink", "mark", "featuredRank", "coverUrl", "audioSrc", "order"], "a game");
   only(content.playlistsConfig, ["pinned", "hidden", "order"], "the rack");
+  if (!valid("games", content.games)) throw new Error("The games in this file are damaged.");
+  if (!valid("playlists", content.playlistsConfig)) throw new Error("The rack in this file is damaged.");
   for (const [slug, copy] of Object.entries(content.articles)) checkArticle(slug, copy);
 
   return {
