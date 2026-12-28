@@ -48,7 +48,7 @@ function client(env, jar, origin) {
   modules["../../../workers/site-admin/src/content.mjs"] = { valid, validOrder };
   modules["./article-diff"] = load("components/admin/article-diff.ts");
   modules["./format"] = load("components/admin/format.ts");
-  return { api, watchAccess, stored, requests, document, backup: load("components/admin/backup.ts") };
+  return { api, watchAccess, stored, requests, document, diff: modules["./article-diff"], backup: load("components/admin/backup.ts") };
 }
 
 test("every repository article is valid unchanged, edited and reset", async () => {
@@ -205,7 +205,7 @@ test("article-diff helpers preserve structural sharing, validation and exact wor
 /** What the Worker has, and a snapshot of it that `change` may edit. */
 async function exported() {
   const env = memoryEnv();
-  const { api, backup } = client(env, {}, admin);
+  const { api, backup, diff } = client(env, {}, admin);
   await api.signIn(env.ADMIN_SECRET);
   const live = async () => ({ content: await api.request("/admin/content"), locks: await api.readAdminLocks() });
   const { content, locks } = await live();
@@ -216,7 +216,7 @@ async function exported() {
     return data;
   };
   const parse = change => backup.parseBackup(JSON.stringify(file(change)), locks.routes);
-  return { api, backup, content, locks, live, parse };
+  return { api, backup, diff, content, locks, live, parse };
 }
 
 test("a snapshot of the live site reads back with nothing to restore, also from before snapshots had a version", async () => {
@@ -373,6 +373,23 @@ test("an article saved before links could be edited keeps the repository's, live
   assert.deepEqual(await changes(), [[older, [{
     label: "Links", live: "vinskal.com: https://vinskal.com\nPress: /press/", next: "Try the demo: https://vinskal.com/#/demo\nvinskal.com: https://vinskal.com",
   }]]]);
+});
+
+test("an article saved with fewer frames opens in full, saves in full, and comes back from a snapshot", async () => {
+  const { api, backup, diff: { withDefaults, setArticleField, analyzeArticle }, live, parse } = await exported();
+  const older = { ...articles.corp, summary: "Older summary", frames: articles.corp.frames.slice(0, 2).map(frame => ({ ...frame, caption: "Older caption" })) };
+  const opened = withDefaults(older, articles.corp);
+  assert.deepEqual(opened, { ...older, frames: [...older.frames, ...articles.corp.frames.slice(2)] });
+  assert.deepEqual(analyzeArticle(opened, articles.corp).edited.map(({ label }) => label), ["Summary", "Section 1 caption", "Section 2 caption"]);
+  const edited = setArticleField(opened, "f:5:caption", "Newer caption");
+  assert.ok(valid("articles/corp", edited));
+  await api.send("/admin/articles/corp", edited, "PUT");
+  assert.deepEqual((await live()).content.articles.corp, edited);
+
+  const saved = parse(data => { data.content.articles.corp = older; });
+  const [{ data }] = backup.compare(saved, await live(), new Map()).changes;
+  await api.send("/admin/articles/corp", data, "PUT");
+  assert.deepEqual(backup.compare(saved, await live(), new Map()).changes, []);
 });
 
 test("a snapshot brings back edited links", async () => {

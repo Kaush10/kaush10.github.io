@@ -132,7 +132,8 @@ export function valid(key, value) {
     && text(value.title, 200) && text(value.summary, 1500) && text(value.lead, 5000)
     // Articles saved before links could be edited have none, and keep the repository's.
     && (value.links === undefined || validLinks(value.links))
-    && Array.isArray(value.frames) && value.frames.length === base.frames.length
+    // One saved before the site had all of its frames keeps the repository's for the rest.
+    && Array.isArray(value.frames) && value.frames.length <= base.frames.length
     && value.frames.every((frame, i) => section(frame, base.frames[i]))
     && (!base.closing || section(value.closing, base.closing))));
 }

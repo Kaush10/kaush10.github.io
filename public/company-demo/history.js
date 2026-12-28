@@ -114,7 +114,6 @@ export function buildPast(data, upcoming) {
     let ticket;
     at(asked, () => { ticket = openTicket(data, slug); });
     at(from - 20_000, () => {
-      rest(data, p);
       if (spread(slug, 3)) say(data, p, ask, { kind: "kaush" });
       else log(data, p, { kind: "brief", title, text: ask });
     });
@@ -129,6 +128,7 @@ export function buildPast(data, upcoming) {
       land(data, ticket);
       announce(data, ticket);
     });
+    at(to + 40_000, () => rest(data, p));
     if (desks[owner]?.proposal && slug === [...records.values()].findLast(row => row.owner === owner && !upcoming.has(row.slug)).slug) {
       at(to + 25_000, () => propose(data, p, upcoming.has(desks[owner].proposal.slug)));
     }

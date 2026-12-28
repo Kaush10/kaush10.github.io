@@ -32,12 +32,15 @@ export function mergeGamesWithOverrides(games?: Game[]): Game[] {
 }
 
 export function mergeArticleCopy(project: Project, copy?: ArticleCopy): Project {
-  if (!copy || copy.frames.length !== project.frames.length) return project;
-  const { title, summary, lead, closing } = copy;
+  if (!copy) return project;
+  const { title, summary, lead } = copy;
   return {
-    ...project, title, summary, lead, closing,
+    ...project, title, summary, lead,
     links: copy.links ?? project.links,
+    closing: copy.closing ?? project.closing,
+    // A frame added to the site after the copy was saved keeps the repository's words.
     frames: project.frames.map((frame, i) => {
+      if (i >= copy.frames.length) return frame;
       const { caption, heading, paragraphs } = copy.frames[i];
       return { ...frame, caption, heading, paragraphs };
     }),

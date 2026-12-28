@@ -18,6 +18,34 @@
       "paragraphs": [
         "It took four versions in five days to get the core right. In the third, 86% of the messages were agents proving their work to each other, and 18 finished requests never made it back to me. I had built an office that mostly held meetings. So I moved the routing into ordinary code, and the agents went back to doing the work. Finished work now lines up on one page, gets tested and goes live from there."
       ]
+    },
+    {
+      "heading": "",
+      "caption": "Who's at work, and what's waiting on me.",
+      "paragraphs": [
+        "Corp runs a few agents at a time and keeps the rest in line. I can change that number or move a job up, and the next free seat takes it."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "When work changes hands, it leaves a note.",
+      "paragraphs": [
+        "A good handoff says what changed, what's been checked and what hasn't. The reply stays in the same thread, so I can still find out why something was done."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Everything running, step by step.",
+      "paragraphs": [
+        "A job can send out helpers of its own. Full Picture keeps them under the agent that started them, so a failed check doesn't get lost in someone else's chat."
+      ]
+    },
+    {
+      "heading": "",
+      "caption": "Who did what this week, and what it cost.",
+      "paragraphs": [
+        "Every agent has a role, a model and a cost I can see. What they learned sits next to the numbers, in a line or two."
+      ]
     }
   ],
   "closing": {

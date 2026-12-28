@@ -43,8 +43,9 @@ function sameStrings(a: readonly string[], b: readonly string[]): boolean {
   return true;
 }
 
-/** An override saved before links could be edited has the repository's. */
-export const withLinks = (copy: ArticleCopy, base: FullArticle): FullArticle => ({ links: base.links, ...copy });
+/** An override saved before links could be edited, or before the site had all of its frames, has the repository's. */
+export const withDefaults = (copy: ArticleCopy, base: FullArticle): FullArticle =>
+  ({ links: base.links, ...copy, frames: base.frames.map((frame, i) => copy.frames[i] ?? frame) });
 
 export const sameLinks = (a: ArticleLink[], b: ArticleLink[]) =>
   a.length === b.length && a.every(({ label, href }, i) => label === b[i].label && href === b[i].href);
