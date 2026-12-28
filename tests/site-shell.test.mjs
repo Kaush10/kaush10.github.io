@@ -723,6 +723,46 @@ describe("/about/", { concurrency: 3 }, () => {
     assert.equal(scroll, width);
   });
 
+  test("the bio's links lead with their marks, and in hand only the arrow moves, as on the resume", async t => {
+    const page = await open(t, "/about/", { ...DESKTOP, reducedMotion: "reduce" });
+    for (const [name, selector] of [["LinkedIn", ".bio-links li:first-child a"], ["GitHub", ".bio-links li:last-child a"], ["Resume", ".resume-link"]]) {
+      const link = page.locator(selector);
+      const look = () => link.evaluate(link => {
+        const { left, right } = link.getBoundingClientRect();
+        const arrow = link.querySelector(":scope > span:last-child");
+        const mark = link.querySelector("svg");
+        const text = document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode();
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const words = range.getBoundingClientRect();
+        const place = box => [box.left - left, box.top - link.getBoundingClientRect().top, box.width, box.height];
+        return {
+          name: text.data.trim(),
+          size: getComputedStyle(text.parentElement).fontSize,
+          words: place(words),
+          mark: mark && place(mark.getBoundingClientRect()),
+          arrow: [arrow.textContent, getComputedStyle(arrow).fontSize, getComputedStyle(arrow).translate],
+          gap: right - arrow.getBoundingClientRect().right - parseFloat(getComputedStyle(link).paddingRight) - parseFloat(getComputedStyle(link).borderRightWidth),
+        };
+      });
+      await page.mouse.move(0, 0);
+      const rest = await look();
+      assert.deepEqual([rest.name, rest.size, rest.arrow], [name, "12px", ["↗", "14px", "none"]]);
+      assert.ok(Math.abs(rest.gap) < 1, `${name}'s arrow is ${rest.gap} off the right`);
+      if (name === "Resume") assert.equal(rest.mark, null);
+      else {
+        const [x, y, width, height] = rest.mark;
+        assert.deepEqual([width, height], [14, 14]);
+        assert.ok(x + width < rest.words[0], `${name}'s mark ends at ${x + width}, its words start at ${rest.words[0]}`);
+        assert.ok(Math.abs(y + height / 2 - rest.words[1] - rest.words[3] / 2) <= 1, `${name}'s mark is off its words' middle`);
+      }
+      await link.hover();
+      await page.waitForFunction(selector => getComputedStyle(document.querySelector(selector + " > span:last-child")).translate === "2px -2px", selector);
+      const held = await look();
+      assert.deepEqual([held.words, held.mark, held.size, held.arrow[1]], [rest.words, rest.mark, "12px", "14px"], name);
+    }
+  });
+
   test("the bio is already lit on a deep link, under reduced motion and without scripts", async t => {
     for (const [path, options] of [["/about/#about", {}], ["/about/#enterprise", {}], ["/about/", { reducedMotion: "reduce" }], ["/about/", { javaScriptEnabled: false }]]) {
       const page = await browser.newPage({ ...DESKTOP, ...options });

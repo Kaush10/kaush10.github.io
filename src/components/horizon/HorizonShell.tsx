@@ -204,7 +204,7 @@ function ActOne({ progress }: Pick<ActProps, "progress">) {
   return (
     <motion.h1 style={{ opacity }} className="horizon-display act-one">
       <span>Kaush Rajesh</span>
-      <motion.span style={{ color: second }}>design &amp; systems</motion.span>
+      <motion.span style={{ color: second }}>product design &amp; hci</motion.span>
     </motion.h1>
   );
 }

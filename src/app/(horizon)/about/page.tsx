@@ -4,7 +4,9 @@ import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import { BioSpotlight } from "@/components/room/BioSpotlight";
 import { HeroOverlay } from "@/components/room/HeroOverlay";
 import {
+  GITHUB_PATH,
   IndustrialGlyph,
+  LINKEDIN_PATH,
   SteamGlyph,
   UiucGlyph,
   VinskalGlyph,
@@ -21,8 +23,8 @@ const STEAM_URL = "https://steamcommunity.com/id/kaushreverse/";
 const RESUME_URL = "/Kaushal_Rajesh_Resume.pdf";
 
 const links = [
-  { label: "LinkedIn", href: "https://www.linkedin.com/in/kaushrajesh" },
-  { label: "GitHub", href: "https://github.com/Kaush10" },
+  { label: "LinkedIn", mark: LINKEDIN_PATH, href: "https://www.linkedin.com/in/kaushrajesh" },
+  { label: "GitHub", mark: GITHUB_PATH, href: "https://github.com/Kaush10" },
 ];
 
 export default function Room() {
@@ -104,7 +106,13 @@ function RoomContent() {
               {links.map((link) => (
                 <li key={link.label}>
                   <a href={link.href} target="_blank" rel="noreferrer">
-                    {link.label} <span aria-hidden>↗</span>
+                    <span className="flex items-center gap-2.5">
+                      <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-3.5 shrink-0">
+                        <path d={link.mark} />
+                      </svg>
+                      {link.label}
+                    </span>{" "}
+                    <span aria-hidden>↗</span>
                   </a>
                 </li>
               ))}
