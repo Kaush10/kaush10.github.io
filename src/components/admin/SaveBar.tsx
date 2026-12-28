@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from "react";
-import { Button, ConfirmButton, Status } from "@/components/console/ui";
+import { ConfirmButton } from "@/components/console/ConfirmButton";
+import { Button, Status } from "@/components/console/ui";
 import { shortcut } from "./Palette";
 
 /** Tells the Console that a workspace holds a draft: for its dot in the menu, and for the warning before the tab closes. */

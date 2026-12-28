@@ -1,6 +1,7 @@
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition, type RefObject } from "react";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
+import { ConfirmButton } from "@/components/console/ConfirmButton";
+import { Badge, Button, cx, Status } from "@/components/console/ui";
 import { explain, SignedOut, unreachable, verifySession, type Lock, type saveLocks } from "@/lib/site-auth";
 import { readPlaylists } from "./RackEditor";
 import { ChangeRow } from "./ArticleEditor";

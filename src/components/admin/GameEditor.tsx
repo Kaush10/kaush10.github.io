@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, type CSSProperties } from "react";
 import Image from "next/image";
-import { Badge, Button, Card, ConfirmButton, Count, Field, Input, Search, Select, Status, Textarea } from "@/components/console/ui";
+import { ConfirmButton } from "@/components/console/ConfirmButton";
+import { Badge, Button, Card, Count, Field, Input, Search, Select, Status, Textarea } from "@/components/console/ui";
 import { request, SignedOut } from "@/lib/site-auth";
 import { mergeGamesWithOverrides, siteApi, type Game } from "@/lib/world-data";
 import { bringIntoView, moveItem, Order } from "./Order";

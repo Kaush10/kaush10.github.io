@@ -148,15 +148,19 @@ function current<T extends RouteLocks>(locks: T): T {
 let live: RouteLocks | undefined;
 const followers = new Set<() => void>();
 let reading: Promise<Locks> | undefined;
+export function invalidateLocks() {
+  reading = undefined;
+}
+function publish(locks: RouteLocks) {
+  live = locks;
+  followers.forEach(changed => changed());
+}
 /** A page's gate, nav and lists ask at the same time, and share one answer. */
 export function readLocks(): Promise<Locks> {
   if (reading) return reading;
   const pending = request("/locks").then((data): Locks => {
     const locks = current<Locks>(data);
-    if (reading === pending) {
-      live = locks;
-      followers.forEach(changed => changed());
-    }
+    if (reading === pending) publish(locks);
     return locks;
   }).finally(() => { if (reading === pending) reading = undefined; });
   return reading = pending;
@@ -164,7 +168,7 @@ export function readLocks(): Promise<Locks> {
 export const liveRoutes = () => live?.routes;
 export const liveOrder = () => live?.order;
 const refresh = () => {
-  if (document.hidden) reading = undefined;
+  if (document.hidden) invalidateLocks();
   else readLocks().catch(() => {});
 };
 export function followRoutes(changed: () => void) {
@@ -209,7 +213,12 @@ export function saveLocks(changes: LockChanges, order?: Partial<ListOrder>, revi
 }
 
 // Keep the quick sheet's call signatures without forwarding its hint as a credential.
-export const saveLock = (_hint: string, route: string, lock: Partial<Lock>) => saveLocks({ [route]: lock });
+export async function saveLock(_hint: string, route: string, lock: Partial<Lock>) {
+  const saved = current(await saveLocks({ [route]: lock }));
+  invalidateLocks();
+  publish(saved);
+  return saved;
+}
 export const verifySession: (hint?: string) => Promise<SessionInfo> = async () => {
   const version = sessionVersion;
   const check = ++nextCheck;

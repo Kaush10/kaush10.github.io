@@ -3,7 +3,8 @@
 import { startTransition, useEffect, useEffectEvent, useLayoutEffect, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
 import { HomeMark } from "@/components/HomeMark";
 import { Icon } from "@/components/console/icons";
-import { Badge, Button, ConfirmButton, cx, Status } from "@/components/console/ui";
+import { ConfirmButton } from "@/components/console/ConfirmButton";
+import { Badge, Button, cx, Status } from "@/components/console/ui";
 import { articles } from "@/content/article-copy.mjs";
 import {
   explain, logout, request, saveLocks, send, sessionEnded, SignedOut, unreachable, type ListOrder, type LockChanges, type RouteLocks,
@@ -91,7 +92,7 @@ function refreshed(before: Session, current: Session, fresh: Session, written: S
 
 /** Arrows, Home and End move between the menu's links, as they do in the palette. */
 function step(event: React.KeyboardEvent<HTMLElement>) {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const links = [...event.currentTarget.querySelectorAll("a")];
   const at = links.findIndex(link => link === event.target);
   const steps: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 };
@@ -405,7 +406,7 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
         <Overview session={session} routes={routes} actions={actions} health={health} publish={publish} published={published} exportSnapshot={exportSnapshot} importBackup={importBackup} />
       </Pane>
       <Pane id="pages" {...pane} note="Where each page is listed and in what order, and which ones are locked or only pictures. A change is live at once.">
-        <Pages routes={routes} order={order} projects={projects} edited={content.articles} place={place} target={page} mark={mark("pages")} />
+        <Pages routes={routes} saved={locks.routes} order={order} projects={projects} edited={content.articles} place={place} target={page} mark={mark("pages")} />
       </Pane>
       <Pane id="access" {...pane} note="Who can sign in, and from which devices.">
         <Access session={session} actions={actions} target={view === "access" && devices.some(({ id }) => id === target) ? target : undefined} />

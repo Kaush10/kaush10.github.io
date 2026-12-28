@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { routeDefaults } from "@/content/locks.mjs";
 import { appear } from "@/lib/fade";
-import { liveRoutes, readLocks, request, signIn, verifySession } from "@/lib/site-auth";
+import { invalidateLocks, liveRoutes, readLocks, request, signIn, SignedOut, verifySession } from "@/lib/site-auth";
 import { siteApi } from "@/lib/world-data";
 import type { ArticleLink } from "@/components/admin/github-publish";
 import type { AuthState } from "./AuthCard";
@@ -25,21 +25,26 @@ export function watchAccess(route: string, update: (state: State) => void) {
     const current = ++revision;
     const locks = await readLocks().catch(() => undefined);
     if (current !== revision) return;
-    const entry = locks?.routes?.[route];
-    if (!locks || typeof entry?.locked !== "boolean") return update(locked ? { auth: "offline" } : "open");
-    locked = entry.locked;
+    const entry = liveRoutes()?.[route];
+    if (entry) locked = entry.locked;
     if (!locked) return update("open");
+    if (!locks || !entry) return update({ auth: "offline" });
     const session = locks.adminOrigin ? request("/auth/session") : verifySession();
-    const info = await session.catch(() => undefined);
+    const info = await session.catch(error => error instanceof SignedOut ? { authenticated: false } : undefined);
     if (current !== revision) return;
-    if (info?.authenticated !== true) return update({
+    if (!info) return update({ auth: "offline" });
+    if (info.authenticated !== true) return update({
       auth: { hasPasskeys: locks.hasPasskeys }, note: entry.note?.trim() || lockedNote(route), adminOrigin: locks.adminOrigin,
     });
     // The Console can revoke the cookie from a different origin while this tab stays visible.
     timer = setTimeout(visible, 60_000);
     update("open");
   }
-  const visible = () => { if (!document.hidden) void refresh(); };
+  const visible = () => {
+    if (!document.hidden) return void refresh();
+    revision++;
+    invalidateLocks();
+  };
   void refresh();
   document.addEventListener("visibilitychange", visible);
   window.addEventListener("focus", visible);
