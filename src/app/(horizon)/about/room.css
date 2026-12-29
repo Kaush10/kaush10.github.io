@@ -673,7 +673,7 @@ html[data-entered] .frame-lamp {
  * flicker as the bio's lamp, and a soft glow comes up on the ground with it.
  * The sheet (three.js) falls into that glow. Opacity and transform only.
  *
- * The scene is `--drop` tall and starts `--above` over the lamp. Its lit ground
+ * The scene is `--drop` tall and starts `--above` over the lamp. The lamp's cone
  * ends `--ground` down it, and the link is set under that. */
 .resume-drop {
   --drop: max(56svh, 24rem);
@@ -703,7 +703,6 @@ html[data-entered] .frame-lamp {
 }
 .resume-drop.is-lit .resume-filament,
 .resume-drop.is-lit .resume-beam,
-.resume-drop.is-lit .resume-spot,
 .resume-drop.is-lit .resume-pool {
   animation: lamp-warm 0.48s ease-out forwards;
 }
@@ -722,29 +721,20 @@ html[data-entered] .frame-lamp {
     rgb(var(--light) / 0.05),
     rgb(var(--light) / 0.04) 30%,
     rgb(var(--light) / 0.028) 80%,
-    rgb(var(--light) / 0.012)
-  );
-}
-.resume-spot {
-  /* The spotlight's pool on the ground: evenly lit, soft rim. */
-  background: radial-gradient(
-    closest-side,
-    rgb(var(--light) / 0.11),
-    rgb(var(--light) / 0.09) 50%,
-    rgb(var(--light) / 0.05) 75%,
-    rgb(var(--light) / 0.015) 92%,
     transparent
   );
-  opacity: 0;
 }
 .resume-pool {
-  /* Not a spotlight's pool: a soft, wide glow under the sheet that fades out
-     with no rim, so it reads as lit ground seen at a low angle. */
+  /* Lit ground seen at a low angle: brightest under the sheet, then falling off
+     along a bell curve, so there is no rim. */
+  --lit: 0.08;
   background: radial-gradient(
     closest-side,
-    rgb(var(--light) / 0.04),
-    rgb(var(--light) / 0.022) 40%,
-    rgb(var(--light) / 0.008) 70%,
+    rgb(var(--light) / var(--lit)),
+    rgb(var(--light) / calc(0.86 * var(--lit))) 20%,
+    rgb(var(--light) / calc(0.55 * var(--lit))) 40%,
+    rgb(var(--light) / calc(0.27 * var(--lit))) 60%,
+    rgb(var(--light) / calc(0.09 * var(--lit))) 80%,
     transparent
   );
   opacity: 0;
@@ -778,7 +768,6 @@ html[data-entered] .frame-lamp {
 @media (prefers-reduced-motion: reduce) {
   .resume-drop.is-lit .resume-filament,
   .resume-drop.is-lit .resume-beam,
-  .resume-drop.is-lit .resume-spot,
   .resume-drop.is-lit .resume-pool {
     animation: none;
     opacity: 1;
@@ -871,6 +860,10 @@ html[data-entered] .frame-lamp {
   }
   .resume-drop {
     --above: calc(var(--drop) * 0.47);
+  }
+  /* The lamp isn't over the ground here. */
+  .resume-pool {
+    --lit: 0.04;
   }
 }
 

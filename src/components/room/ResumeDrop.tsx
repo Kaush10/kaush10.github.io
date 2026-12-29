@@ -7,7 +7,7 @@ import type { PaperScene } from "@/components/room/paper-fall";
 import { timelineLit } from "@/components/room/timeline-light";
 
 // The end of the timeline. The light that rode down the spine arrives at its
-// end and flickers on as a lamp, throwing a spotlight onto the ground below.
+// end and flickers on as a lamp, throwing a soft light onto the ground below.
 // A sheet of paper falls through the beam, swaying and bending, and settles
 // flat in the pool; then the box with the résumé link opens under it. From then
 // on the timeline above stays lit (timelineLit).
@@ -262,28 +262,22 @@ export function ResumeDrop({ href }: { href: string }) {
     >
       {pool && (
         <>
-          {/* Desktop: a spotlight. The beam runs from the lamp down to its
-              pool on the ground. */}
+          {/* The beam runs from the lamp down to its pool on the ground. Not on
+              phones, where the lamp stays on the frame's left rail. */}
           <div
             aria-hidden
             className="resume-beam pointer-events-none absolute top-0 hidden md:block"
             style={{ left: apex, width: pool.w * 0.9, height: beamHeight }}
           />
+          {/* The pool spreads well past the cone, foreshortened as the camera
+              sees a round light on the ground. */}
           <div
             aria-hidden
-            className="resume-spot pointer-events-none absolute hidden md:block"
-            style={{ left: pool.x, top: pool.y, width: pool.w, height: pool.h }}
-          />
-          {/* Phones: the lamp stays on the frame's left rail, so no cone;
-              a soft glow on the ground under the sheet shows the ground's
-              angle. */}
-          <div
-            aria-hidden
-            className="resume-pool pointer-events-none absolute md:hidden"
+            className="resume-pool pointer-events-none absolute"
             style={{
-              left: pool.x - pool.w * 0.35,
+              left: pool.x - pool.w * 0.25,
               top: pool.y - pool.h * 0.6,
-              width: pool.w * 1.7,
+              width: pool.w * 1.5,
               height: pool.h * 2.2,
             }}
           />
