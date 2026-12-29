@@ -66,6 +66,13 @@ async function clearTrack(game) {
   assert.match(screen, /CLEAR/);
   assert.match(screen, /^00:42\.158$/m);
   assert.match(screen, /98 \/ 98/);
+  // She waves from the finish. Nothing there is pure black unless the lighting has failed on her.
+  const dark = await game.page.evaluate(() => {
+    const stage = document.querySelector("main canvas"), scale = stage.width / 1280;
+    const { data } = stage.getContext("2d").getImageData(880 * scale, 240 * scale, 100 * scale, 250 * scale);
+    return data.reduce((count, red, i) => count + (i % 4 === 0 && red + data[i + 1] + data[i + 2] === 0), 0);
+  });
+  assert.ok(dark < 50, `${dark} pixels of her are black on Results`);
   return { seen, screen };
 }
 
@@ -490,6 +497,167 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.tap("Resume");
     await game.step(60);
     assert.doesNotMatch(await game.screen(), /PAUSED|TURN SIDEWAYS/);
+  });
+
+  test("a Rush opens up more of the road ahead", async t => {
+    // Performance paints the flag straight onto the stage, where it can be found.
+    const game = await open(t, engine, { records: { last: 1, graphics: "Performance" } });
+    await game.press("Enter");
+    // The flag from the last try stands where she is when she passes it.
+    const passing = async (...rows) => {
+      await game.run([...rows, [40, 1, 0, 0, 0]]);
+      await game.press("KeyR");
+      await game.run(rows);
+      await game.seen();
+      await game.page.keyboard.down("ArrowRight");
+      for (let ticks = 0; ticks < 60; ticks += 2) {
+        await game.step(2);
+        if (!/PAST LAST TRY/.test(await game.seen())) continue;
+        await game.page.keyboard.up("ArrowRight");
+        const [x] = await game.page.evaluate(() => wirt.find("LAST"));
+        const stage = await game.page.locator("main canvas").boundingBox();
+        await game.press("KeyR");
+        return (x - stage.x) * 1280 / stage.width;
+      }
+      throw new Error(`Never passed the last try:\n${await game.screen()}`);
+    };
+    const running = await passing([150, 1, 0, 0, 0]);
+    const rushing = await passing(...goldLine[0], ...goldLine[1].slice(0, 6));
+    assert.ok(rushing < running - 60, `She runs at ${running.toFixed()} and Rushes at ${rushing.toFixed()} on a stage 1280 wide`);
+  });
+
+  test("a long drop shows its landing before she gets there", async t => {
+    // Freefall's first section, up to a drop higher than the screen. She lands 122 ticks after the last of these rows.
+    const course = [[76, 1, 0, 0, 1], [8, 1, 0, 1, 1], [44, 1, 0, 0, 1], [44, 1, 1, 0, 1], [8, 1, 1, 1, 0], [48, 1, 0, 1, 0], [100, 1, 0, 0, 0]];
+    const game = await open(t, engine, { records: { last: 9, scores: all(50), graphics: "Performance" } });
+    await game.press("Enter");
+    // Leave the flag from the last try where she lands.
+    await game.run([...course, [56, 1, 0, 0, 1], [72, 1, 1, 0, 1]]);
+    await game.press("KeyR");
+    await game.run([...course, [56, 1, 0, 0, 1], [44, 1, 1, 0, 1]]);
+    const [, y] = await game.page.evaluate(() => wirt.find("LAST"));
+    const stage = await game.page.locator("main canvas").boundingBox();
+    const at = (y - stage.y) * 720 / stage.height;
+    // The flag waits at the foot of the stage, 510 down, until the place it marks comes into view.
+    assert.ok(at < 480, `22 ticks before she lands, the flag is ${at.toFixed()} down a stage 720 high`);
+  });
+
+  test("a lost Rush fades out of the HUD, and Low motion drops it at once", async t => {
+    const lasts = async calm => {
+      const game = await open(t, engine, { records: { last: 1, calm } });
+      await game.press("Enter");
+      // She lands a Rush and runs on, past the last moment to link another.
+      await game.run([...goldLine[0].slice(0, 10), [60, 1, 0, 0, 0]]);
+      await game.page.keyboard.down("ArrowRight");
+      let ticks = 0;
+      for (; /RUSH 1/.test(await game.screen()); ticks++) await game.step(1);
+      return ticks;
+    };
+    const [moving, calm] = await Promise.all([false, true].map(lasts));
+    assert.ok(calm > 0 && moving - calm >= 20 && moving - calm <= 24, `RUSH 1 leaves after ${moving} ticks, or ${calm} with Low motion`);
+  });
+
+  test("Flow lights the sky and leaves the HUD readable", async t => {
+    const game = await open(t, engine);
+    await game.press("Enter");
+    // The bare end of the title panel, beside After Hours.
+    const panel = () => game.page.evaluate(() => {
+      const stage = document.querySelector("main canvas"), scale = stage.width / 1280;
+      return stage.getContext("2d").getImageData(270 * scale, 60 * scale, 1, 1).data[0];
+    });
+    // Two ticks after the eighth record in a row, and again once the flash is over.
+    await game.run([...goldLine[0].slice(0, 6), [26, 1, 0, 0, 1]]);
+    await game.sees("FLOW");
+    const flash = await panel();
+    await game.step(80);
+    const rest = await panel();
+    assert.ok(Math.abs(flash - rest) < 12, `The panel is ${flash} red in the flash and ${rest} after it`);
+  });
+
+  test("leaving full screen pauses the run", async t => {
+    const game = await open(t, engine, { screen: "ipad" });
+    const full = on => game.page.evaluate(on => {
+      Object.defineProperty(document, "fullscreenElement", { configurable: true, value: on ? document.documentElement : null });
+      document.dispatchEvent(new Event("fullscreenchange"));
+    }, on);
+    await game.tap("Play");
+    await full(true);
+    await game.run([[60, 1, 0, 0, 0]]);
+    await game.sees("After Hours", "00:00.5");
+    await full(false);
+    await game.sees("Paused", "Resume");
+  });
+
+  test("a held arrow browses menus and slides volumes, and any other held key presses once", async t => {
+    const game = await open(t, engine, { records: cleared });
+    const hold = async (code, repeats) => {
+      for (let i = 0; i <= repeats; i++) await game.page.keyboard.down(code);
+      await game.page.keyboard.up(code);
+      await game.step();
+    };
+    await game.press("ArrowDown", "Enter");
+    await hold("ArrowDown", 2);
+    await game.sees("CARBON", "154 BPM");
+    await game.press("Enter");
+    await game.sees("CARBON", "00:00.00");
+    await hold("Escape", 1);
+    await game.sees("PAUSED", "RESUME");
+    await game.load();
+    await game.press("ArrowDown", "ArrowDown", "ArrowDown", "Enter");
+    await game.sees("Settings");
+    const { music, calm } = await game.saved();
+    await hold("ArrowLeft", 3);
+    assert.equal((await game.saved()).music, music - 4);
+    await game.press("ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown");
+    await hold("ArrowRight", 1);
+    assert.equal((await game.saved()).calm, !calm);
+  });
+
+  for (const screen of ["ipad", "iphone", "iphoneSmall", "upright"]) test(`the times line up in Track select on ${screen}`, async t => {
+    const best = { 1: 41.9, 2: 60.2, 3: 66.1, 4: 80.4, 5: 99.5, 6: 57.2 };
+    const game = await open(t, engine, { screen, records: { last: 1, best, scores: all(50) } });
+    await game.tap("Track select");
+    const ends = await game.page.locator("#phone .row .best").evaluateAll(times => times.filter(time => time.textContent).map(time => time.getBoundingClientRect().right));
+    assert.equal(ends.length, 10);
+    assert.ok(Math.max(...ends) - Math.min(...ends) < 1, `The times end at ${ends.map(end => end.toFixed(1)).join(", ")}`);
+  });
+
+  for (const screen of ["ipad", "iphone", "iphoneSmall", "upright"]) test(`Lessons and Track select sit square on ${screen}`, async t => {
+    const game = await open(t, engine, { screen, records: { last: 5, best: all(99), scores: all(50) } });
+    const tops = (page, name) => page.locator(name).evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().top)));
+    await game.tap("Lessons");
+    const rows = await tops(game.page, "#phone .lesson-pick");
+    assert.equal(rows.length, 12);
+    assert.deepEqual(rows.slice(7), rows.slice(0, 5), "The two sides share their rows");
+    await game.tap("‹ Back");
+    await game.tap("Track select");
+    const [list] = await tops(game.page, "#phone .track-list");
+    const gaps = (await tops(game.page, "#phone .row")).map(top => Math.abs(top - list - 3));
+    assert.ok(Math.min(...gaps) <= 1, `The list opens ${Math.min(...gaps)} px into a row`);
+  });
+
+  for (const [width, height] of [[320, 568], [568, 320]]) test(`every mark a track can hold fits on a ${width} by ${height} screen`, async t => {
+    const records = { last: 1, best: all(41.9), scores: { 1: 98 }, tapes: { 1: 15 }, trials: { 1: 14.2 } };
+    const { page, tap } = await open(t, engine, { screen: "iphone", options: { viewport: { width, height } }, records });
+    await tap("Track select");
+    const [end, ...marks] = await page.locator("#phone .stats, #phone .stats *").evaluateAll(all => all.map(node => node.getBoundingClientRect().right));
+    assert.ok(marks.length > 12 && Math.max(...marks) <= end + 0.5, `The marks reach ${Math.max(...marks)} and the page ends at ${end}`);
+  });
+
+  test("a screen reader lands on each new page and hears the volume", async t => {
+    const { page, tap, step } = await open(t, engine, { screen: "iphone" });
+    const reading = () => page.evaluate(() => [document.activeElement.textContent, document.querySelector("main").ariaHidden]);
+    for (const door of ["Track select", "Lessons", "Settings"]) {
+      await tap(door);
+      assert.deepEqual(await reading(), [door, "true"]);
+      if (door !== "Settings") await tap("‹ Back");
+    }
+    await page.getByRole("button", { name: "Raise Music. 7 of 10" }).tap();
+    await step();
+    await page.getByRole("button", { name: "Raise Music. 8 of 10" }).waitFor();
+    await tap("‹ Back");
+    await tap("Play");
+    assert.equal((await reading())[1], null);
   });
 
   test("backing out of an upright restart shows the new run on Pause", async t => {
