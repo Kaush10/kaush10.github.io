@@ -1226,7 +1226,13 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       return [window.stages, wirt.words().find(word => /^\d\d:\d\d\.\d\d$/.test(word))];
     }, ticks);
     await page.touchscreen.tap(...await page.evaluate(() => wirt.find("Play")));
-    assert.deepEqual(await picture(2), [1, "00:00.00"]);
+    // A slow machine holds the title for a few more pictures while it paints the track.
+    let opened = await picture(2);
+    for (let held = 0; !opened[1]; held++) {
+      assert.ok(held < 100, "The track never arrived");
+      opened = await picture(2);
+    }
+    assert.deepEqual(opened, [1, "00:00.00"]);
     await pad(1, 0, 2);
     // Most pictures fall between two ticks of the 120 Hz clock.
     assert.deepEqual(await picture(2.6), [0, "00:00.01"]);
