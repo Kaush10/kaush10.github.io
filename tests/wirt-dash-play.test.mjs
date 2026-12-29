@@ -115,9 +115,11 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       await button("‹ Back").tap();
     }
     await button("Play. 01 After Hours").tap();
-    await page.getByRole("heading", { name: "Turn sideways" }).waitFor();
+    const turn = page.getByRole("heading", { name: "Turn sideways" });
+    await turn.waitFor();
+    assert.equal(await turn.evaluate(node => node === document.activeElement), true);
     await page.setViewportSize(screens.iphone.viewport);
-    await page.getByRole("heading", { name: "Turn sideways" }).waitFor({ state: "hidden" });
+    await turn.waitFor({ state: "hidden" });
   });
 
   test("records go to a kslop account and come down to another device", async t => {
@@ -386,6 +388,9 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       await game.tap(track);
       await check(track);
       await game.tap(extra);
+      if (extra === "Watch show" && screen !== "upright") {
+        assert.ok(await game.page.evaluate(() => !!document.activeElement.closest("#concert")));
+      }
       // The show hides its buttons while nobody touches it. A tap brings them back.
       const door = game.page.locator("#concert .return");
       if (await door.isVisible() && await door.evaluate(node => getComputedStyle(node).pointerEvents) === "none") {
@@ -557,6 +562,64 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.ok(calm > 0 && moving - calm >= 20 && moving - calm <= 24, `RUSH 1 leaves after ${moving} ticks, or ${calm} with Low motion`);
   });
 
+  test("dashing out of a new Rush cannot bring back an older level", async t => {
+    const game = await open(t, engine, { records: cleared });
+    await game.press("ArrowDown", "Enter", "KeyT", "ArrowDown", "Enter");
+    await game.run([...goldLine[1].slice(0, 7), [2, -1, 0, 0, 1], [2, 1, 0, 1, 1], [2, 1, 0, 0, 0]]);
+    assert.match(await game.seen(), /RUSH 3/);
+    assert.match(await game.screen(), /RUSH 1/);
+    await game.run([[2, 1, 0, 0, 1]]);
+    assert.doesNotMatch(await game.screen(), /RUSH \d/);
+  });
+
+  test("a buffered hop after a long drop lands like a short hop", async t => {
+    const game = await open(t, engine, { records: { ...cleared, last: 9, graphics: "Performance" } });
+    await game.press("Enter");
+    // Jump on the landing tick in Freefall. The second drop is only 16 pixels.
+    await game.run([[76, 1, 0, 0, 1], [8, 1, 0, 1, 1], [75, 1, 1, 0, 1], [1, 1, 1, 1, 0], [32, 0, 0, 0, 0]]);
+    const width = await game.page.evaluate(() => {
+      const stage = document.querySelector("main canvas").getContext("2d");
+      const draw = stage.drawImage;
+      let glow;
+      stage.drawImage = function (...args) {
+        const [, x, y, w, h] = args;
+        // The landing light is centred one pixel above her feet.
+        if (x === -w / 2 && y === -1 - h / 2) glow = w;
+        return draw.apply(this, args);
+      };
+      wirt.step(1);
+      return glow;
+    });
+    assert.ok(width > 0 && width < 198, `Landing light is ${width}px wide`);
+  });
+
+  test("instant restart stops the pending Rush sound", async t => {
+    const game = await open(t, engine, { records: { ...cleared, mute: true } });
+    await game.press("ArrowDown", "Enter", "KeyT", "ArrowDown", "Enter");
+    await game.run(goldLine[1].slice(0, 2));
+    if (!await game.page.evaluate(() => !!window.OfflineAudioContext)) return t.skip("Web Audio unavailable");
+    // Listen only for the delayed note. The offline clock stays at zero.
+    await game.page.evaluate(() => {
+      const source = AudioBufferSourceNode.prototype;
+      const { start, stop } = source;
+      const pending = new Map();
+      window.pendingNotes = () => pending.size;
+      source.start = function (when, ...args) {
+        if (when > 0 && !this.loop) pending.set(this, when);
+        return start.call(this, when, ...args);
+      };
+      source.stop = function (end) {
+        if (end <= pending.get(this)) pending.delete(this);
+        return stop.call(this, end);
+      };
+    });
+    await game.page.keyboard.press("KeyM");
+    await game.run([[1, -1, 0, 0, 0]]);
+    assert.equal(await game.page.evaluate(() => window.pendingNotes()), 1);
+    await game.press("KeyR");
+    assert.equal(await game.page.evaluate(() => window.pendingNotes()), 0);
+  });
+
   test("Flow lights the sky and leaves the HUD readable", async t => {
     const game = await open(t, engine);
     await game.press("Enter");
@@ -586,6 +649,14 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.sees("After Hours", "00:00.5");
     await full(false);
     await game.sees("Paused", "Resume");
+    await full(true);
+    await game.step(120);
+    await game.sees("Paused", "00:00.50");
+    await game.tap("Resume");
+    await game.step(30);
+    assert.match(await game.screen(), /00:01\.00/);
+    await full(false);
+    await game.sees("Paused", "00:01.00");
   });
 
   test("a held arrow browses menus and slides volumes, and any other held key presses once", async t => {
@@ -613,6 +684,34 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.equal((await game.saved()).calm, !calm);
   });
 
+  test("Settings ignores repeats from a shortcut or a window that lost focus", async t => {
+    const game = await open(t, engine, { records: { ...cleared, music: 7, fx: 7 } });
+    await game.press("ArrowUp", "Enter");
+    const { keyboard } = game.page;
+    await keyboard.down("Control");
+    await keyboard.down("ArrowDown");
+    await keyboard.up("Control");
+    await keyboard.down("ArrowDown");
+    await keyboard.up("ArrowDown");
+    await keyboard.down("ArrowLeft");
+    await game.page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await keyboard.down("ArrowLeft");
+    await keyboard.up("ArrowLeft");
+    const { music, fx } = await game.saved();
+    assert.deepEqual({ music, fx }, { music: 6, fx: 7 });
+  });
+
+  test("holding Enter on a focused Settings button toggles it once", async t => {
+    const { page, tap, step, saved } = await open(t, engine, { screen: "iphone" });
+    await tap("Settings");
+    await page.getByRole("button", { name: /^Practice/ }).focus();
+    await page.keyboard.down("Enter");
+    await step();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    assert.equal((await saved()).slow, true);
+  });
+
   for (const screen of ["ipad", "iphone", "iphoneSmall", "upright"]) test(`the times line up in Track select on ${screen}`, async t => {
     const best = { 1: 41.9, 2: 60.2, 3: 66.1, 4: 80.4, 5: 99.5, 6: 57.2 };
     const game = await open(t, engine, { screen, records: { last: 1, best, scores: all(50) } });
@@ -623,7 +722,8 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
   });
 
   for (const screen of ["ipad", "iphone", "iphoneSmall", "upright"]) test(`Lessons and Track select sit square on ${screen}`, async t => {
-    const game = await open(t, engine, { screen, records: { last: 5, best: all(99), scores: all(50) } });
+    const last = screen === "iphone" ? 10 : 5;
+    const game = await open(t, engine, { screen, records: { ...cleared, last } });
     const tops = (page, name) => page.locator(name).evaluateAll(rows => rows.map(row => Math.round(row.getBoundingClientRect().top)));
     await game.tap("Lessons");
     const rows = await tops(game.page, "#phone .lesson-pick");
@@ -634,6 +734,8 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     const [list] = await tops(game.page, "#phone .track-list");
     const gaps = (await tops(game.page, "#phone .row")).map(top => Math.abs(top - list - 3));
     assert.ok(Math.min(...gaps) <= 1, `The list opens ${Math.min(...gaps)} px into a row`);
+    const selected = game.page.locator('#phone .row[aria-pressed="true"]');
+    assert.ok(await selected.evaluate(row => row.getBoundingClientRect().bottom <= row.parentElement.getBoundingClientRect().bottom + 1));
   });
 
   for (const [width, height] of [[320, 568], [568, 320]]) test(`every mark a track can hold fits on a ${width} by ${height} screen`, async t => {
@@ -642,6 +744,62 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await tap("Track select");
     const [end, ...marks] = await page.locator("#phone .stats, #phone .stats *").evaluateAll(all => all.map(node => node.getBoundingClientRect().right));
     assert.ok(marks.length > 12 && Math.max(...marks) <= end + 0.5, `The marks reach ${Math.max(...marks)} and the page ends at ${end}`);
+    const clipped = await page.locator("#phone .row").evaluateAll(rows => rows
+      .filter(row => row.lastElementChild.getBoundingClientRect().right > row.getBoundingClientRect().right)
+      .map(row => row.ariaLabel));
+    assert.deepEqual(clipped, []);
+  });
+
+  test("a 320px phone keeps both paging buttons in reach", async t => {
+    const { page, tap } = await open(t, engine, { screen: "upright", options: { viewport: { width: 320, height: 568 } }, records: cleared });
+    await tap("Track select");
+    await tap("Carbon");
+    for (const door of ["Races", "Sections", "Liner notes"]) {
+      await tap(door);
+      const buttons = await page.locator("#phone .pages button").evaluateAll(nodes => nodes.map(node => {
+        const { left, right, width } = node.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth && width >= 44;
+      }));
+      assert.deepEqual(buttons, [true, true], door);
+      await tap("Back");
+    }
+  });
+
+  test("keyboard focus stays out of the hidden stage until play resumes", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    const { page } = game;
+    await game.tap("Play");
+    await game.pause();
+    const stage = page.locator("main canvas");
+    await stage.focus();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Paused");
+    await game.tap("Resume");
+    await stage.focus();
+    assert.equal(await stage.evaluate(node => node === document.activeElement && !node.closest('[aria-hidden="true"]')), true);
+  });
+
+  test("Back restores title focus and Shift+Tab keeps the touch menu open", async t => {
+    const { page, tap, step } = await open(t, engine, { screen: "iphone" });
+    await tap("Lessons");
+    await tap("Back");
+    assert.equal(await page.locator("#phone .starter :focus").count(), 1);
+    await tap("Settings");
+    await page.keyboard.press("Shift+Tab");
+    await step();
+    assert.ok(await page.getByRole("heading", { name: "Settings" }).isVisible());
+  });
+
+  test("the full screen help returns keyboard focus to its button", async t => {
+    const { page } = await open(t, engine, { screen: "iphone" });
+    await page.evaluate(() => {
+      Object.defineProperty(document, "fullscreenEnabled", { value: false });
+      Object.defineProperty(document, "webkitFullscreenEnabled", { value: false });
+    });
+    const button = page.getByRole("button", { name: "Full screen" });
+    await button.press("Enter");
+    await page.getByRole("button", { name: "Got it" }).press("Enter");
+    await page.evaluate(() => wirt.settle());
+    assert.ok(await button.evaluate(node => node === document.activeElement));
   });
 
   test("a screen reader lands on each new page and hears the volume", async t => {
