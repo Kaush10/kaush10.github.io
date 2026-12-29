@@ -370,7 +370,7 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
   });
 
   test("touch Settings follows WebGL context recovery", async t => {
-    const game = await open(t, engine, { screen: "iphone" });
+    const game = await open(t, engine, { screen: "iphone", options: { viewport: { width: 568, height: 320 } } });
     await game.page.addInitScript(() => {
       const get = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (type, ...args) {
@@ -385,6 +385,11 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.sees("Performance uses simpler lighting");
     await game.page.evaluate(() => window.loss.loseContext());
     await game.sees("Using Performance until WebGL 2 is available");
+    const fits = await game.page.locator("#phone .setting-name").filter({ hasText: "Using Performance" }).evaluate(name => {
+      const row = name.parentElement.getBoundingClientRect(), text = name.getBoundingClientRect();
+      return text.top >= row.top && text.bottom <= row.bottom;
+    });
+    assert.ok(fits, "The WebGL fallback message runs into the next row");
     await game.page.evaluate(() => window.loss.restoreContext());
     await game.sees("Performance uses simpler lighting");
   });
@@ -1032,6 +1037,41 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     }
   });
 
+  test("short landscape menus keep their labels inside each row", async t => {
+    const game = await open(t, engine, { screen: "iphone", records: cleared });
+    const { page } = game;
+    const faults = [];
+    const fits = async selector => {
+      await page.evaluate(() => wirt.cut());
+      const outside = await page.locator(selector).evaluateAll(rows => rows.flatMap(row => {
+        const box = row.getBoundingClientRect();
+        return [...row.children].filter(child => {
+          const r = child.getBoundingClientRect();
+          return r.width && (r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.right > box.right + 1);
+        }).map(child => child.textContent);
+      }));
+      for (const label of outside) faults.push(`${label} at ${page.viewportSize().width}px`);
+    };
+    await page.setViewportSize({ width: 568, height: 320 });
+    await game.tap("Settings");
+    await fits("#phone .setting");
+    await game.tap("Back");
+    await game.tap("Play");
+    await game.pause();
+    await fits("#phone .result");
+    await game.tap("Track select");
+    for (const menu of ["Races", "Sections"]) {
+      await game.tap(menu);
+      for (const width of [601, 768, 820]) {
+        await page.setViewportSize({ width, height: 600 });
+        await game.step(4);
+        await fits("#phone .side-list button");
+      }
+      await game.tap("Back");
+    }
+    assert.deepEqual(faults, []);
+  });
+
   test("resizing as Play opens never fades from a blank canvas", async t => {
     const { page } = await open(t, engine);
     await page.setViewportSize({ width: 1200, height: 700 });
@@ -1051,8 +1091,36 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     performance.now = () => (time += 4);
   });
 
+  test("a slow image decode leaves time to get the city off the first moving frame", async t => {
+    const game = await open(t, engine, { screen: "ipadPro", options: { deviceScaleFactor: 2 } });
+    const { page } = game;
+    await page.addInitScript(() => {
+      const decode = HTMLImageElement.prototype.decode;
+      const loading = new Promise(done => setTimeout(done, 500));
+      HTMLImageElement.prototype.decode = function () {
+        return Promise.all([decode.call(this), loading]);
+      };
+    });
+    await game.load();
+    await page.touchscreen.tap(...await page.evaluate(() => wirt.find("Play")));
+    await game.step(2);
+    await game.pad(1, 0, 2);
+    const layers = await page.evaluate(() => {
+      const gl = WebGL2RenderingContext.prototype, upload = gl.texImage2D;
+      const widths = [];
+      gl.texImage2D = function (...args) {
+        if (args.at(-1)?.width >= 1280) widths.push(args.at(-1).width);
+        return upload.apply(this, args);
+      };
+      wirt.step(2);
+      return widths;
+    });
+    assert.match(await game.screen(), /^00:00\.01$/m);
+    assert.deepEqual(layers, [], "Moving uploaded the skyline and streets all at once");
+  });
+
   test("Play before the track is painted keeps the title up, and her first move opens the stage", async t => {
-    const game = await open(t, engine, { records: cleared });
+    const game = await open(t, engine, { records: { ...cleared, last: 10 } });
     const { page } = game;
     await slowly(game);
     const begin = async () => {
@@ -1065,7 +1133,7 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       const { data } = stage.getContext("2d").getImageData(0, 0, stage.width, stage.height / 2);
       let print = 0;
       for (let i = 0; i < data.length; i += 404) print = (Math.imul(print, 31) + data[i]) | 0;
-      return { print, open: /AFTER HOURS/i.test(wirt.words()) };
+      return { print, open: /DAYBREAK/i.test(wirt.words()) };
     });
     await begin();
     const held = [];
@@ -1082,7 +1150,7 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
   });
 
   test("a phone keeps its menu until the track is ready, and a thumb gets through it", async t => {
-    const game = await open(t, engine, { screen: "iphone", records: cleared });
+    const game = await open(t, engine, { screen: "iphone", records: { ...cleared, last: 10 } });
     await slowly(game);
     await game.load();
     await game.page.locator("#phone button").filter({ hasText: /^Play/ }).tap();
@@ -1098,6 +1166,86 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.doesNotMatch(screen, /TRACK SELECT/);
   });
 
+  test("the stick takes a thumb before the first frame after Play", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    await game.page.locator("#phone button").filter({ hasText: /^Play/ }).tap();
+    await game.touch({ 1: [180, 290] });
+    await game.touch({ 1: [240, 290] });
+    await game.step(4);
+    assert.match(await game.screen(), /^00:00\.03$/m);
+  });
+
+  test("turning upright and straight back keeps the phone page until the track opens", async t => {
+    const game = await open(t, engine, { screen: "iphone", records: { ...cleared, last: 10 } });
+    await slowly(game);
+    await game.load();
+    await game.page.locator("#phone button").filter({ hasText: /^Play/ }).tap();
+    await game.step(2);
+    await game.page.setViewportSize(screens.upright.viewport);
+    await game.step(2);
+    assert.match(await game.screen(), /TURN SIDEWAYS/);
+    await game.page.setViewportSize(screens.iphone.viewport);
+    await game.step(2);
+    assert.match(await game.screen(), /TRACK SELECT/);
+    await game.arrives();
+    await game.step(4);
+    assert.match(await game.screen(), /^00:00\.00$/m);
+  });
+
+  test("cancelling a press during the hold leaves the clock at zero, a quick tap starts it", async t => {
+    const game = await open(t, engine, { screen: "iphone", records: { ...cleared, last: 10 } });
+    await slowly(game);
+    await game.load();
+    await game.page.locator("#phone button").filter({ hasText: /^Play/ }).tap();
+    await game.step(2);
+    await game.page.evaluate(() => {
+      for (const [id, action] of [[41, "dash"], [42, "jump"]]) {
+        const { x, y, width, height } = document.getElementById(action).getBoundingClientRect();
+        for (const type of ["down", "cancel"]) wirt.pointer(type, id, x + width / 2, y + height / 2);
+      }
+    });
+    await game.arrives();
+    await game.step(4);
+    assert.match(await game.screen(), /^00:00\.00$/m);
+    await game.page.evaluate(() => {
+      for (const type of ["down", "up"]) wirt.pointer(type, 43, ...wirt.places().jump);
+    });
+    await game.step(4);
+    assert.match(await game.screen(), /^00:00\.03$/m);
+  });
+
+  test("cancelling two thumbs between display frames drops both queued presses", async t => {
+    // Only real display frames record the input history between ticks.
+    const game = await open(t, engine, { screen: "iphone", stepped: false });
+    await game.tap("Play");
+    await game.sees("00:00.00");
+    await game.page.evaluate(async () => {
+      const { dash, jump, stick } = wirt.places();
+      wirt.pointer("down", 41, ...jump);
+      wirt.pointer("move", 41, ...dash);
+      wirt.pointer("down", 42, ...stick);
+      wirt.pointer("cancel", 41, ...dash);
+      wirt.pointer("cancel", 42, ...stick);
+      await wirt.settle();
+      await wirt.settle();
+    });
+    assert.match(await game.screen(), /^00:00\.00$/m);
+  });
+
+  test("blurring before the first restart frame shows the new clock on Pause", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    await game.tap("Play");
+    await game.run([[60, 1, 0, 0, 0]]);
+    await game.pause();
+    const clock = game.page.locator("#phone .time");
+    assert.equal(await clock.innerText(), "00:00.50");
+    await game.page.locator("#phone button").filter({ hasText: /^Restart track/ }).tap();
+    await game.page.evaluate(() => dispatchEvent(new Event("blur")));
+    await game.step(4);
+    assert.equal(await clock.innerText(), "00:00.00");
+    assert.equal(await game.page.evaluate(() => document.activeElement.textContent), "Paused");
+  });
+
   test("leaving the game while a restart is held reads out Paused", async t => {
     const game = await open(t, engine, { screen: "iphone" });
     await game.tap("Play");
@@ -1111,6 +1259,47 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.step(4);
     await game.sees("Paused", "00:00.00");
     assert.equal(await game.page.evaluate(() => document.activeElement.textContent), "Paused");
+  });
+
+  test("the full restart banner follows a held Pause page", async t => {
+    const game = await open(t, engine);
+    await slowly(game);
+    await game.load();
+    await game.press("Enter");
+    for (const section of goldLine.slice(0, 2)) await game.run(section);
+    await game.press("Escape");
+    assert.match(await game.screen(), /PAUSED/);
+    await game.page.keyboard.press("KeyR");
+    await game.step(8);
+    assert.doesNotMatch(await game.screen(), /TRACK RESTARTED/);
+    await game.sees("TRACK RESTARTED");
+    await game.step(92);
+    assert.match(await game.screen(), /TRACK RESTARTED/);
+    await game.step(10);
+    assert.doesNotMatch(await game.screen(), /TRACK RESTARTED/);
+  });
+
+  test("dashing through a gate leaves no frozen streak in the lit wipe", async t => {
+    const game = await open(t, engine);
+    await game.press("Enter");
+    // Burst on the last platform instead of running through the gate.
+    await game.run([...goldLine[0].slice(0, -1), [89, 1, 0, 0, 0], [11, 1, 0, 0, 1]], { pad: true });
+    await game.pad(1, 0, 2);
+    const [dash, wipe] = await game.page.evaluate(() => {
+      const stage = document.querySelector("main canvas"), scale = stage.width / 1280;
+      // Count the white-violet slash across the dark train windows behind her.
+      const streak = () => {
+        const { data } = stage.getContext("2d").getImageData(633 * scale, 405 * scale, 101 * scale, 68 * scale);
+        let bright = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] > 165 && data[i + 1] > 135 && data[i + 2] > 200) bright++;
+        return bright;
+      };
+      const before = streak();
+      wirt.step(1);
+      return [before, streak()];
+    });
+    assert.match(await game.screen(), /AFTER HOURS +\/ +2/);
+    assert.ok(dash > 300 && wipe < 50, `The dash left ${wipe} of ${dash} bright pixels on the wipe`);
   });
 
   test("a gate keeps the lights of the section she leaves", async t => {
@@ -1167,12 +1356,13 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
         if (this.canvas === output) window.submitted = true;
         return flush.call(this);
       };
-      window.uploads = window.copies = 0;
+      window.uploads = window.copies = window.decks = 0;
       for (const name of ["texImage2D", "texSubImage2D"]) {
         const upload = gl[name];
         gl[name] = function (...args) {
           output = this.canvas;
           if (args.at(-1)?.width) window.uploads++;
+          if (args.at(-1)?.width === output.width) window.decks++;
           return upload.apply(this, args);
         };
       }
@@ -1200,16 +1390,17 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.equal(await page.evaluate(() => window.uploads), warm);
     await page.keyboard.press("Enter");
     const frame = () => page.evaluate(() => {
-      window.uploads = window.copies = 0;
+      window.uploads = window.copies = window.decks = 0;
       window.submitted = false;
       wirt.step(2);
-      return { uploads: window.uploads, copies: window.copies, submitted: window.submitted };
+      return { uploads: window.uploads, decks: window.decks, copies: window.copies, submitted: window.submitted };
     });
     const first = await frame();
     const next = await frame();
     assert.ok(first.submitted, "The covered frame left its graphics work queued until the reveal");
     assert.deepEqual([first.copies, next.copies], [0, 1], "The stage must appear on the second frame");
-    assert.ok(next.uploads > 0 && first.uploads <= next.uploads, "Play uploaded extra scenery");
+    assert.deepEqual([first.decks, next.decks], [1, 0], "The reveal uploaded the same starting platform twice");
+    assert.equal(first.uploads, next.uploads + 1, "Play uploaded extra scenery");
   });
 
   async function listenForDrop(game) {
