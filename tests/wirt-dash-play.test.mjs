@@ -54,6 +54,23 @@ async function open(t, engine, settings = {}, api = { signedIn: false }) {
   return game;
 }
 
+// The offline clock stays at zero. Count scheduled notes until their source is stopped.
+function listenForNotes() {
+  const source = AudioBufferSourceNode.prototype;
+  const { start, stop } = source;
+  const pending = new Map();
+  window.pendingNotes = () => pending.size;
+  window.stopListening = () => { source.start = start; };
+  source.start = function (when, ...args) {
+    if (when > 0 && !this.loop) pending.set(this, when);
+    return start.call(this, when, ...args);
+  };
+  source.stop = function (end) {
+    if (end <= pending.get(this)) pending.delete(this);
+    return stop.call(this, end);
+  };
+}
+
 // Runs the four recorded sections and checks what the player is shown for it.
 async function clearTrack(game) {
   await game.seen();
@@ -600,25 +617,27 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.press("ArrowDown", "Enter", "KeyT", "ArrowDown", "Enter");
     await game.run(goldLine[1].slice(0, 2));
     if (!await game.page.evaluate(() => !!window.OfflineAudioContext)) return t.skip("Web Audio unavailable");
-    // Listen only for the delayed note. The offline clock stays at zero.
-    await game.page.evaluate(() => {
-      const source = AudioBufferSourceNode.prototype;
-      const { start, stop } = source;
-      const pending = new Map();
-      window.pendingNotes = () => pending.size;
-      source.start = function (when, ...args) {
-        if (when > 0 && !this.loop) pending.set(this, when);
-        return start.call(this, when, ...args);
-      };
-      source.stop = function (end) {
-        if (end <= pending.get(this)) pending.delete(this);
-        return stop.call(this, end);
-      };
-    });
+    await game.page.evaluate(listenForNotes);
     await game.page.keyboard.press("KeyM");
     await game.run([[1, -1, 0, 0, 0]]);
     assert.equal(await game.page.evaluate(() => window.pendingNotes()), 1);
     await game.press("KeyR");
+    assert.equal(await game.page.evaluate(() => window.pendingNotes()), 0);
+  });
+
+  test("replaying a section cuts off the pending finish notes", async t => {
+    const game = await open(t, engine, { records: { ...cleared, mute: true } });
+    if (!await game.page.evaluate(() => !!window.OfflineAudioContext)) return t.skip("Web Audio unavailable");
+    await game.press("ArrowDown", "Enter", "KeyT", "Enter");
+    await game.run(goldLine[0].slice(0, -1));
+    await game.page.evaluate(listenForNotes);
+    await game.page.keyboard.press("KeyM");
+    await game.run(goldLine[0].slice(-1));
+    await game.sees("Replay section");
+    await game.page.evaluate(() => window.stopListening());
+    assert.ok(await game.page.evaluate(() => window.pendingNotes()) > 0);
+    await game.press("KeyR");
+    await game.sees("00:00.00");
     assert.equal(await game.page.evaluate(() => window.pendingNotes()), 0);
   });
 
@@ -864,19 +883,22 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     // Mostly right, and well down as well.
     await game.pad(0.9, 0.7);
     await game.step(4);
+    // Roll to Down without centering. Only Down can repeat on the new row.
+    await game.pad(0.7, 0.9);
+    await game.step(72);
     await game.pad(0, 0);
     await game.step(4);
     const { music, fx } = await game.saved();
     assert.deepEqual({ music, fx }, { music: 8, fx: 7 });
-    await game.press("ArrowLeft");
+    await game.press("ArrowUp", "ArrowUp", "ArrowLeft");
     assert.equal((await game.saved()).music, 7);
 
     await game.press("Escape", "ArrowUp", "ArrowUp", "Enter");
     await game.sees("After Hours", "130 BPM");
     // One press on the D-pad moves one track, even with a worn stick that rests off centre.
-    await game.pad(0, 0.3, 13);
+    await game.pad(0, 0.4, 13);
     await game.step(8);
-    await game.pad(0, 0.3);
+    await game.pad(0, 0.4);
     await game.step(160);
     assert.match(await game.screen(), /^144 BPM$/m);
     // Held, it moves one for the press and three more over the next half second.
@@ -887,24 +909,89 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.match(await game.screen(), /^158 BPM$/m);
   });
 
-  test("a controller that drops out pauses the run", async t => {
-    const game = await open(t, engine);
-    const unplug = () => game.page.evaluate(() => {
-      navigator.getGamepads = () => [];
-      dispatchEvent(new Event("gamepaddisconnected"));
+  test("stick noise near the deadzone and diagonal cannot skip the repeat delay", async t => {
+    const game = await open(t, engine, { records: { ...cleared, music: 7, fx: 7 } });
+    await game.press("ArrowUp", "Enter");
+    await game.page.evaluate(() => {
+      for (const [x, y] of [[0.51, 0], [0.49, 0], [0.51, 0], [0.71, 0.70], [0.70, 0.71], [0.71, 0.70]]) {
+        wirt.pad(x, y);
+        wirt.step(2);
+      }
+      wirt.pad(0, 0);
+      wirt.step(2);
     });
+    await game.press("ArrowLeft");
+    const { music, fx } = await game.saved();
+    assert.deepEqual({ music, fx }, { music: 7, fx: 7 });
+  });
+
+  test("releasing Start on one controller cannot resume the other controller's pause", async t => {
+    const game = await open(t, engine);
     await game.press("Enter");
-    await unplug();
-    await game.step(60);
-    assert.doesNotMatch(await game.screen(), /PAUSED/);
-    await game.load();
+    await game.page.evaluate(() => {
+      wirt.pad(0, 0, 9);
+      const second = navigator.getGamepads()[0], read = navigator.getGamepads;
+      navigator.getGamepads = () => [read()[0], second];
+      wirt.step(2);
+      wirt.pad(0, 0);
+      wirt.step(2);
+    });
+    await game.step(30);
+    assert.match(await game.screen(), /PAUSED/);
+  });
+
+  test("only unplugging the controller driving the run pauses it", async t => {
+    const game = await open(t, engine, { screen: "ipadPro" });
+    await game.page.evaluate(() => {
+      const read = navigator.getGamepads;
+      const idle = { index: 0, connected: true, axes: [0, 0], buttons: [] };
+      navigator.getGamepads = () => [idle, { ...read()[0], index: 1 }];
+    });
+    const unplug = index => game.page.evaluate(index => {
+      const devices = navigator.getGamepads(), gamepad = devices[index];
+      devices[index] = null;
+      navigator.getGamepads = () => devices;
+      dispatchEvent(Object.assign(new Event("gamepaddisconnected"), { gamepad: { ...gamepad, index, connected: false } }));
+      wirt.step(4);
+    }, index);
     await game.pad(0, 0, 0);
     await game.step(4);
     await game.pad(1, 0);
     await game.step(60);
-    await unplug();
+    await unplug(0);
+    assert.doesNotMatch(await game.screen(), /PAUSED/);
+    // Let go of the stick before the battery dies.
+    await game.page.evaluate(() => { navigator.getGamepads()[1].axes[0] = 0; });
     await game.step(4);
+    await unplug(1);
     await game.sees("Paused", "Resume");
+
+    for (const use of ["keys", "touch"]) {
+      await game.load();
+      await game.pad(0, 0, 0);
+      await game.step(4);
+      await game.pad(0, 0);
+      await game.step(4);
+      if (use === "keys") await game.press("ArrowRight");
+      else await game.page.touchscreen.tap(250, 530);
+      await unplug(0);
+      assert.doesNotMatch(await game.screen(), /PAUSED/, use);
+    }
+  });
+
+  test("a trigger held during play cannot restart the track on Pause", async t => {
+    const game = await open(t, engine);
+    await game.press("Enter");
+    await game.pad(1, 0, 7);
+    await game.step(60);
+    await game.pad(0, 0, 7, 9);
+    await game.step(30);
+    assert.match(await game.screen(), /PAUSED/);
+    await game.pad(0, 0);
+    await game.step(4);
+    await game.pad(0, 0, 7);
+    await game.step(30);
+    await game.sees("After Hours", "00:00.00");
   });
 
   test("Settings and Lessons fill an iPad", async t => {
@@ -923,36 +1010,101 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     }
   });
 
-  test("Play opens on a frame the page has already drawn once", async t => {
+  test("resizing as Play opens never fades from a blank canvas", async t => {
+    const { page } = await open(t, engine);
+    await page.setViewportSize({ width: 1200, height: 700 });
+    await page.keyboard.press("Enter");
+    const lit = await page.evaluate(() => {
+      wirt.step(2);
+      const stage = document.querySelector("main canvas");
+      const { data } = stage.getContext("2d").getImageData(0, stage.height / 2, stage.width, 1);
+      return data.some((value, i) => i % 4 !== 3 && value > 0);
+    });
+    assert.ok(lit, "The opening frame is black");
+  });
+
+  test("switching to Ultra while the opening is being drawn rebuilds its backdrop", async t => {
+    const game = await open(t, engine, { records: { ...cleared, last: 3 } });
+    const { page } = game;
+    await page.reload();
+    await page.waitForFunction(() => wirt.ready(), null, { polling: 20 });
+    await page.evaluate(() => {
+      const gl = WebGL2RenderingContext.prototype, upload = gl.texSubImage2D;
+      gl.texSubImage2D = function (...args) {
+        window.transferred = true;
+        return upload.apply(this, args);
+      };
+    });
+    // Interrupt after the deck upload, before the backdrop goes to the graphics card.
+    await page.waitForFunction(() => {
+      wirt.step(2);
+      return window.transferred;
+    }, null, { polling: 10 });
+    await page.keyboard.press("ArrowUp");
+    await game.press("Enter", "ArrowUp", "ArrowUp", "ArrowLeft");
+    await game.sees("Ultra");
+    await game.press("Escape", "ArrowDown", "Enter");
+    await game.sees("Inertia", "00:00.00");
+  });
+
+  test("Play reuses one rehearsal across Track select and a quick detour", async t => {
     const game = await open(t, engine, { records: cleared });
-    // Pictures handed to the graphics card, which a phone pays for on the frame that asks.
-    await game.page.evaluate(() => {
-      const { prototype } = WebGL2RenderingContext;
-      window.uploads = 0;
+    const { page } = game;
+    await page.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype;
+      const canvas = CanvasRenderingContext2D.prototype, draw = canvas.drawImage;
+      let output;
+      const flush = gl.flush;
+      gl.flush = function () {
+        if (this.canvas === output) window.submitted = true;
+        return flush.call(this);
+      };
+      window.uploads = window.copies = 0;
       for (const name of ["texImage2D", "texSubImage2D"]) {
-        const upload = prototype[name];
-        prototype[name] = function (...args) {
-          if (typeof args.at(-1) === "object" && args.at(-1)) window.uploads++;
+        const upload = gl[name];
+        gl[name] = function (...args) {
+          output = this.canvas;
+          if (args.at(-1)?.width) window.uploads++;
           return upload.apply(this, args);
         };
       }
+      canvas.drawImage = function (image, ...args) {
+        if (image === output && this.canvas === document.querySelector("main canvas")) window.copies++;
+        return draw.call(this, image, ...args);
+      };
     });
-    const frame = () => game.page.evaluate(() => {
-      window.uploads = 0;
+    await game.load();
+    // The graphics driver compiles asynchronously, independently of the stepped clock.
+    await page.waitForFunction(() => {
       wirt.step(2);
-      return window.uploads;
+      return window.copies > 0;
+    }, null, { polling: 10 });
+    const warm = await page.evaluate(() => window.uploads);
+    await game.press("ArrowUp", "Enter", "Escape", "ArrowDown");
+    await game.press("ArrowDown", "Enter");
+    await game.sees("Track select", "130 BPM");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await game.step(4);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await game.step(240);
+    assert.equal(await page.evaluate(() => window.uploads), warm);
+    await page.keyboard.press("Enter");
+    const frame = () => page.evaluate(() => {
+      window.uploads = window.copies = 0;
+      window.submitted = false;
+      wirt.step(2);
+      return { uploads: window.uploads, copies: window.copies, submitted: window.submitted };
     });
-    await game.step(480);
-    await game.page.keyboard.press("Enter");
     const first = await frame();
     const next = await frame();
-    assert.ok(next > 0 && first <= next, `The opening frame uploads ${first} pictures and the one after it ${next}`);
+    assert.ok(first.submitted, "The covered frame left its graphics work queued until the reveal");
+    assert.deepEqual([first.copies, next.copies], [0, 1], "The stage must appear on the second frame");
+    assert.ok(next.uploads > 0 && first.uploads <= next.uploads, "Play uploaded extra scenery");
   });
 
-  test("a long drop and an instant restart can be heard", async t => {
-    const game = await open(t, engine, { records: { ...cleared, last: 9, mute: true } });
-    if (!await game.page.evaluate(() => !!window.OfflineAudioContext)) return t.skip("Web Audio unavailable");
-    await game.press("Enter");
+  async function listenForDrop(game) {
     await game.page.evaluate(() => {
       const source = AudioBufferSourceNode.prototype, { start } = source;
       window.heard = { wind: 0, cues: 0 };
@@ -962,11 +1114,18 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
         return start.apply(this, args);
       };
     });
-    const heard = () => game.page.evaluate(() => {
+    return () => game.page.evaluate(() => {
       const heard = window.heard;
       window.heard = { wind: 0, cues: 0 };
       return heard;
     });
+  }
+
+  test("a long drop and an instant restart can be heard", async t => {
+    const game = await open(t, engine, { records: { ...cleared, last: 9, mute: true } });
+    if (!await game.page.evaluate(() => !!window.OfflineAudioContext)) return t.skip("Web Audio unavailable");
+    await game.press("Enter");
+    const heard = await listenForDrop(game);
     await game.page.keyboard.press("KeyM");
     // Off the first roof in Freefall without a dash. She is too slow for the wind that comes with speed.
     await game.run([[150, 1, 0, 0, 0]]);
@@ -975,6 +1134,18 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.equal((await heard()).wind, 1);
     await game.press("KeyR");
     assert.ok((await heard()).cues > 0, "Restart is silent");
+  });
+
+  test("a late air jump starts a fresh descent before the wind returns", async t => {
+    const game = await open(t, engine, { records: { ...cleared, last: 9, mute: true } });
+    await game.press("Enter");
+    if (!await game.page.evaluate(() => !!window.OfflineAudioContext)) return t.skip("Web Audio unavailable");
+    await game.run([[230, 1, 0, 0, 0], [1, 0, 0, 1, 0]]);
+    const heard = await listenForDrop(game);
+    await game.press("KeyM");
+    assert.equal((await heard()).wind, 0);
+    await game.step(40);
+    assert.equal((await heard()).wind, 1);
   });
 
   test("the record at the finish opens behind her and fades", async t => {
