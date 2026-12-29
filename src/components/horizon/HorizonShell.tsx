@@ -1,7 +1,7 @@
 "use client";
 
 import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
-import { type ComponentProps, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
@@ -274,17 +274,85 @@ function ScrollCue({ progress, width, presence, reduceMotion }: InkProps & Pick<
 function ActOne({ progress }: Pick<ActProps, "progress">) {
   const opacity = useTransform(progress, [0.36, 0.4], [1, 0]);
   const second = useTransform(progress, [0.05, 0.2], [INK_SOFT, INK]);
+  const ref = useReleaseFocus<HTMLHeadingElement>(opacity);
   return (
-    <motion.h1 style={{ opacity }} className="horizon-display act-one">
+    <motion.h1 ref={ref} data-act="1" style={{ opacity }} className="horizon-display act-one">
       <span>Kaush Rajesh</span>
-      <motion.span style={{ color: second }}>product design &amp; hci</motion.span>
+      <motion.span style={{ color: second }}>product design &amp; <Hci opacity={opacity} /></motion.span>
     </motion.h1>
   );
 }
 
+/** What unfolds behind each letter of "hci", up to the next word. */
+const HCI = [["h", "uman "], ["c", "omputer "], ["i", "nteraction"]] as const;
+
+/**
+ * Opens into its words while it is pointed at or focused (see horizon.css). The
+ * letters stay in the line. This only says how far each one has to go. Words
+ * with no room beside "product design &" go under it together.
+ */
+function Hci({ opacity }: { opacity: MotionValue<number> }) {
+  const ref = useRef<HTMLElement>(null);
+  const pointerEvents = useTransform(opacity, (o) => (o > 0.6 ? "auto" : "none"));
+  // Out of the tab order too.
+  const visibility = useTransform(opacity, (o) => (o > 0 ? "visible" : "hidden"));
+
+  // Let go of before the heading leaves the page: the observer would still report on it once.
+  useLayoutEffect(() => {
+    const hci = ref.current!;
+    const stage = hci.closest<HTMLElement>(".stage")!;
+    const words = [...hci.querySelectorAll<HTMLElement>(".hci-word")];
+    // Unlike a box's, these are the same open or closed, and not rounded.
+    const size = (el: Element, side: "width" | "height") => parseFloat(getComputedStyle(el)[side]);
+    const place = () => {
+      const letters = words.map((word) => size(word, "width"));
+      const widths = words.map((word, i) => letters[i] + size(word.firstElementChild!, "width"));
+      const line = size(hci, "height");
+      const start = hci.offsetLeft;
+      // The rail fills the right margin, which is as wide as the left one.
+      const room = stage.clientWidth - 2 * (hci.offsetParent as HTMLElement).offsetLeft - start;
+      const breaks = start > 0 && widths.reduce((sum, width) => sum + width) > room;
+      // A little lower than the next line, or the "h" would run into the foot of the "p" over it.
+      const from = breaks ? { x: -start, y: line * 1.14 } : { x: 0, y: 0 };
+      const at = { ...from };
+      let closed = 0;
+      let right = 0;
+      words.forEach((word, i) => {
+        if (at.x > -start && at.x + widths[i] > room) {
+          at.x = -start;
+          at.y += line;
+        }
+        // Whole pixels, so that a letter lands as sharp as it left.
+        word.style.setProperty("--x", `${Math.round(at.x - closed)}px`);
+        word.style.setProperty("--y", `${Math.round(at.y)}px`);
+        closed += letters[i];
+        at.x += widths[i];
+        right = Math.max(right, at.x);
+      });
+      const area = { "--left": from.x, "--top": from.y, "--width": right - from.x, "--height": at.y + line - from.y };
+      for (const [name, px] of Object.entries(area)) hci.style.setProperty(name, `${px}px`);
+      hci.dataset.placed = "";
+    };
+    // The one changes with the font, the other with the screen.
+    const observer = new ResizeObserver(place);
+    observer.observe(hci);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <motion.abbr ref={ref} tabIndex={0} style={{ pointerEvents, visibility }} className="hci">
+      <span className="sr-only">hci (human computer interaction)</span>
+      {HCI.map(([letter, rest]) => (
+        <span key={letter} aria-hidden className="hci-word">{letter}<span>{rest}</span></span>
+      ))}
+    </motion.abbr>
+  );
+}
+
 /** Tab can bring an act into view, but Enter must never follow a link left behind. */
-function useReleaseFocus(opacity: MotionValue<number>) {
-  const ref = useRef<HTMLDivElement>(null);
+function useReleaseFocus<T extends HTMLElement = HTMLDivElement>(opacity: MotionValue<number>) {
+  const ref = useRef<T>(null);
   useMotionValueEvent(opacity, "change", value => {
     const active = document.activeElement;
     if (!value && active instanceof HTMLElement && ref.current?.contains(active)) active.blur();
