@@ -1,122 +1,449 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { after, before, test } from "node:test";
-import { launchChrome } from "../scripts/launch-chrome.mjs";
+import { after, before, describe, test } from "node:test";
+import { launchChrome, launchWebKit } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
+import { play, screens } from "./wirt-dash-game.mjs";
+import { goldLine } from "./wirt-dash-line.mjs";
 
-let browser, server;
+const engines = { Chrome: launchChrome, WebKit: launchWebKit };
+const running = {};
+// Every track cleared slowly, with nothing else earned.
+const all = value => Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i + 1, value]));
+const cleared = { last: 1, best: all(99), scores: all(50) };
+// Names of keys, which mean nothing to a thumb.
+const keyHint = /^(ESC|ENTER|TAB|SPACE( \/ Z)?|SHIFT( \/ X)?|↑ ↓|← →|A D|[A-Z])$/m;
+let server;
+
 before(async () => {
-  browser = await launchChrome();
   server = await serve(resolve(import.meta.dirname, "../out"));
+  await Promise.all(Object.entries(engines).map(async ([engine, launch]) => (running[engine] = await launch())));
 });
 after(async () => {
-  await browser?.close();
+  await Promise.all(Object.values(running).map(browser => browser.close()));
   server?.close();
 });
 
 // Open the published game. Any failed file or console error fails the test.
 // The kslop API answers as it does to someone with no account, unless the test brings one.
-async function open(t, options, save, api = { signedIn: false }) {
-  const context = await browser.newContext(options);
-  await context.route("https://kslop-api.kaushrajesh.com/**", route => {
+async function open(t, engine, settings = {}, api = { signedIn: false }) {
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const problems = [];
+  const routes = context => context.route("https://kslop-api.kaushrajesh.com/**", route => {
     const request = route.request();
-    const { pathname, origin } = new URL(request.url());
+    const { pathname, origin: host } = new URL(request.url());
     const headers = {
-      "Access-Control-Allow-Origin": new URL(page.url()).origin, "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true",
       "Access-Control-Allow-Headers": "Content-Type, If-Match", "Access-Control-Allow-Methods": "GET, PUT, POST",
     };
     const answer = (status, json) => route.fulfill({ status, headers, ...(json && { contentType: "application/json", body: JSON.stringify(json) }) });
     if (request.method() === "OPTIONS") return answer(204);
     if (pathname === "/auth/session") return answer(200, api.signedIn ? { authenticated: true, user: { id: "1", name: "Player One", email: "player@example.com", avatarUrl: null } } : { authenticated: false });
     if (pathname === "/api/stats/wirt-dash") return answer(200, request.postDataJSON());
-    assert.equal(origin + pathname, "https://kslop-api.kaushrajesh.com/api/saves/wirt-dash");
+    assert.equal(host + pathname, "https://kslop-api.kaushrajesh.com/api/saves/wirt-dash");
     if (request.method() === "PUT") api.save = { ...request.postDataJSON(), etag: `v${(api.sent = (api.sent ?? 0) + 1)}`, updatedAt: Date.now(), bytes: request.postData().length };
     return api.save ? answer(200, api.save) : answer(204);
   });
-  const page = await context.newPage();
-  const problems = [];
-  page.on("pageerror", error => problems.push(error.message));
-  page.on("console", message => message.type() === "error" && problems.push(message.text()));
-  page.on("response", response => response.status() >= 400 && problems.push(`${response.status()} ${response.url()}`));
+  const game = await play(running[engine], `${origin}/wirt-dash/`, { ...settings, routes, problems });
   t.after(async () => {
-    await context.close();
+    await game.context.close();
     assert.deepEqual(problems, []);
   });
-  await page.addInitScript(save => {
-    if (save) localStorage.setItem("night-shift.set.3", JSON.stringify(save));
-    const draw = CanvasRenderingContext2D.prototype.fillText;
-    window.words = new Set();
-    CanvasRenderingContext2D.prototype.fillText = function (text, ...at) {
-      words.add(String(text));
-      return draw.call(this, text, ...at);
-    };
-  }, save);
-  await page.goto(`http://127.0.0.1:${server.address().port}/wirt-dash/`);
-  // Wait for words painted since the last step.
-  const sees = async (...labels) => {
-    await page.evaluate(() => words.clear());
-    await page.waitForFunction(want => want.every(label => words.has(label)), labels);
-  };
-  return { page, sees };
+  return game;
 }
 
-test("Wirt Dash opens on Play and one key starts the first track", async t => {
-  const { page, sees } = await open(t, { viewport: { width: 1440, height: 900 } });
-  await sees("PLAY", "01 AFTER HOURS", "TRACK SELECT", "LESSONS", "SETTINGS");
-  await page.keyboard.press("Enter");
-  await sees("After Hours");
-  await page.keyboard.press("Escape");
-  await sees("PAUSED", "RESUME", "RESTART TRACK", "TRACK SELECT", "LESSONS", "SETTINGS");
-  for (const key of ["ArrowDown", "ArrowDown", "Enter"]) await page.keyboard.press(key);
-  await sees("GOLD LINE", "00:42.158", "AFTER HOURS");
-  await page.keyboard.press("Escape");
-  await sees("PLAY", "01 AFTER HOURS");
-});
+// Runs the four recorded sections and checks what the player is shown for it.
+async function clearTrack(game) {
+  await game.seen();
+  for (const section of goldLine) await game.run(section);
+  await game.step(60);
+  const seen = await game.seen();
+  for (const word of ["RUSH 1", "RUSH 2", "RUSH 3", "FLOW", "×98"]) assert.ok(seen.includes(word), `${word} was never shown`);
+  assert.doesNotMatch(seen, /REWINDING/);
+  const screen = await game.screen();
+  assert.match(screen, /CLEAR/);
+  assert.match(screen, /^00:42\.15$/m);
+  assert.match(screen, /98 \/ 98/);
+  return { seen, screen };
+}
 
-test("Track select loads the music and art for all ten tracks", async t => {
-  const scores = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 50]));
-  const { page, sees } = await open(t, { viewport: { width: 1440, height: 900 } }, { last: 1, scores });
-  await sees("CONTINUE", "10 DAYBREAK");
-  for (const key of ["ArrowDown", "Enter"]) await page.keyboard.press(key);
-  // Track 01 plays from inside the page. The other nine are files.
-  for (let id = 2; id <= 10; id++) {
-    const music = page.waitForResponse(response => response.url().includes(`/wirt-dash/music/${String(id).padStart(2, "0")}.mp3`));
-    await page.keyboard.press("ArrowDown");
-    assert.equal((await music).status(), 200);
-  }
-  await sees("DAYBREAK", "GOLD LINE");
-});
+// Two browsers with two pages each is as much as a small machine can take.
+describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(engine => describe(engine, { concurrency: 2 }, () => {
+  test("opens on Play and one key starts the first track", async t => {
+    const game = await open(t, engine, { stepped: false });
+    await game.sees("PLAY", "01 AFTER HOURS", "TRACK SELECT", "LESSONS", "SETTINGS");
+    await game.press("Enter");
+    await game.sees("After Hours", "00:00.00");
+    await game.press("Escape");
+    await game.sees("PAUSED", "RESUME", "RESTART TRACK", "TRACK SELECT", "LESSONS", "SETTINGS");
+    await game.press("ArrowDown", "ArrowDown", "Enter");
+    await game.sees("GOLD LINE", "00:42.158", "AFTER HOURS");
+    await game.press("Escape");
+    await game.sees("PLAY", "01 AFTER HOURS");
+  });
 
-test("Wirt Dash menus work on an upright phone and Play asks for landscape", async t => {
-  const { page } = await open(t, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const button = name => page.getByRole("button", { name });
-  for (const door of ["Lessons", "Settings", "Track select"]) {
-    await button(door).tap();
-    await page.getByRole("heading", { name: door }).waitFor();
-    await button("‹ Back").tap();
-  }
-  await button("Play. 01 After Hours").tap();
-  await page.getByRole("heading", { name: "Turn sideways" }).waitFor();
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.getByRole("heading", { name: "Turn sideways" }).waitFor({ state: "hidden" });
-});
+  test("Track select loads the music and art for all ten tracks", async t => {
+    const scores = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, 50]));
+    const game = await open(t, engine, { records: { last: 1, scores } });
+    await game.sees("CONTINUE", "10 DAYBREAK");
+    await game.press("ArrowDown", "Enter");
+    // Track 01 plays from inside the page. The other nine are files.
+    for (let id = 2; id <= 10; id++) {
+      const music = game.page.waitForResponse(response => response.url().includes(`/wirt-dash/music/${String(id).padStart(2, "0")}.mp3`));
+      await game.press("ArrowDown");
+      assert.equal((await music).status(), 200);
+    }
+    await game.sees("DAYBREAK", "GOLD LINE");
+  });
 
-test("Wirt Dash sends its records to a kslop account and brings them to another device", async t => {
-  const save = { last: 2, best: { 1: 61.5 }, scores: { 1: 30 }, mute: true };
-  const api = { signedIn: false };
-  const guest = await open(t, { viewport: { width: 1440, height: 900 } }, save, api);
-  await guest.page.getByRole("button", { name: "Sign in" }).waitFor();
-  assert.equal(api.save, undefined);
+  test("menus work on an upright phone and Play asks for landscape", async t => {
+    const { page } = await open(t, engine, { screen: "upright", stepped: false });
+    const button = name => page.getByRole("button", { name });
+    for (const door of ["Lessons", "Settings", "Track select"]) {
+      await button(door).tap();
+      await page.getByRole("heading", { name: door }).waitFor();
+      await button("‹ Back").tap();
+    }
+    await button("Play. 01 After Hours").tap();
+    await page.getByRole("heading", { name: "Turn sideways" }).waitFor();
+    await page.setViewportSize(screens.iphone.viewport);
+    await page.getByRole("heading", { name: "Turn sideways" }).waitFor({ state: "hidden" });
+  });
 
-  api.signedIn = true;
-  const laptop = await open(t, { viewport: { width: 1440, height: 900 } }, save, api);
-  await laptop.page.getByRole("button", { name: "Player One" }).waitFor();
-  await laptop.page.waitForFunction(() => localStorage.getItem("kslop.sync.night-shift.set.3"));
-  assert.deepEqual(api.save.payload, { best: { 1: 61.5 }, scores: { 1: 30 } });
+  test("records go to a kslop account and come down to another device", async t => {
+    const records = { last: 2, best: { 1: 61.5 }, scores: { 1: 30 }, mute: true };
+    const api = { signedIn: false };
+    const guest = await open(t, engine, { stepped: false, records }, api);
+    await guest.page.getByRole("button", { name: "Sign in" }).waitFor();
+    assert.equal(api.save, undefined);
 
-  const phone = await open(t, { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true }, undefined, api);
-  await phone.page.waitForFunction(() => JSON.parse(localStorage.getItem("night-shift.set.3") ?? "{}").best?.[1] === 61.5);
-  assert.notEqual(await phone.page.evaluate(() => JSON.parse(localStorage.getItem("night-shift.set.3")).mute), true);
-  await phone.page.getByRole("button", { name: "Player One" }).tap();
-  await phone.page.getByText("Signed in as").or(phone.page.getByRole("button", { name: "Sign out" })).first().waitFor();
+    api.signedIn = true;
+    const laptop = await open(t, engine, { stepped: false, records }, api);
+    await laptop.page.getByRole("button", { name: "Player One" }).waitFor();
+    await laptop.page.waitForFunction(() => localStorage.getItem("kslop.sync.night-shift.set.3"));
+    assert.deepEqual(api.save.payload, { best: { 1: 61.5 }, scores: { 1: 30 } });
+
+    const phone = await open(t, engine, { screen: "iphone", stepped: false }, api);
+    await phone.page.waitForFunction(() => JSON.parse(localStorage.getItem("night-shift.set.3") ?? "{}").best?.[1] === 61.5);
+    assert.notEqual((await phone.saved()).mute, true);
+    await phone.page.getByRole("button", { name: "Player One" }).tap();
+    await phone.page.getByText("Signed in as").or(phone.page.getByRole("button", { name: "Sign out" })).first().waitFor();
+  });
+
+  test("a recorded run clears After Hours with keys, saves it and opens the next track", async t => {
+    const game = await open(t, engine);
+    await game.press("Enter");
+    assert.match((await clearTrack(game)).screen, /TRACK 02 UNLOCKED/);
+    const { best, scores, last } = await game.saved();
+    assert.equal(best[1].toFixed(3), "42.158");
+    assert.deepEqual({ scores, last }, { scores: { 1: 98 }, last: 2 });
+
+    // One section on its own has its own clock, and leaves the track's best alone.
+    await game.press("Escape", "ArrowUp", "KeyT", "Enter");
+    await game.run(goldLine[0]);
+    await game.sees("SECTION CLEAR", "00:07.86");
+    assert.equal((await game.saved()).best[1], best[1]);
+
+    await game.load();
+    await game.sees("CONTINUE", "02 OVERDRIVE");
+  });
+
+  for (const screen of ["ipad", "iphone"]) test(`two thumbs clear a section and the whole track on ${screen}`, async t => {
+    const records = { last: 3, best: { 1: 61.5, 2: 70.25 }, scores: { 1: 30, 2: 41 } };
+    // The lighter graphics give the smaller screen its own way of drawing.
+    if (screen === "iphone") records.graphics = "Performance";
+    const game = await open(t, engine, { screen, records });
+    await game.sees("CONTINUE", "03 INERTIA");
+    await game.tap("Track select");
+    await game.tap("After Hours");
+    // A time saved before marks existed has already earned one.
+    await game.page.getByRole("button", { name: "01 After Hours, cleared, best 01:01.500, Bronze" }).waitFor();
+    await game.sees("Silver 00:57.000");
+    await game.tap("Sections");
+    await game.tap("Section 01");
+    await game.run(goldLine[0]);
+    await game.sees("SECTION CLEAR", "00:07.86");
+
+    await game.tap("Track select");
+    await game.tap("Play");
+    const { seen, screen: result } = await clearTrack(game);
+    assert.match(result, /BEST −19\.34 S/);
+    assert.doesNotMatch(seen + result, keyHint);
+    // The iPad's older save had only three fields. Its track 02 record has to survive.
+    const { best, scores } = await game.saved();
+    assert.equal(best[1].toFixed(3), "42.158");
+    assert.equal(best[2], 70.25);
+    assert.deepEqual(scores, { 1: 98, 2: 41 });
+  });
+
+  test("the finish names the mark a run earned and the gap to the next one", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    await game.tap("Play");
+    // Hop on the spot, then wait. The rest of the run is fifteen seconds later than recorded.
+    await game.run([[1, 0, 0, 1, 0], [1799, 0, 0, 0, 0]]);
+    for (const section of goldLine) await game.run(section);
+    await game.step(60);
+    await game.sees("Clear", "00:57.15", "Bronze", "Silver in 0.16 s", "All records");
+    await game.tap("Track select");
+    await game.tap("After Hours");
+    await game.sees("Silver 00:57.000");
+  });
+
+  test("Pause points to Practice after five falls, and not before", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    await game.tap("Play");
+    const hint = /PRACTICE RUNS AT 75%/;
+    const { stick, reach } = await game.page.evaluate(() => wirt.places());
+    for (let fall = 1; fall <= 5; fall++) {
+      await game.touch({ 1: stick });
+      await game.touch({ 1: [stick[0] + reach, stick[1]] });
+      await game.seen();
+      let fell = false;
+      for (let i = 0; i < 40 && !fell; i++) {
+        await game.step(20);
+        fell = /REWINDING/.test(await game.seen());
+      }
+      assert.ok(fell, `Fall ${fall} never came`);
+      await game.touch({});
+      await game.step(60);
+      await game.pause();
+      await game.sees("Paused");
+      assert.equal(hint.test(await game.screen()), fall === 5, `After ${fall} falls`);
+      await game.tap("Resume");
+    }
+  });
+
+  for (const screen of ["ipad", "iphone"]) test(`the bars beside the stage carry its light on ${screen}`, async t => {
+    const game = await open(t, engine, { screen, records: { ...cleared, last: 4 } });
+    // The strongest colour on the glass just outside the stage: how bright it is and how far from grey.
+    const bar = async () => {
+      // The light changes slowly. Give it time to follow the stage.
+      await game.step(480);
+      const { x, y } = await game.page.locator("main canvas").boundingBox();
+      const { width, height } = screens[screen].viewport;
+      const clip = x > 4 ? { x: x - 4, y: 0, width: 4, height } : { x: 0, y: y - 4, width, height: 4 };
+      const png = (await game.page.screenshot({ clip })).toString("base64");
+      return game.page.evaluate(async png => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const c = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+        c.drawImage(image, 0, 0);
+        const { data } = c.getImageData(0, 0, image.width, image.height);
+        let light = 0, colour = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b] = data.subarray(i, i + 3);
+          light = Math.max(light, r, g, b);
+          colour = Math.max(colour, Math.max(r, g, b) - Math.min(r, g, b));
+        }
+        return { light, colour };
+      }, png);
+    };
+    const title = await bar();
+    assert.ok(title.light > 40 && title.colour > 25, `The title's bars are flat: ${JSON.stringify(title)}`);
+    await game.tap("Play");
+    const print = await bar();
+    assert.ok(print.light > 40 && print.colour <= 8, `Carbon is printed in black and white: ${JSON.stringify(print)}`);
+  });
+
+  test("Low motion and Performance graphics run at the same speed", async t => {
+    const game = await open(t, engine, { options: { reducedMotion: "reduce" }, records: { last: 1, best: {}, scores: {}, graphics: "Performance" } });
+    await game.press("ArrowUp", "Enter");
+    await game.sees("Settings", "Low", "Performance");
+    await game.press("Escape", "ArrowDown", "Enter");
+    await clearTrack(game);
+  });
+
+  for (const screen of ["ipad", "ipadPro", "iphone", "iphoneSmall", "upright"]) test(`every button fits a thumb on ${screen}`, async t => {
+    const game = await open(t, engine, { screen, records: cleared });
+    const check = async (page, ...rows) => {
+      const { count, faults } = await game.page.evaluate(() => wirt.targets());
+      assert.ok(count, `${page} has no buttons`);
+      assert.deepEqual(faults, [], page);
+      const places = await game.page.evaluate(rows => rows.map(wirt.find).filter(Boolean).map(([, y]) => y), rows);
+      places.slice(1).forEach((y, i) => assert.ok(y - places[i] >= 44, `${page}: ${rows[i]} and ${rows[i + 1]} are ${y - places[i]} apart`));
+      assert.doesNotMatch(await game.screen(), keyHint, `${page} names a key`);
+    };
+    const back = () => game.tap("Back");
+    await check("Title", "Track select", "Lessons", "Settings");
+    await game.tap("Track select");
+    await check("Track select", "After Hours", "Overdrive", "Inertia", "Carbon", "Offbeat", "Headliner");
+    await game.tap("Races");
+    await check("Races", "Gold Line", "Rush · High Line", "Expert");
+    await back();
+    await game.tap("Sections");
+    await check("Sections", "Section 01", "Section 02", "Section 03", "Section 04");
+    await back();
+    for (const [track, extra] of [["Carbon", "Liner notes"], ["Headliner", "Watch show"]]) {
+      await game.tap(track);
+      await check(track);
+      await game.tap(extra);
+      // The show hides its buttons while nobody touches it. A tap brings them back.
+      const door = game.page.locator("#concert .return");
+      if (await door.isVisible() && await door.evaluate(node => getComputedStyle(node).pointerEvents) === "none") {
+        const { width, height } = screens[screen].viewport;
+        await game.page.touchscreen.tap(width / 2, height / 2);
+      }
+      await check(extra);
+      await game.tap(extra === "Watch show" && screen !== "upright" ? "Track select" : "Back");
+    }
+    await back();
+    await game.tap("Lessons");
+    await check("Lessons", "Short hop", "High jump", "Air jump", "Air dash", "Two bursts", "Edge rush");
+    await back();
+    await game.tap("Settings");
+    await check("Settings", "Music", "Effects", "Practice", "Sound", "Motion", "Graphics", "Race best");
+    await back();
+    await game.tap("Play");
+    await check("Play");
+    if (screen === "upright") return;
+    await game.page.evaluate(() => wirt.places());
+    await game.pause();
+    await check("Pause", "Resume", "Restart track", "Track select", "Lessons", "Settings");
+  });
+
+  for (const screen of ["ipad", "ipadPro", "iphone"]) test(`a thumb rolling from Dash to Jump launches an Edge Rush on ${screen}`, async t => {
+    const game = await open(t, engine, { screen });
+    await game.tap("Play");
+    // Run up to a gold edge.
+    await game.run(goldLine[0].slice(0, 8));
+    const { stick, reach, dash, jump } = await game.page.evaluate(() => wirt.places());
+    const lean = [stick[0] + reach, stick[1]];
+    await game.touch({ 1: stick });
+    await game.touch({ 1: lean, 2: dash });
+    const [ticks] = goldLine[0][8];
+    await game.step(ticks - 4);
+    // The gap between the buttons still belongs to Dash.
+    await game.touch({ 1: lean, 2: [(dash[0] + jump[0]) / 2, (dash[1] + jump[1]) / 2] });
+    await game.step(4);
+    assert.doesNotMatch(await game.seen(), /RUSH \d/);
+    await game.touch({ 1: lean, 2: jump });
+    await game.step(8);
+    assert.match(await game.seen(), /^RUSH 1$/m);
+  });
+
+  for (const screen of ["ipad", "iphone"]) test(`extra fingers and lost touches leave nothing held on ${screen}`, async t => {
+    const game = await open(t, engine, { screen });
+    await game.tap("Play");
+    const look = () => game.page.evaluate(() => wirt.look());
+    const idle = await look();
+    const { stick, reach, dash, jump } = await game.page.evaluate(() => wirt.places());
+    const lean = [stick[0] + reach, stick[1]];
+    // Holding right from the start runs off the first roof in three seconds.
+    const standsStill = async why => {
+      await game.seen();
+      await game.step(600);
+      assert.doesNotMatch(await game.seen(), /REWINDING/, `${why}: she kept running`);
+      assert.deepEqual(await look(), idle, why);
+    };
+    await game.touch({ 1: stick });
+    await game.touch({ 1: lean });
+    await game.step(8);
+    await game.touch({ 1: lean, 2: dash });
+    await game.step(8);
+    const running = await look();
+    assert.notDeepEqual(running, idle);
+    await game.touch({ 1: lean, 2: dash, 3: jump });
+    await game.step(8);
+    assert.notDeepEqual((await look())[1], running[1], "Jump did not light up under a third finger");
+    await game.touch({ 1: lean, 2: dash });
+    await game.step(2);
+    await game.touch({});
+    await standsStill("After a third finger");
+
+    for (const lost of ["cancel", "nothing"]) {
+      await game.page.evaluate(([lost, stick, lean, jump]) => {
+        wirt.pointer("down", 41, ...stick, { isPrimary: true });
+        wirt.pointer("move", 41, ...lean, { isPrimary: true });
+        wirt.pointer("down", 42, ...jump);
+        wirt.run(8);
+        if (lost === "cancel") for (const id of [41, 42]) wirt.pointer("cancel", id, ...stick);
+        else for (const type of ["down", "up"]) wirt.pointer(type, 43, ...stick, { isPrimary: true });
+      }, [lost, stick, lean, jump]);
+      await standsStill(lost === "cancel" ? "After a cancelled touch" : "After a touch that never ended");
+    }
+  });
+
+  for (const screen of ["ipad", "ipadPro", "iphone"]) test(`a tap pauses and turning upright pauses on ${screen}`, async t => {
+    const game = await open(t, engine, { screen });
+    await game.tap("Play");
+    await game.run(goldLine[0].slice(0, 4));
+    await game.pause();
+    await game.sees("Paused", "Resume", "Restart track", "00:01.69");
+    assert.doesNotMatch(await game.screen(), keyHint);
+    await game.step(240);
+    await game.sees("00:01.69");
+    await game.tap("Resume");
+    await game.step(60);
+    assert.doesNotMatch(await game.screen(), /PAUSED|00:01\.69/);
+
+    const { width, height } = screens[screen].viewport;
+    await game.page.setViewportSize({ width: height, height: width });
+    await game.sees("Paused");
+    const [stopped] = (await game.screen()).match(/00:0\d\.\d\d/);
+    await game.tap("Resume");
+    await game.sees("Turn sideways");
+    await game.step(240);
+    await game.page.setViewportSize({ width, height });
+    await game.sees("Paused", stopped);
+    await game.tap("Resume");
+    await game.step(60);
+    assert.doesNotMatch(await game.screen(), /PAUSED|TURN SIDEWAYS/);
+  });
+
+  test("a controller starts, plays, pauses and resumes", async t => {
+    const game = await open(t, engine);
+    const press = async button => {
+      await game.pad(0, 0, button);
+      await game.step(4);
+      await game.pad(0, 0);
+      await game.step();
+    };
+    await press(0);
+    await game.sees("After Hours", "00:00.00");
+    await game.seen();
+    await game.run(goldLine[0], { pad: true });
+    await game.sees("After Hours   /   2");
+    assert.match(await game.seen(), /^FLOW$/m);
+    await press(9);
+    await game.sees("Paused", "Resume", "B");
+    const screen = await game.screen();
+    assert.doesNotMatch(screen, /^(ESC|ENTER)$/m);
+    await game.step(240);
+    await game.sees(screen.match(/00:\d\d\.\d\d/)[0]);
+    await press(9);
+    assert.doesNotMatch(await game.screen(), /PAUSED/);
+  });
+
+  test("saves from earlier releases still count", async t => {
+    const game = await open(t, engine, { records: { last: 5, best: { 1: 61.5, 2: 70.25, 3: 80, 4: 90.5 }, scores: { 2: 0 }, performance: true, music: 3, tapes: { 1: 5 } } });
+    await game.sees("Continue", "05 Offbeat");
+    await game.press("ArrowDown", "Enter", "ArrowUp");
+    await game.sees("Carbon", "01:30.500", "2/40");
+    await game.press("Escape", "ArrowDown", "ArrowDown", "Enter");
+    await game.sees("Settings", "Performance");
+    // Any later change writes the whole save again.
+    await game.press("KeyM");
+    const { best, tapes, music, mute, graphics } = await game.saved();
+    assert.deepEqual({ best, tapes, music, mute, graphics }, { best: { 1: 61.5, 2: 70.25, 3: 80, 4: 90.5 }, tapes: { 1: 5 }, music: 3, mute: true, graphics: "Performance" });
+  });
+})));
+
+// Nothing else in this file runs during these. On an M3 Pro sharing its cores with other builds, runs in Chrome had
+// medians of 0.8 to 2.4 ms and at most 2 late frames in 286. WebKit spends most of a frame copying canvases to and from
+// WebGL, so its medians were 8 to 19 ms. Its limits only catch a frame that has become several times dearer.
+const limits = { Chrome: { median: 4, late: 1000 / 120 }, WebKit: { median: 50, late: 100 } };
+for (const [engine, limit] of Object.entries(limits)) test(`${engine} draws each frame of a run in time`, async t => {
+  const game = await open(t, engine);
+  // Unlike press(), this leaves the frame that opens the track to be timed with the rest.
+  await game.page.evaluate(() => { wirt.cost.length = 0; });
+  await game.page.keyboard.press("Enter");
+  await game.run(goldLine[0].slice(0, 9), { paced: true });
+  const cost = await game.page.evaluate(() => wirt.cost);
+  const sorted = [...cost].sort((a, b) => a - b);
+  const at = share => sorted[Math.floor((sorted.length - 1) * share)];
+  const over = ms => cost.filter(taken => taken > ms).length;
+  t.diagnostic(`${engine}: ${cost.length} frames. Median ${at(0.5).toFixed(2)} ms, 95% ${at(0.95).toFixed(2)} ms, 99% ${at(0.99).toFixed(2)} ms, worst ${at(1).toFixed(2)} ms, first ${cost[0].toFixed(2)} ms. ${over(1000 / 120)} took over 8.33 ms.`);
+  assert.ok(at(0.5) < limit.median, `The median frame took ${at(0.5)} ms`);
+  assert.ok(over(limit.late) <= cost.length * 0.05, `${over(limit.late)} of ${cost.length} frames took over ${limit.late.toFixed(2)} ms`);
 });
