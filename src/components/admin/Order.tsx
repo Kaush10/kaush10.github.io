@@ -18,7 +18,6 @@ export function moveItem<T>(items: T[], from: number, to: number) {
 
 /** Stacked on a narrow screen, the editor is a long way below the list that picks what it shows. */
 export function bringIntoView(editor: HTMLElement) {
-  if (editor.getBoundingClientRect().top <= innerHeight / 2) return false;
-  editor.scrollIntoView();
-  return true;
+  const { top } = editor.getBoundingClientRect();
+  if (top < 0 || top > innerHeight / 2) editor.scrollIntoView();
 }

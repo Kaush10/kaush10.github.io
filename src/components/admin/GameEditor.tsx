@@ -40,7 +40,6 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
   const [saving, setSaving] = useOptimistic(false);
   const drafts = useRef(new Map<string, string>());
   const editor = useRef<HTMLElement>(null);
-  const game = games.find(g => g.id === selected) ?? games[0];
   const duplicate = new Set(games.map(g => g.mark)).size !== games.length;
   const missing = ranks.some(rank => !games.some(g => g.featuredRank === rank));
   const incomplete = games.find(g => !g.note.trim() || fields.some(([key]) => !g[key].trim()));
@@ -54,6 +53,8 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
     words: g => `${g.title} ${g.platform} ${g.status}`,
     filters: { Featured: g => !!g.featuredRank, Unfeatured: g => !g.featuredRank },
   });
+  const game = games.find(g => g.id === selected) ?? found[0] ?? games[0];
+  if (game.id !== selected) select(game.id);
 
   // Once saved, a file belongs to the Worker. Only discard uploads from this draft.
   useEffect(() => {
@@ -95,9 +96,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
 
   async function remove() {
     if (target.current === game.id) target.current = null;
-    const remaining = games.filter(g => g.id !== game.id);
-    update(remaining);
-    select(remaining[0].id);
+    update(games.filter(g => g.id !== game.id));
   }
 
   function feature(rank: Game["featuredRank"], id: string) {

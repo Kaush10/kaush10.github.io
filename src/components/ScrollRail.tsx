@@ -1,10 +1,35 @@
-import { type MotionValue, motion, useSpring, useTransform, useVelocity } from "motion/react";
+import { type MotionValue, motion, useMotionValueEvent, useSpring, useTransform, useVelocity } from "motion/react";
 import type { ComponentProps } from "react";
 
 /** Scroll speed, in rail lengths per second, that stretches the pill from a square on its tick to twice its height. */
 const FULL_SPEED = 1.1;
+const PILL_REACH = 22;
+const TICK_CENTER = 0.5;
 
 type Stop = { label: string; /** Shown beside the stop when it is pointed at. */ name?: string };
+
+export function grabRail(rail: HTMLElement, progress: number, y: number) {
+  const track = rail.querySelector(".rail-track")!;
+  const { top, height } = track.getBoundingClientRect();
+  const distance = top + TICK_CENTER + progress * height - y;
+  const offset = Math.abs(distance) < PILL_REACH ? distance : 0;
+  return (clientY: number) => {
+    const { top, height } = track.getBoundingClientRect();
+    if (height) progress = (clientY + offset - top - TICK_CENTER) / height;
+    return progress;
+  };
+}
+
+function MovingThumb({ progress }: { progress: MotionValue<number> }) {
+  const velocity = useVelocity(progress);
+  const speed = useSpring(0, { stiffness: 320, damping: 40, mass: 0.5 });
+  useMotionValueEvent(velocity, "change", v => speed.set(Math.abs(v)));
+  const clipPath = useTransform(speed, (v) => {
+    const stretch = 1 - (1 - Math.min(1, Math.abs(v) / FULL_SPEED)) ** 2;
+    return `inset(${(1 - stretch) * 3.5}px ${stretch * 2}px round 1px)`;
+  });
+  return <motion.span data-rail-thumb style={{ clipPath }} />;
+}
 
 /**
  * The way through a room: a hairline in the right margin, a stop per part of
@@ -19,15 +44,6 @@ export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = 
   onSeek: (stop: number) => void;
 }) {
   const y = useTransform(progress, (p) => `${p * 100}%`);
-  const velocity = useVelocity(progress);
-  const speed = useSpring(useTransform(velocity, Math.abs), { stiffness: 320, damping: 40, mass: 0.5 });
-  // The pill is cut out of its 7x14 box: a square 7x7 at rest, a bar 3x14 at speed.
-  // Both are an odd number wide, so the 1px line runs down their exact middle.
-  const clipPath = useTransform(speed, (v) => {
-    const stretch = reduceMotion ? 0 : 1 - (1 - Math.min(1, Math.abs(v) / FULL_SPEED)) ** 2;
-    return `inset(${(1 - stretch) * 3.5}px ${stretch * 2}px round 1px)`;
-  });
-
   const gaps = stops.length - 1;
   const at = (stop: number) => ({ top: `${(stop / gaps) * 100}%` });
 
@@ -44,7 +60,7 @@ export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = 
           </button>
         ))}
         <motion.span aria-hidden style={{ y }} className="rail-pill">
-          <motion.span data-rail-thumb style={{ clipPath }} />
+          {reduceMotion ? <span data-rail-thumb style={{ clipPath: "inset(3.5px 0px round 1px)" }} /> : <MovingThumb progress={progress} />}
         </motion.span>
       </div>
     </motion.nav>

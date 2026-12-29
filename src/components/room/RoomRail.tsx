@@ -3,7 +3,7 @@
 import { useMotionValue, useMotionValueEvent, useScroll, useTransform } from "motion/react";
 import { useReducedMotion } from "@/components/useReducedMotion";
 import { type PointerEvent, useLayoutEffect, useRef } from "react";
-import { ScrollRail } from "@/components/ScrollRail";
+import { grabRail, ScrollRail } from "@/components/ScrollRail";
 
 /** The parts of the page, numbered as its own rules number them. Each starts where `id` does; the last is the page's end. */
 const STOPS = [
@@ -15,8 +15,6 @@ const STOPS = [
 
 /** A pointer that has moved this many px is dragging the pill, not tapping a stop. */
 const SLOP = 5;
-/** Taken hold of this near the pill, in px, the pill keeps its place under the finger. */
-const PILL_REACH = 22;
 /** The rail stays up this long after the page last moved. */
 const REST_MS = 800;
 
@@ -42,7 +40,7 @@ export function RoomRail() {
   /** Where each part starts, in px of scroll. Measured only when the page changes size. */
   const starts = useMotionValue(PLACES);
   const progress = useTransform(() => carry(scrollY.get(), starts.get(), PLACES));
-  const grip = useRef<{ id: number; y: number; top: number; height: number; offset: number; dragging: boolean } | null>(null);
+  const grip = useRef<{ id: number; y: number; place(y: number): number; dragging: boolean } | null>(null);
   const dragged = useRef(false);
   const rail = useRef<HTMLElement>(null);
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -77,9 +75,7 @@ export function RoomRail() {
   const press = (e: PointerEvent<HTMLElement>) => {
     dragged.current = false;
     if (!e.isPrimary || e.button > 0) return;
-    const { top, height } = e.currentTarget.getBoundingClientRect();
-    const toPill = top + progress.get() * height - e.clientY;
-    grip.current = { id: e.pointerId, y: e.clientY, top, height, offset: Math.abs(toPill) < PILL_REACH ? toPill : 0, dragging: false };
+    grip.current = { id: e.pointerId, y: e.clientY, place: grabRail(e.currentTarget, progress.get(), e.clientY), dragging: false };
   };
   const move = (e: PointerEvent<HTMLElement>) => {
     const held = grip.current;
@@ -90,13 +86,14 @@ export function RoomRail() {
       e.currentTarget.setPointerCapture(e.pointerId);
       e.currentTarget.toggleAttribute("data-scrubbing", true);
     }
-    const place = Math.min(1, Math.max(0, (e.clientY + held.offset - held.top) / held.height));
-    window.scrollTo({ top: carry(place, PLACES, starts.get()), behavior: "instant" });
+    window.scrollTo({ top: carry(held.place(e.clientY), PLACES, starts.get()), behavior: "instant" });
+  };
+  const release = () => {
+    grip.current = null;
+    rail.current!.removeAttribute("data-scrubbing");
   };
   const lift = (e: PointerEvent<HTMLElement>) => {
-    if (grip.current?.id !== e.pointerId) return;
-    grip.current = null;
-    e.currentTarget.toggleAttribute("data-scrubbing", false);
+    if (grip.current?.id === e.pointerId) release();
   };
 
   return (
@@ -107,7 +104,10 @@ export function RoomRail() {
       progress={progress}
       reduceMotion={reduceMotion}
       className="room-rail"
-      onSeek={(stop) => window.scrollTo({ top: starts.get()[stop], behavior: reduceMotion ? "instant" : "smooth" })}
+      onSeek={(stop) => {
+        release();
+        window.scrollTo({ top: starts.get()[stop], behavior: reduceMotion ? "instant" : "smooth" });
+      }}
       onPointerDown={press}
       onPointerMove={move}
       onPointerUp={lift}

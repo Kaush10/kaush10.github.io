@@ -1,7 +1,8 @@
-import { useEffect, useId, type RefObject } from "react";
+import { useId, type RefObject } from "react";
 import { Icon } from "@/components/console/icons";
 import { Badge, Button } from "@/components/console/ui";
 import { shortcut } from "./Palette";
+import { Dialog } from "./Dialog";
 
 /** It is mounted while open. Closing hands the focus back to what had it. */
 export function Shortcuts({ ref, onClose }: { ref: RefObject<HTMLDialogElement | null>; onClose(): void }) {
@@ -11,14 +12,11 @@ export function Shortcuts({ ref, onClose }: { ref: RefObject<HTMLDialogElement |
     ["Open Console from site", shortcut(".", true)], ["Keyboard shortcuts", "?"], ["Close dialog", "Esc"],
   ];
 
-  useEffect(() => { ref.current!.showModal(); }, [ref]);
-
-  return <dialog ref={ref} className="palette shortcuts" aria-labelledby={id} onClose={onClose}
-    onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+  return <Dialog ref={ref} className="palette shortcuts" aria-labelledby={id} onClose={onClose}>
     <header>
       <h2 id={id}>Keyboard shortcuts</h2>
       <Button square variant="ghost" aria-label="Close" onClick={() => ref.current!.close()}><Icon name="close" /></Button>
     </header>
     <dl>{rows.map(([does, ...keys]) => <div key={does}><dt>{does}</dt><dd>{keys.map(key => <Badge key={key}>{key}</Badge>)}</dd></div>)}</dl>
-  </dialog>;
+  </Dialog>;
 }

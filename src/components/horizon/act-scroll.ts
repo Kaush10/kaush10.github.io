@@ -1,13 +1,12 @@
 import { useMotionValue } from "motion/react";
 import { type RefObject, useCallback, useEffect, useRef } from "react";
+import { grabRail } from "@/components/ScrollRail";
 import { type Act, ActEngine, LAST_ACT } from "./act-engine";
 
 /** No scroll for this long, with nothing touching the screen, means the gesture is over. */
 const QUIET_MS = 90;
 /** A finger or a mouse button that has moved this many px is dragging, not tapping. */
 const SLOP = 5;
-/** Taken hold of this near the pill, in px, the pill keeps its place under the finger. */
-const PILL_REACH = 22;
 /** A wheel that counts in lines counts three to a notch. This makes a notch the usual 100px. */
 const LINE_PX = 33;
 /** Coming from another room, the eclipse holds this long, while the veil over it lifts. */
@@ -15,8 +14,7 @@ const HOLD_DARK_MS = 160;
 
 const KEYS: Record<string, number> = { ArrowDown: 1, PageDown: 1, " ": 1, End: LAST_ACT, ArrowUp: -1, PageUp: -1, Home: -LAST_ACT };
 
-/** A pointer that is down. If it came down on the rail, `top` and `height` are the rail's, and `offset` is from the pointer to the pill, in px. */
-type Rail = { element: HTMLElement; top: number; height: number; offset: number };
+type Rail = { element: HTMLElement; place(y: number): number };
 type Grip = { id: number; x: number; y: number; rail: Rail | null; state: "pressed" | "dragging" | "ignored" };
 
 /**
@@ -32,6 +30,7 @@ type Grip = { id: number; x: number; y: number; rail: Rail | null; state: "press
  */
 export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMotion: boolean, fromDark: boolean) {
   const progress = useMotionValue(fromDark ? 0.5 : 0);
+  const held = useRef<{ grip: Grip; engine: ActEngine } | null>(null);
   const firstVisit = useRef(true);
   const leaving = useRef(false);
   const goTo = useRef<(act: Act) => void>(() => {});
@@ -49,7 +48,9 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     let length = actLength();
     /** The scroll as last put or heard of. */
     let known = window.scrollY;
-    let engine = new ActEngine(length, known);
+    let engine = held.current?.engine ?? new ActEngine(length, known);
+    let grip = held.current?.grip ?? null;
+    held.current = null;
     // Changing motion preferences rewires input without replaying the entrance.
     const initial = firstVisit.current;
     firstVisit.current = false;
@@ -74,6 +75,7 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     const wake = () => {
       if (reduceMotion) {
         engine.at = engine.goal;
+        engine.velocity = 0;
         show();
       } else if (!frame) {
         last = performance.now();
@@ -99,7 +101,6 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     const phone = matchMedia("(pointer: coarse)");
     const viewport = window.visualViewport!;
     const zoomed = () => viewport.scale > 1.01;
-    let grip: Grip | null = null;
     // A seek replaces the engine's gesture. Ignore its remaining pointer events.
     const interrupt = () => {
       if (!grip) return;
@@ -144,19 +145,22 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       if (quiet) awaitQuiet();
       wake();
     }, { signal, passive: true });
-    if (!reduceMotion) {
-      window.addEventListener("wheel", (e) => {
-        // Sideways is the strip's, and with ctrl held it is a pinch.
-        if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-        if (e.cancelable) {
-          e.preventDefault();
-          if (arriving) rest();
-          engine.wheel(e.deltaY * [1, LINE_PX, length][e.deltaMode], e.timeStamp);
-          wake();
-        }
-        awaitQuiet();
-      }, { signal, passive: false });
-    }
+    window.addEventListener("wheel", (e) => {
+      // Sideways is the strip's, and with ctrl held it is a pinch.
+      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      if (grip?.state === "dragging") {
+        e.preventDefault();
+        return;
+      }
+      if (reduceMotion) return;
+      if (e.cancelable) {
+        e.preventDefault();
+        if (arriving) rest();
+        engine.wheel(e.deltaY * [1, LINE_PX, length][e.deltaMode], e.timeStamp);
+        wake();
+      }
+      awaitQuiet();
+    }, { signal, passive: false });
 
     // Zoomed in, a finger moves around the page instead.
     const own = () => track.toggleAttribute("data-own-touch", !zoomed());
@@ -169,9 +173,7 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
       if (!e.isPrimary || e.button > 0 || !(rail || (e.pointerType === "touch" && !zoomed()))) return;
       grip = { id: e.pointerId, x: e.clientX, y: e.clientY, rail: null, state: "pressed" };
       if (!rail) return;
-      const { top, height } = rail.getBoundingClientRect();
-      const toPill = top + (engine.at / LAST_ACT) * height - e.clientY;
-      grip.rail = { element: rail, top, height, offset: Math.abs(toPill) < PILL_REACH ? toPill : 0 };
+      grip.rail = { element: rail, place: grabRail(rail, engine.at / LAST_ACT, e.clientY) };
     };
     window.addEventListener("pointerdown", press, { signal });
     window.addEventListener("pointermove", (e) => {
@@ -190,7 +192,7 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
         rail?.element.setPointerCapture(e.pointerId);
         rail?.element.toggleAttribute("data-scrubbing", true);
       }
-      if (rail) engine.scrub(((e.clientY + rail.offset - rail.top) / rail.height) * LAST_ACT);
+      if (rail) engine.scrub(rail.place(e.clientY) * LAST_ACT);
       else engine.drag(grip.y - e.clientY, e.timeStamp);
       grip.y = e.clientY;
       wake();
@@ -234,7 +236,8 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     }, { signal });
 
     // By then the router has put the scroll in its place.
-    if (arriving) quiet = window.setTimeout(rest, HOLD_DARK_MS);
+    if (grip) wake();
+    else if (arriving) quiet = window.setTimeout(rest, HOLD_DARK_MS);
     // Scrolled before any of this was listening.
     else if (initial && engine.at % 1 && (phone.matches || !reduceMotion)) awaitQuiet();
 
@@ -265,6 +268,10 @@ export function useActScroll(trackRef: RefObject<HTMLElement | null>, reduceMoti
     }, { signal });
     return () => {
       controller.abort();
+      if (grip?.state === "dragging") {
+        held.current = { grip, engine };
+        grip = null;
+      }
       suspend();
     };
   }, [fromDark, progress, reduceMotion, trackRef]);

@@ -129,7 +129,9 @@ body,
   height: 14px;
   translate: 0 0.5px;
   background: currentColor;
-  transition: scale 0.35s var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rail-pill > span { transition: scale 0.35s var(--ease); }
 }
 .scroll-rail[data-scrubbing],
 .scroll-rail[data-scrubbing] button {
