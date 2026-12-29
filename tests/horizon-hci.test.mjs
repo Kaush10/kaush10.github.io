@@ -1,5 +1,6 @@
-// "hci" in act 1's heading opens into "human computer interaction" under a real
-// pointer, a finger and the keyboard, in the export made by npm run build.
+// All of "product design & hci" in act 1's heading snaps into "human computer
+// interaction" under a real pointer, a finger and the keyboard, in the export
+// made by npm run build.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -8,6 +9,9 @@ import { serve } from "../scripts/serve-export.mjs";
 
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+const SUBTITLE = "h1 [tabindex]";
+/** On a busy machine WebKit takes over 5s to start the page. */
+const PATIENCE = 20000;
 
 let browser, webkit, server, origin;
 before(async () => {
@@ -19,9 +23,13 @@ after(async () => {
   server?.close();
 });
 
+/** The page can go quiet well before it listens to a pointer. It marks its track as it starts to. */
+const awake = page => page.locator(".acts[data-own-touch]").waitFor({ state: "attached" });
+const engine = name => name === "WebKit" ? webkit : browser;
+
 async function open(t, options = DESKTOP, from = browser) {
   const page = await from.newPage(options);
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(PATIENCE);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", message => message.type() === "error" && errors.push(message.text()));
@@ -29,205 +37,286 @@ async function open(t, options = DESKTOP, from = browser) {
     await page.close();
     assert.deepEqual(errors, []);
   });
+  // In the page, because the tests need it on every frame.
+  await page.addInitScript(() => {
+    /** What is drawn of the heading, in px: the name, the box that is pointed at, and the two lines that share it. */
+    window.readHeading = () => {
+      const rect = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
+      const line = el => {
+        const { opacity, transform, filter } = getComputedStyle(el);
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return { text: el.textContent, ...rect(el.getBoundingClientRect()), end: range.getBoundingClientRect().right, opacity: Number(opacity), scale: new DOMMatrix(transform).a, blur: parseFloat(filter.slice(5)) };
+      };
+      const [name, subtitle] = document.querySelector("h1").children;
+      const [short, full] = [...subtitle.querySelectorAll("[aria-hidden]")].map(line);
+      return { name: rect(name.getBoundingClientRect()), box: rect(subtitle.getBoundingClientRect()), short, full, overflow: document.documentElement.scrollWidth - innerWidth };
+    };
+  });
   await page.goto(origin, { waitUntil: "networkidle" });
+  await awake(page);
   return page;
 }
 
-/** What is drawn of the heading, in px: the two still parts, the three letters and what has unfolded behind each. */
-const read = page => page.evaluate(() => {
-  const box = node => {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const { left, top, right, bottom } = range.getBoundingClientRect();
-    return { left, top, right, bottom };
-  };
-  const [name, line] = document.querySelector("h1").children;
-  const words = [...line.querySelectorAll("[aria-hidden]")];
-  return {
-    name: box(name),
-    lead: box(line.firstChild),
-    letters: words.map(word => box(word.firstChild)),
-    rests: words.map(word => ({ ...box(word.lastChild), opacity: Number(getComputedStyle(word.lastChild).opacity) })),
-    overflow: document.documentElement.scrollWidth - innerWidth,
-  };
-});
-const settled = page => page.waitForFunction(() => !document.querySelector("h1").getAnimations({ subtree: true }).length);
-const isOpen = ({ rests }) => rests.every(({ opacity, left, right }) => opacity === 1 && right - left > 40);
-const isClosed = ({ rests }) => rests.every(({ opacity, left, right }) => opacity === 0 && right === left);
-const middle = ({ left, top, right, bottom }) => [(left + right) / 2, (top + bottom) / 2];
+const read = page => page.evaluate(() => window.readHeading());
+const shows = (line, other) => line.opacity === 1 && line.scale === 1 && line.blur === 0 && other.opacity === 0;
+const isOpen = ({ short, full }) => shows(full, short);
+const isClosed = ({ short, full }) => shows(short, full);
+/** Waits until it is `is`, isOpen or isClosed, and still. Half of it runs outside the browser's own animations, so that is when it has been drawn the same six times over. */
+async function settled(page, is) {
+  const deadline = Date.now() + PATIENCE;
+  let at;
+  do {
+    at = await page.evaluate(async () => {
+      for (let last, same = 0; ;) {
+        await new Promise(requestAnimationFrame);
+        const now = window.readHeading();
+        same = JSON.stringify(now) === last ? same + 1 : 0;
+        last = JSON.stringify(now);
+        if (same === 6) return now;
+      }
+    });
+    if (is(at)) return at;
+  } while (Date.now() < deadline);
+  assert.fail(`${is.name} never came true: ${JSON.stringify(at)}`);
+}
+/** The middle of the first line of the box. */
+const inLine = ({ box, name }, share) => [box.left + 1 + (box.right - box.left - 2) * share, box.top + (name.bottom - name.top) / 2];
 
-/** Where the last letter is on every frame while `act` runs. */
-async function filmed(page, act) {
+/** The heading on every frame from `act` until it has settled. */
+async function filmed(page, is, act) {
   await page.evaluate(() => {
-    const letter = [...document.querySelectorAll("h1 [aria-hidden]")].at(-1);
     window.film = [];
     const shoot = () => {
-      window.film.push(letter.getBoundingClientRect().left);
+      window.film.push({ at: performance.now(), ...window.readHeading() });
       window.filming = requestAnimationFrame(shoot);
     };
     shoot();
   });
   await act();
-  await settled(page);
+  await settled(page, is);
   return page.evaluate(() => {
     cancelAnimationFrame(window.filming);
     return window.film;
   });
 }
 
-// 1080x1920 is a monitor on its side, where the header's band covers the whole line.
-const SIZES = [[2560, 1440, 1], [1440, 900, 1], [1280, 800, 1], [1024, 768, 1], [768, 1024, 1], [1080, 1920, 1], [600, 900, 2], [390, 844, 3], [320, 568, 3]];
-describe("At every size", { concurrency: 3 }, () => {
-  for (const [engine, sizes] of [["Chromium", SIZES], ["WebKit", [[1440, 900, 1], [390, 844, 3]]]]) for (const [width, height, lines] of sizes) {
-    test(`opens under the pointer and closes behind it, moving nothing else, at ${width}x${height} in ${engine}`, async t => {
-      const page = await open(t, { viewport: { width, height } }, engine === "WebKit" ? webkit : browser);
-      const rest = await read(page);
-      assert.ok(isClosed(rest), JSON.stringify(rest.rests));
-      assert.equal(rest.overflow, 0);
-      const [h, c, i] = rest.letters;
-      assert.ok(Math.abs(c.left - h.right) < 1 && Math.abs(i.left - c.right) < 1 && h.top === i.top, "hci is not one word at rest");
+/** Nothing around the two lines moves, and both of them stay on the name's left edge. */
+function staysPut(film, rest) {
+  for (const { name, box, short, full, overflow } of film) {
+    assert.deepEqual([name, box, overflow], [rest.name, rest.box, 0]);
+    for (const { left } of [short, full]) assert.ok(Math.abs(left - rest.name.left) < .05, `a line is at ${left}, the name at ${rest.name.left}`);
+  }
+}
 
-      const opening = await filmed(page, () => page.mouse.move(...middle(c)));
+describe("The snap", () => {
+  for (const name of ["Chromium", "WebKit"]) test(`one line folds away as the other springs out, both ways, in under 450ms in ${name}`, async t => {
+    const page = await open(t, DESKTOP, engine(name));
+    const rest = await read(page);
+    assert.deepEqual([rest.short.text, rest.full.text], ["product design & hci", "human computer interaction"]);
+    // A busy machine can stall a frame, which only ever adds to the time. The best of three is the morph's own.
+    const took = { open: Infinity, close: Infinity };
+    for (let n = 0; n < 3 && Math.max(took.open, took.close) >= 450; n++) for (const [side, to, is] of [["open", inLine(rest, .3), isOpen], ["close", [700, 700], isClosed]]) {
+      const film = await filmed(page, is, () => page.mouse.move(...to));
+      staysPut(film, rest);
+      const end = film.at(-1);
+      const near = frame => ["short", "full"].every(line => ["opacity", "scale"].every(key => Math.abs(frame[line][key] - end[line][key]) <= .01));
+      const first = film.findIndex(({ short }) => short.opacity !== film[0].short.opacity);
+      const last = film.findLastIndex(frame => !near(frame)) + 1;
+      took[side] = Math.min(took[side], film[last].at - film[first - 1].at);
+      const halfway = film.slice(first, last).filter(({ short, full }) => short.opacity > .02 && full.opacity > .02 && short.scale < 1 && full.scale < 1 && short.blur > 0 && full.blur > 0);
+      assert.ok(halfway.length, `it jumped to ${side}: ${JSON.stringify(film.slice(first, last))}`);
+    }
+    t.diagnostic(`opens in ${Math.round(took.open)}ms, closes in ${Math.round(took.close)}ms`);
+    assert.ok(took.open < 450 && took.close < 450, JSON.stringify(took));
+  });
+});
+
+// 1080x1920 is a monitor on its side, where the header's band covers the whole line.
+const SIZES = [[2560, 1440, 1], [1440, 900, 1], [1280, 800, 1], [1024, 768, 1], [768, 1024, 1], [1080, 1920, 1], [600, 900, 1], [390, 844, 2], [320, 568, 2]];
+describe("At every size", { concurrency: 3 }, () => {
+  for (const [name, sizes] of [["Chromium", SIZES], ["WebKit", [[1440, 900, 1], [600, 900, 1], [390, 844, 2]]]]) for (const [width, height, lines] of sizes) {
+    test(`opens under the pointer and closes behind it, moving nothing else, at ${width}x${height} in ${name}`, async t => {
+      const page = await open(t, { viewport: { width, height } }, engine(name));
+      const rest = await read(page);
+      assert.ok(isClosed(rest), JSON.stringify(rest));
+
+      staysPut(await filmed(page, isOpen, () => page.mouse.move(...inLine(rest, .5))), rest);
       const wide = await read(page);
-      assert.ok(isOpen(wide), JSON.stringify(wide.rests));
-      assert.ok(new Set(opening.map(Math.round)).size > 6, `it jumped: ${opening}`);
-      assert.equal(wide.overflow, 0);
-      assert.deepEqual([wide.name, wide.lead], [rest.name, rest.lead]);
-      // Each letter leads its own word, and the words read on from one another.
-      wide.letters.forEach((letter, n) => assert.ok(Math.abs(wide.rests[n].left - letter.right) < 1.5 && wide.rests[n].right > letter.right + letter.right - letter.left));
-      const tops = [...new Set([wide.lead, ...wide.letters].map(({ top }) => Math.round(top)))];
-      assert.ok(tops.length >= Math.min(lines, 2) && tops.length <= lines, `on ${tops.length} lines: ${tops}`);
-      for (const n of [1, 2]) if (Math.abs(wide.letters[n].top - wide.letters[n - 1].top) < 1) {
-        const gap = wide.letters[n].left - wide.letters[n - 1].right;
-        assert.ok(gap > 0 && Math.abs(wide.letters[n].left - wide.rests[n - 1].right) < 1.5, `word ${n + 1} is off by ${gap}`);
-      }
-      // Under the line, the "h" stands clear of the foot of the "p" over it.
-    const size = await page.locator("h1").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
-    if (wide.letters[0].top > rest.letters[0].top + 1) assert.ok(wide.letters[0].top - wide.lead.top > size, "the h runs into the p");
-    // Clear of the margins, the rail in the right one, the names of the rooms and the scroll cue.
+      // Under the name, and all of it in the box.
+      const size = await page.locator("h1").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      assert.equal(Math.round((wide.full.bottom - wide.full.top) / size / .92), lines);
+      assert.ok(wide.full.top >= wide.name.bottom - .05 && wide.full.bottom <= wide.box.bottom, JSON.stringify(wide));
+      assert.ok(wide.full.end <= wide.box.right + .05 && wide.box.right <= width - wide.name.left + .05, JSON.stringify(wide));
+      // Clear of the rail in the right margin, the names of the rooms and the scroll cue.
       const met = await page.evaluate(() => {
-        const lines = [...document.querySelectorAll("h1 [aria-hidden], h1 [aria-hidden] > span")].map(el => el.getBoundingClientRect());
+        const box = document.querySelector("h1 [tabindex]").getBoundingClientRect();
         return [...document.querySelectorAll("[data-scroll-rail], .horizon-header nav a, .scroll-cue")].filter(el => {
           const range = document.createRange();
           range.selectNodeContents(el);
           const other = (el.matches("a") ? range : el).getBoundingClientRect();
-          return other.width && lines.some(line => line.left < other.right && other.left < line.right && line.top < other.bottom && other.top < line.bottom);
+          return other.width && box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom;
         }).map(el => el.className || el.textContent);
       });
       assert.deepEqual(met, []);
-      for (const { left, right } of [...wide.letters, ...wide.rests]) assert.ok(left >= rest.name.left - 1 && right <= width - rest.name.left + 1, `${left} to ${right}`);
 
       await page.mouse.move(width / 2, height - 60);
-      await settled(page);
-      assert.deepEqual(await read(page), rest);
+      assert.deepEqual(await settled(page, isClosed), rest);
     });
   }
 });
 
-describe("At its edges", { concurrency: 3 }, () => {
-  for (const letter of [0, 1, 2]) test(`a pointer that stops on letter ${letter + 1} opens it once and for all`, async t => {
+describe("Under a pointer", { concurrency: 3 }, () => {
+  /** Once it starts to open it never turns back. */
+  const opensOnce = film => film.forEach(({ full }, n) => assert.ok(!n || full.opacity >= film[n - 1].full.opacity - .001, `it flickered: ${film.map(({ full }) => full.opacity)}`));
+
+  for (const share of [0, .5, 1]) test(`one that stops ${share * 100}% of the way along opens it once and for all`, async t => {
     const page = await open(t);
-    const { letters } = await read(page);
-    const path = await filmed(page, async () => {
-      await page.mouse.move(...middle(letters[letter]));
-      await page.waitForTimeout(1200);
-    });
-    assert.ok(path.every((x, n) => !n || x >= path[n - 1] - .01), `it went back: ${path}`);
-    assert.ok(isOpen(await read(page)));
+    opensOnce(await filmed(page, isOpen, async () => {
+      await page.mouse.move(...inLine(await read(page), share));
+      await page.waitForTimeout(800);
+    }));
   });
 
-  for (const { viewport } of [DESKTOP, { viewport: { width: 600, height: 900 } }]) test(`it stays open from end to end of its words, and the empty line does not open it, at ${viewport.width}`, async t => {
+  for (const viewport of [DESKTOP.viewport, { width: 600, height: 900 }, PHONE.viewport]) test(`it stays open all over its box while the lines swap, at ${viewport.width}`, async t => {
     const page = await open(t, { viewport });
     const rest = await read(page);
-    // Nothing opens it but the letters themselves.
-    await page.mouse.move(rest.letters[2].right + 60, middle(rest.letters[2])[1]);
-    await page.mouse.move(rest.letters[2].right + 30, middle(rest.letters[2])[1]);
-    assert.ok(isClosed(await read(page)));
-
-    await page.mouse.move(...middle(rest.letters[1]));
-    await settled(page);
-    const wide = await read(page);
-    const start = wide.letters[0].left + 1;
-    const end = wide.rests[2].right - 2;
-    const y = middle(wide.letters[0])[1];
-    const path = await filmed(page, async () => {
-      for (const [from, to] of [[start, end], [end, start]]) for (let n = 0; n <= 40; n++) await page.mouse.move(from + (to - from) * n / 40, y);
+    const { left, top, right, bottom } = rest.box;
+    const film = await filmed(page, isOpen, async () => {
+      for (const y of [top + 1, (top + bottom) / 2, bottom - 1]) for (const [from, to] of [[left + 1, right - 1], [right - 1, left + 1]]) {
+        for (let n = 0; n <= 20; n++) await page.mouse.move(from + (to - from) * n / 20, y);
+      }
     });
-    assert.deepEqual([...new Set(path)].length, 1, `it moved under the pointer: ${path}`);
+    opensOnce(film);
+    staysPut(film, rest);
 
-    // Out past the end it closes, and what is still folding up behind it does not open it again.
-    await page.mouse.move(end + 40, y);
-    await page.mouse.move(end - 40, y);
-    await settled(page);
+    await page.mouse.move(right + 8, (top + bottom) / 2);
+    assert.deepEqual(await settled(page, isClosed), rest);
+  });
+
+  test("one that was there before the page woke up opens it as soon as it moves", async t => {
+    const page = await open(t);
+    const [x, y] = inLine(await read(page), .3);
+    let wake;
+    const asleep = new Promise(resolve => { wake = resolve; });
+    await page.route("**/*.js", async route => {
+      await asleep;
+      await route.continue();
+    });
+    await page.reload({ waitUntil: "commit" });
+    await page.locator(SUBTITLE).waitFor();
+    await page.mouse.move(x, y);
+    await page.waitForFunction(subtitle => document.querySelector(subtitle).matches(":hover"), SUBTITLE);
+    wake();
+    await awake(page);
+    await page.mouse.move(x + 4, y);
+    await settled(page, isOpen);
+  });
+
+  test("one that only passes over it leaves it as it was", async t => {
+    const page = await open(t);
+    const rest = await read(page);
+    const film = await filmed(page, isClosed, async () => {
+      await page.mouse.move(...inLine(rest, .3));
+      await page.waitForFunction(() => window.readHeading().full.opacity > .2);
+      await page.mouse.move(700, 700);
+    });
+    assert.ok(film.some(({ full }) => full.opacity > .2));
     assert.deepEqual(await read(page), rest);
   });
 });
 
 describe("Every other way in and out", { concurrency: 3 }, () => {
-  test("the keyboard opens it with a ring around all of its words, and closes it by moving on", async t => {
-    const page = await open(t);
-    const hci = page.locator("h1 abbr");
+  for (const name of ["Chromium", "WebKit"]) test(`the keyboard opens it with a ring around all of it, and closes it by moving on, in ${name}`, async t => {
+    const page = await open(t, DESKTOP, engine(name));
+    const rest = await read(page);
+    const subtitle = page.locator(SUBTITLE);
     await page.getByRole("navigation", { name: "Rooms" }).getByRole("link").last().focus();
     await page.keyboard.press("Tab");
-    assert.ok(await hci.evaluate(el => el === document.activeElement));
-    await settled(page);
-    const wide = await read(page);
-    assert.ok(isOpen(wide));
-    const ring = await hci.evaluate(el => {
-      const { outlineStyle, width, height } = getComputedStyle(el, "::after");
-      return { outlineStyle, width: parseFloat(width), height: parseFloat(height), own: getComputedStyle(el).outlineStyle };
-    });
-    assert.deepEqual([ring.outlineStyle, ring.own], ["solid", "none"]);
-    assert.ok(Math.abs(ring.width - (wide.rests[2].right - wide.letters[0].left)) < 3, JSON.stringify(ring));
+    assert.ok(await subtitle.evaluate(el => el === document.activeElement));
+    const wide = await settled(page, isOpen);
+    assert.equal(await subtitle.evaluate(el => getComputedStyle(el).outlineStyle), "solid");
+    // It fits the words from end to end, and clears the foot of the "p".
+    assert.ok(Math.abs(wide.box.right - wide.full.end) < 1 && wide.box.bottom - wide.full.bottom > 8, JSON.stringify(wide));
     await page.keyboard.press("Shift+Tab");
-    await settled(page);
-    assert.ok(isClosed(await read(page)));
+    assert.deepEqual(await settled(page, isClosed), rest);
   });
 
-  test("a tap opens it on a phone, and a tap elsewhere closes it", async t => {
+  // The last is a laptop with a touch screen, which can hover too.
+  for (const [name, options] of [["Chromium", PHONE], ["WebKit", PHONE], ["Chromium", { ...DESKTOP, hasTouch: true }]]) test(`a tap opens it, and a second one or one elsewhere closes it, at ${options.viewport.width} in ${name}`, async t => {
+    const page = await open(t, options, engine(name));
+    const rest = await read(page);
+    const at = inLine(rest, .5);
+    for (const away of [at, [200, 700]]) {
+      await page.touchscreen.tap(...at);
+      await settled(page, isOpen);
+      await page.touchscreen.tap(...away);
+      assert.deepEqual(await settled(page, isClosed), rest);
+    }
+  });
+
+  test("a swipe over it goes to the next act, closes it if it was open and never opens it", async t => {
     const page = await open(t, PHONE);
-    await page.touchscreen.tap(...middle((await read(page)).letters[1]));
-    await settled(page);
-    assert.ok(isOpen(await read(page)));
-    await page.touchscreen.tap(200, 700);
-    await settled(page);
-    assert.ok(isClosed(await read(page)));
+    const rest = await read(page);
+    const [x, y] = inLine(rest, .5);
+    const cdp = await page.context().newCDPSession(page);
+    /** The rail's pill rides the picture, so it says when that has landed. */
+    const landed = act => page.waitForFunction(at => (parseFloat(document.querySelector(".rail-pill").style.transform.slice(11)) || 0) === at, (act - 1) * 50);
+    await page.touchscreen.tap(x, y);
+    await settled(page, isOpen);
+    for (const opened of [true, false]) {
+      const film = await filmed(page, isClosed, async () => {
+        // Stamped 10ms apart, or on a busy machine it would be too slow to leave the act.
+        const start = Date.now() / 1000;
+        for (let n = 0; n <= 9; n++) await cdp.send("Input.dispatchTouchEvent", {
+          type: ["touchStart", ...Array(8).fill("touchMove"), "touchEnd"][n],
+          touchPoints: n < 9 ? [{ x, y: y - n * 13 }] : [],
+          timestamp: start + n / 100,
+        });
+        await landed(2);
+      });
+      if (!opened) assert.ok(film.every(isClosed), "the swipe opened it");
+      await page.keyboard.press("Home");
+      await landed(1);
+      assert.deepEqual(await settled(page, isClosed), rest);
+    }
   });
 
-  test("reduced motion puts the letters in place at once and only fades the rest in", async t => {
+  test("reduced motion swaps the lines in one frame", async t => {
     const page = await open(t, { ...DESKTOP, reducedMotion: "reduce" });
     const rest = await read(page);
-    const path = await filmed(page, () => page.mouse.move(...middle(rest.letters[1])));
-    assert.equal(new Set(path).size, 2, `it travelled: ${path}`);
-    assert.ok(isOpen(await read(page)));
-    await page.mouse.move(700, 800);
+    for (const [to, is] of [[inLine(rest, .5), isOpen], [[700, 700], isClosed]]) {
+      const film = await filmed(page, is, () => page.mouse.move(...to));
+      assert.ok(film.every(frame => isOpen(frame) || isClosed(frame)), JSON.stringify(film));
+    }
     assert.deepEqual(await read(page), rest);
   });
 
-  test("the heading is read whole, with no letters on their own", async t => {
+  test("each line is read once, open or closed", async t => {
     const page = await open(t);
-    assert.match(await page.locator("h1").ariaSnapshot(), /^- heading "Kaush Rajesh product design & hci \(human computer interaction\)" \[level=1\]:?$/m);
-    assert.doesNotMatch(await page.locator("h1").ariaSnapshot(), /[^h]uman|[^c]omputer/);
+    const heading = /^- heading "Kaush Rajesh product design & hci \(human computer interaction\)" \[level=1\]:?$/m;
+    assert.match(await page.locator("h1").ariaSnapshot(), heading);
+    await page.mouse.move(...inLine(await read(page), .5));
+    await settled(page, isOpen);
+    assert.match(await page.locator("h1").ariaSnapshot(), heading);
   });
 
   for (const reducedMotion of ["no-preference", "reduce"]) test(`once act 1 is gone nothing can point at it, focus it or leave it open, with motion ${reducedMotion}`, async t => {
     const page = await open(t, { ...DESKTOP, reducedMotion });
     const rest = await read(page);
-    const at = middle(rest.letters[1]);
+    const at = inLine(rest, .5);
     const act = (n, hidden) => page.waitForFunction(([n, hidden]) => getComputedStyle(document.querySelector(`[data-act="${n}"]`)).opacity === "1" && (!hidden || getComputedStyle(document.querySelector("h1")).opacity === "0"), [n, hidden]);
     const passes = async name => {
-      for (let x = rest.lead.left; x < 1200; x += 25) await page.mouse.move(x, at[1]);
+      for (let x = rest.box.left; x < 1200; x += 25) await page.mouse.move(x, at[1]);
       await page.mouse.move(...at);
-      assert.equal(await page.evaluate(at => !!document.elementFromPoint(...at)?.closest("h1 abbr"), at), false, name);
-      await settled(page);
-      assert.ok(isClosed(await read(page)), name);
+      assert.equal(await page.evaluate(([at, subtitle]) => !!document.elementFromPoint(...at)?.closest(subtitle), [at, SUBTITLE]), false, name);
+      await settled(page, isClosed);
     };
 
     // Left open and focused, with the pointer still on it.
     await page.mouse.move(...at);
-    await page.locator("h1 abbr").focus();
-    await settled(page);
-    assert.ok(isOpen(await read(page)));
+    await page.locator(SUBTITLE).focus();
+    await settled(page, isOpen);
     await page.keyboard.press("PageDown");
     await act(2, true);
     assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
@@ -244,8 +333,7 @@ describe("Every other way in and out", { concurrency: 3 }, () => {
     await act(1, false);
     await page.mouse.move(700, 700);
     await page.mouse.move(...at);
-    await settled(page);
-    assert.ok(isOpen(await read(page)), "it no longer opens back in act 1");
+    await settled(page, isOpen);
   });
 
   test("it opens again after a trip to About", async t => {
@@ -254,24 +342,22 @@ describe("Every other way in and out", { concurrency: 3 }, () => {
     await page.getByRole("navigation", { name: "Rooms" }).getByRole("link", { name: "about" }).click();
     await page.locator(".room").waitFor();
     await page.getByRole("link", { name: "Home" }).first().click();
-    await page.locator("h1 abbr").waitFor();
+    await page.locator(SUBTITLE).waitFor();
     await page.waitForFunction(() => getComputedStyle(document.querySelector("h1")).opacity === "1");
-    await page.mouse.move(...middle(rest.letters[1]));
-    await settled(page);
-    assert.ok(isOpen(await read(page)));
+    await page.mouse.move(...inLine(rest, .5));
+    await settled(page, isOpen);
   });
 
-  test("a wheel that takes act 1 away under a focused, open word lets go of it", async t => {
+  test("a wheel that takes act 1 away under a focused, open line lets go of it", async t => {
     const page = await open(t);
-    await page.mouse.move(...middle((await read(page)).letters[1]));
-    await page.locator("h1 abbr").focus();
-    await settled(page);
+    await page.mouse.move(...inLine(await read(page), .5));
+    await page.locator(SUBTITLE).focus();
+    await settled(page, isOpen);
     await page.mouse.wheel(0, 100);
     await page.waitForFunction(() => getComputedStyle(document.querySelector("h1")).opacity === "0");
     assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("h1 abbr")).pointerEvents), "none");
-    await page.waitForFunction(() => !document.querySelector("h1 abbr").matches(":hover"));
-    await settled(page);
-    assert.ok(isClosed(await read(page)));
+    assert.deepEqual(await page.locator(SUBTITLE).evaluate(el => [getComputedStyle(el).pointerEvents, getComputedStyle(el).visibility]), ["none", "hidden"]);
+    await page.waitForFunction(subtitle => !document.querySelector(subtitle).matches(":hover"), SUBTITLE);
+    await settled(page, isClosed);
   });
 });

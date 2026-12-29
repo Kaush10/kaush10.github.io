@@ -4,7 +4,7 @@ import { motion, type Transition } from "motion/react";
 import { useReducedMotion } from "@/components/useReducedMotion";
 import { useSyncExternalStore, type ReactNode } from "react";
 
-const spring: Transition = { type: "spring", stiffness: 400, damping: 30 };
+export const spring: Transition = { type: "spring", stiffness: 400, damping: 30 };
 const EXTERNAL_HREF = /^https?:\/\//i;
 const FINE_HOVER = "(hover: hover) and (pointer: fine)";
 

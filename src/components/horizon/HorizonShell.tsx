@@ -1,12 +1,13 @@
 "use client";
 
 import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
-import { type ComponentProps, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
 import { ScrollRail } from "@/components/ScrollRail";
 import { useReducedMotion } from "@/components/useReducedMotion";
+import { spring } from "@/components/room/MorphLink";
 import { warmHero } from "@/components/room/UnicornHero";
 import { useOrdered, useRooms, useShown } from "@/components/useShown";
 import { lockRoute } from "@/lib/site-auth";
@@ -68,7 +69,7 @@ export function HorizonShell({ previews }: { previews: Preview[] }) {
       <div className="stage">
         <HorizonCanvas progress={progress} reduceMotion={reduceMotion} />
         <Header progress={progress} width={width} presence={presence} leave={leave} reduceMotion={reduceMotion} onHome={() => goTo(0)} />
-        <ActOne progress={progress} />
+        <ActOne progress={progress} reduceMotion={reduceMotion} />
         {/* Focus on a link in a hidden act brings that act into view. */}
         <ActTwo progress={progress} presence={presence} leave={leave} reduceMotion={reduceMotion} onFocusLink={() => goTo(1)} />
         <ActThree previews={previews} progress={progress} reduceMotion={reduceMotion} onFocusLink={() => goTo(2)} />
@@ -271,82 +272,74 @@ function ScrollCue({ progress, width, presence, reduceMotion }: InkProps & Pick<
  * The name never fades: it stands still in ink while the light passes behind
  * it, and the dark body swallows it. It is only hidden once it is out of sight.
  */
-function ActOne({ progress }: Pick<ActProps, "progress">) {
+function ActOne({ progress, reduceMotion }: ActProps) {
   const opacity = useTransform(progress, [0.36, 0.4], [1, 0]);
-  const second = useTransform(progress, [0.05, 0.2], [INK_SOFT, INK]);
   const ref = useReleaseFocus<HTMLHeadingElement>(opacity);
   return (
     <motion.h1 ref={ref} data-act="1" style={{ opacity }} className="horizon-display act-one">
       <span>Kaush Rajesh</span>
-      <motion.span style={{ color: second }}>product design &amp; <Hci opacity={opacity} /></motion.span>
+      <Subtitle progress={progress} opacity={opacity} reduceMotion={reduceMotion} />
     </motion.h1>
   );
 }
 
-/** What unfolds behind each letter of "hci", up to the next word. */
-const HCI = [["h", "uman "], ["c", "omputer "], ["i", "nteraction"]] as const;
-
 /**
- * Opens into its words while it is pointed at or focused (see horizon.css). The
- * letters stay in the line. This only says how far each one has to go. Words
- * with no room beside "product design &" go under it together.
+ * Snaps into what "hci" stands for while it is pointed at, focused or tapped
+ * open, the way the links in the bio do. Both lines share one cell, so its box
+ * never changes under the pointer.
  */
-function Hci({ opacity }: { opacity: MotionValue<number> }) {
-  const ref = useRef<HTMLElement>(null);
+function Subtitle({ progress, opacity, reduceMotion }: ActProps & { opacity: MotionValue<number> }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const color = useTransform(progress, [0.05, 0.2], [INK_SOFT, INK]);
   const pointerEvents = useTransform(opacity, (o) => (o > 0.6 ? "auto" : "none"));
   // Out of the tab order too.
   const visibility = useTransform(opacity, (o) => (o > 0 ? "visible" : "hidden"));
+  const transition = reduceMotion ? { duration: 0 } : spring;
 
-  // Let go of before the heading leaves the page: the observer would still report on it once.
-  useLayoutEffect(() => {
-    const hci = ref.current!;
-    const stage = hci.closest<HTMLElement>(".stage")!;
-    const words = [...hci.querySelectorAll<HTMLElement>(".hci-word")];
-    // Unlike a box's, these are the same open or closed, and not rounded.
-    const size = (el: Element, side: "width" | "height") => parseFloat(getComputedStyle(el)[side]);
-    const place = () => {
-      const letters = words.map((word) => size(word, "width"));
-      const widths = words.map((word, i) => letters[i] + size(word.firstElementChild!, "width"));
-      const line = size(hci, "height");
-      const start = hci.offsetLeft;
-      // The rail fills the right margin, which is as wide as the left one.
-      const room = stage.clientWidth - 2 * (hci.offsetParent as HTMLElement).offsetLeft - start;
-      const breaks = start > 0 && widths.reduce((sum, width) => sum + width) > room;
-      // A little lower than the next line, or the "h" would run into the foot of the "p" over it.
-      const from = breaks ? { x: -start, y: line * 1.14 } : { x: 0, y: 0 };
-      const at = { ...from };
-      let closed = 0;
-      let right = 0;
-      words.forEach((word, i) => {
-        if (at.x > -start && at.x + widths[i] > room) {
-          at.x = -start;
-          at.y += line;
-        }
-        // Whole pixels, so that a letter lands as sharp as it left.
-        word.style.setProperty("--x", `${Math.round(at.x - closed)}px`);
-        word.style.setProperty("--y", `${Math.round(at.y)}px`);
-        closed += letters[i];
-        at.x += widths[i];
-        right = Math.max(right, at.x);
-      });
-      const area = { "--left": from.x, "--top": from.y, "--width": right - from.x, "--height": at.y + line - from.y };
-      for (const [name, px] of Object.entries(area)) hci.style.setProperty(name, `${px}px`);
-      hci.dataset.placed = "";
+  const [pointed, setPointed] = useState(false);
+  const pressedBy = useRef("");
+  useEffect(() => {
+    if (!pointed) return;
+    // A tap on nothing takes no focus away on an iPhone.
+    const release = (e: PointerEvent) => {
+      if (!e.composedPath().includes(ref.current!)) setPointed(false);
     };
-    // The one changes with the font, the other with the screen.
-    const observer = new ResizeObserver(place);
-    observer.observe(hci);
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, []);
+    window.addEventListener("pointerdown", release);
+    return () => window.removeEventListener("pointerdown", release);
+  }, [pointed]);
 
   return (
-    <motion.abbr ref={ref} tabIndex={0} style={{ pointerEvents, visibility }} className="hci">
-      <span className="sr-only">hci (human computer interaction)</span>
-      {HCI.map(([letter, rest]) => (
-        <span key={letter} aria-hidden className="hci-word">{letter}<span>{rest}</span></span>
-      ))}
-    </motion.abbr>
+    <motion.span
+      ref={ref}
+      tabIndex={0}
+      initial="rest"
+      animate={pointed ? "open" : "rest"}
+      whileFocus="open"
+      // Not on enter, which a pointer that was here before the page woke up has already done.
+      onPointerMove={(e) => { if (e.pointerType !== "touch") setPointed(true); }}
+      onPointerLeave={(e) => { if (e.pointerType !== "touch") setPointed(false); }}
+      onPointerDown={(e) => { pressedBy.current = e.pointerType; }}
+      onClick={() => { if (pressedBy.current === "touch") setPointed(!pointed); }}
+      onBlur={() => setPointed(false)}
+      style={{ color, pointerEvents, visibility }}
+      className="subtitle"
+    >
+      <span className="sr-only">product design &amp; hci (human computer interaction)</span>
+      <motion.span
+        aria-hidden
+        variants={{ rest: { opacity: 1, scaleX: 1, filter: "blur(0px)" }, open: { opacity: 0, scaleX: 0.3, filter: "blur(3px)" } }}
+        transition={transition}
+      >
+        product design &amp; hci
+      </motion.span>
+      <motion.span
+        aria-hidden
+        variants={{ rest: { opacity: 0, scale: 0.4, filter: "blur(3px)" }, open: { opacity: 1, scale: 1, filter: "blur(0px)" } }}
+        transition={transition}
+      >
+        human computer interaction
+      </motion.span>
+    </motion.span>
   );
 }
 
