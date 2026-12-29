@@ -30,7 +30,7 @@ after(async () => {
 async function open(t, engine, settings = {}, api = { signedIn: false }) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const problems = [];
-  const routes = context => context.route("https://kslop-api.kaushrajesh.com/**", async route => {
+  const account = context => context.route("https://kslop-api.kaushrajesh.com/**", async route => {
     const request = route.request();
     const { pathname, origin: host } = new URL(request.url());
     const headers = {
@@ -46,6 +46,10 @@ async function open(t, engine, settings = {}, api = { signedIn: false }) {
     if (request.method() === "PUT") api.save = { ...request.postDataJSON(), etag: `v${(api.sent = (api.sent ?? 0) + 1)}`, updatedAt: Date.now(), bytes: request.postData().length };
     return api.save ? answer(200, api.save) : answer(204);
   });
+  const routes = async context => {
+    await account(context);
+    await settings.routes?.(context);
+  };
   const game = await play(running[engine], `${origin}/wirt-dash/`, { ...settings, routes, problems });
   t.after(async () => {
     await game.context.close();
@@ -1091,32 +1095,55 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     performance.now = () => (time += 4);
   });
 
-  test("a slow image decode leaves time to get the city off the first moving frame", async t => {
-    const game = await open(t, engine, { screen: "ipadPro", options: { deviceScaleFactor: 2 } });
+  async function opening(t, slowDecode) {
+    const game = await open(t, engine, {
+      screen: "ipadPro", options: { deviceScaleFactor: 2 },
+      // Install before the game's stepped frame driver. Only the test advances loading timers.
+      routes: context => context.clock.pauseAt(0),
+    });
     const { page } = game;
+    await slowly(game);
     await page.addInitScript(() => {
       const decode = HTMLImageElement.prototype.decode;
-      const loading = new Promise(done => setTimeout(done, 500));
-      HTMLImageElement.prototype.decode = function () {
-        return Promise.all([decode.call(this), loading]);
+      const loading = new Promise(done => window.releaseImages = done);
+      HTMLImageElement.prototype.decode = async function () {
+        await decode.call(this);
+        await loading;
       };
-    });
-    await game.load();
-    await page.touchscreen.tap(...await page.evaluate(() => wirt.find("Play")));
-    await game.step(2);
-    await game.pad(1, 0, 2);
-    const layers = await page.evaluate(() => {
       const gl = WebGL2RenderingContext.prototype, upload = gl.texImage2D;
-      const widths = [];
+      window.layers = [];
       gl.texImage2D = function (...args) {
-        if (args.at(-1)?.width >= 1280) widths.push(args.at(-1).width);
+        if (args.at(-1)?.width >= 1280) window.layers.push(args.at(-1).width);
         return upload.apply(this, args);
       };
-      wirt.step(2);
-      return widths;
     });
+    await page.reload();
+    // Give the painter a second of virtual time either during decode or after the title takes over.
+    if (slowDecode) await page.clock.runFor(1000);
+    const prepared = await page.evaluate(() => window.layers);
+    await page.evaluate(() => window.releaseImages());
+    await page.waitForFunction(() => wirt.ready(), null, { polling: 10 });
+    await game.step(2);
+    if (!slowDecode) await page.clock.runFor(1000);
+    await page.touchscreen.tap(...await page.evaluate(() => wirt.find("Play")));
+    await game.step(2);
+    const beforeMove = await page.evaluate(() => window.layers);
+    await game.pad(1, 0, 2);
+    await game.step(2);
     assert.match(await game.screen(), /^00:00\.01$/m);
-    assert.deepEqual(layers, [], "Moving uploaded the skyline and streets all at once");
+    return { prepared, beforeMove, visible: await page.evaluate(() => window.layers) };
+  }
+
+  test("a slow image decode leaves time to get the city off the first moving frame", async t => {
+    const { prepared, visible } = await opening(t, true);
+    assert.ok(prepared.length, "No city layers were uploaded during decode");
+    assert.deepEqual(visible, prepared, "Title, Play or movement uploaded more city layers");
+  });
+
+  test("a fast image decode hands unfinished scenery to the title without delaying movement", async t => {
+    const { beforeMove, visible } = await opening(t, false);
+    assert.deepEqual(beforeMove, [], "The loading timer kept painting after the first title frame");
+    assert.ok(visible.length, "The stage opened without its city layers");
   });
 
   test("Play before the track is painted keeps the title up, and her first move opens the stage", async t => {
