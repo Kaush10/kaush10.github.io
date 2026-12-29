@@ -24,7 +24,7 @@ after(async () => {
   server?.close();
 });
 
-async function open(t, path, options = DESKTOP, from = browser) {
+async function open(t, path, options = DESKTOP, from = browser, clock = false) {
   const page = await from.newPage(options);
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -34,6 +34,7 @@ async function open(t, path, options = DESKTOP, from = browser) {
     await page.close();
     assert.deepEqual(errors, []);
   });
+  if (clock) await page.clock.install();
   await page.goto(origin + path, { waitUntil: "networkidle" });
   return page;
 }
@@ -182,6 +183,30 @@ test("a keyboard seek takes over a touch drag without leaving the act between st
   await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-act="3"]')).opacity === "1");
 });
 
+test("reduced motion gives a new swipe the visible act as its starting point", async t => {
+  const page = await open(t, "/", PHONE);
+  const swipe = up => page.evaluate(up => {
+    for (const [type, clientY] of [["pointerdown", 420], ["pointermove", up ? 220 : 620], ["pointerup", up ? 220 : 620]]) {
+      document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerType: "touch", clientY }));
+    }
+  }, up);
+  await swipe(true);
+  await swipe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-act="2"]')).opacity === "1");
+  await swipe(false);
+  assert.equal(await page.evaluate(() => scrollY), 0);
+});
+
+test("reduced motion cancels a pending wheel snap before native scrolling", async t => {
+  const page = await open(t, "/");
+  await page.mouse.wheel(0, 100);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await jump(page, 120);
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(() => scrollY), 120);
+});
+
 test("reenabling motion preserves a partial native scroll", async t => {
   const page = await open(t, "/", { ...DESKTOP, reducedMotion: "reduce" });
   await jump(page, 100);
@@ -300,28 +325,121 @@ for (const [path, reducedMotion] of [["/", "no-preference"], ["/about/", "no-pre
   await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-rail-thumb]")).clipPath === "inset(3.5px 0px round 1px)");
 });
 
+async function holdRail(page, place) {
+  const rail = page.locator("[data-scroll-rail]");
+  const { x, y, width, height } = await rail.getByRole("button").first().boundingBox();
+  const last = await rail.getByRole("button").last().boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2, y + height / 2 + place * (last.y - y), { steps: 5 });
+  return rail;
+}
+
+test("turning motion back on after an instant seek leaves the stationary thumb square", async t => {
+  const page = await open(t, "/", { ...DESKTOP, reducedMotion: "reduce" });
+  await page.keyboard.press("End");
+  await pillAt(page, 1);
+  await page.waitForTimeout(80);
+  await page.keyboard.press("Home");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await pillAt(page, 0);
+  const thumb = page.locator("[data-rail-thumb]");
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await thumb.evaluate(el => getComputedStyle(el).clipPath), "inset(3.5px 0px round 1px)");
+});
+
+test("a resize that hides the rail leaves the drag on its last visible act", async t => {
+  const page = await open(t, "/", { ...DESKTOP, reducedMotion: "reduce" });
+  await holdRail(page, .5);
+  await pillAt(page, .5);
+  await page.setViewportSize(PHONE.viewport);
+  await page.mouse.move(340, 400);
+  await page.mouse.up();
+  await page.setViewportSize(DESKTOP.viewport);
+  await pillAt(page, .5);
+});
+
+test("a wheel event cannot release a held rail", async t => {
+  const page = await open(t, "/");
+  await holdRail(page, .15);
+  await pillAt(page, .15);
+  await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(350);
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.mouse.up();
+});
+
+test("turning on reduced motion keeps the rail under the pointer", async t => {
+  const page = await open(t, "/");
+  const rail = await holdRail(page, .5);
+  await pillAt(page, .5);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const end = await rail.getByRole("button").last().boundingBox();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+  await page.mouse.up();
+  await pillAt(page, 1);
+});
+
+test("scrubbing to Resume reaches the bottom of About", async t => {
+  const page = await open(t, "/about/", { ...DESKTOP, reducedMotion: "reduce" });
+  await holdRail(page, 1);
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY), 0);
+});
+
+test("the thumb scale has no animation during a reduced motion drag", async t => {
+  const page = await open(t, "/", { ...DESKTOP, reducedMotion: "reduce" });
+  const rail = await holdRail(page, .5);
+  assert.equal(await rail.locator("[data-rail-thumb]").evaluate(el => el.getAnimations().length), 0);
+  await page.mouse.up();
+});
+
+test("a keyboard seek on About takes over a held rail", async t => {
+  const page = await open(t, "/about/", { ...DESKTOP, reducedMotion: "reduce" });
+  const rail = await holdRail(page, .5);
+  await rail.getByRole("button").last().press("Enter");
+  await page.mouse.move(1420, 400);
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY), 0);
+});
+
 describe("The rail, pixel by pixel", { concurrency: 4 }, () => {
   let webkit;
   before(async () => { webkit = await launchWebKit(); });
   after(() => webkit?.close());
 
+  for (const engine of ["Chromium", "WebKit"]) for (const path of ["/", "/about/"])
+    test(`scrubbing ${path} follows the ticks across a resize in ${engine}`, async t => {
+      const page = await open(t, path, { ...DESKTOP, reducedMotion: "reduce" }, engine === "WebKit" ? webkit : browser);
+      const rail = await holdRail(page, .5);
+      await page.setViewportSize({ width: 1440, height: 600 });
+      const { x, y, width, height } = await rail.getByRole("button").last().boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2, { steps: 3 });
+      await page.mouse.up();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY), 0);
+    });
+
   // Two windows, whose margins leave different fractions of a pixel over.
   for (const engine of ["Chromium", "WebKit"]) for (const path of ["/", "/about/"]) for (const [scale, width, height] of [[1, 1440, 900], [2, 1536, 861]])
     test(`the thumb on ${path} is centred on its line and tick, and no crossing stands out, in ${engine} at ${scale}x`, async t => {
-      const page = await open(t, path, { viewport: { width, height }, deviceScaleFactor: scale }, engine === "WebKit" ? webkit : browser);
+      const page = await open(t, path, { viewport: { width, height }, deviceScaleFactor: scale }, engine === "WebKit" ? webkit : browser, true);
       const rail = await page.locator("[data-scroll-rail]").boundingBox();
       const stops = await page.locator("[data-scroll-rail] button").count();
-      // The shape of its full stretch, to look at once it is still: up and down the page until the bar is as tall as it gets.
-      const stretched = await page.evaluate(async () => {
-        const thumb = document.querySelector("[data-rail-thumb]");
-        const bottom = document.documentElement.scrollHeight - innerHeight;
-        for (let i = 0; i < 300; i++) {
-          scrollTo({ top: bottom * Math.abs((i / 15) % 2 - 1), behavior: "instant" });
-          await new Promise(requestAnimationFrame);
-          const { clipPath } = getComputedStyle(thumb);
-          if (parseFloat(clipPath.slice("inset(".length)) < .01) return clipPath;
+      const bottom = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+      const thumb = page.locator("[data-rail-thumb]");
+      // Give the same scroll a fixed pace even when WebKit needs several frames to paint About.
+      await page.clock.pauseAt(new Date(Date.now() + 1000));
+      let stretched;
+      for (let i = 0; i < 300; i++) {
+        await jump(page, bottom * Math.abs((i / 15) % 2 - 1));
+        await page.clock.runFor(32);
+        const clipPath = await thumb.evaluate(el => getComputedStyle(el).clipPath);
+        if (parseFloat(clipPath.slice("inset(".length)) < .01) {
+          stretched = clipPath;
+          break;
         }
-      });
+      }
+      await page.clock.resume();
       assert.ok(stretched, "the thumb never reached its full stretch");
       // Without motion, a stop is reached at once.
       await page.emulateMedia({ reducedMotion: "reduce" });
