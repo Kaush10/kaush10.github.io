@@ -197,7 +197,7 @@ body:has(.acts) {
   position: absolute;
   z-index: 1;
   top: 56px;
-  left: var(--m);
+  inset-inline: var(--m);
   font-size: clamp(2.6rem, 4.65vw, 5.25rem);
 }
 @media (min-width: 768px) {
@@ -206,86 +206,27 @@ body:has(.acts) {
   }
 }
 
-/* "hci" opens into its words. The letters are the words' first, and glide to
-   where those will stand (see Hci in HorizonShell) as the rest unfolds behind
-   them. None of it is laid out, so nothing around it moves. */
-.hci {
+/* Both of its lines lie in one cell, held at the left (see Subtitle in
+   HorizonShell). The box around them reaches down to the foot of the "p", to
+   point at and to ring, and lies over the foot of the "j" in the name. */
+.act-one > .subtitle {
   position: relative;
-  display: inline-block;
-  white-space: pre;
+  display: grid;
+  width: fit-content;
+  padding-bottom: 0.16em;
   cursor: default;
 }
 /* What is read out, in every act. As small as the box it is clipped to, so none of it is off the screen. */
-.hci > .sr-only {
+.subtitle > .sr-only {
   visibility: visible;
   font-size: 1px;
   letter-spacing: 0;
 }
-.hci-word {
-  position: relative;
-  display: inline-block;
+/* They fold at their first line, and never take the pointer from the box as they do. */
+.subtitle > [aria-hidden] {
+  grid-area: 1 / 1;
+  transform-origin: 0 0.46em;
   pointer-events: none;
-}
-/* Folded flat behind its letter. */
-.hci-word > span {
-  position: absolute;
-  left: 100%;
-  transform-origin: left;
-  scale: 0 1;
-  opacity: 0;
-}
-/* All of the open words, down to the foot of the "p", to point at and to ring. Closed, only the letters are. */
-.hci::after {
-  content: "";
-  position: absolute;
-  inset: var(--top) auto auto var(--left);
-  display: none;
-  width: var(--width);
-  height: calc(var(--height) + 0.16em);
-}
-.hci:focus-visible {
-  outline: none;
-}
-.hci:focus-visible::after {
-  outline: 1px solid;
-  outline-offset: 4px;
-}
-.hci[data-placed]:is(:hover, :focus-visible) {
-  &::after {
-    display: block;
-  }
-  & > .hci-word {
-    translate: var(--x);
-    transform: translateY(var(--y));
-  }
-  & > .hci-word > span {
-    opacity: 1;
-    scale: 1;
-    transition: opacity 0.25s;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .hci {
-    --glide: 0.45s cubic-bezier(0.4, 0, 0.12, 1);
-    /* Words that go under the line drop clear of it before they glide, and rise back into it last. */
-    --drop: 0.22s 0.28s cubic-bezier(0.5, 0, 0.2, 1);
-  }
-  .hci-word {
-    transition: translate var(--glide), transform var(--drop);
-  }
-  /* At the pace of the letters on both sides, so it always just fills the space between them. */
-  .hci-word > span {
-    filter: blur(0.12em);
-    transition: scale var(--glide), filter var(--glide), opacity 0.25s;
-  }
-  .hci[data-placed]:is(:hover, :focus-visible) {
-    --glide: 0.75s cubic-bezier(0.4, 0, 0.12, 1);
-    --drop: 0.3s cubic-bezier(0.2, 0.6, 0.2, 1);
-    & > .hci-word > span {
-      filter: blur(0);
-      transition: scale var(--glide), filter var(--glide), opacity 0.4s 0.1s;
-    }
-  }
 }
 
 /* One narrow column in the middle of the dark. */
