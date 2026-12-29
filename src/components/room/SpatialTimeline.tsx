@@ -285,7 +285,7 @@ export function SpatialTimeline({ resumeHref }: { resumeHref: string }) {
     <section
       id="archive"
       aria-labelledby="archive-heading"
-      className="relative mx-auto w-full max-w-4xl overflow-x-clip px-10 pt-32 md:px-6"
+      className="relative mx-auto w-full max-w-4xl overflow-x-clip px-10 md:px-6"
     >
       <h2 id="archive-heading" className="sr-only">
         archive

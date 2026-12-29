@@ -1446,6 +1446,33 @@ describe("/about/", { concurrency: 3 }, () => {
     assert.ok(Math.abs(spine - square) < 1, `the spine starts at ${spine}, the square is at ${square}`);
     assert.equal(right, width);
   });
+
+  for (const width of [768, 1280, 1440]) test(`the timeline runs down the middle from the hollow square over it at ${width}`, async t => {
+    const page = await open(t, "/about/", { viewport: { width, height: 900 }, reducedMotion: "reduce" });
+    const rule = await page.locator("#archive-page .frame-line").evaluate(el => el.getBoundingClientRect().top + scrollY);
+    // Far enough down that the light has left the square.
+    await jump(page, rule - 300);
+    await page.waitForTimeout(300);
+    const { square, line, spine, centres } = await page.evaluate(() => {
+      const box = el => el.getBoundingClientRect();
+      const middle = el => box(el).left + box(el).width / 2;
+      return {
+        square: box(document.querySelector("#archive-page .frame-hollow")).toJSON(),
+        line: box(document.querySelector("#archive-page .frame-line")).top,
+        spine: box(document.querySelector("[data-track] > span")).top,
+        centres: [...document.querySelectorAll("[data-track] > span, [data-track] > li > span, .resume-lamp")].map(middle),
+      };
+    });
+    const [x, y] = [square.left + square.width / 2, square.top + square.height / 2];
+    assert.ok(centres.length > 3 && centres.every(centre => Math.abs(centre - x) < .6), `the square is at ${x}, the timeline at ${centres}`);
+    assert.ok(Math.abs(spine - line) <= 1, `the spine starts at ${spine}, the rule is at ${line}`);
+    // The lit spine leaves from under the square, and doesn't cut through it.
+    const at = await pixels(page);
+    const across = y => [-2, 0, 2].map(dx => light(at(Math.floor(x) + dx, Math.floor(y))));
+    const [left, middle, right] = across(square.bottom + 2);
+    assert.ok(middle > left + 200 && middle > right + 200, `under the square the spine is ${middle}, beside it ${left} and ${right}`);
+    for (const row of [y - 1, y, y + 1]) assert.equal(new Set(across(row)).size, 1, `the square is cut at ${row}: ${across(row)}`);
+  });
 });
 
 describe("An article edited in the Console", { concurrency: 3 }, () => {

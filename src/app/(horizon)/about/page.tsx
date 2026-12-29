@@ -120,11 +120,12 @@ function RoomContent() {
           </nav>
         </BioSpotlight>
 
-        <div id="archive-page" className="relative pt-[calc(var(--frame-top)*1.5)]">
+        <div id="archive-page" className="relative pt-[var(--frame-top)]">
+          <SpatialTimeline resumeHref={RESUME_URL} />
+          {/* After the timeline, so its square covers the top of the spine. */}
           <FrameRule index="02" label="archive">
             <FrameNode className="frame-hollow" />
           </FrameRule>
-          <SpatialTimeline resumeHref={RESUME_URL} />
         </div>
 
         {/* The frame closes here, under the face from the corner, with its boba. It leads home too. */}
