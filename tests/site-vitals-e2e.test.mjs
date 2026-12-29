@@ -375,9 +375,9 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     });
   }
 
-  test("the archive wakes without a shove from a pointer that stopped on the hero", async t => {
+  test("the history section wakes without a shove from a pointer that stopped on the hero", async t => {
     const { page } = await openTracked(t, "/about/");
-    const entry = page.locator("#archive .entry-dim > div").first();
+    const entry = page.locator("#history .entry-dim > div").first();
     await entry.evaluate(el => {
       const { left, width } = el.getBoundingClientRect();
       const clientX = left + width / 2;
@@ -393,7 +393,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     assert.ok(Math.abs(x) < 10, `entry drifted ${x}px`);
   });
 
-  test("/about/ responds to live motion changes in the hero, bio, rail and archive", async t => {
+  test("/about/ responds to live motion changes in the hero, bio, rail and history", async t => {
     const { page, errors } = await openTracked(t, "/about/", DESKTOP, batchedVisibility);
     await page.waitForFunction(() => window.UnicornStudio?.scenes[0]?.paused === false);
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -403,8 +403,8 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     await page.locator("#about").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
     await page.mouse.move(1200, 400);
     await page.waitForFunction(() => document.querySelector(".spot-lean").style.transform.startsWith("rotate(-"));
-    await page.locator("#archive").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
-    const floating = "#archive [style*='will-change: transform']";
+    await page.locator("#history").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+    const floating = "#history [style*='will-change: transform']";
     await page.locator(floating).first().waitFor();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.locator(floating).first().waitFor({ state: "detached" });
@@ -413,7 +413,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
     await page.getByRole("button", { name: "Bio", exact: true }).click();
     assert.ok(await page.locator("#about").evaluate(el => el.getBoundingClientRect().top < innerHeight));
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.locator("#archive").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+    await page.locator("#history").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
     await page.locator(floating).first().waitFor();
     assert.deepEqual(errors, []);
   });
@@ -507,7 +507,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
   test("/about/ keeps timeline fluid idle above the fold and /work/ridu-station/ pauses on tab hide", async (t) => {
     const about = await openTracked(t, "/about/", DESKTOP);
     await about.page.waitForTimeout(300);
-    const transformedAtTop = await about.page.locator("#archive [style*='transform-origin']").evaluateAll((els) =>
+    const transformedAtTop = await about.page.locator("#history [style*='transform-origin']").evaluateAll((els) =>
       els.filter((el) => el.style.transform && el.style.transform !== "").length,
     );
     assert.equal(transformedAtTop, 0, "off-screen timeline entries should stay untransformed at top of /about/");

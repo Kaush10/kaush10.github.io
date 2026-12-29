@@ -842,14 +842,14 @@ html[data-entered] .frame-lamp {
 }
 
 /* Where the timeline's spine runs, from the list's left edge. */
-#archive {
+#history {
   --spine: 0px;
 }
 /* The space over the first entry is inside the list, so the spine starts at the "02" rule. */
-#archive [data-track] {
+#history [data-track] {
   padding-top: calc(var(--frame-top) * 0.5 + 8rem);
 }
-#archive [data-track] > li:last-child {
+#history [data-track] > li:last-child {
   margin-bottom: clamp(4.5rem, 1.5 * var(--frame-top), 7rem);
 }
 @media (max-width: 767px) {
@@ -873,22 +873,22 @@ html[data-entered] .frame-lamp {
   }
   /* The spine is the frame's left rail. The list starts at the "02" rule, so the
      light sets off from the square at that rule's end. It sits over .frame-rails. */
-  #archive-page {
+  #history-page {
     padding-top: 0;
     scroll-margin-top: var(--frame-top);
   }
-  #archive-page > .frame-rule {
+  #history-page > .frame-rule {
     top: 0;
   }
-  #archive {
+  #history {
     --spine: -1rem;
     z-index: 6;
     padding: 0 calc(var(--frame-x) + 1rem);
   }
-  #archive [data-track] {
+  #history [data-track] {
     padding-top: calc(var(--frame-top) * 0.5 + 3rem);
   }
-  #archive [data-track] > li {
+  #history [data-track] > li {
     padding-left: 1rem;
     margin-block: 3.5rem;
   }

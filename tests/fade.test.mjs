@@ -180,7 +180,7 @@ async function middle(page) {
   return colour;
 }
 /** Pressed, not clicked: the entries drift, and Playwright waits for what it clicks to be still. */
-const seoulwalk = page => page.locator("#archive").getByRole("link", { name: "Multimodal HCI Researcher" });
+const seoulwalk = page => page.locator("#history").getByRole("link", { name: "Multimodal HCI Researcher" });
 
 for (const theme of ["dark", "light"]) {
   test(`an article opens from ${theme} /about/ by the cross-fade`, async t => {

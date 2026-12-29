@@ -85,7 +85,7 @@ export function ResumeDrop({ href }: { href: string }) {
     let modulePromise: Promise<typeof import("@/components/room/paper-fall")> | null = null;
     const warmModule = () => (modulePromise ??= import("@/components/room/paper-fall"));
 
-    // Preload and parse the three.js module while idle so scrolling to the archive never stalls on script evaluation.
+    // Preload and parse the three.js module while idle so scrolling to the history section never stalls on script evaluation.
     const hasIdle = typeof window.requestIdleCallback === "function";
     const idleWarm = hasIdle
       ? window.requestIdleCallback(() => { if (!signal.aborted) void warmModule().catch(() => {}); }, { timeout: 350 })
