@@ -845,6 +845,10 @@ html[data-entered] .frame-lamp {
 #archive {
   --spine: 0px;
 }
+/* The space over the first entry is inside the list, so the spine starts at the "02" rule. */
+#archive [data-track] {
+  padding-top: calc(var(--frame-top) * 0.5 + 8rem);
+}
 #archive [data-track] > li:last-child {
   margin-bottom: clamp(4.5rem, 1.5 * var(--frame-top), 7rem);
 }
