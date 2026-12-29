@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { launchChrome, launchWebKit } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
-import { play, screens } from "./wirt-dash-game.mjs";
+import { play, saveKey, screens } from "./wirt-dash-game.mjs";
 import { goldLine } from "./wirt-dash-line.mjs";
 
 const engines = { Chrome: launchChrome, WebKit: launchWebKit };
@@ -29,7 +30,7 @@ after(async () => {
 async function open(t, engine, settings = {}, api = { signedIn: false }) {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const problems = [];
-  const routes = context => context.route("https://kslop-api.kaushrajesh.com/**", route => {
+  const routes = context => context.route("https://kslop-api.kaushrajesh.com/**", async route => {
     const request = route.request();
     const { pathname, origin: host } = new URL(request.url());
     const headers = {
@@ -41,6 +42,7 @@ async function open(t, engine, settings = {}, api = { signedIn: false }) {
     if (pathname === "/auth/session") return answer(200, api.signedIn ? { authenticated: true, user: { id: "1", name: "Player One", email: "player@example.com", avatarUrl: null } } : { authenticated: false });
     if (pathname === "/api/stats/wirt-dash") return answer(200, request.postDataJSON());
     assert.equal(host + pathname, "https://kslop-api.kaushrajesh.com/api/saves/wirt-dash");
+    if (request.method() === "GET") await api.download;
     if (request.method() === "PUT") api.save = { ...request.postDataJSON(), etag: `v${(api.sent = (api.sent ?? 0) + 1)}`, updatedAt: Date.now(), bytes: request.postData().length };
     return api.save ? answer(200, api.save) : answer(204);
   });
@@ -62,7 +64,7 @@ async function clearTrack(game) {
   assert.doesNotMatch(seen, /REWINDING/);
   const screen = await game.screen();
   assert.match(screen, /CLEAR/);
-  assert.match(screen, /^00:42\.15$/m);
+  assert.match(screen, /^00:42\.158$/m);
   assert.match(screen, /98 \/ 98/);
   return { seen, screen };
 }
@@ -131,6 +133,19 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await phone.page.getByText("Signed in as").or(phone.page.getByRole("button", { name: "Sign out" })).first().waitFor();
   });
 
+  test("a faster cloud record updates the personal best during a run", async t => {
+    const { promise: download, resolve: deliver } = Promise.withResolvers();
+    const api = { signedIn: true, download, save: { schemaVersion: 3, payload: { best: { 1: 55 } }, etag: "v1", updatedAt: Date.now() } };
+    const game = await open(t, engine, { records: { ...cleared, best: { 1: 61.5 } } }, api);
+    await game.press("Enter");
+    await game.run(goldLine[0].slice(0, 2));
+    await game.sees("Personal best", "01:01.500");
+    deliver();
+    await game.page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).best[1] === 55, saveKey, { polling: 25 });
+    await game.step(2);
+    assert.match(await game.screen(), /PERSONAL BEST\n00:55\.000/);
+  });
+
   test("a recorded run clears After Hours with keys, saves it and opens the next track", async t => {
     const game = await open(t, engine);
     await game.press("Enter");
@@ -192,16 +207,38 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.tap("Restart track");
     await clearTrack(game);
     await whole("Results", "Track 02 unlocked");
+    // The sleeve's inner stripe runs from (647, 0) to (491, 720) on the stage.
+    const stage = await game.page.locator("main canvas").boundingBox();
+    const mark = await game.page.locator("#phone .clock .tier").boundingBox();
+    const bottom = (mark.y + mark.height - stage.y) / stage.height;
+    const stripe = stage.x + (647 - 156 * bottom) * stage.width / 1280;
+    assert.ok(mark.x + mark.width < stripe, "Gold Line overlaps the sleeve stripe");
+    if (screen === "iphone") {
+      const { x, y, width, height } = await game.page.getByRole("button", { name: /Race Gold Line/ }).boundingBox();
+      const spot = [x + width / 2, y + height / 2];
+      await game.page.touchscreen.tap(...spot);
+      await game.step(2);
+      await game.page.touchscreen.tap(...spot);
+      await game.step(2);
+      const race = await game.screen();
+      assert.match(race, /00:42\.158/);
+      assert.match(race, /^00:00\.00$/m);
+      const { stick } = await game.page.evaluate(() => wirt.places());
+      await game.touch({ 1: stick, 2: spot });
+      await game.step(24);
+      assert.match(await game.screen(), /^00:00\.20$/m);
+      await game.touch({});
+    }
   });
 
   test("the finish names the mark a run earned and the gap to the next one", async t => {
     const game = await open(t, engine, { screen: "iphone" });
     await game.tap("Play");
-    // Hop on the spot, then wait. The rest of the run is fifteen seconds later than recorded.
-    await game.run([[1, 0, 0, 1, 0], [1799, 0, 0, 0, 0]]);
+    await game.run([[1, 0, 0, 1, 0], [1781, 0, 0, 0, 0]]);
     for (const section of goldLine) await game.run(section);
     await game.step(60);
-    await game.sees("Clear", "00:57.15", "Bronze", "Silver in 0.16 s", "All records");
+    await game.sees("Clear", "Bronze", "Silver in 0.01 s", "All records");
+    assert.match(await game.screen(), /^00:57\.008$/m);
     await game.tap("Track select");
     await game.tap("After Hours");
     await game.sees("Silver 00:57.000");
@@ -262,6 +299,52 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.tap("Play");
     const print = await bar();
     assert.ok(print.light > 40 && print.colour <= 8, `Carbon is printed in black and white: ${JSON.stringify(print)}`);
+  });
+
+  test("Carbon retries an interrupted photo decode while the notes stay open", async t => {
+    const game = await open(t, engine, { screen: "iphone", records: cleared });
+    await game.tap("Track select");
+    const photo = statSync(resolve(import.meta.dirname, "../out/wirt-dash/carbon/1b.webp"));
+    await game.page.evaluate(size => {
+      const decode = window.createImageBitmap;
+      window.createImageBitmap = async blob => {
+        if (blob.size !== size) return decode(blob);
+        window.interrupted = true;
+        window.createImageBitmap = decode;
+        throw new DOMException("Interrupted", "AbortError");
+      };
+      window.leftPanel = () => document.querySelector("#phone .book canvas")
+        .getContext("2d").getImageData(25, 80, 128, 64).data.join();
+    }, photo.size);
+    await game.tap("Carbon");
+    await game.tap("Liner notes");
+    await game.sees("Liner notes");
+    await game.page.waitForFunction(() => window.interrupted, null, { polling: 25 });
+    const preview = await game.page.evaluate(() => window.leftPanel());
+    await game.page.waitForFunction(before => {
+      wirt.step(2);
+      return window.leftPanel() !== before;
+    }, preview, { polling: 100, timeout: 5000 });
+  });
+
+  test("touch Settings follows WebGL context recovery", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    await game.page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        const context = get.call(this, type, ...args);
+        if (type === "webgl2" && context) window.loss ??= context.getExtension("WEBGL_lose_context");
+        return context;
+      };
+    });
+    await game.load();
+    if (!await game.page.evaluate(() => !!window.loss)) return t.skip("WebGL context loss unavailable");
+    await game.tap("Settings");
+    await game.sees("Performance uses simpler lighting");
+    await game.page.evaluate(() => window.loss.loseContext());
+    await game.sees("Using Performance until WebGL 2 is available");
+    await game.page.evaluate(() => window.loss.restoreContext());
+    await game.sees("Performance uses simpler lighting");
   });
 
   test("Low motion and Performance graphics run at the same speed", async t => {
@@ -407,6 +490,19 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.tap("Resume");
     await game.step(60);
     assert.doesNotMatch(await game.screen(), /PAUSED|TURN SIDEWAYS/);
+  });
+
+  test("backing out of an upright restart shows the new run on Pause", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    await game.tap("Play");
+    await game.run(goldLine[0].slice(0, 4));
+    await game.page.setViewportSize(screens.upright.viewport);
+    await game.sees("Paused", "00:01.69");
+    await game.tap("Restart track");
+    await game.sees("Turn sideways");
+    await game.tap("Back");
+    await game.sees("Paused");
+    assert.equal(await game.page.locator("#phone .time").innerText(), "00:00.00");
   });
 
   test("a controller starts, plays, pauses and resumes", async t => {
