@@ -1272,11 +1272,55 @@ describe("/about/", { concurrency: 3 }, () => {
     await page.locator(".resume-drop").scrollIntoViewIfNeeded();
     await page.locator("a[download][data-open]").waitFor();
     await page.waitForTimeout(300);
-    const [lamp, pool] = await page.locator(".resume-lamp, .resume-spot").evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()).sort((a, b) => a.width - b.width));
+    const [lamp, pool] = await page.locator(".resume-lamp, .resume-pool").evaluateAll(els => els.map(el => el.getBoundingClientRect().toJSON()).sort((a, b) => a.width - b.width));
     const at = await pixels(page);
     const sheet = at(pool.left + pool.width / 2, pool.top + pool.height / 2);
     assert.ok(light(sheet) > 200, `no sheet in the light: ${sheet}`);
     for (const [r, , b] of [sheet, at(lamp.left + 4, lamp.top + 4)]) assert.ok(b - r >= 6, `warm: ${r} red, ${b} blue`);
+  });
+
+  for (const options of [DESKTOP, { viewport: { width: 768, height: 900 } }, PHONE]) for (const theme of ["dark", "light"]) test(`the light on the resume's ground has no rim, at ${options.viewport.width}, ${theme}`, async t => {
+    const page = await open(t, "/about/", { ...options, reducedMotion: "reduce" });
+    if (theme === "light") await page.getByRole("button", { name: "Switch to light mode" }).click();
+    await page.locator(".resume-drop").evaluate(el => el.scrollIntoView({ block: "center" }));
+    await page.locator(".resume-drop.is-lit .resume-pool").waitFor();
+    // Only the light, without the sheet, the dust and the box.
+    await page.addStyleTag({ content: ".resume-canvas, .resume-dust, .resume-link { visibility: hidden }" });
+    const { pool, box, stage, scroll } = await page.evaluate(() => {
+      const at = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+      return { pool: at(".resume-pool"), box: at("a[download]"), stage: at(".resume-drop"), scroll: document.documentElement.scrollWidth };
+    });
+    assert.equal(scroll, options.viewport.width, "the light scrolls the page sideways");
+    const at = await pixels(page);
+    const [x, y] = [pool.left + pool.width / 2, pool.top + pool.height / 2];
+    const floor = light(at(x, box.bottom + 20));
+    // Over a patch, as one shade of a channel is a visible part of so faint a light.
+    const patch = [-4, -2, 0, 2, 4].flatMap(i => [-4, -2, 0, 2, 4].map(j => [i, j]));
+    const lit = (dx, dy) => patch.reduce((sum, [i, j]) => sum + Math.abs(light(at(x + dx + i, y + dy + j)) - floor), 0) / patch.length;
+
+    const peak = lit(0, 0);
+    assert.ok(peak >= (options.hasTouch ? 15 : 40) && peak <= 70, `the ground is lit by ${peak}`);
+    const down = Array.from({ length: Math.floor(box.top - y) - 4 }, (_, i) => lit(0, i));
+    const across = Array.from({ length: Math.floor(Math.min(pool.width, stage.width) / 2) - 4 }, (_, i) => lit(i, 0));
+    for (const [way, levels] of [["down", down], ["across", across]]) for (let i = 6; i < levels.length; i++) {
+      // Within 6px it never drops by more than about 4 shades of 255.
+      const step = levels[i - 6] - levels[i];
+      assert.ok(step >= -4 && step <= 12, `a rim ${way}, ${i}px out: ${levels}`);
+    }
+    // A round light on the ground, seen from low down: wider than it is tall, but not a stage's flat disc.
+    const [tall, wide] = [down, across].map(levels => levels.findIndex(level => level < peak / 2));
+    assert.ok(wide / tall > 2.5 && wide / tall < 5.5, `half lit ${wide}px across and ${tall}px down`);
+
+    // It is spent before the box under it, and its own edges cut nothing off.
+    assert.ok(down.at(-1) <= .1 * peak, `light reaches the box: ${down}`);
+    for (let i = -.45; i <= .45; i += .05) for (const [side, inner, outer] of [
+      ["top", [i * pool.width, 5 - pool.height / 2], [i * pool.width, -5 - pool.height / 2]],
+      ["bottom", [i * pool.width, pool.height / 2 - 5], [i * pool.width, pool.height / 2 + 5]],
+    ]) assert.ok(Math.abs(lit(...inner) - lit(...outer)) <= 4, `cut off at the ${side}, ${i}`);
+    if (options.hasTouch) return;
+    // The beam comes down into it without a dark gap over the ground.
+    const beam = Array.from({ length: 150 }, (_, i) => lit(0, i - 150));
+    assert.ok(Math.min(...beam) >= .7 * beam[0], `a gap between the beam and the ground: ${beam}`);
   });
 
   for (const options of [DESKTOP, PHONE]) test(`the first three entries are links to their articles, and say so in hand, at ${options.viewport.width}`, async t => {
@@ -1345,12 +1389,12 @@ describe("/about/", { concurrency: 3 }, () => {
     const { entry, lamp, sheet, box, face, rule, rails, end, scroll } = await page.evaluate(() => {
       const at = el => { const { top, bottom, left, right } = el.getBoundingClientRect(); return { top, bottom, left, right }; };
       const find = selector => at(document.querySelector(selector));
-      const [pool, wide] = [".resume-spot", ".resume-pool"].map(selector => document.querySelector(selector)).map(el => el.offsetHeight && at(el));
+      const pool = find(".resume-pool");
       return {
         entry: at([...document.querySelectorAll("[data-track] > li p")].at(-1)),
         lamp: find(".resume-lamp"),
-        // The phone's glow is 2.2 times as tall as the ground the sheet lies on, and starts .6 of it higher.
-        sheet: pool ? pool.bottom : wide.top + (wide.bottom - wide.top) * 1.6 / 2.2,
+        // The glow is 2.2 times as tall as the ground the sheet lies on, and starts .6 of it higher.
+        sheet: pool.top + (pool.bottom - pool.top) * 1.6 / 2.2,
         box: find("a[download]"), face: find(".frame-boba img"), rule: find("footer .frame-line"), rails: find(".frame-rails > span"),
         end: document.documentElement.scrollHeight - scrollY, scroll: document.documentElement.scrollWidth,
       };
