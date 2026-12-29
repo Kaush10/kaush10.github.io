@@ -9,7 +9,7 @@ import { grabRail, ScrollRail } from "@/components/ScrollRail";
 const STOPS = [
   { name: "00 About", label: "About" },
   { name: "01 Bio", label: "Bio", id: "about" },
-  { name: "02 Archive", label: "Archive", id: "archive-page" },
+  { name: "02 History", label: "History", id: "history-page" },
   { name: "03 Resume", label: "Resume" },
 ];
 

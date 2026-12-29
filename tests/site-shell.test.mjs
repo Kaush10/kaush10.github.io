@@ -419,6 +419,57 @@ describe("The rail, pixel by pixel", { concurrency: 4 }, () => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY), 0);
     });
 
+  const NAMES = { "/": ["01 INTRO", "02 ABOUT", "03 WORK"], "/about/": ["00 ABOUT", "01 BIO", "02 HISTORY", "03 RESUME"] };
+  const shown = page => page.locator("[data-scroll-rail] button > span").evaluateAll(els => els.filter(el => getComputedStyle(el).opacity !== "0").map(el => el.innerText));
+  const luminance = colour => colour.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+    .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+
+  for (const engine of ["Chromium", "WebKit"]) for (const [path, names] of Object.entries(NAMES))
+    test(`the rail on ${path} names the stop in focus or under the pointer, readable from every part of the page, in ${engine}`, async t => {
+      const page = await open(t, path, { ...DESKTOP, deviceScaleFactor: 2, reducedMotion: "reduce" }, engine === "WebKit" ? webkit : browser);
+      const rail = page.locator("[data-scroll-rail]");
+      const stops = rail.getByRole("button");
+      const box = await rail.boundingBox();
+      assert.deepEqual(await shown(page), []);
+      for (const [part, name] of names.entries()) {
+        await stops.nth(part).press("Enter");
+        await pillAt(page, part / (names.length - 1));
+        assert.deepEqual(await shown(page), [name]);
+        await stops.nth(part).evaluate(el => el.blur());
+        assert.deepEqual(await shown(page), []);
+        for (const [stop, name] of names.entries()) {
+          const { x, y, width, height } = await stops.nth(stop).boundingBox();
+          await page.mouse.move(x + width / 2, y + height / 2);
+          await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-scroll-rail]")).opacity === "1");
+          assert.deepEqual(await shown(page), [name]);
+          const label = await stops.nth(stop).locator("span").boundingBox();
+          assert.ok(label.x > 0 && label.x + label.width < x + width / 2 - 7, `${name} runs from ${label.x} to ${label.x + label.width}, the rail's line is at ${x + width / 2}`);
+          // Inside its rounded corners.
+          const clip = { x: label.x + 3, y: label.y + 3, width: label.width - 6, height: label.height - 6 };
+          const at = await pixels(page, { scale: "device", clip });
+          const tones = Array.from({ length: Math.floor(clip.height * 2) }, (_, y) => Array.from({ length: Math.floor(clip.width * 2) }, (_, x) => luminance(at(x, y)))).flat();
+          const contrast = (Math.max(...tones) + .05) / (Math.min(...tones) + .05);
+          assert.ok(contrast >= 7, `${name} has a contrast of ${contrast} from ${names[part]}`);
+        }
+        assert.deepEqual(await rail.boundingBox(), box);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), DESKTOP.viewport.width);
+        await page.mouse.move(DESKTOP.viewport.width / 2, 5);
+        assert.deepEqual(await shown(page), []);
+      }
+    });
+
+  for (const path of Object.keys(NAMES)) test(`a drag or a tap on the rail of ${path} leaves no name up`, async t => {
+    const page = await open(t, path, { ...DESKTOP, reducedMotion: "reduce" });
+    await holdRail(page, .5);
+    await page.locator("[data-scrubbing]").waitFor();
+    assert.deepEqual(await shown(page), []);
+    await page.mouse.up();
+    const tablet = await open(t, path, { ...TABLET, reducedMotion: "reduce" });
+    await tablet.locator("[data-scroll-rail] button").last().tap();
+    await pillAt(tablet, 1);
+    assert.deepEqual(await shown(tablet), []);
+  });
+
   // Two windows, whose margins leave different fractions of a pixel over.
   for (const engine of ["Chromium", "WebKit"]) for (const path of ["/", "/about/"]) for (const [scale, width, height] of [[1, 1440, 900], [2, 1536, 861]])
     test(`the thumb on ${path} is centred on its line and tick, and no crossing stands out, in ${engine} at ${scale}x`, async t => {
@@ -1046,10 +1097,10 @@ describe("/about/", { concurrency: 3 }, () => {
     await near(0);
 
     // A stop leaves its part's rule 7.1% down the screen.
-    const archive = await page.locator("#archive-page .frame-line").evaluate(el => el.getBoundingClientRect().top + scrollY - .071 * innerHeight);
+    const history = await page.locator("#history-page .frame-line").evaluate(el => el.getBoundingClientRect().top + scrollY - .071 * innerHeight);
     const stop = name => rail.getByRole("button", { name, exact: true });
-    await (options.hasTouch ? stop("Archive").tap() : stop("Archive").click());
-    await settled(archive);
+    await (options.hasTouch ? stop("History").tap() : stop("History").click());
+    await settled(history);
     await near(2 / 3);
     await stop("Resume").press("Enter");
     await settled();
@@ -1172,7 +1223,7 @@ describe("/about/", { concurrency: 3 }, () => {
       const [rule, words] = [box("#about .frame-line"), box(".spot-text")];
       const lines = [...document.querySelectorAll(".spot-text p")].map(p => { const { top, height } = p.getBoundingClientRect(); return top + height / 2; });
       document.querySelector(".spot-text").style.visibility = "hidden";
-      return { rule: rule.top, next: box("#archive-page .frame-line").top, rail: rule.left, left: words.left, right: words.right, lines };
+      return { rule: rule.top, next: box("#history-page .frame-line").top, rail: rule.left, left: words.left, right: words.right, lines };
     });
     const at = await pixels(page);
     const floor = light(at(rail + 60, next - 20));
@@ -1188,7 +1239,7 @@ describe("/about/", { concurrency: 3 }, () => {
     assert.equal(await page.locator(".hero .frame-label").count(), 0);
     assert.equal(await page.locator(".hero .frame-cross").count(), 2);
     assert.equal(await page.locator(".hero .frame-lamp").count(), 1);
-    assert.deepEqual(await page.locator(".frame-label").allTextContents(), ["01", "bio", "02", "archive", "end", `© ${new Date().getFullYear()}`]);
+    assert.deepEqual(await page.locator(".frame-label").allTextContents(), ["01", "bio", "02", "history", "end", `© ${new Date().getFullYear()}`]);
   });
 
   for (const theme of ["dark", "light"]) test(`one even floor, lower than the margins, runs from the bio to the closing rule, ${theme}`, async t => {
@@ -1230,12 +1281,12 @@ describe("/about/", { concurrency: 3 }, () => {
 
   for (const options of [DESKTOP, PHONE]) test(`the first three entries are links to their articles, and say so in hand, at ${options.viewport.width}`, async t => {
     const page = await open(t, "/about/", { ...options, reducedMotion: "reduce" });
-    const links = page.locator("#archive li a");
+    const links = page.locator("#history li a");
     assert.deepEqual(await links.evaluateAll(els => els.map(el => ["href", "target", "rel"].map(name => el.getAttribute(name)))), [
       ["/work/vinskal/", null, null], ["/work/seoulwalk/", null, null], ["/work/rr-custom-homes/", null, null],
       ["https://www.metaltek.com/", "_blank", "noreferrer"], ["https://www.hoerbiger.com/", "_blank", "noreferrer"], ["https://www.deublin.com/", "_blank", "noreferrer"],
     ]);
-    assert.equal(await page.locator("#archive li").getByText("↗").count(), 6);
+    assert.equal(await page.locator("#history li").getByText("↗").count(), 6);
 
     const link = page.getByRole("link", { name: "Lead Product Designer @ R&R Custom Homes", exact: true });
     await link.scrollIntoViewIfNeeded();
@@ -1365,7 +1416,7 @@ describe("/about/", { concurrency: 3 }, () => {
       return {
         bar: box(".bio-links"),
         rails: [box(".frame-rails > span:first-child").left, box(".frame-rails > span:last-child").right],
-        rule: box("#archive-page .frame-line").top,
+        rule: box("#history-page .frame-line").top,
         cells: [...document.querySelectorAll(".bio-links a")].map(el => el.getBoundingClientRect().height),
         borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
         scroll: document.documentElement.scrollWidth,
@@ -1436,7 +1487,7 @@ describe("/about/", { concurrency: 3 }, () => {
       const middle = el => box(el).left + box(el).width / 2;
       return {
         rail: middle(document.querySelector(".frame-rails > span")),
-        square: box(document.querySelector("#archive-page .frame-line")).top,
+        square: box(document.querySelector("#history-page .frame-line")).top,
         spine: box(document.querySelector("[data-track] > span")).top,
         centres: [...document.querySelectorAll("[data-track] > span, [data-track] > li > span, .resume-lamp")].map(middle),
         right: document.documentElement.scrollWidth,
@@ -1449,7 +1500,7 @@ describe("/about/", { concurrency: 3 }, () => {
 
   for (const width of [768, 1280, 1440]) test(`the timeline runs down the middle from the hollow square over it at ${width}`, async t => {
     const page = await open(t, "/about/", { viewport: { width, height: 900 }, reducedMotion: "reduce" });
-    const rule = await page.locator("#archive-page .frame-line").evaluate(el => el.getBoundingClientRect().top + scrollY);
+    const rule = await page.locator("#history-page .frame-line").evaluate(el => el.getBoundingClientRect().top + scrollY);
     // Far enough down that the light has left the square.
     await jump(page, rule - 300);
     await page.waitForTimeout(300);
@@ -1457,8 +1508,8 @@ describe("/about/", { concurrency: 3 }, () => {
       const box = el => el.getBoundingClientRect();
       const middle = el => box(el).left + box(el).width / 2;
       return {
-        square: box(document.querySelector("#archive-page .frame-hollow")).toJSON(),
-        line: box(document.querySelector("#archive-page .frame-line")).top,
+        square: box(document.querySelector("#history-page .frame-hollow")).toJSON(),
+        line: box(document.querySelector("#history-page .frame-line")).top,
         spine: box(document.querySelector("[data-track] > span")).top,
         centres: [...document.querySelectorAll("[data-track] > span, [data-track] > li > span, .resume-lamp")].map(middle),
       };

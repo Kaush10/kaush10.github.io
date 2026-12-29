@@ -283,12 +283,12 @@ export function SpatialTimeline({ resumeHref }: { resumeHref: string }) {
 
   return (
     <section
-      id="archive"
-      aria-labelledby="archive-heading"
+      id="history"
+      aria-labelledby="history-heading"
       className="relative mx-auto w-full max-w-4xl overflow-x-clip px-10 md:px-6"
     >
-      <h2 id="archive-heading" className="sr-only">
-        archive
+      <h2 id="history-heading" className="sr-only">
+        history
       </h2>
 
       <TimelineTrack>

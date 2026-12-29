@@ -6,7 +6,7 @@ const FULL_SPEED = 1.1;
 const PILL_REACH = 22;
 const TICK_CENTER = 0.5;
 
-type Stop = { label: string; /** Shown beside the stop when it is pointed at. */ name?: string };
+type Stop = { label: string; /** Shown beside the stop when it is pointed at. */ name: string };
 
 export function grabRail(rail: HTMLElement, progress: number, y: number) {
   const track = rail.querySelector(".rail-track")!;
@@ -56,7 +56,7 @@ export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = 
         </span>
         {stops.map(({ label, name }, i) => (
           <button key={label} type="button" aria-label={label} onClick={() => onSeek(i)} style={at(i)}>
-            {name && <span aria-hidden>{name}</span>}
+            <span aria-hidden>{name}</span>
           </button>
         ))}
         <motion.span aria-hidden style={{ y }} className="rail-pill">
