@@ -20,7 +20,11 @@ import { PreviewStrip } from "./PreviewStrip";
 
 const INK_SOFT = "#7f7e79";
 const ABOUT = "/about/";
-const STOPS = [{ label: "Act 1: Kaush Rajesh" }, { label: "Act 2: about and work" }, { label: "Act 3: elsewhere and links" }];
+const STOPS = [
+  { name: "01 Intro", label: "Act 1: Kaush Rajesh" },
+  { name: "02 About", label: "Act 2: about and work" },
+  { name: "03 Work", label: "Act 3: elsewhere and links" },
+];
 
 /**
  * The entry: a 3-act scroll over one sticky stage. Act 1 is the horizon

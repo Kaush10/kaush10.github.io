@@ -118,6 +118,36 @@ body,
 .scroll-rail button:focus-visible {
   outline-offset: -8px;
 }
+/* A stop's name, light on dark whatever is behind it: the rail's own ink turns dark over the horizon. */
+.scroll-rail button > span {
+  position: absolute;
+  right: calc(50% + 16px);
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 0.82);
+  color: #f4f3ef;
+  font: 10px/1 var(--font-mono), monospace;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  translate: 5px 0;
+  transition: opacity 0.2s ease-out, translate 0.35s var(--ease);
+  pointer-events: none;
+}
+.scroll-rail button:focus-visible > span {
+  opacity: 1;
+  translate: none;
+}
+@media (hover: hover) {
+  .scroll-rail button:hover > span {
+    opacity: 1;
+    translate: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-rail button > span { transition: none; }
+}
 /* As tall as the track, so moving it by its own height runs the pill along it. */
 .rail-pill {
   will-change: transform;

@@ -303,33 +303,10 @@ html[data-entered] .frame-lamp {
   opacity: 1;
   transition-duration: 0.2s;
 }
-.room-rail button > span {
-  position: absolute;
-  right: calc(50% + 16px);
-  padding: 5px 8px;
-  border-radius: 3px;
-  background: rgb(0 0 0 / 0.82);
-  font: 10px/1 var(--font-mono), monospace;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  opacity: 0;
-  translate: 5px 0;
-  transition: opacity 0.2s ease-out, translate 0.35s var(--ease);
-  pointer-events: none;
-}
-.room-rail button:focus-visible > span {
-  opacity: 1;
-  translate: none;
-}
 @media (hover: hover) {
   .room-rail:hover {
     opacity: 1;
     transition-duration: 0.2s;
-  }
-  .room-rail button:hover > span {
-    opacity: 1;
-    translate: none;
   }
 }
 
@@ -1005,8 +982,5 @@ html[data-theme="light"] .spot-beam {
   }
   .theme-lamp-hang.is-pulled * {
     animation: none;
-  }
-  .room-rail button > span {
-    transition: none;
   }
 }

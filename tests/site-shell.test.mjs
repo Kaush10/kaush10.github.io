@@ -419,6 +419,57 @@ describe("The rail, pixel by pixel", { concurrency: 4 }, () => {
       assert.equal(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY), 0);
     });
 
+  const NAMES = { "/": ["01 INTRO", "02 ABOUT", "03 WORK"], "/about/": ["00 ABOUT", "01 BIO", "02 HISTORY", "03 RESUME"] };
+  const shown = page => page.locator("[data-scroll-rail] button > span").evaluateAll(els => els.filter(el => getComputedStyle(el).opacity !== "0").map(el => el.innerText));
+  const luminance = colour => colour.map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+    .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+
+  for (const engine of ["Chromium", "WebKit"]) for (const [path, names] of Object.entries(NAMES))
+    test(`the rail on ${path} names the stop in focus or under the pointer, readable from every part of the page, in ${engine}`, async t => {
+      const page = await open(t, path, { ...DESKTOP, deviceScaleFactor: 2, reducedMotion: "reduce" }, engine === "WebKit" ? webkit : browser);
+      const rail = page.locator("[data-scroll-rail]");
+      const stops = rail.getByRole("button");
+      const box = await rail.boundingBox();
+      assert.deepEqual(await shown(page), []);
+      for (const [part, name] of names.entries()) {
+        await stops.nth(part).press("Enter");
+        await pillAt(page, part / (names.length - 1));
+        assert.deepEqual(await shown(page), [name]);
+        await stops.nth(part).evaluate(el => el.blur());
+        assert.deepEqual(await shown(page), []);
+        for (const [stop, name] of names.entries()) {
+          const { x, y, width, height } = await stops.nth(stop).boundingBox();
+          await page.mouse.move(x + width / 2, y + height / 2);
+          await page.waitForFunction(() => getComputedStyle(document.querySelector("[data-scroll-rail]")).opacity === "1");
+          assert.deepEqual(await shown(page), [name]);
+          const label = await stops.nth(stop).locator("span").boundingBox();
+          assert.ok(label.x > 0 && label.x + label.width < x + width / 2 - 7, `${name} runs from ${label.x} to ${label.x + label.width}, the rail's line is at ${x + width / 2}`);
+          // Inside its rounded corners.
+          const clip = { x: label.x + 3, y: label.y + 3, width: label.width - 6, height: label.height - 6 };
+          const at = await pixels(page, { scale: "device", clip });
+          const tones = Array.from({ length: Math.floor(clip.height * 2) }, (_, y) => Array.from({ length: Math.floor(clip.width * 2) }, (_, x) => luminance(at(x, y)))).flat();
+          const contrast = (Math.max(...tones) + .05) / (Math.min(...tones) + .05);
+          assert.ok(contrast >= 7, `${name} has a contrast of ${contrast} from ${names[part]}`);
+        }
+        assert.deepEqual(await rail.boundingBox(), box);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), DESKTOP.viewport.width);
+        await page.mouse.move(DESKTOP.viewport.width / 2, 5);
+        assert.deepEqual(await shown(page), []);
+      }
+    });
+
+  for (const path of Object.keys(NAMES)) test(`a drag or a tap on the rail of ${path} leaves no name up`, async t => {
+    const page = await open(t, path, { ...DESKTOP, reducedMotion: "reduce" });
+    await holdRail(page, .5);
+    await page.locator("[data-scrubbing]").waitFor();
+    assert.deepEqual(await shown(page), []);
+    await page.mouse.up();
+    const tablet = await open(t, path, { ...TABLET, reducedMotion: "reduce" });
+    await tablet.locator("[data-scroll-rail] button").last().tap();
+    await pillAt(tablet, 1);
+    assert.deepEqual(await shown(tablet), []);
+  });
+
   // Two windows, whose margins leave different fractions of a pixel over.
   for (const engine of ["Chromium", "WebKit"]) for (const path of ["/", "/about/"]) for (const [scale, width, height] of [[1, 1440, 900], [2, 1536, 861]])
     test(`the thumb on ${path} is centred on its line and tick, and no crossing stands out, in ${engine} at ${scale}x`, async t => {
