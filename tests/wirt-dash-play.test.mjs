@@ -51,6 +51,19 @@ async function open(t, engine, settings = {}, api = { signedIn: false }) {
     await game.context.close();
     assert.deepEqual(problems, []);
   });
+  // The page she leaves stays up while a track is painted. The thumb controls show once it is ready.
+  game.arrives = async () => {
+    const waiting = game.page.locator("#controls:not([hidden]).unseen");
+    for (let i = 0; await waiting.count(); i++) {
+      assert.ok(i < 100, "The track never arrived");
+      await game.step(4);
+    }
+  };
+  const { tap } = game;
+  game.tap = async name => {
+    await tap(name);
+    await game.arrives();
+  };
   return game;
 }
 
@@ -248,6 +261,7 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       await game.step(2);
       await game.page.touchscreen.tap(...spot);
       await game.step(2);
+      await game.arrives();
       const race = await game.screen();
       assert.match(race, /00:42\.158/);
       assert.match(race, /^00:00\.00$/m);
@@ -947,7 +961,7 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       const idle = { index: 0, connected: true, axes: [0, 0], buttons: [] };
       navigator.getGamepads = () => [idle, { ...read()[0], index: 1 }];
     });
-    const unplug = index => game.page.evaluate(index => {
+    const unplug = (index, on = game) => on.page.evaluate(index => {
       const devices = navigator.getGamepads(), gamepad = devices[index];
       devices[index] = null;
       navigator.getGamepads = () => devices;
@@ -965,6 +979,14 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.step(4);
     await unplug(1);
     await game.sees("Paused", "Resume");
+
+    // An 11-inch iPad has a page of its own for thumbs.
+    const small = await open(t, engine, { screen: "ipad" });
+    await small.pad(0, 0, 0);
+    await small.step(4);
+    await unplug(0, small);
+    await small.tap("Resume");
+    assert.doesNotMatch(await small.screen(), /PAUSED/, "The first tap after the controller left did nothing");
 
     for (const use of ["keys", "touch"]) {
       await game.load();
@@ -1021,6 +1043,92 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       return data.some((value, i) => i % 4 !== 3 && value > 0);
     });
     assert.ok(lit, "The opening frame is black");
+  });
+
+  // A machine where every look at the time costs four milliseconds.
+  const slowly = game => game.page.addInitScript(() => {
+    let time = 0;
+    performance.now = () => (time += 4);
+  });
+
+  test("Play before the track is painted keeps the title up, and her first move opens the stage", async t => {
+    const game = await open(t, engine, { records: cleared });
+    const { page } = game;
+    await slowly(game);
+    const begin = async () => {
+      await game.load();
+      await page.keyboard.press("Enter");
+    };
+    const frame = () => page.evaluate(() => {
+      wirt.step(2);
+      const stage = document.querySelector("main canvas");
+      const { data } = stage.getContext("2d").getImageData(0, 0, stage.width, stage.height / 2);
+      let print = 0;
+      for (let i = 0; i < data.length; i += 404) print = (Math.imul(print, 31) + data[i]) | 0;
+      return { print, open: /AFTER HOURS/i.test(wirt.words()) };
+    });
+    await begin();
+    const held = [];
+    for (let now; !(now = await frame()).open;) assert.ok(held.push(now.print) < 200, "The stage never opened");
+    assert.ok(held.length > 4, `The whole track was painted in ${held.length} frames`);
+    assert.equal(new Set(held).size, 1, "The title moved while it was held");
+
+    await begin();
+    assert.equal((await frame()).open, false);
+    await page.keyboard.down("ArrowRight");
+    assert.ok((await frame()).open, "She moved behind the title");
+    await game.step(60);
+    assert.match(await game.screen(), /^00:00\.[45]\d$/m);
+  });
+
+  test("a phone keeps its menu until the track is ready, and a thumb gets through it", async t => {
+    const game = await open(t, engine, { screen: "iphone", records: cleared });
+    await slowly(game);
+    await game.load();
+    await game.page.locator("#phone button").filter({ hasText: /^Play/ }).tap();
+    await game.page.evaluate(() => wirt.step(2));
+    assert.match(await game.screen(), /TRACK SELECT/, "The menu left before the track arrived");
+    // The left thumb lands on the menu and leans right.
+    await game.touch({ 1: [180, 290] });
+    await game.touch({ 1: [240, 290] });
+    await game.page.evaluate(() => wirt.step(2));
+    await game.step(60);
+    const screen = await game.screen();
+    assert.match(screen, /^00:00\.[45]\d$/m);
+    assert.doesNotMatch(screen, /TRACK SELECT/);
+  });
+
+  test("leaving the game while a restart is held reads out Paused", async t => {
+    const game = await open(t, engine, { screen: "iphone" });
+    await game.tap("Play");
+    for (const section of goldLine.slice(0, 2)) await game.run(section);
+    await game.pause();
+    await game.sees("Paused");
+    await game.page.locator("#phone button").filter({ hasText: /^Restart track/ }).tap();
+    await game.step(2);
+    assert.match(await game.screen(), /PAUSED/, "The restart was not held");
+    await game.page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await game.step(4);
+    await game.sees("Paused", "00:00.00");
+    assert.equal(await game.page.evaluate(() => document.activeElement.textContent), "Paused");
+  });
+
+  test("a gate keeps the lights of the section she leaves", async t => {
+    const game = await open(t, engine);
+    await game.press("Enter");
+    const rows = goldLine[0].slice(0, -1), [ticks, ...held] = goldLine[0].at(-1);
+    await game.run([...rows, [ticks - 2, ...held]]);
+    await game.page.keyboard.down("ArrowRight");
+    // How bright the picture behind her is on each of the ticks that take her through.
+    const levels = await game.page.evaluate(() => Array.from({ length: 6 }, () => {
+      wirt.step(1);
+      const stage = document.querySelector("main canvas"), { width, height } = stage;
+      const { data } = stage.getContext("2d").getImageData(0, height * 0.2, width * 0.3, height * 0.5);
+      return data.reduce((sum, value, i) => sum + (i % 4 === 3 ? 0 : value), 0) / data.length;
+    }));
+    const jump = Math.max(...levels.slice(1).map((level, i) => Math.abs(level - levels[i])));
+    assert.ok(jump < 3, `The picture jumps by ${jump.toFixed(1)}: ${levels.map(level => level.toFixed(1))}`);
+    assert.match(await game.screen(), /AFTER HOURS +\/ +2/);
   });
 
   test("switching to Ultra while the opening is being drawn rebuilds its backdrop", async t => {
