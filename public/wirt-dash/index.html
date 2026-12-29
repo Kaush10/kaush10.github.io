@@ -693,9 +693,9 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:0;-webkit-
 }
 /* A new page fades in under the finger. Only its art and title move, so every button is where it will stay. */
 #phone.arrive>* {animation:arrive .16s ease-out}
-#phone.arrive :is(.heading,.print,.result) {animation:slide .24s cubic-bezier(.2,.8,.25,1)}
+#phone.arrive :is(.heading:not(.result *),.print,.result) {animation:slide .24s cubic-bezier(.2,.8,.25,1)}
 @keyframes arrive {from {opacity:0}}
-@keyframes slide {from {translate:-16px 0}}
+@keyframes slide {from {translate:-8px 0}}
 #phone[data-mode=title] {pointer-events:none;background:none}
 #phone[data-mode=title] button {pointer-events:auto}
 #phone .starter,#phone .roof-pad{
@@ -990,12 +990,16 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:0;-webkit-
   --edge:calc((100vw - var(--field)) / 2);
   background:none;
 }
+/* A box that scrolls also hides whatever leaves its sides. This one runs out to the glass,
+   so the words can slide in and the streak behind the title can fade out. */
 #phone .end {
+  --inset:max(var(--margin),calc(var(--edge) + .025 * var(--field)));
   position:absolute;
-  inset:max(8px,var(--bar),env(safe-area-inset-top)) var(--margin) max(12px,var(--bar),env(safe-area-inset-bottom)) max(var(--margin),calc(var(--edge) + .025 * var(--field)));
+  inset:max(8px,var(--bar),env(safe-area-inset-top)) var(--margin) max(12px,var(--bar),env(safe-area-inset-bottom)) 0;
+  padding-left:var(--inset);
 }
 #phone .result {
-  position:absolute;left:0;top:0;bottom:0;
+  position:absolute;left:var(--inset);top:0;bottom:0;
   width:calc(.44 * var(--field));
   display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
   gap:clamp(4px,1.9dvh,10px);
@@ -1005,7 +1009,7 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:0;-webkit-
 #phone .result>.heading {font-size:clamp(54px,18vmin,112px);margin-block:2px clamp(4px,1.6dvh,12px)}
 /* The streak behind the title. */
 #phone .result>.heading::before {
-  content:'';position:absolute;z-index:-1;left:-.5em;top:.62em;width:4.05em;height:.42em;rotate:-3.4deg;
+  content:'';position:absolute;z-index:-1;left:-.25em;top:.62em;width:3.8em;height:.42em;rotate:-3.4deg;
   background:linear-gradient(90deg,#8264ff00,#8264ff 30%,#ff4f8b 74%,#ffc188);
   clip-path:polygon(0 44%,82% 0,97% 6%,100% 17%,97% 28%,82% 34%,30% 41%,86% 47%,90% 54%,86% 61%,22% 59%,70% 80%,73% 86%,70% 92%,10% 70%);
 }
@@ -1040,7 +1044,7 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:0;-webkit-
 }
 #phone .choices {
   position:absolute;right:0;bottom:0;
-  width:min(46%,430px);
+  width:min(.46 * (100% - var(--inset)),430px);
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding-right:6px;
 }
 #phone .choices button {
@@ -1059,7 +1063,7 @@ canvas{display:block;width:100%;height:auto;aspect-ratio:16/9;outline:0;-webkit-
   #phone .end {
     display:flex;flex-direction:column;justify-content:center;gap:24px;
     top:env(safe-area-inset-top);bottom:env(safe-area-inset-bottom);
-    left:calc(var(--edge) + .06 * var(--field) - 8px);padding-inline:8px;
+    --inset:calc(var(--edge) + .06 * var(--field));
   }
   #phone .result,#phone .choices {position:static}
   #phone .choices {width:calc(.315 * var(--field))}

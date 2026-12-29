@@ -87,11 +87,12 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     const game = await open(t, engine, { records: { last: 1, scores } });
     await game.sees("CONTINUE", "10 DAYBREAK");
     await game.press("ArrowDown", "Enter");
-    // Track 01 plays from inside the page. The other nine are files.
+    // Track 01 plays from inside the page. The other nine are files, which WebKit on Windows has no way to play.
+    const plays = engine !== "WebKit" || process.platform !== "win32";
     for (let id = 2; id <= 10; id++) {
-      const music = game.page.waitForResponse(response => response.url().includes(`/wirt-dash/music/${String(id).padStart(2, "0")}.mp3`));
+      const music = plays && game.page.waitForResponse(response => response.url().includes(`/wirt-dash/music/${String(id).padStart(2, "0")}.mp3`));
       await game.press("ArrowDown");
-      assert.equal((await music).status(), 200);
+      if (plays) assert.equal((await music).status(), 200);
     }
     await game.sees("DAYBREAK", "GOLD LINE");
   });
@@ -174,6 +175,23 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.equal(best[1].toFixed(3), "42.158");
     assert.equal(best[2], 70.25);
     assert.deepEqual(scores, { 1: 98, 2: 41 });
+  });
+
+  for (const screen of ["ipad", "iphone", "iphoneSmall"]) test(`nothing is cut off the title, Pause or the results on ${screen}`, async t => {
+    const game = await open(t, engine, { screen });
+    const whole = async (page, word) => {
+      const { arrivals, words, faults } = await game.page.evaluate(() => wirt.cut());
+      assert.ok(arrivals && words.includes(word), `${page} was not measured`);
+      assert.deepEqual(faults, [], page);
+    };
+    await whole("Title", "Play");
+    await game.tap("Play");
+    await game.run(goldLine[0].slice(0, 6));
+    await game.pause();
+    await whole("Pause", "Paused");
+    await game.tap("Restart track");
+    await clearTrack(game);
+    await whole("Results", "Track 02 unlocked");
   });
 
   test("the finish names the mark a run earned and the gap to the next one", async t => {

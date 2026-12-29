@@ -15,7 +15,9 @@ export const screens = {
 // Runs in the page before the game does.
 function prepare({ records, stepped, saveKey }) {
   // Chrome is launched muted and WebKit cannot be. An offline context decodes music and never reaches a speaker.
-  window.AudioContext = window.webkitAudioContext = class extends OfflineAudioContext {
+  // WebKit on Windows has no Web Audio at all. The game plays on in silence there.
+  const Offline = window.OfflineAudioContext;
+  window.AudioContext = window.webkitAudioContext = Offline && class extends Offline {
     constructor() {
       super(2, 44100, 44100);
     }
@@ -57,6 +59,47 @@ function prepare({ records, stepped, saveKey }) {
   };
   let frame, now = 1e6;
   const seen = new Set();
+
+  // Words that something cuts short, with any sign beside them: the glass, a box that hides what leaves it, or the end
+  // of the stage under the results.
+  let arrivals = 0, words = new Set(), faults = new Set();
+  const look = at => {
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const name = walk.currentNode.data.trim(), holder = walk.currentNode.parentElement;
+      if (!name || holder.closest("canvas") || !holder.checkVisibility({ visibilityProperty: true })) continue;
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      const boxes = [range.getBoundingClientRect(), holder.getBoundingClientRect()];
+      if (!boxes[0].width) continue;
+      words.add(name);
+      const sides = [
+        Math.min(...boxes.map(box => box.left)), Math.min(...boxes.map(box => box.top)),
+        -Math.max(...boxes.map(box => box.right)), -Math.max(...boxes.map(box => box.bottom)),
+      ];
+      const within = (what, left, top, right, bottom, room) => {
+        const short = Math.max(...[left, top, -right, -bottom].map((limit, i) => limit + room - sides[i]));
+        if (short > 0) faults.add(`${name} is ${short.toFixed(1)} px too close to ${what} ${at}`);
+      };
+      within("the edge of the glass", 0, 0, innerWidth, innerHeight, 2);
+      if (holder.closest("#phone .result")) within("the end of the stage", stage().getBoundingClientRect().left, 0, innerWidth, innerHeight, 2);
+      for (let box = holder.parentElement; box; box = box.parentElement) {
+        if (getComputedStyle(box).overflowX === "visible") continue;
+        const { left, top } = box.getBoundingClientRect(), x = left + box.clientLeft, y = top + box.clientTop;
+        within("the edge of its box", x, y, x + box.clientWidth, y + box.clientHeight, 0);
+      }
+    }
+  };
+  const moves = () => document.getAnimations().filter(move => move.effect.getComputedTiming().endTime < 5000);
+  // A page slides in. Look at the furthest it reaches, which is where it starts.
+  addEventListener("animationstart", () => {
+    arrivals++;
+    const were = moves().map(move => [move, move.currentTime]);
+    for (const [move] of were) move.currentTime = 0;
+    look("arriving");
+    for (const [move, time] of were) move.currentTime = time;
+  }, true);
+
   const game = window.wirt = {
     pointer,
     cost: [],
@@ -147,6 +190,16 @@ function prepare({ records, stepped, saveKey }) {
         if (r - l < 43 || b - t < 43) faults.push(`The painted button at ${Math.round(x)}, ${Math.round(y)} is ${Math.round(r - l)} by ${Math.round(b - t)}`);
       }
       return { count: all.length + patches.size, faults };
+    },
+    // What has been cut short since the last call, as pages arrived and now that this one is at rest.
+    async cut() {
+      // A page starts to arrive with the next real frame.
+      await game.settle();
+      for (const move of moves()) move.finish();
+      look("at rest");
+      const found = { arrivals, words: [...words], faults: [...faults] };
+      [arrivals, words, faults] = [0, new Set(), new Set()];
+      return found;
     },
   };
   if (stepped) window.requestAnimationFrame = callback => ((frame = callback), 1);
