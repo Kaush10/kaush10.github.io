@@ -13,12 +13,19 @@ import { standing, writing } from "./format";
 import type { ArticleCopy, FullArticle } from "./github-publish";
 import { LinksEditor } from "./LinksEditor";
 import { useNarrow } from "./Narrow";
+import { bringIntoView } from "./Order";
 import type { Place } from "./Pages";
 import { SaveBar, useDirty } from "./SaveBar";
 import type { Actions } from "./Studio";
 
 const defaults: Record<string, FullArticle> = articles;
 const articleEntries = Object.entries(defaults);
+
+export function revealArticle() {
+  const editor = document.getElementById("article")!;
+  bringIntoView(editor);
+  editor.focus({ preventScroll: true });
+}
 
 function MarkedText({ slices }: { slices: MarkedSlices | null }) {
   if (!slices) return <p><i>Empty</i></p>;
@@ -107,6 +114,7 @@ export function ArticleEditor({ slug, target, saved, routes, place, actions, mar
   }
 
   const list = useNarrow(articleEntries, {
+    active: slug,
     idOf: ([id]) => id,
     words: ([id, copy]) => `${copy.title} ${id}`,
     filters: {
@@ -123,7 +131,6 @@ export function ArticleEditor({ slug, target, saved, routes, place, actions, mar
     // A link beats a filter that leaves its article out.
     if (target && !listed) list.widen();
   }
-  // The open article stays listed through whatever an edit, a save or a reset makes of it.
   if (listed && !list.kept.includes(slug)) list.keep(slug);
 
   const { sections: parts, totalFields, edited, missing, overLimit: long } = useMemo(
@@ -181,7 +188,10 @@ export function ArticleEditor({ slug, target, saved, routes, place, actions, mar
       <ul>{list.found.map(([id, copy]) => {
         const hasUnsaved = unsavedSlugs.has(id);
         return <li key={id}>
-          <button className="item" aria-pressed={slug === id} onClick={() => location.replace("#articles/" + id)}>
+          <button className="item" aria-pressed={slug === id} onClick={() => {
+            if (target === id) revealArticle();
+            else location.replace("#articles/" + id);
+          }}>
             <span>{copy.title}</span>
             {routes["project:" + id]?.unwritten && <Badge>Pics only</Badge>}
             <Status tone={hasUnsaved ? "amber" : saved[id] ? "green" : "off"}>{hasUnsaved ? "Unsaved" : saved[id] ? "Live Override" : "Repo Default"}</Status>

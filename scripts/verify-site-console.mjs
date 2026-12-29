@@ -1131,6 +1131,22 @@ async function filters(engine, screen) {
   await page.keyboard.press("?");
   await page.getByRole("dialog", { name: "Keyboard shortcuts" }).waitFor();
   await shot("filters-shortcuts");
+  await page.keyboard.press("Escape");
+  await go("Overview");
+  const release = Promise.withResolvers();
+  await page.route("**/*.js", async route => { await release.promise; await route.fallback(); });
+  await button("Import backup…").click();
+  const pending = page.locator(".overview button[aria-disabled=true]", { hasText: "Import backup…" });
+  await pending.waitFor();
+  const query = page.getByRole("combobox", { name: "Go to or do" });
+  if (screen === "desktop") {
+    await page.keyboard.press("Control+k");
+    await query.fill("article");
+  } else await go("Articles");
+  release.resolve();
+  await pending.waitFor({ state: "detached" });
+  if (screen === "desktop") assert.ok(await query.isVisible(), `${engine}: a late import replaced the palette`);
+  else assert.equal(await page.locator("dialog").count(), 0, `${engine}: a late import opened over Articles`);
   await close();
 }
 

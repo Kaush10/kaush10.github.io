@@ -340,6 +340,29 @@ test("landscape tablet navigation has finger-sized links", async t => {
   assert.ok(Math.min(...heights) >= 44, heights.join(", "));
 });
 
+test("picking the current article again returns to its editor on a phone", async t => {
+  const { page } = await signedIn(t, phone);
+  await show(page, "articles");
+  const row = page.locator(".articles .item").first();
+  await row.tap();
+  await page.locator("#article:focus").waitFor();
+  await row.tap();
+  await page.keyboard.press("Tab");
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest("#article")));
+});
+
+test("a palette jump from a filtered list puts the keyboard in the requested article", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  await page.getByLabel("Find an article").fill("vinskal");
+  await page.locator("#article textarea").last().click();
+  await command(page, "edit kslop article");
+  const heading = page.locator("#article").getByRole("heading", { name: "kslop" });
+  await heading.waitFor();
+  assert.ok((await heading.boundingBox()).y >= 0);
+  assert.equal(await focused(page), "article");
+});
+
 test("a phone article jump moves the keyboard into the editor that scrolled into view", async t => {
   const { page } = await signedIn(t, phone);
   await show(page, "pages");
@@ -775,6 +798,71 @@ test("the save shortcut sends a valid draft once, and nothing while a dialog is 
   assert.equal(sent, 1);
 });
 
+test("composition and key repeat leave the current dialog alone", async t => {
+  const { page, palette } = await signedIn(t);
+  const link = page.getByRole("link", { name: "Manage pages" });
+  await link.focus();
+  for (const key of ["?", "k"]) {
+    await link.dispatchEvent("keydown", { key, ctrlKey: key === "k", isComposing: true });
+    assert.equal(await page.locator("dialog").count(), 0);
+    await link.dispatchEvent("keydown", { key, ctrlKey: key === "k", repeat: true });
+    assert.equal(await page.locator("dialog").count(), 0);
+  }
+  await page.keyboard.press("Control+k");
+  await palette.waitFor();
+  await palette.getByRole("combobox").dispatchEvent("keydown", { key: "k", ctrlKey: true, repeat: true });
+  assert.ok(await palette.isVisible());
+});
+
+test("Shift+Home selects the palette query", async t => {
+  const { page, palette } = await signedIn(t);
+  await page.keyboard.press("Control+k");
+  const field = palette.getByRole("combobox");
+  await field.fill("page");
+  await field.press("Shift+Home");
+  await field.press("Backspace");
+  assert.equal(await field.inputValue(), "");
+});
+
+for (const engine of ["chromium", "webkit"]) test(`only a press and release on the backdrop dismiss a Console dialog (${engine})`, async t => {
+  const { page } = await signedIn(t, undefined, { engine });
+  const dialog = page.locator("dialog");
+  for (const key of ["?", "Control+k", "import"]) {
+    await page.getByRole("link", { name: "Manage pages" }).focus();
+    if (key === "import") await startImport(page);
+    else await page.keyboard.press(key);
+    const { x, y } = await dialog.boundingBox();
+    await page.mouse.move(x + 8, y + 8);
+    await page.mouse.down();
+    await page.mouse.move(1, 1);
+    await page.mouse.up();
+    assert.ok(await dialog.isVisible(), key);
+    await page.mouse.click(1, 1);
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(await focused(page), "Manage pages");
+  }
+});
+
+test("help from the phone drawer returns focus to Menu", async t => {
+  const { page } = await signedIn(t, phone);
+  await page.getByRole("button", { name: "Menu" }).tap();
+  await page.getByRole("link", { name: "Articles", exact: true }).press("?");
+  await page.locator(".shortcuts").waitFor();
+  await page.locator("#console-nav").waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await page.locator("dialog").waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => document.activeElement.ariaLabel), "Menu");
+});
+
+test("the last shortcut is reachable on a landscape phone", async t => {
+  const { page } = await signedIn(t, { ...phone, viewport: { width: 568, height: 320 } });
+  await page.keyboard.press("?");
+  const list = page.locator(".shortcuts dl");
+  await list.waitFor();
+  await list.evaluate(el => el.scrollTop = el.scrollHeight);
+  assert.ok(await list.evaluate(el => el.lastElementChild.getBoundingClientRect().bottom <= el.closest("dialog").getBoundingClientRect().bottom));
+});
+
 test("the shortcuts sheet opens from ? and the palette, never from a field, and gives the focus back", async t => {
   const { page, palette } = await signedIn(t);
   const sheet = page.locator(".shortcuts");
@@ -836,6 +924,78 @@ test("a snapshot holds the saved locks and content, and nothing about passkeys o
     for (const secret of [env.ADMIN_SECRET, ...devices.flatMap(({ id, label }) => [id, label]), "passkey", "credential", "token", "expiresAt"])
       assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), "holds " + secret);
   }
+});
+
+test("the rack search and result count fit a 320px screen", async t => {
+  const { page } = await signedIn(t, { ...phone, viewport: { width: 320, height: 568 } });
+  await show(page, "rack");
+  await page.getByLabel("Find a playlist").fill("Night");
+  await page.locator(".playlist strong").waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+});
+
+test("an unbroken article search wraps in the empty result", async t => {
+  const { page } = await signedIn(t, phone);
+  await show(page, "articles");
+  await page.getByLabel("Find an article").fill("W".repeat(64));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+});
+
+for (const source of ["Delete game", "Refresh"]) test(`${source} selects a remaining match when a filtered game disappears`, async t => {
+  const { page } = await signedIn(t);
+  await show(page, "games");
+  await page.getByRole("button", { name: /^Unfeatured/ }).click();
+  await page.locator(".games .item").first().click();
+  if (source === "Delete game") {
+    await page.getByRole("button", { name: "Delete game" }).click();
+    await page.getByRole("button", { name: "Confirm delete" }).click();
+  } else {
+    const remaining = games.filter(game => game.title !== "Hollow Knight").map((game, order) => ({ ...game, order }));
+    await elsewhere(page, "/admin/games", remaining);
+    await command(page, "refresh");
+  }
+  await page.getByRole("button", { name: "Unfeatured 2" }).waitFor();
+  assert.equal(await page.getByLabel("Title", { exact: true }).inputValue(), "Hollow Knight: Silksong");
+});
+
+test("a restored game does not inherit a deleted row's place in a search", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "games");
+  const name = page.getByLabel("Title", { exact: true });
+  await page.locator(".games .item").getByText("Hollow Knight", { exact: true }).click();
+  await name.fill("Moon");
+  await page.getByLabel("Find a game").fill("Moon");
+  await name.fill("Moons");
+  await page.getByRole("button", { name: "Delete game" }).click();
+  await page.getByRole("button", { name: "Confirm delete" }).click();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.getByRole("button", { name: "Confirm discard" }).click();
+  await page.locator(".games .savebar").waitFor({ state: "detached" });
+  assert.deepEqual(await page.locator(".games .item").allInnerTexts(), []);
+});
+
+test("the palette keeps the current article in Pics only when it shows its text", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  await page.getByRole("button", { name: "Pics only 2" }).click();
+  const row = page.locator(".articles .item").getByText(articles["wirt-dash"].title);
+  await row.click();
+  await command(page, "show the wirt dash article");
+  await page.getByRole("button", { name: "Pics only 1" }).waitFor();
+  assert.ok(await row.isVisible());
+});
+
+test("refresh removes a previously visited article that stopped matching elsewhere", async t => {
+  const { page } = await signedIn(t);
+  await show(page, "articles");
+  await page.getByRole("button", { name: "Pics only 2" }).click();
+  const list = page.locator(".articles .item > :first-child");
+  await page.locator(".articles .item").getByText(articles["wirt-dash"].title).click();
+  await page.locator(".articles .item").getByText(articles.fuhdev.title).click();
+  await elsewhere(page, "/admin/locks", { routes: { "project:wirt-dash": { unwritten: false } } });
+  await command(page, "refresh");
+  await said(page, "Console data refreshed.");
+  assert.deepEqual(await list.allInnerTexts(), [articles.fuhdev.title]);
 });
 
 test("each filter narrows at once, counts what is left, and clears back into its field", async t => {

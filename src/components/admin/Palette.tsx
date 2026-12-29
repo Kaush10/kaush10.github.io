@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { Icon, type IconName } from "@/components/console/icons";
 import { Badge, Button } from "@/components/console/ui";
 import { lockPath, publicPage, type Lock, type LockChanges } from "@/lib/site-auth";
 import { fits, isProject, presets, routeKey, routeTitle, standing, state, writing, type Preset } from "./format";
+import { Dialog } from "./Dialog";
 
 /** Only for what renders after sign-in: the exported page can't know the keyboard. */
 export const shortcut = (key: string, shift = false) =>
@@ -87,8 +88,6 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
   const flat = results.flatMap(group => group.commands);
   if (picked && picked >= flat.length) pick(0);
 
-  useEffect(() => { ref.current!.showModal(); }, [ref]);
-
   function pick(index: number) {
     setPicked(index);
     arm(false);
@@ -106,7 +105,7 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
 
   function key(event: KeyboardEvent) {
     const steps: Record<string, number> = { ArrowDown: picked + 1, ArrowUp: picked - 1, Home: 0, End: flat.length - 1 };
-    if (event.nativeEvent.isComposing || !flat.length) return;
+    if (event.nativeEvent.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || !flat.length) return;
     if (event.key === "Enter" && !event.repeat) run(picked);
     else if (event.key in steps) {
       const index = (steps[event.key] + flat.length) % flat.length;
@@ -116,9 +115,8 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
     event.preventDefault();
   }
 
-  return <dialog ref={ref} className="palette" aria-label="Go to or do" onClose={onClose}
-    onMouseMove={event => { pointer.current = event.nativeEvent; }}
-    onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+  return <Dialog ref={ref} className="palette" aria-label="Go to or do" onClose={onClose}
+    onMouseMove={event => { pointer.current = event.nativeEvent; }}>
     <div className="query">
       <Icon name="search" />
       <input role="combobox" aria-label="Go to or do" aria-expanded aria-autocomplete="list" aria-controls={id}
@@ -150,5 +148,5 @@ export function Palette({ ref, commands, onClose }: { ref: RefObject<HTMLDialogE
       {!flat.length && <p>Nothing matches “{query}”.</p>}
     </div>
     <footer aria-hidden><span><Badge>↑↓</Badge>Move</span><span><Badge>↵</Badge>Run</span><span><Badge>esc</Badge>Close</span></footer>
-  </dialog>;
+  </Dialog>;
 }

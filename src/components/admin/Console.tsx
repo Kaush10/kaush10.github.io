@@ -11,10 +11,9 @@ import {
 } from "@/lib/site-auth";
 import { valid } from "../../../workers/site-admin/src/content.mjs";
 import { Access, deviceList } from "./Access";
-import { ArticleEditor } from "./ArticleEditor";
+import { ArticleEditor, revealArticle } from "./ArticleEditor";
 import { dateTime, routeKey, snapshotText, timestamp } from "./format";
 import { GameEditor } from "./GameEditor";
-import { bringIntoView } from "./Order";
 import { Overview, runs, type Publish } from "./Overview";
 import { Pages, type Place } from "./Pages";
 import { pageCommands, Palette, shortcut, type Command } from "./Palette";
@@ -42,6 +41,7 @@ const visit = (hash: string) => { location.hash = hash; };
 /** `#pages/fuhdev` is a workspace, and something in it to point at. */
 function useHash(): [View, string | undefined] {
   const [view, target] = useSyncExternalStore(subscribe, () => location.hash.slice(1), () => "").split("/");
+  if (view === "articles" && target && !Object.hasOwn(articles, target)) return [view, undefined];
   return [Object.hasOwn(views, view) ? view as View : "overview", target];
 }
 
@@ -53,11 +53,7 @@ function merge(locks: RouteLocks, [changes, order]: [LockChanges, Partial<ListOr
 /** Shows what a link points at: the page's row, the article, or the field that names a new passkey. */
 function reveal(view: View, target?: string) {
   if (!target) return;
-  if (view === "articles") {
-    const editor = document.getElementById("article")!;
-    if (bringIntoView(editor)) editor.focus({ preventScroll: true });
-    return;
-  }
+  if (view === "articles") return revealArticle();
   const found = document.getElementById(`${view}/${target}`);
   found?.scrollIntoView({ block: "center" });
   found?.focus({ preventScroll: true });
@@ -230,7 +226,7 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
   const mark = (id: View) => (dirty: boolean) => setDrafts(current => Boolean(current[id]) === dirty ? current : { ...current, [id]: dirty });
   // The article stays picked while another workspace is up.
   const [article, pickArticle] = useState(Object.keys(articles)[0]);
-  if (view === "articles" && target && Object.hasOwn(articles, target) && target !== article) pickArticle(target);
+  if (view === "articles" && target && target !== article) pickArticle(target);
   const page = view === "pages" && Object.keys(routes).some(route => routeKey(route) === target) ? target : undefined;
 
   async function keepLocks(...args: Parameters<typeof saveLocks>) {
@@ -274,9 +270,12 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
 
   /** The dialog and its checks are only fetched when they are asked for. */
   const importBackup = () => actions.run(async () => {
-    try { setImporter(await import("./BackupImport")); }
-    catch { throw new Error("Couldn’t load the import. Check your connection and try again."); }
     open("import");
+    try { setImporter(await import("./BackupImport")); }
+    catch {
+      closed("import")();
+      throw new Error("Couldn’t load the import. Check your connection and try again.");
+    }
   }, "local");
 
   const leave = () => actions.run(async () => {
@@ -330,7 +329,10 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
     return () => events.abort();
   }, []);
 
-  useLayoutEffect(() => { dialog.current?.requestClose(); }, [view, target, dialog]);
+  useLayoutEffect(() => {
+    if (dialog.current) dialog.current.requestClose();
+    else open(undefined);
+  }, [view, target, dialog]);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
     // Nothing has the focus, or what had it left with its workspace, so the new one's title takes it.
@@ -340,22 +342,23 @@ function Workspace({ session, projects, actions, health, check, reread, dialog }
   useEffect(() => { reveal(view, target); }, [view, target]);
 
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (event.altKey) return;
+    if (event.altKey || event.isComposing) return;
     if (!event.metaKey && !event.ctrlKey) {
-      const typing = (event.target as Element).closest("input, textarea, select, [contenteditable]");
-      if (event.key === "?" && !typing && !dialog.current) open("shortcuts");
+      if (event.key === "?" && !event.repeat && !dialog.current &&
+        !(event.target as Element).closest("input, textarea, select, [contenteditable]")) open("shortcuts");
       return;
     }
     if (event.shiftKey) return;
     const key = event.key.toLowerCase();
     if (key === "k") {
       event.preventDefault();
+      if (event.repeat) return;
       dialog.current?.requestClose();
       if (!dialog.current?.open && opened !== "palette") open("palette");
     } else if (key === "s") {
       // Never the browser's own "save page", whether or not there is anything to save.
       event.preventDefault();
-      if (!dialog.current) document.querySelector<HTMLElement>(".pane:not([hidden]) [data-save]")?.click();
+      if (!event.repeat && !dialog.current) document.querySelector<HTMLElement>(".pane:not([hidden]) [data-save]")?.click();
     }
   });
   useEffect(() => {

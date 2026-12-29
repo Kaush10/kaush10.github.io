@@ -5,6 +5,7 @@ import { Badge, Button, cx, Status } from "@/components/console/ui";
 import { explain, SignedOut, unreachable, verifySession, type Lock, type saveLocks } from "@/lib/site-auth";
 import { readPlaylists } from "./RackEditor";
 import { ChangeRow } from "./ArticleEditor";
+import { Dialog } from "./Dialog";
 import { compare, counted, parseBackup, sections, type Backup, type Change, type Row, type Section } from "./backup";
 import styles from "./BackupImport.module.css";
 import { dateTime, fileLimit } from "./format";
@@ -45,13 +46,12 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
   const id = useId();
 
   useEffect(() => {
-    ref.current!.showModal();
     choose.current!.focus();
     // Without their names the playlists go by their ids.
     const lookup = new AbortController();
     readPlaylists(lookup.signal).then(lists => setNames(new Map(lists.map(({ id, name }) => [id, name]))), () => {});
     return () => lookup.abort();
-  }, [ref]);
+  }, []);
 
   /** Says what went wrong here too, as the toast is behind the dialog. */
   const attempt = (task: () => Promise<string | void>) => actions.run(() => task().catch(error => {
@@ -168,9 +168,8 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
       : changed.length ? <Status tone="off">{plan.changes.some(pending) ? "Nothing selected. Check a section to restore it." : "Only changes made since restore remain."}</Status>
       : <Status tone="green">Everything in this file is already live.</Status>);
 
-  return <dialog ref={ref} className={cx("palette shortcuts", styles.dialog)} aria-labelledby={id} onClose={onClose}
-    onCancel={event => { if (restoring) event.preventDefault(); }}
-    onClick={event => { if (event.target === event.currentTarget && !restoring) event.currentTarget.close(); }}>
+  return <Dialog ref={ref} className={cx("palette shortcuts", styles.dialog)} aria-labelledby={id} onClose={onClose}
+    onCancel={event => { if (restoring) event.preventDefault(); }}>
     <header>
       <h2 id={id}>Import backup</h2>
       <Button square variant="ghost" aria-label="Close" disabled={restoring} onClick={() => ref.current!.close()}><Icon name="close" /></Button>
@@ -215,7 +214,7 @@ export function BackupImport({ ref, known, online, actions, reread, keepLocks, o
         </ConfirmButton>}
       </>}
     </footer>
-  </dialog>;
+  </Dialog>;
 }
 
 /** The button that had the focus is gone. A checkbox that has it keeps it. */

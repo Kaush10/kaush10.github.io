@@ -2,19 +2,24 @@ import { useState } from "react";
 import { Choice, Choices } from "@/components/console/ui";
 
 /** A list that a search and a row of pills narrow. A row that has just changed stays until one of them is used again. */
-export function useNarrow<T, Name extends string>(items: T[], { idOf, words, filters, onNarrow }: {
+export function useNarrow<T, Name extends string>(items: T[], { idOf, words, filters, active, onNarrow }: {
   idOf(item: T): string;
   /** What a row answers to in the search. */
   words(item: T): string;
   /** Each pill after All, and which rows it leaves. */
   filters: Record<Name, (item: T) => boolean>;
+  active?: string;
   onNarrow?(): void;
 }) {
   type Filter = Name | "All";
   const [{ filter, query, kept }, look] = useState<{ filter: Filter; query: string; kept: string[] }>({ filter: "All", query: "", kept: [] });
   const tests: Record<"All", (item: T) => boolean> & typeof filters = { All: () => true, ...filters };
   const text = query.trim().toLowerCase();
-  const found = items.filter(item => kept.includes(idOf(item)) || (tests[filter](item) && words(item).toLowerCase().includes(text)));
+  const matches = (item: T) => tests[filter](item) && words(item).toLowerCase().includes(text);
+  const found = items.filter(item => kept.includes(idOf(item)) || matches(item));
+  const present = kept.filter(id => found.some(item =>
+    idOf(item) === id && (active === undefined || active === id || !matches(item))));
+  if (present.length !== kept.length) look({ filter, query, kept: present });
 
   function narrow(filter: Filter, query: string) {
     look({ filter, query, kept: [] });

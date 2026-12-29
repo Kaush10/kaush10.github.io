@@ -762,9 +762,11 @@ async function checkScrub(browser, origin, touch) {
   watch(page, label);
   await page.goto(origin, { waitUntil: "networkidle" });
   const cdp = await page.context().newCDPSession(page);
-  const rail = await page.locator("[data-scroll-rail]").boundingBox();
-  const x = rail.x + rail.width / 2;
-  const yAt = (p) => rail.y + p * rail.height;
+  const stops = page.locator("[data-scroll-rail] button");
+  const first = await stops.first().boundingBox();
+  const last = await stops.last().boundingBox();
+  const x = first.x + first.width / 2;
+  const yAt = (p) => first.y + first.height / 2 + p * (last.y - first.y);
   const send = (type, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x, y }] });
   const down = (y) => touch ? send("touchStart", y) : page.mouse.move(x, y).then(() => page.mouse.down());
   const move = (y, dx = 0) => touch ? send("touchMove", y) : page.mouse.move(x + dx, y);
