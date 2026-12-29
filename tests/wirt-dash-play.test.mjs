@@ -255,17 +255,22 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     // The sleeve's inner stripe runs from (647, 0) to (491, 720) on the stage.
     const clear = async () => {
       const stage = await game.page.locator("main canvas").boundingBox();
-      const mark = await game.page.locator("#phone .clock .tier").boundingBox();
-      const bottom = (mark.y + mark.height - stage.y) / stage.height;
-      const stripe = stage.x + (647 - 156 * bottom) * stage.width / 1280;
-      assert.ok(mark.x + mark.width < stripe, "Gold Line overlaps the sleeve stripe");
+      for (const selector of [".clock .tier", ".summary"]) {
+        const box = await game.page.locator("#phone " + selector).boundingBox();
+        const bottom = (box.y + box.height - stage.y) / stage.height;
+        const stripe = stage.x + (647 - 156 * bottom) * stage.width / 1280;
+        assert.ok(box.x + box.width < stripe, selector + " overlaps the sleeve stripe");
+      }
     };
     await clear();
-    if (screen === "ipad") {
-      // A 4:3 iPad has more glass around the same stage.
-      await game.page.setViewportSize({ width: 1024, height: 768 });
-      await game.step(4);
-      await clear();
+    if (screen !== "iphone") {
+      const sizes = screen === "ipad" ? [[1024, 768]] : [[568, 320], [844, 260]];
+      for (const [width, height] of sizes) {
+        await game.page.setViewportSize({ width, height });
+        await game.step(4);
+        await game.page.evaluate(() => wirt.cut());
+        await clear();
+      }
     }
     if (screen === "iphone") {
       const { x, y, width, height } = await game.page.getByRole("button", { name: /Race Gold Line/ }).boundingBox();
@@ -1073,6 +1078,24 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     }
   });
 
+  test("the chain and record count stay legible on a small phone", async t => {
+    const game = await open(t, engine, { screen: "iphoneSmall", options: { viewport: { width: 844, height: 260 } } });
+    await game.tap("Play");
+    await game.page.evaluate(() => {
+      const stage = document.querySelector("main canvas");
+      const c = stage.getContext("2d"), draw = c.fillText;
+      window.captions = {};
+      c.fillText = function (word, ...args) {
+        if (word === "CHAIN" || word === "01" && args[0] > 900)
+          window.captions[word] = parseFloat(this.font.match(/[\d.]+px/)[0]) * stage.clientWidth / 1280;
+        return draw.call(this, word, ...args);
+      };
+    });
+    await game.run(goldLine[0].slice(0, 4));
+    const captions = await game.page.evaluate(() => window.captions);
+    assert.ok(captions.CHAIN >= 11 && captions["01"] >= 11, JSON.stringify(captions));
+  });
+
   test("a finger on the largest iPad chooses when it lifts, and can slide off first", async t => {
     const game = await open(t, engine, { screen: "ipadPro", records: cleared });
     const { page } = game;
@@ -1088,6 +1111,13 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await page.evaluate(([x, y]) => ["down", "cancel"].forEach(type => wirt.pointer(type, 41, x, y, { isPrimary: true })), row);
     await game.step();
     await stays("A cancelled touch opened Track select");
+    // The lift can leave the button without a final pointermove.
+    await page.evaluate(at => {
+      wirt.pointer("down", 42, ...at, { isPrimary: true });
+      wirt.pointer("up", 42, 1000, 300);
+    }, row);
+    await game.step();
+    await stays("Lifting outside the row opened Track select");
     await game.touch({ 1: row });
     await game.press("ArrowDown");
     await game.touch({});
@@ -1100,6 +1130,62 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.doesNotMatch(await game.screen(), /^00:00\.00$/m);
     await game.tap("Overdrive");
     assert.match(await game.screen(), /^00:00\.00$/m);
+  });
+
+  test("a double tap on the largest iPad cannot start the track behind Track select", async t => {
+    const game = await open(t, engine, { screen: "ipadPro", records: { ...cleared, last: 9 } });
+    await game.page.evaluate(() => {
+      const [clientX, clientY] = wirt.find("Track select");
+      // Timestamp both taps before painting the sleeve, even on a slow GPU.
+      const taps = [11, 12].map(pointerId => ["pointerdown", "pointerup"].map(type =>
+        new PointerEvent(type, { pointerType: "touch", pointerId, clientX, clientY, isPrimary: true, bubbles: true })));
+      for (const tap of taps) {
+        for (const event of tap) document.elementFromPoint(clientX, clientY).dispatchEvent(event);
+        wirt.step(2);
+      }
+    });
+    await game.step(120);
+    assert.match(await game.screen(), /OVERDRIVE/);
+  });
+
+  test("a second finger can resume while the steering thumb rests on the glass", async t => {
+    const game = await open(t, engine, { screen: "ipad" });
+    await game.tap("Play");
+    const { stick } = await game.page.evaluate(() => wirt.places());
+    await game.touch({ 1: stick });
+    const stage = await game.page.locator("main canvas").boundingBox();
+    await game.touch({ 1: stick, 2: [stage.x + stage.width * 0.957, stage.y + stage.height * 0.067] });
+    await game.touch({ 1: stick });
+    await game.step();
+    await game.page.evaluate(() => wirt.cut());
+    const resume = await game.page.getByRole("button", { name: /Resume/ }).boundingBox();
+    await game.touch({ 1: stick, 3: [resume.x + resume.width / 2, resume.y + resume.height / 2] });
+    await game.touch({ 1: stick });
+    await game.step();
+    assert.doesNotMatch(await game.screen(), /PAUSED/);
+  });
+
+  test("losing focus cancels a native menu press", async t => {
+    const game = await open(t, engine, { screen: "ipad" });
+    await game.page.getByRole("button", { name: /Track select/i }).evaluate(button => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+      window.dispatchEvent(new Event("blur"));
+      button.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true }));
+    });
+    await game.step();
+    assert.doesNotMatch(await game.screen(), /OVERDRIVE/);
+  });
+
+  test("a resting finger cannot undo a controller change in Settings", async t => {
+    const game = await open(t, engine, { screen: "ipadPro", records: { ...cleared, calm: false } });
+    await game.tap("Settings");
+    await game.touch({ 1: await game.page.evaluate(() => wirt.find("Motion")) });
+    await game.pad(1, 0);
+    await game.step(2);
+    assert.equal((await game.saved()).calm, true);
+    await game.touch({});
+    await game.step(2);
+    assert.equal((await game.saved()).calm, true);
   });
 
   test("short landscape menus keep their labels inside each row", async t => {
@@ -1117,8 +1203,10 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
       }));
       for (const label of outside) faults.push(`${label} at ${page.viewportSize().width}px`);
     };
-    await page.setViewportSize({ width: 568, height: 320 });
+    await page.setViewportSize({ width: 844, height: 260 });
     await game.tap("Settings");
+    await game.sees("Music");
+    await page.setViewportSize({ width: 568, height: 320 });
     await fits("#phone .setting");
     await game.tap("Back");
     await game.tap("Play");
@@ -1150,20 +1238,20 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     assert.ok(lit, "The opening frame is black");
   });
 
-  // A machine where every look at the time costs four milliseconds.
-  const slowly = game => game.page.addInitScript(() => {
+  // Make each clock read consume part of the painting budget.
+  const slowly = (game, cost = 4) => game.page.addInitScript(cost => {
     let time = 0;
-    performance.now = () => (time += 4);
-  });
+    performance.now = () => (time += cost);
+  }, cost);
 
-  async function opening(t, slowDecode) {
+  async function opening(t, decode) {
     const game = await open(t, engine, {
       screen: "ipadPro", options: { deviceScaleFactor: 2 },
       // Install before the game's stepped frame driver. Only the test advances loading timers.
       routes: context => context.clock.pauseAt(0),
     });
     const { page } = game;
-    await slowly(game);
+    if (decode !== "early") await slowly(game);
     await page.addInitScript(() => {
       const decode = HTMLImageElement.prototype.decode;
       const loading = new Promise(done => window.releaseImages = done);
@@ -1180,12 +1268,12 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     });
     await page.reload();
     // Give the painter a second of virtual time either during decode or after the title takes over.
-    if (slowDecode) await page.clock.runFor(1000);
+    if (decode === "slow") await page.clock.runFor(1000);
     const prepared = await page.evaluate(() => window.layers);
     await page.evaluate(() => window.releaseImages());
     await page.waitForFunction(() => wirt.ready(), null, { polling: 10 });
     await game.step(2);
-    if (!slowDecode) await page.clock.runFor(1000);
+    if (decode === "fast") await page.clock.runFor(1000);
     await page.touchscreen.tap(...await page.evaluate(() => wirt.find("Play")));
     await game.step(2);
     const beforeMove = await page.evaluate(() => window.layers);
@@ -1195,48 +1283,67 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     return { prepared, beforeMove, visible: await page.evaluate(() => window.layers) };
   }
 
+  test("delayed title work cannot tint more sprites after Pause", async t => {
+    const game = await open(t, engine, { routes: context => context.clock.pauseAt(0) });
+    const { page } = game;
+    await slowly(game, 1.5);
+    await game.load();
+    await game.press("Enter", "Escape");
+    await game.sees("Paused");
+    await page.evaluate(() => {
+      const proto = CanvasRenderingContext2D.prototype, put = proto.putImageData;
+      window.tints = 0;
+      proto.putImageData = function (image, ...args) {
+        if (image.width === 96 && image.height === 96) window.tints++;
+        return put.call(this, image, ...args);
+      };
+    });
+    await page.clock.runFor(100);
+    assert.equal(await page.evaluate(() => window.tints), 0);
+  });
+
+  test("the city gets a head start even when images beat the first timer", async t => {
+    const { prepared, visible } = await opening(t, "early");
+    assert.ok(prepared.length);
+    assert.deepEqual(visible, prepared);
+  });
+
   test("a slow image decode leaves time to get the city off the first moving frame", async t => {
-    const { prepared, visible } = await opening(t, true);
+    const { prepared, visible } = await opening(t, "slow");
     assert.ok(prepared.length, "No city layers were uploaded during decode");
     assert.deepEqual(visible, prepared, "Title, Play or movement uploaded more city layers");
   });
 
   test("a fast image decode hands unfinished scenery to the title without delaying movement", async t => {
-    const { beforeMove, visible } = await opening(t, false);
+    const { beforeMove, visible } = await opening(t, "fast");
     assert.deepEqual(beforeMove, [], "The loading timer kept painting after the first title frame");
     assert.ok(visible.length, "The stage opened without its city layers");
   });
 
-  test("her first move opens on the stage already drawn beneath the title", async t => {
-    const { page, pad } = await open(t, engine, {
-      screen: "ipadPro", options: { deviceScaleFactor: 2 },
-      routes: context => context.addInitScript(() => {
-        const gl = WebGL2RenderingContext.prototype, upload = gl.texSubImage2D;
-        window.stages = 0;
-        gl.texSubImage2D = function (...args) {
-          if (args.at(-1)?.width === 2560) window.stages++;
-          return upload.apply(this, args);
-        };
-      }),
-    });
-    // How often the whole stage goes to the graphics chip, and the clock on screen.
-    const picture = ticks => page.evaluate(ticks => {
-      window.stages = 0;
-      wirt.step(ticks);
-      return [window.stages, wirt.words().find(word => /^\d\d:\d\d\.\d\d$/.test(word))];
-    }, ticks);
+  test("a dash on the first visible frame shows its wake and the current ledges", async t => {
+    const game = await open(t, engine, { screen: "ipadPro", options: { deviceScaleFactor: 2 } });
+    const { page, pad } = game;
+    await slowly(game);
+    await game.load();
     await page.touchscreen.tap(...await page.evaluate(() => wirt.find("Play")));
-    // A slow machine holds the title for a few more pictures while it paints the track.
-    let opened = await picture(2);
-    for (let held = 0; !opened[1]; held++) {
-      assert.ok(held < 100, "The track never arrived");
-      opened = await picture(2);
-    }
-    assert.deepEqual(opened, [1, "00:00.00"]);
+    // A slower machine may still be holding the title. Stop on the first covered frame.
+    await page.waitForFunction(() => {
+      wirt.step(2);
+      return wirt.words().includes("00:00.00");
+    }, null, { polling: 10 });
     await pad(1, 0, 2);
-    // Most pictures fall between two ticks of the 120 Hz clock.
-    assert.deepEqual(await picture(2.6), [0, "00:00.01"]);
-    assert.deepEqual(await picture(2.6), [1, "00:00.04"]);
+    const changed = await page.evaluate(() => {
+      const canvas = document.querySelector("main canvas"), c = canvas.getContext("2d");
+      const capture = () => c.getImageData(0, canvas.height / 2, canvas.width, canvas.height / 4).data;
+      wirt.step(2.6);
+      const first = capture();
+      wirt.step(0);
+      return capture().reduce((n, v, i) => n + (Math.abs(first[i] - v) > 20), 0);
+    });
+    assert.match(await page.evaluate(() => wirt.screen()), /^00:00\.01$/m);
+    assert.equal(changed, 0, "The stage changed when redrawn at the same instant");
+    await page.evaluate(() => wirt.step(2.6));
+    assert.match(await game.screen(), /^00:00\.04$/m);
   });
 
   test("Play before the track is painted keeps the title up, and her first move opens the stage", async t => {
@@ -1502,6 +1609,8 @@ describe("Wirt Dash", { concurrency: 2 }, () => Object.keys(engines).forEach(eng
     await game.press("ArrowDown", "Enter");
     await game.sees("Track select", "130 BPM");
     await page.keyboard.press("ArrowDown");
+    // Overdrive and After Hours share a scenery painter. Let both sleeves draw.
+    await game.step(4);
     await page.keyboard.press("ArrowDown");
     await game.step(4);
     await page.keyboard.press("ArrowUp");
