@@ -114,7 +114,7 @@ describe("The way home", { concurrency: 3 }, () => {
     assert.equal(await home.isVisible(), false);
     await page.keyboard.press("PageDown");
     await home.waitFor();
-    assert.match(await home.innerText(), /kaush rajesh/);
+    await page.waitForFunction(el => el.innerText.trim() === "kaush rajesh", await home.elementHandle());
     await home.click();
     await page.waitForFunction(() => scrollY === 0);
   });

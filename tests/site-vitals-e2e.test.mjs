@@ -240,7 +240,8 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
       // The pill can already be square in the last fraction of the landing spring.
       const atMid = (top + height / 2 - rail.top) / rail.height === 0.5;
       const rested = getComputedStyle(pill).clipPath === "inset(3.5px 0px round 1px)";
-      return act2 && atMid && rested;
+      const named = document.querySelector(".horizon-name").innerText === "kaush rajesh";
+      return act2 && atMid && rested && named;
     }, null, { polling: 50 });
     const eclipseRafs = await countRafs(page, 350);
     assert.equal(eclipseRafs, 0, `expected 0 RAFs during eclipse, got ${eclipseRafs}`);

@@ -1,7 +1,7 @@
 "use client";
 
-import { type MotionValue, animate, easeInOut, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
-import { type ComponentProps, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type MotionValue, animate, easeInOut, motion, transform, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
+import { type ComponentProps, type Ref, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
 import { CrossingLink, useCrossed } from "@/components/Crossing";
 import { HomeMark } from "@/components/HomeMark";
@@ -19,6 +19,7 @@ import { ECLIPSE, INK, NARROWEST, PAPER_INK, darknessAt, frameWidth, litDistance
 import { PreviewStrip } from "./PreviewStrip";
 
 const INK_SOFT = "#7f7e79";
+const EASE = [0.22, 1, 0.36, 1] as const;
 const ABOUT = "/about/";
 const STOPS = [
   { name: "01 Intro", label: "Act 1: Kaush Rajesh" },
@@ -142,10 +143,8 @@ function StageEdges({ progress }: Pick<ActProps, "progress">) {
 }
 
 /** How much of act 2 shows. All of it, from either direction, as soon as the horizon has cleared. */
-function useActTwo(progress: MotionValue<number>) {
-  const { start, end } = ECLIPSE;
-  return useTransform(progress, [start, start + 0.024, end - 0.024, end], [0, 1, 1, 0]);
-}
+const actTwoAt = transform([ECLIPSE.start, ECLIPSE.start + 0.024, ECLIPSE.end - 0.024, ECLIPSE.end], [0, 1, 1, 0]);
+const useActTwo = (progress: MotionValue<number>) => useTransform(progress, actTwoAt);
 
 type ActProps = { progress: MotionValue<number>; reduceMotion: boolean };
 type InkProps = { progress: MotionValue<number>; width: MotionValue<number> };
@@ -159,6 +158,7 @@ function RoomLink({ href, leave, ...props }: ComponentProps<"a"> & { href: strin
     : <a {...props} href={href} />;
 }
 
+const HOME_ARRIVES = [0.36, 0.42];
 const HEADER_POINTS = [[-0.42, 0.03], [0, 0.03], [0.42, 0.03]] as const;
 const RAIL_POINTS = [[0.48, 0.44], [0.48, 0.5], [0.48, 0.56]] as const;
 const CUE_POINTS = [[0.48, 0.6], [0.48, 0.65], [0.48, 0.7]] as const;
@@ -170,7 +170,7 @@ const CUE_POINTS = [[0.48, 0.6], [0.48, 0.65], [0.48, 0.7]] as const;
 function Header({ progress, width, presence, leave, reduceMotion, onHome }: InkProps & CrossingProps & { reduceMotion: boolean; onHome: () => void }) {
   const color = useInk(progress, width, HEADER_POINTS);
   // The face and the name wait until act 1's heading (the same name) has set. In act 1 this is home.
-  const homeOpacity = useTransform(progress, [0.36, 0.42], [0, 1]);
+  const homeOpacity = useTransform(progress, HOME_ARRIVES, [0, 1]);
   const visibility = useTransform(homeOpacity, (o) => (o > 0 ? "visible" : "hidden"));
 
   const rooms = useRooms();
@@ -194,7 +194,7 @@ function Header({ progress, width, presence, leave, reduceMotion, onHome }: InkP
           e.preventDefault();
           onHome();
         }}>
-          <span aria-hidden>kaush rajesh</span>
+          <HomeName progress={progress} presence={presence} reduceMotion={reduceMotion} />
         </HomeMark>
       </motion.div>
       <motion.nav aria-label="Rooms" style={{ x }}>
@@ -208,6 +208,90 @@ function Header({ progress, width, presence, leave, reduceMotion, onHome }: InkP
         </motion.span>
       </motion.nav>
     </motion.header>
+  );
+}
+
+function useWidth() {
+  const width = useMotionValue(0);
+  const ref = useCallback((element: HTMLElement) => {
+    const observer = new ResizeObserver(([entry]) => width.set(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [width]);
+  return [ref, width] as const;
+}
+
+type NameFoldProps = { ref?: Ref<HTMLSpanElement>; open: MotionValue<number>; x?: MotionValue<number>; children: string };
+
+function NameFold({ ref, open, x, children }: NameFoldProps) {
+  const filter = useTransform(open, [0, 1], ["blur(2px)", "blur(0px)"]);
+  const visibility = useTransform(open, (o) => (o > 0 ? "inherit" : "hidden"));
+  return <motion.span ref={ref} style={{ x, scaleX: open, opacity: open, filter, visibility }}>{children}</motion.span>;
+}
+
+function HomeName({ progress, presence, reduceMotion }: ActProps & Pick<CrossingProps, "presence">) {
+  const al = useMotionValue(0);
+  const parens = useMotionValue(0);
+  const [alRef, alWidth] = useWidth();
+  const [parenRef, parenWidth] = useWidth();
+  const alX = useTransform(() => parens.get() * parenWidth.get());
+  const closeX = useTransform(() => parens.get() * parenWidth.get() + al.get() * alWidth.get());
+  const lastX = useTransform(() => 2 * parens.get() * parenWidth.get() + al.get() * alWidth.get());
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    let stage: "short" | "full" | "morph";
+    const hold = (next: "short" | "full") => {
+      stage = next;
+      al.jump(next === "full" ? 1 : 0);
+      parens.jump(0);
+    };
+    const morph = () => {
+      stage = "morph";
+      animate([
+        [al, 1, { duration: 0.4 }],
+        [parens, 0, { duration: 0.4, at: "<" }],
+        [parens, 1, { duration: 0.45 }],
+        [parens, 0, { duration: 0.5, at: "+0.12" }],
+        [al, 0, { duration: 0.5, at: "<" }],
+      ], { defaultTransition: { ease: EASE } });
+    };
+    const settle = () => {
+      stage = "short";
+      animate([[al, 0], [parens, 0, { at: "<" }]], { defaultTransition: { duration: 0.2, ease: EASE } });
+    };
+    const check = () => {
+      const at = progress.get();
+      if (at <= HOME_ARRIVES[0] || !presence.get()) return hold("full");
+      if (document.hidden) return hold("short");
+      if (actTwoAt(at) === 1 && presence.get() === 1) {
+        if (stage !== "morph") morph();
+      } else if (stage === "morph") settle();
+      else if (stage === "full" && at > 0.5) hold("short");
+    };
+    check();
+    const stops = [progress, presence].map((value) => value.on("change", check));
+    const controller = new AbortController();
+    const { signal } = controller;
+    document.addEventListener("visibilitychange", check, { signal });
+    window.addEventListener("pagehide", () => hold("short"), { signal });
+    window.addEventListener("pageshow", (e) => { if (e.persisted) check(); }, { signal });
+    return () => {
+      stops.forEach((stop) => stop());
+      controller.abort();
+      hold("short");
+    };
+  }, [al, parens, presence, progress, reduceMotion]);
+
+  return (
+    <span aria-hidden className="horizon-name">
+      kaush
+      <NameFold ref={parenRef} open={parens}>(</NameFold>
+      <NameFold ref={alRef} open={al} x={alX}>al</NameFold>
+      <NameFold open={parens} x={closeX}>)</NameFold>
+      {" "}
+      <motion.span style={{ x: lastX }}>rajesh</motion.span>
+    </span>
   );
 }
 
