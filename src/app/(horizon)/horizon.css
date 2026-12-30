@@ -161,9 +161,16 @@ body:has(.acts) {
   display: flex;
 }
 @media (max-width: 429px) {
-  .horizon-header > div span {
+  .horizon-name {
     display: none;
   }
+}
+.horizon-name > span {
+  display: inline-block;
+  transform-origin: 0;
+}
+.horizon-name > :not(:last-child) {
+  position: absolute;
 }
 .horizon-header nav > span {
   display: flex;
