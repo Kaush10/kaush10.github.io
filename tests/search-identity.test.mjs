@@ -40,7 +40,7 @@ test("the sitemap lists the open rooms, and nothing locked or kept out of search
     const html = read(url.slice(SITE.length));
     assert.ok(!hidden(html) && canonicals(html)[0] === url, url);
   }
-  for (const path of ["/admin/", "/work/corp/demo/", "/company-demo/"]) assert.ok(hidden(read(path)), path);
+  for (const path of ["/admin/", "/work/corp/demo/", "/company-demo/", "/keyboard/"]) assert.ok(hidden(read(path)), path);
 });
 
 test("robots.txt leads to the sitemap and blocks nothing", () => {

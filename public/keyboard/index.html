@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Keyboard · Kaush Rajesh</title>
+<link rel="icon" href="/icon.png">
+<style>
+body {
+  display: grid;
+  min-height: 100svh;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 16px;
+  place-items: center;
+  background: #fff;
+  color: #1f2328;
+}
+main {
+  position: relative;
+  container-type: inline-size;
+  width: min(100%, 860px, (100svh - 32px) * 860 / 478);
+  aspect-ratio: 860 / 478;
+}
+object {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color-scheme: light;
+  pointer-events: none;
+}
+.dark {
+  display: none;
+}
+a,
+button {
+  position: absolute;
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  place-items: center;
+  translate: -50% -50%;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+a {
+  top: calc(407 / 478 * 100%);
+  left: calc(375 / 860 * 100%);
+}
+button {
+  top: calc(89 / 478 * 100%);
+  left: calc(823 / 860 * 100%);
+}
+:is(a, button)::before {
+  width: calc(var(--w) / 860 * 100cqw);
+  height: calc(var(--h) / 860 * 100cqw);
+  border-radius: calc(var(--r) / 860 * 100cqw);
+  content: "";
+}
+a::before {
+  --w: 302;
+  --h: 48;
+  --r: 6;
+}
+button::before {
+  --w: 36;
+  --h: 36;
+  --r: 18;
+}
+:is(a, button):focus-visible {
+  outline: 0;
+}
+:is(a, button):focus-visible::before {
+  outline: 2px solid;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  button:hover::before {
+    background: #1f23281a;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    background: #0d1117;
+    color: #f0f6fc;
+  }
+  .light {
+    display: none;
+  }
+  .dark {
+    display: block;
+  }
+}
+@media (prefers-color-scheme: dark) and (hover: hover) {
+  button:hover::before {
+    background: #f0f6fc1f;
+  }
+}
+</style>
+<main>
+  <object class="light" type="image/svg+xml" data="board-light.svg" tabindex="-1" role="img" aria-label="My Halo65 HE types a greeting while a light runs around its case. The marked keys read Vinskal, UIUC and climb."></object>
+  <object class="dark" type="image/svg+xml" data="board-dark.svg" tabindex="-1" role="img" aria-label="My Halo65 HE types a greeting while a light runs around its case. The marked keys read Vinskal, UIUC and climb."></object>
+  <button type="button" aria-label="Restart typing"></button>
+  <a href="/" aria-label="kaushrajesh.com"></a>
+</main>
+<script>
+const restart = () => {
+  for (const { contentDocument } of document.querySelectorAll("object")) {
+    for (const animation of contentDocument?.getAnimations() ?? []) animation.currentTime = 0;
+  }
+};
+document.querySelector("button").addEventListener("click", restart);
+addEventListener("pageshow", restart);
+</script>
+</html>
