@@ -39,8 +39,8 @@ async function open(t, path, options = {}, requests = []) {
   return page;
 }
 
-/** Two games fill the stage with the film of their article. The rest have one cut for their stage. */
-const stageFilm = slug => (["cyberworlds", "nightline-90"].includes(slug) ? `/previews/${slug}.mp4` : `/stages/${slug}.mp4`);
+const games = ["cyberworlds", "nightline-90", "wirt-dash"];
+const stageFilm = slug => `/stages/${slug}${games.includes(slug) ? "-1200" : ""}.mp4`;
 
 /** In seconds. Most films are a glimpse. Vinskal's and Corp's walk through the product. */
 const longest = src => (["/stages/vinskal.mp4", "/stages/corp.mp4"].includes(src) ? 18 : 12);
@@ -64,14 +64,14 @@ test("the stages on the index play only the selected film", async t => {
   assert.equal(await covers.locator("video[src]").count(), 0);
   for (const [i, slug] of slugs.entries()) {
     const cover = covers.nth(i);
-    assert.match(await cover.locator(still).evaluate(img => new URL(img.currentSrc).pathname), new RegExp(`^/stages/${slug}(-1000)?\\.webp$`));
+    assert.match(await cover.locator(still).evaluate(img => new URL(img.currentSrc).pathname), new RegExp(`^/stages/${slug}(-1000|-1200)?\\.webp$`));
     await page.locator(".specimen-label").nth(i).hover();
     if (slug === "thorddd") {
       assert.equal(await cover.locator("video").count(), 0);
       continue;
     }
     const movie = readFileSync(out + stageFilm(slug));
-    assert.ok(movie.length < 3_000_000 && movie.includes("avc1"), slug);
+    assert.ok(movie.length < (games.includes(slug) ? 5_000_000 : 3_000_000) && movie.includes("avc1"), slug);
     assert.ok(movie.indexOf("moov") > 0 && movie.indexOf("moov") < movie.indexOf("mdat"), slug);
     await checkPlayback(cover.locator("video"), stageFilm(slug));
     assert.equal(await page.locator('video[data-playing="true"]').count(), 1);
@@ -79,6 +79,42 @@ test("the stages on the index play only the selected film", async t => {
   await page.mouse.move(1, 1);
   await page.waitForFunction(() => [...document.querySelectorAll("video")].every(v => v.paused));
   assert.deepEqual(secondStills(requests), []);
+});
+
+test("a game's film and picture are as sharp as a sharp display, and start on the same frame", async t => {
+  const page = await open(t, "/work/", { viewport: { width: 1512, height: 898 }, deviceScaleFactor: 2 });
+  for (const slug of games) {
+    assert.ok(readFileSync(`${out}/stages/${slug}.mp4`).length < 16_000_000, slug);
+    const label = page.locator(`.specimen-label[href="/work/${slug}/"]`);
+    const cover = page.locator(".specimens li", { has: label }).locator(".project-cover");
+    await label.hover();
+    await checkPlayback(cover.locator("video"), `/stages/${slug}.mp4`);
+    assert.match(await cover.locator(still).evaluate(img => img.currentSrc), new RegExp(`/stages/${slug}\\.webp$`));
+    const { stretch, apart } = await cover.evaluate(async cover => {
+      const [video, image] = [cover.querySelector("video"), cover.querySelector(".stage-scene img")];
+      const read = source => {
+        const [whole, small] = [[1920, 1792], [48, 45]].map(size => new OffscreenCanvas(...size).getContext("2d"));
+        whole.drawImage(source, 0, 0, 1920, 1792);
+        small.imageSmoothingQuality = "high";
+        small.drawImage(whole.canvas, 0, 0, 48, 45);
+        return small.getImageData(0, 0, 48, 45).data;
+      };
+      video.pause();
+      const shown = new Promise(done => {
+        const look = (_, { mediaTime }) => (mediaTime < 0.01 ? done() : video.requestVideoFrameCallback(look));
+        video.requestVideoFrameCallback(look);
+      });
+      video.currentTime = 0;
+      await shown;
+      const [first, picture] = [read(video), read(image)];
+      return {
+        stretch: Math.max(cover.clientWidth / video.videoWidth, cover.clientHeight / video.videoHeight) * devicePixelRatio,
+        apart: first.reduce((sum, value, i) => sum + Math.abs(value - picture[i]), 0) / first.length,
+      };
+    });
+    assert.ok(stretch <= 1.01, `${slug} is drawn ${stretch.toFixed(2)} times its size`);
+    assert.ok(apart < 2, `${slug} starts ${apart.toFixed(2)} levels off its picture`);
+  }
 });
 
 test("a focused index film releases its decoder in the narrow layout and resumes on return", async t => {
@@ -109,9 +145,9 @@ test("the Experiments category keeps project numbers and plays game previews fro
   await page.keyboard.press("Tab");
   await checkPlayback(covers.first().locator("video"), "/stages/corp.mp4");
   await page.keyboard.press("ArrowDown");
-  await checkPlayback(covers.nth(1).locator("video"), "/previews/cyberworlds.mp4");
+  await checkPlayback(covers.nth(1).locator("video"), stageFilm("cyberworlds"));
   await page.keyboard.press("ArrowDown");
-  await checkPlayback(covers.nth(2).locator("video"), "/previews/nightline-90.mp4");
+  await checkPlayback(covers.nth(2).locator("video"), stageFilm("nightline-90"));
   assert.deepEqual(secondStills(requests), []);
 });
 
@@ -379,7 +415,7 @@ test("Wirt Dash has one launch action, a static reduced-motion poster and no emb
     return v.paused && image.naturalWidth >= 1200 && image.naturalHeight < image.naturalWidth;
   }));
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await checkPlayback(video, "/previews/wirt-dash.mp4");
+  await checkPlayback(video, "/previews/wirt-dash-1200.mp4");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => document.querySelector("#demo video").paused);
 });

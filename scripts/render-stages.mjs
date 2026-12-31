@@ -25,8 +25,8 @@ const devices = ["corp", "ridu-station", "thorddd", "rr-custom-homes", "thock-co
 const showcases = ["vinskal"];
 /** Fuh You Dev! keeps its crew, and leaves out the menu to their left. */
 const scenes = {
-  cyberworlds: ["public/previews/cyberworlds.mp4"],
-  "nightline-90": ["public/previews/nightline-90.mp4"],
+  cyberworlds: ["public/stages/cyberworlds.mp4"],
+  "nightline-90": ["public/stages/nightline-90.mp4"],
   "wirt-dash": ["public/stages/wirt-dash.mp4"],
   fuhdev: ["src/content/projects/fuhdev/title.webp", "crop=1500:1690:1370:0"],
 };
@@ -143,7 +143,10 @@ await withRenderFolder("stages-", async folder => {
   for (const dir of ["marks", "light"]) mkdirSync(join(stages, dir), { recursive: true });
   if (!draft) {
     for (const slug of among(all)) {
-      if (scenes[slug]) webp(join(root, scenes[slug][0]), scenes[slug][1] ?? "null", `${slug}.webp`, 88);
+      if (scenes[slug]?.[1]) webp(join(root, scenes[slug][0]), scenes[slug][1], `${slug}.webp`, 88);
+      else if (scenes[slug]) for (const [width, tag] of [[1920, ""], [1200, "-1200"]]) {
+        webp(join(root, scenes[slug][0]), `scale=${width}:-2:flags=lanczos+accurate_rnd:in_range=tv:in_color_matrix=bt709,format=bgra`, `${slug}${tag}.webp`, 88);
+      }
       const mark = join(root, "scripts/prints", `${slug}.png`);
       if (existsSync(mark)) webp(mark, `format=rgba,${WHITE.includes(slug) ? "lutrgb=r=244:g=243:b=239," : ""}scale='min(iw,560)':-1:flags=lanczos`, `marks/${slug}.webp`, 92);
     }

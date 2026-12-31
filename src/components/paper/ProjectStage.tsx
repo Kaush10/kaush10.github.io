@@ -11,15 +11,15 @@ type Device = { ratio: number; shift: number; film?: Screen };
 /** A film of the laptops themselves, square and in a light of its own. `across` and `down` are the middle of it that they keep to, in shares of its sides. */
 type Showcase = { across: number; down: number };
 /** A game fills the stage. `focus` keeps its subject in a tall frame. */
-type Scene = { film?: string; focus?: string };
+type Scene = { film?: boolean; focus?: string };
 
 export const devices: Record<string, Device | Showcase | undefined> = places;
 /** Phones hang in the air. The rest stand on the floor. */
 const AFLOAT = ["ridu-station", "seoulwalk"];
 const scenes: Record<string, Scene> = {
-  cyberworlds: { film: "/previews/cyberworlds.mp4", focus: "28% 50%" },
-  "nightline-90": { film: "/previews/nightline-90.mp4" },
-  "wirt-dash": { film: "/stages/wirt-dash.mp4", focus: "30% 50%" },
+  cyberworlds: { film: true },
+  "nightline-90": { film: true },
+  "wirt-dash": { film: true },
   fuhdev: { focus: "50% 24%" },
 };
 
@@ -34,6 +34,7 @@ const share = (value: number) => `${(100 * value).toFixed(3)}cqw`;
 const SHARP = 2;
 /** How large a showcase is drawn. Its picture is the first frame of its film, pixel for pixel. */
 const SQUARE = 1920;
+const GAME = { width: 1920, height: 1792 };
 /** A film laps over the picture's own first frame, so that none of it shows round the edge. */
 const LAP = 1.004;
 
@@ -56,16 +57,17 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
   const showcase = device && "across" in device;
   const { film, focus } = scenes[slug] ?? {};
   const mark = MARKS[slug];
-  const showcaseSrcSet = showcase
+  const srcSet = showcase
     ? `/stages/${slug}-1000.webp ${Math.round(1000 * device.across)}w, /stages/${slug}.webp ${Math.round(SQUARE * device.across)}w`
+    : device ? `/stages/${slug}-1000.webp 1000w, /stages/${slug}.webp 2000w`
+    : film ? `/stages/${slug}-1200.webp 1200w, /stages/${slug}.webp ${GAME.width}w`
     : undefined;
-  const deviceSrcSet = device && !showcase ? `/stages/${slug}-1000.webp 1000w, /stages/${slug}.webp 2000w` : undefined;
 
   if (first) {
     preload(`/stages/${slug}.webp`, {
       as: "image",
       fetchPriority: "high",
-      ...(showcaseSrcSet ? { imageSrcSet: showcaseSrcSet, imageSizes: sizes } : deviceSrcSet ? { imageSrcSet: deviceSrcSet, imageSizes: sizes } : {}),
+      ...(srcSet ? { imageSrcSet: srcSet, imageSizes: sizes } : {}),
     });
   }
 
@@ -77,7 +79,7 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
         <span className="stage-device stage-showcase" style={{ "--across": device.across, "--down": device.down } as CSSProperties}>
           <picture>
             {/* The widths are of the part that shows. */}
-            <source srcSet={showcaseSrcSet} sizes={sizes} />
+            <source srcSet={srcSet} sizes={sizes} />
             <Image {...load} alt="" src={`/stages/${slug}.webp`} width={SQUARE} height={SQUARE} />
           </picture>
           <Film src={`/stages/${slug}.mp4`} active={active} />
@@ -85,7 +87,7 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
       ) : device ? (
         <span className={`stage-device${AFLOAT.includes(slug) ? " stage-afloat" : ""}`} style={{ "--ratio": device.ratio, "--shift": device.shift } as CSSProperties}>
           <picture>
-            <source srcSet={deviceSrcSet} sizes={sizes} />
+            <source srcSet={srcSet} sizes={sizes} />
             <Image {...load} alt="" src={`/stages/${slug}.webp`} width={2000} height={Math.round(2000 / device.ratio)} />
           </picture>
           {device.film && (
@@ -94,10 +96,17 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
             </span>
           )}
         </span>
+      ) : film ? (
+        <span className="stage-scene">
+          <picture>
+            <source srcSet={srcSet} sizes={sizes} />
+            <Image {...load} alt="" src={`/stages/${slug}.webp`} {...GAME} style={{ objectPosition: focus }} />
+          </picture>
+          <Film src={`/stages/${slug}.mp4`} active={active} focus={focus} shape={GAME.width / GAME.height} />
+        </span>
       ) : (
         <span className="stage-scene">
           <Image {...load} alt="" src={`/stages/${slug}.webp`} width={1240} height={800} style={{ objectPosition: focus }} />
-          {film && <Film src={film} active={active} focus={focus} />}
         </span>
       )}
       {mark ? (

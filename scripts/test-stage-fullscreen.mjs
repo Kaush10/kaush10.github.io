@@ -45,7 +45,7 @@ test("Wirt Dash previews silently in view and the keyboard reaches its playback 
   assert.equal(await launch.getAttribute("href"), "/wirt-dash/");
   await page.waitForFunction(() => document.querySelector("#demo video").currentTime > 0);
   assert.deepEqual(await video.evaluate(v => [new URL(v.currentSrc).pathname, v.muted, v.loop, v.playsInline, v.paused]),
-    ["/previews/wirt-dash.mp4", true, true, true, false]);
+    ["/previews/wirt-dash-1200.mp4", true, true, true, false]);
 
   await launch.press("Tab");
   assert.ok(await stage.evaluate(el => !el.contains(document.activeElement)));
@@ -70,7 +70,7 @@ test("Wirt Dash reduced motion loads the full poster without requesting the prev
     await poster.decode();
     return [poster.naturalWidth, poster.naturalHeight];
   });
-  assert.deepEqual(dimensions, [1280, 720]);
+  assert.deepEqual(dimensions, [2560, 1440]);
   assert.ok(await video.evaluate(v => v.paused && v.readyState === v.HAVE_NOTHING && v.currentTime === 0));
   assert.deepEqual(films, []);
 });

@@ -77,7 +77,7 @@ for procedural Blender rigs. Screen proportions and transparent render sizes dif
 | Desktop app or dense workspace | Studio Display on its stand, −15° as in Corp. Add a keyboard only when it explains the product, as in Thock Co. | 16:10 / 2000×1700 solo or 2000×1860 with keyboard | Cream, `"light"` solo. Plum, `"dark"` with keyboard. | Dark title or off-white mark respectively |
 | Native iOS | Dual studio iPhones. Float the live phone in front of a complementary static screen, as in Ridu Station. | 23:50 / 1700×1900 | Apricot, `"light"` | Original mark |
 | Handheld or companion hardware | Dedicated hardware and dock. Show the AYN Thor on its wedge, both panels and cable visible below the host display. | 1600×900 and 1240×1080 sources / 2000×2240 still | Deep blue, `"dark"` | Off-white title |
-| Games and worlds | Full-bleed cinematic shot without HUD or menus. Set `focus` to keep the subject in frame. | Native crop, e.g. Wirt Dash 1600×1002 / cover fit | `dusk.webp` across the top 220px, `night.webp` over the bottom 34%, `"dark"` | White quicklinks above, original mark below |
+| Games and worlds | Full-bleed gameplay without HUD or menus. Keep the subject in the middle 1480×1238, which is what a tall stage and a home card share. | 1920×1792 from the engine, and a 1200×1120 cut / cover fit | `dusk.webp` across the top 220px, `night.webp` over the bottom 34%, `"dark"` | White quicklinks above, original mark below |
 
 For Ridu, allow only Today, sanitized Agents Drive Discs and Codex.
 Never show Pulls, Endgame or a UID, even during a transition or on the rear phone.
@@ -189,10 +189,10 @@ ffprobe -v error -select_streams v:0 -show_entries stream=width,height,pix_fmt,c
 
 Inspect `.verify-shots/film-<slug>-<index>.png` before the full web shoot.
 `--look` checks framing only. It skips recorded cuts. Probe each finished film.
+Set `VINSKAL_DEMO_URL` to film another build of Vinskal's demo.
 Compare the file's tags with the encoding targets above. Some existing films omit
 primaries or use a different transfer function despite the encoder flags.
-Review `public/stages/<slug>.mp4` and the saved screen. The script skips screen extraction
-only for `wirt-dash`. Exclude new full-bleed cuts from that step too.
+Review `public/stages/<slug>.mp4` and the saved screen.
 
 ### 3. Render the device or scene
 

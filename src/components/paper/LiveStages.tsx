@@ -10,8 +10,15 @@ function release(video: HTMLVideoElement) {
   video.load();
 }
 
+const LIGHT_WIDTH = 1200;
+
+function lightestSharp(video: HTMLVideoElement, src: string, shape: number) {
+  const shown = Math.max(video.clientWidth, video.clientHeight * shape) * devicePixelRatio;
+  return shown <= LIGHT_WIDTH ? src.replace(".mp4", `-${LIGHT_WIDTH}.mp4`) : src;
+}
+
 /** Fills the frame around it. `focus` is where the subject sits, for a frame that crops the sides. */
-export function Film({ src, active, focus }: { src: string; active: boolean; focus?: string }) {
+export function Film({ src, active, focus, shape }: { src: string; active: boolean; focus?: string; shape?: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
 
@@ -37,7 +44,7 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
     let visible = false;
     function sync() {
       if (visible && motion.matches && !document.hidden) {
-        if (!video.src) video.src = src;
+        if (!video.src) video.src = shape ? lightestSharp(video, src, shape) : src;
         // A film that has faded away starts over, from the frame that its picture shows
         else if (getComputedStyle(video).opacity === "0") video.currentTime = 0;
         void video.play().catch(() => { /* The still stays visible if playback is blocked. */ });
@@ -62,7 +69,7 @@ export function Film({ src, active, focus }: { src: string; active: boolean; foc
       document.removeEventListener("visibilitychange", sync);
       video.pause();
     };
-  }, [active, src]);
+  }, [active, src, shape]);
 
   return (
     <video
@@ -112,6 +119,11 @@ export function GameStage() {
   const { toggle } = useViewportVideo(player);
 
   useEffect(() => {
+    const video = player.current!;
+    video.src = lightestSharp(video, "/previews/wirt-dash.mp4", 16 / 9);
+  }, []);
+
+  useEffect(() => {
     // The standalone game doesn't opt in to cross-document fades.
     const skipGame = ({ activation, viewTransition }: PageSwapEvent) => {
       if (activation?.entry.url === location.origin + "/wirt-dash/") viewTransition?.skipTransition();
@@ -130,9 +142,8 @@ export function GameStage() {
       <video
         ref={player}
         muted loop playsInline preload="none"
-        src="/previews/wirt-dash.mp4"
         poster="/prints/wirt-dash-alt.webp"
-        aria-label="Wirt Dash gameplay racing the Gold ghost through Freefall"
+        aria-label="Wirt Dash gameplay racing the Gold ghost through After Hours"
         onClick={toggle}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}

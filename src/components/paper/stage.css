@@ -83,6 +83,7 @@
 
 .stage-scene { position: absolute; inset: 0; }
 .stage-scene img { width: 100%; height: 100%; object-fit: cover; }
+.stage-scene video[data-playing=true] { transition: none; }
 /* Dusk at the top for the rooms' links, and at the bottom for the wordmark. */
 .stage-scene::after {
   content: "";

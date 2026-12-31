@@ -202,7 +202,7 @@ describe("Ridu Station walkthrough", { concurrency: 3 }, () => {
 describe("Wirt Dash preview", { concurrency: 2 }, () => {
   test("Play retries a failed preview once the network returns", async t => {
     const page = await open(t, "/work/wirt-dash/", { reduced: true });
-    await page.route("**/previews/wirt-dash.mp4", route => route.abort(), { times: 1 });
+    await page.route("**/previews/wirt-dash*.mp4", route => route.abort(), { times: 1 });
     const play = page.locator("#demo button");
     await play.click();
     await page.waitForFunction(() => !!document.querySelector("#demo video").error);
@@ -235,7 +235,7 @@ describe("Wirt Dash preview", { concurrency: 2 }, () => {
   test("reduced motion shows the poster until the visitor presses Play", async t => {
     const page = await open(t, "/work/wirt-dash/", { mobile: true, reduced: true });
     const films = [];
-    page.on("request", request => { if (request.url().endsWith("/previews/wirt-dash.mp4")) films.push(request.url()); });
+    page.on("request", request => { if (request.url().includes("/previews/wirt-dash")) films.push(request.url()); });
     await page.locator("#demo").scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
     assert.deepEqual(films, []);

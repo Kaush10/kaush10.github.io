@@ -2,11 +2,6 @@
 //
 //   node scripts/shoot-stages.mjs [slug ...] [--look]
 //
-// The web products are filmed from their public demos, and SeoulWalk from its redesign in scripts/seoulwalk/,
-// a frame at a time, so a slow machine films as smoothly as a fast one. Ridu Station is cut from its walkthrough,
-// and only from Today, Agents and Codex. Wirt Dash is cut from its preview, closer in
-// and under the HUD. `--look` saves the first frame of each scene
-// to .verify-shots/ and films nothing. VINSKAL_DEMO_URL films another build of that demo.
 // What Vinskal's laptops show goes to .verify-shots/takes/, for scripts/render-stages.mjs to put on them. So does
 // SeoulWalk's take, for scripts/render-seoulwalk.mjs to put in its article.
 // Needs ffmpeg, and Chrome or CHROME_PATH.
@@ -136,7 +131,6 @@ const previews = (name) => join(root, "public/previews", `${name}.mp4`);
 /** slug: the clips, then what is done to each of them. */
 const cuts = {
   "ridu-station": [RIDU.map(([from, to]) => ({ file: previews("ridu-iphone-walkthrough"), from, seconds: to - from })), "scale=552:1200:flags=lanczos"],
-  "wirt-dash": [[{ file: previews("wirt-dash"), from: 3.1, seconds: 7 }], "crop=900:564:150:156,scale=1600:1002:flags=lanczos,cas=.4"],
 };
 
 const args = process.argv.slice(2);
@@ -177,7 +171,7 @@ async function cut(slug, clips, way) {
     "-c:v", "libx264", "-preset", "slow", "-crf", "25", "-maxrate", "3M", "-bufsize", "6M", "-pix_fmt", "yuv420p",
     "-movflags", "+faststart", join(stages, `${slug}.mp4`)]).done;
   // A device's picture is rendered with the first frame on its screen, as sharp as it was filmed
-  if (slug !== "wirt-dash") await ffmpeg(["-ss", String((clips[0].from ?? 0) + FADE), "-i", clips[0].file, "-frames:v", "1",
+  await ffmpeg(["-ss", String((clips[0].from ?? 0) + FADE), "-i", clips[0].file, "-frames:v", "1",
     "-c:v", "libwebp", "-quality", "92", join(root, "assets/blender/screens", `${slug}.webp`)]).done;
   console.log(slug);
 }
