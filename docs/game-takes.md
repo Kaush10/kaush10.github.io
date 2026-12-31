@@ -6,12 +6,13 @@ Play Wirt Dash or NIGHTLINE 90 and keep the run as a small file. The same run ca
 
 You need [Node](https://nodejs.org) 22 or newer.
 
-- From the package: open `Record.command` on a Mac or `Record.cmd` on Windows. The first time on a Mac, right-click it and choose Open.
+- From the package on a Mac: open `Record.command`. macOS blocks it the first time if a browser or AirDrop brought it. Then open Terminal, type `sh` and a space, drag `Record.command` onto the window and press Return.
+- From the package on Windows: open `Record.cmd`.
 - From this repo: `npm run take -- --games <folder>`. The folder holds `wirt-dash/` and `nightline-90/` builds. Without `--games` it serves `public/`, which has only Wirt Dash.
 
 1. A page opens at `http://127.0.0.1:4390/`. Pick a game.
 2. Play. Every attempt over a second long is kept until you close or reload the page.
-3. Open the panel in the bottom left corner and press **Save** on the one you like. Send the `.take.json` file.
+3. Open the panel at the bottom of the game and press **Save** on the one you like. Send the `.take.json` file.
 
 **Wirt Dash.** The Gold Line runs beside you on every full track. The panel turns it off. To race your own best instead, turn the Gold Line off and finish a track once. Settings, Race best must say Ghost.
 
