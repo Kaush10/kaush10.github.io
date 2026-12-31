@@ -172,7 +172,7 @@ html:has(.acts) .site-header > a {
   cursor: default;
 }
 /* What is read out, in every act. As small as the box it is clipped to, so none of it is off the screen. */
-.subtitle > .sr-only {
+.act-one .sr-only {
   visibility: visible;
   font-size: 1px;
   letter-spacing: 0;
