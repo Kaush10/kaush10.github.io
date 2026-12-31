@@ -86,10 +86,16 @@ describe("recorder server", () => {
 
 describe("launcher", { concurrency: true }, () => {
   const record = port => new Promise((done, fail) => {
-    const child = spawn(process.execPath, [join(import.meta.dirname, "../scripts/game-take/record.mjs"), "--no-open", "--port", String(port)], { windowsHide: true });
+    const child = spawn(process.execPath, [join(import.meta.dirname, "../scripts/game-take/record.mjs"), "--no-open", ...(port ? ["--port", String(port)] : [])], { windowsHide: true });
     let text = "";
     child.stdout.on("data", part => /Close this window/.test(text += part) && done({ child, text, address: /http:\S+/.exec(text)[0] }));
     child.on("error", fail).on("exit", code => fail(new Error(`The launcher stopped with ${code}`)));
+  });
+
+  test("starts on a port that browsers agree to open", async () => {
+    const { child, address } = await record();
+    assert.match(await (await fetch(address)).text(), /Record a run/);
+    child.kill();
   });
 
   test("never opens another app that has its port", async () => {

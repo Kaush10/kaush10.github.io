@@ -16,7 +16,7 @@ cpSync(join(site, "public/wirt-dash"), join(tool, "games/wirt-dash"), { recursiv
 cpSync(resolve(values.nightline), join(tool, "games/nightline-90"), { recursive: true });
 for (const game of ["wirt-dash", "nightline-90"]) if (!hasGame(join(tool, "games"), game)) throw new Error(`No index.html in the ${game} build`);
 writeFileSync(join(root, "Record.command"), readFileSync(join(import.meta.dirname, "Record.command"), "utf8").replaceAll("\r\n", "\n"), { mode: 0o755 });
-writeFileSync(join(root, "Record.cmd"), "@echo off\r\ncd /d \"%~dp0\"\r\nnode scripts\\game-take\\record.mjs\r\nif errorlevel 1 pause\r\n");
+writeFileSync(join(root, "Record.cmd"), "@echo off\r\ncd /d \"%~dp0\"\r\nnode scripts\\game-take\\record.mjs %*\r\nif errorlevel 1 pause\r\n");
 const { status } = spawnSync("tar", ["--mode=a+rx,u+w", "-czf", "record-a-run.tar.gz", "record-a-run"], { cwd: resolve(values.out), stdio: "inherit", windowsHide: true });
 if (status) throw new Error("GNU tar could not pack the folder");
 console.log(join(resolve(values.out), "record-a-run.tar.gz"));

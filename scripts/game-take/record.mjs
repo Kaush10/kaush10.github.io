@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { parseArgs } from "node:util";
 import { gamesFolder, isRecorder, serveTakes } from "./serve.mjs";
 
-const { values } = parseArgs({ options: { games: { type: "string" }, port: { type: "string", default: "4190" }, "no-open": { type: "boolean" } } });
+const { values } = parseArgs({ options: { games: { type: "string" }, port: { type: "string", default: "4390" }, "no-open": { type: "boolean" } } });
 const folder = gamesFolder(values.games), usual = `http://127.0.0.1:${values.port}/`;
 const address = await serveTakes({ folder, port: Number(values.port) }).then(({ origin }) => `${origin}/`, async error => {
   if (error.code !== "EADDRINUSE" && error.code !== "EACCES") throw error;

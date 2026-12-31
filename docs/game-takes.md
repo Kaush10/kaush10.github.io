@@ -9,7 +9,7 @@ You need [Node](https://nodejs.org) 22 or newer.
 - From the package: open `Record.command` on a Mac or `Record.cmd` on Windows. The first time on a Mac, right-click it and choose Open.
 - From this repo: `npm run take -- --games <folder>`. The folder holds `wirt-dash/` and `nightline-90/` builds. Without `--games` it serves `public/`, which has only Wirt Dash.
 
-1. A page opens at `http://127.0.0.1:4190/`. Pick a game.
+1. A page opens at `http://127.0.0.1:4390/`. Pick a game.
 2. Play. Every attempt over a second long is kept until you close or reload the page.
 3. Open the panel in the bottom left corner and press **Save** on the one you like. Send the `.take.json` file.
 
