@@ -3,10 +3,13 @@ import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { PaperFrame } from "@/components/paper/PaperPage";
 import { GITHUB_PATH, LINKEDIN_PATH, STEAM_PATH } from "@/components/room/glyphs";
+import { profiles } from "@/content/person";
+import { publicPage } from "@/lib/site-auth";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",
   description: "Career and public links for Kaush Rajesh.",
+  alternates: { canonical: publicPage("links") },
 };
 
 /** Each link's mark, on a 24px square. */
@@ -23,16 +26,16 @@ const sections: { title: string; links: { label: keyof typeof marks; /** Left ou
   {
     title: "Career",
     links: [
-      { label: "LinkedIn", href: "https://www.linkedin.com/in/kaushrajesh", note: "work history" },
+      { label: "LinkedIn", href: profiles.LinkedIn, note: "work history" },
       { label: "Resume", href: "/Kaushal_Rajesh_Resume.pdf", note: "PDF" },
     ],
   },
   {
     title: "Public",
     links: [
-      { label: "GitHub", href: "https://github.com/Kaush10", note: "code" },
-      { label: "X", href: "https://x.com/kaushreverse", note: "@kaushreverse" },
-      { label: "Instagram", href: "https://www.instagram.com/kaushrajesh/", note: "@kaushrajesh" },
+      { label: "GitHub", href: profiles.GitHub, note: "code" },
+      { label: "X", href: profiles.X, note: "@kaushreverse" },
+      { label: "Instagram", href: profiles.Instagram, note: "@kaushrajesh" },
       { label: "Steam", note: "backlog" },
     ],
   },

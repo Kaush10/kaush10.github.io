@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+import type { Viewport } from "next";
 import { fontVariables } from "@/app/fonts";
 import { Crossing } from "@/components/Crossing";
 import { CrossFade } from "@/app/CrossFade";
@@ -8,11 +8,6 @@ import "../fade.css";
 import "./shared.css";
 import "./horizon.css";
 import "./about/room.css";
-
-export const metadata: Metadata = {
-  title: "Kaush Rajesh",
-  description: "Kaush Rajesh, design and systems at UIUC. Work, background, and links.",
-};
 
 export const viewport: Viewport = {
   themeColor: "#eeeeea",

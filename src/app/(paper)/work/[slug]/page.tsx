@@ -5,6 +5,7 @@ import { ProjectArticle } from "@/components/paper/ProjectArticle";
 import { notFound } from "next/navigation";
 import { PaperFrame } from "@/components/paper/PaperPage";
 import { getProjectBySlug, listProjects } from "@/content/projects";
+import { publicPage } from "@/lib/site-auth";
 
 export const dynamicParams = false;
 
@@ -19,8 +20,9 @@ function getProject(slug: string) {
 type Props = PageProps<"/work/[slug]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { title, summary } = getProject((await params).slug);
-  return { title: `${title} · Kaush Rajesh`, description: summary };
+  const { slug } = await params;
+  const { title, summary } = getProject(slug);
+  return { title: `${title} · Kaush Rajesh`, description: summary, alternates: { canonical: publicPage(`project:${slug}`) } };
 }
 
 export default async function ProjectPage({ params }: Props) {

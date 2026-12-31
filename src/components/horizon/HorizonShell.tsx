@@ -8,6 +8,7 @@ import { ScrollRail } from "@/components/ScrollRail";
 import { useReducedMotion } from "@/components/useReducedMotion";
 import { warmHero } from "@/components/room/UnicornHero";
 import { useOrdered, useShown } from "@/components/useShown";
+import { person } from "@/content/person";
 import { lockRoute } from "@/lib/site-auth";
 import type { Preview } from "@/content/previews";
 import type { Act } from "./act-engine";
@@ -326,7 +327,7 @@ function ActOne({ progress, reduceMotion }: ActProps) {
   const ref = useReleaseFocus<HTMLHeadingElement>(opacity);
   return (
     <motion.h1 ref={ref} data-act="1" style={{ opacity }} className="horizon-display act-one">
-      <span>Kaush Rajesh</span>
+      <span>Kaush Rajesh<span className="sr-only"> ({person.name})</span></span>
       <Subtitle progress={progress} opacity={opacity} reduceMotion={reduceMotion} />
     </motion.h1>
   );

@@ -373,7 +373,7 @@ describe("Every other way in and out", { concurrency: 3 }, () => {
 
   test("each line is read once, open or closed", async t => {
     const page = await open(t);
-    const heading = /^- heading "Kaush Rajesh product design & hci \(human computer interaction\)" \[level=1\]:?$/m;
+    const heading = /^- heading "Kaush Rajesh \(Kaushal Rajesh\) product design & hci \(human computer interaction\)" \[level=1\]:?$/m;
     assert.match(await page.locator("h1").ariaSnapshot(), heading);
     await page.mouse.move(...inLine(await read(page), .5));
     await settled(page, isOpen);

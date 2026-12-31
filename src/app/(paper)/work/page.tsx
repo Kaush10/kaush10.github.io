@@ -3,10 +3,12 @@ import type { Metadata } from "next";
 import { PaperFrame } from "@/components/paper/PaperPage";
 import { ProjectIndex } from "@/components/paper/ProjectIndex";
 import { listProjects } from "@/content/projects";
+import { publicPage } from "@/lib/site-auth";
 
 export const metadata: Metadata = {
   title: "Work · Kaush Rajesh",
   description: "Products designed and built by Kaush Rajesh.",
+  alternates: { canonical: publicPage("projects") },
 };
 
 export default function Work() {

@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
+import { JsonLd } from "@/components/JsonLd";
 import { ThemeScript, ThemeToggle } from "@/components/room/ThemeToggle";
+import { person } from "@/content/person";
 
 // /about/ shares its document with the horizon. Its sheet, its lamp and the
 // page-wide invert filter all hang off this `.room`, so they leave with it.
@@ -31,6 +33,7 @@ export const viewport: Viewport = {
 export default function RoomLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="room">
+      <JsonLd data={{ "@type": "ProfilePage", url: ABOUT_URL, mainEntity: person }} />
       <ThemeScript />
       {children}
       <ThemeToggle />

@@ -4,10 +4,12 @@ import { World } from "@/components/world/World";
 import type { Entry } from "@/components/world/catalog";
 import { artifacts, page } from "@/components/world/plaques";
 import { listProjects } from "@/content/projects";
+import { publicPage } from "@/lib/site-auth";
 
 export const metadata: Metadata = {
   title: `${page.title} · Kaush Rajesh`,
   description: page.metaDescription,
+  alternates: { canonical: publicPage("world") },
 };
 
 /** The order on the monitor. A project that is not named here comes after these. */

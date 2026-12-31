@@ -1,6 +1,6 @@
 import { CorpStage } from "@/components/paper/CorpStage";
 
-export const metadata = { title: "Corp demo · Kaush Rajesh" };
+export const metadata = { title: "Corp demo · Kaush Rajesh", robots: { index: false } };
 
 export default function Demo() {
   return (

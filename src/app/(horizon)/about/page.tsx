@@ -17,14 +17,15 @@ import { FrameNode, FrameRails, FrameRule } from "@/components/room/PageFrame";
 import { RoomRail } from "@/components/room/RoomRail";
 import { SpatialTimeline } from "@/components/room/SpatialTimeline";
 import { UnicornHero } from "@/components/room/UnicornHero";
+import { profiles } from "@/content/person";
 
 const STEAM_URL = "https://steamcommunity.com/id/kaushreverse/";
 
 const RESUME_URL = "/Kaushal_Rajesh_Resume.pdf";
 
 const links = [
-  { label: "LinkedIn", mark: LINKEDIN_PATH, href: "https://www.linkedin.com/in/kaushrajesh" },
-  { label: "GitHub", mark: GITHUB_PATH, href: "https://github.com/Kaush10" },
+  { label: "LinkedIn", mark: LINKEDIN_PATH, href: profiles.LinkedIn },
+  { label: "GitHub", mark: GITHUB_PATH, href: profiles.GitHub },
 ];
 
 export default function Room() {

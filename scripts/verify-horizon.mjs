@@ -857,7 +857,7 @@ async function checkCrossing(browser, origin, size) {
     await watched(`about-to-home-${act}`, () => page.getByRole("link", { name: "Home" }).first().click(), isHome, act === 3 ? 2 : 1);
     await arrive(page, 0, `${label}: home again`);
     const look = await outside();
-    if (look !== `none||rgb(9, 8, 16)|Kaush Rajesh|${act === 3 ? "light" : ""}`) problems.push(`${label}: / kept something of /about/: ${look}`);
+    if (look !== `none||rgb(9, 8, 16)|Kaushal Rajesh|${act === 3 ? "light" : ""}`) problems.push(`${label}: / kept something of /about/: ${look}`);
   }
 
   // Back and forward cross too. The light lamp is still on in there, and the horizon is where it was left.

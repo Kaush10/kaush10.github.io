@@ -8,8 +8,11 @@ const LockView = lazy(() => import("./LockView"));
 
 export function LazyLockView(props: LockViewProps) {
   return (
-    <Suspense fallback={<div role="status" className={styles.checking}>Checking access…</div>}>
-      <LockView {...props} />
-    </Suspense>
+    <>
+      <meta name="robots" content="noindex" />
+      <Suspense fallback={<div role="status" className={styles.checking}>Checking access…</div>}>
+        <LockView {...props} />
+      </Suspense>
+    </>
   );
 }
