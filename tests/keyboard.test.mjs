@@ -42,7 +42,7 @@ async function open(t, engine, options) {
     return [left + x * width, top + y * height];
   }, [x, y]);
   const typing = () => page.waitForFunction(() => typed() > 2);
-  const under = async place => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.ariaLabel, await point(place));
+  const under = async place => page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("a, button")?.ariaLabel, await point(place));
   return { page, boards, point, typing, under };
 }
 
@@ -55,7 +55,18 @@ for (const engine of ["Chromium", "WebKit"]) describe(engine, () => {
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), { light: "rgb(255, 255, 255)", dark: "rgb(13, 17, 23)" }[colorScheme]);
   });
 
-  test("the drawn arrow starts it over by mouse and keyboard, every time, and fetches nothing", async t => {
+  for (const colorScheme of ["light", "dark"]) test(`the button draws the arrow, and the ${colorScheme} board leaves its place bare`, async t => {
+    const { page, typing } = await open(t, engine, { ...DESKTOP, colorScheme });
+    await typing();
+    const clip = await page.locator("button svg").boundingBox();
+    const drawn = await page.screenshot({ clip });
+    await page.addStyleTag({ content: "button { visibility: hidden }" });
+    const bare = await page.screenshot({ clip });
+    assert.ok(!bare.equals(drawn));
+    assert.ok(bare.equals(await page.screenshot({ clip: { ...clip, x: 0, y: 0 } })));
+  });
+
+  test("the arrow starts it over by mouse and keyboard, every time, and fetches nothing", async t => {
     const { page, boards, point, typing, under } = await open(t, engine, DESKTOP);
     assert.equal(await under(ARROW), "Restart typing");
     const arrow = page.getByRole("button", { name: "Restart typing" });

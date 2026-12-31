@@ -72,6 +72,13 @@ button::before {
   --w: 36;
   --h: 36;
   --r: 18;
+  grid-area: 1 / 1;
+}
+svg {
+  width: calc(36 / 860 * 100cqw);
+  overflow: visible;
+  stroke: #141413;
+  grid-area: 1 / 1;
 }
 :is(a, button):focus-visible {
   outline: 0;
@@ -101,6 +108,9 @@ button::before {
   .dark {
     display: block;
   }
+  svg {
+    stroke: #f4f3ef;
+  }
 }
 @media (prefers-color-scheme: dark) and (hover: hover) {
   button:hover::before {
@@ -111,7 +121,9 @@ button::before {
 <main>
   <object class="light" type="image/svg+xml" data="board-light.svg" tabindex="-1" role="img" aria-label="My Halo65 HE types a greeting while a light runs around its case. The marked keys read Vinskal, UIUC and climb."></object>
   <object class="dark" type="image/svg+xml" data="board-dark.svg" tabindex="-1" role="img" aria-label="My Halo65 HE types a greeting while a light runs around its case. The marked keys read Vinskal, UIUC and climb."></object>
-  <button type="button" aria-label="Restart typing"></button>
+  <button type="button" aria-label="Restart typing">
+    <svg viewBox="805 71 36 36" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="823" cy="89" r="17.5" stroke-opacity=".28"/><path stroke-width="1.75" stroke-opacity=".78" d="M815.95 91.57A7.5 7.5 0 1 0 818.38 83.09M818.38 78.69V83.09h4.4"/></svg>
+  </button>
   <a href="/" aria-label="kaushrajesh.com"></a>
 </main>
 <script>
