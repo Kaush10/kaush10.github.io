@@ -24,9 +24,7 @@ export function SiteHeader({ ref, as: Room = "a", onHome, name }: Props) {
   );
   return (
     <header ref={ref} className="site-header">
-      <div>
-        <HomeMark as={Room} onClick={onHome}>{name}</HomeMark>
-      </div>
+      <HomeMark as={Room} onClick={onHome}>{name}</HomeMark>
       <nav aria-label="Rooms">
         {work && link(work)}
         <span>{rooms.filter((room) => room !== work).map(link)}</span>

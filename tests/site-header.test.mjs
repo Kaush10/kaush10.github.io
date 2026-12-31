@@ -132,7 +132,7 @@ describe("The bar", { concurrency: 2 }, () => {
       await page.waitForURL(origin + "/links/");
     });
 
-  for (const [path, control] of [["/about/", ".theme-lamp"], ["/world/", ".mood button"]]) for (const [width, height] of [[320, 568], [390, 844], [568, 320], [844, 390], [1317, 897]])
+  for (const [path, control] of [["/about/", ".theme-lamp"], ["/world/", ".mood button"]]) for (const [width, height] of [[320, 568], [390, 844], [500, 320], [568, 320], [667, 375], [844, 390], [1317, 897]])
     test(`leaves the whole of ${control} on ${path} to be pressed at ${width}x${height}`, async t => {
       const page = await open(t, path, { ...PHONE, viewport: { width, height } });
       await page.locator(control).last().waitFor();

@@ -45,7 +45,7 @@ async function open(t, options = DESKTOP, from = browser) {
       return {
         at: performance.now(),
         place: (parseFloat(document.querySelector(".rail-pill").style.transform.match(/[-\d.]+(?=%)/)) || 0) / 100,
-        visible: getComputedStyle(mark.parentElement).visibility === "visible" && getComputedStyle(name).opacity > 0,
+        visible: getComputedStyle(mark).visibility === "visible" && getComputedStyle(name).opacity > 0,
         shape: { "0,0,0": rests ? "kaush rajesh" : "between", "0,1,0": "kaushal rajesh", "1,1,1": "kaush(al) rajesh" }[shape] ?? "between",
         kaush: box(range), open, al, close, last,
         still: [box(mark), nav.offsetLeft, nav.offsetWidth, document.documentElement.scrollWidth - innerWidth],

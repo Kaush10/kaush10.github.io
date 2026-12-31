@@ -301,7 +301,7 @@ article { position: relative; padding: 28px 28px 12px; }
 /* A phone on its side: the plaque takes the right edge down to the bottom, the rail moves beside it. */
 @media (orientation: landscape) and (max-height: 560px) {
   .studio { --edge: 12px; }
-  .top { padding-top: var(--below-header); }
+  .top { padding: 4px calc(var(--m) + 200px) 0 calc(var(--m) + 44px); }
   .plaque {
     grid-row: 2 / 4;
     width: min(300px, 46vw);
@@ -315,6 +315,9 @@ article { position: relative; padding: 28px 28px 12px; }
     margin: 8px 0 max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   }
   .rail button { min-height: 44px; }
+}
+@media (orientation: landscape) and (max-width: 559px) {
+  .top { padding: var(--below-header) 12px 0; }
 }
 @media (max-height: 420px) {
   .plaque article:has(.tabs, .specs) .caption { display: none; }

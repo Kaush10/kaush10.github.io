@@ -25,7 +25,6 @@
   text-decoration: none;
   pointer-events: auto;
 }
-.site-header > div,
 .site-header nav,
 .site-header nav > span {
   display: flex;

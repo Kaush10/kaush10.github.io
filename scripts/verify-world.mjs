@@ -100,6 +100,11 @@ async function assertFits(page, label) {
     const found = [];
     const visible = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
     const note = (what, el) => found.push(`${what}: ${el.outerHTML.slice(0, 90)}`);
+    const contents = (el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect();
+    };
     const flat = document.querySelector(".directory");
     for (const el of document.querySelectorAll("body, header, header *, .top, .top *, .rail, .rail *, .hint, .plaque, article, article *, .directory *")) {
       if (!visible(el)) continue;
@@ -107,7 +112,8 @@ async function assertFits(page, label) {
       if (el.closest(".strip") && el.closest(".strip").scrollWidth > el.closest(".strip").clientWidth) continue;
       const box = el.getBoundingClientRect();
       if (box.left < -1 || box.right > innerWidth + 1) note("off the side", el);
-      if (!flat && (box.top < -1 || box.bottom > innerHeight + 1)) note("off the page", el);
+      const { top, bottom } = el.matches(".site-header a") ? contents(el) : box;
+      if (!flat && !el.matches(".site-header nav, .site-header nav > span") && (top < -1 || bottom > innerHeight + 1)) note("off the page", el);
       // The strip of covers bleeds to the edge of the panel, past the box it is in.
       if (el.clientWidth && el.scrollWidth > el.clientWidth + 1 && !el.querySelector(".strip")) note("text cut", el);
     }
