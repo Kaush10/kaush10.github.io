@@ -1,0 +1,22 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { hasGame } from "./serve.mjs";
+
+const { values } = parseArgs({ options: { nightline: { type: "string" }, out: { type: "string" } } });
+if (!values.nightline || !values.out) throw new Error("Usage: node package.mjs --nightline <NIGHTLINE dist folder> --out <new folder>");
+const site = join(import.meta.dirname, "../.."), root = resolve(values.out, "record-a-run"), tool = join(root, "scripts/game-take");
+if (existsSync(root)) throw new Error(`${root} is already there`);
+mkdirSync(tool, { recursive: true });
+for (const name of ["tape.mjs", "serve.mjs", "page.mjs", "record.mjs", "index.html"]) cpSync(join(import.meta.dirname, name), join(tool, name));
+cpSync(join(site, "scripts/serve-export.mjs"), join(root, "scripts/serve-export.mjs"));
+cpSync(join(site, "docs/game-takes.md"), join(root, "README.md"));
+cpSync(join(site, "public/wirt-dash"), join(tool, "games/wirt-dash"), { recursive: true });
+cpSync(resolve(values.nightline), join(tool, "games/nightline-90"), { recursive: true });
+for (const game of ["wirt-dash", "nightline-90"]) if (!hasGame(join(tool, "games"), game)) throw new Error(`No index.html in the ${game} build`);
+writeFileSync(join(root, "Record.command"), readFileSync(join(import.meta.dirname, "Record.command"), "utf8").replaceAll("\r\n", "\n"), { mode: 0o755 });
+writeFileSync(join(root, "Record.cmd"), "@echo off\r\ncd /d \"%~dp0\"\r\nnode scripts\\game-take\\record.mjs\r\nif errorlevel 1 pause\r\n");
+const { status } = spawnSync("tar", ["--mode=a+rx,u+w", "-czf", "record-a-run.tar.gz", "record-a-run"], { cwd: resolve(values.out), stdio: "inherit", windowsHide: true });
+if (status) throw new Error("GNU tar could not pack the folder");
+console.log(join(resolve(values.out), "record-a-run.tar.gz"));

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record a run</title>
+<link rel="icon" href="data:,">
+<style>
+  body { max-width: 640px; margin: 12vh auto; padding: 0 24px; font: 17px/1.55 system-ui, sans-serif; color: #f4f3ef; background: #0b0c0e }
+  h1 { font-size: 30px; margin: 0 0 8px }
+  h2 { font-size: 20px; margin: 40px 0 4px }
+  p, li { color: #c9c8c3 }
+  a { display: inline-block; margin-top: 4px; padding: 8px 16px; border-radius: 8px; color: #0b0c0e; background: #f4f3ef; text-decoration: none }
+  a.missing { pointer-events: none; opacity: .4 }
+  kbd { padding: 1px 6px; border: 1px solid #555; border-radius: 4px; font: inherit; font-size: 14px }
+</style>
+<body data-games="{games}">
+<h1>Record a run</h1>
+<p>Pick a game and play. Every attempt is kept while the page is open. Open the panel at the bottom of the game and press Save on the one you like.</p>
+<p>A take holds what the game did with your controls, the seed and your setup in this copy of the game. It never holds other keys, and nothing leaves this computer until you send the file yourself. Your real saves are not touched.</p>
+
+<h2>Wirt Dash</h2>
+<ul>
+  <li>The Gold Line runs beside you on every full track. The panel turns it off.</li>
+  <li>To race your own best instead, turn the Gold Line off and finish a track once. Settings, Race best must say Ghost.</li>
+</ul>
+<a href="/wirt-dash/">Record Wirt Dash</a>
+
+<h2>NIGHTLINE 90</h2>
+<ul>
+  <li>Hold <kbd>Shift</kbd> with the gas on to boost, or <kbd>A</kbd> on a controller. On touch, slide up from Gas.</li>
+  <li>The tank starts full. Passing close to traffic refills it.</li>
+  <li>To race your ghost, finish one run, go back to the title and pick Race your best.</li>
+  <li>Every car and part is affordable here. Choose yours in the garage first.</li>
+</ul>
+<a href="/nightline-90/?qa=held">Record NIGHTLINE 90</a>
+<script>
+  const games = document.body.dataset.games.split(" ");
+  for (const link of document.querySelectorAll("a")) if (!games.includes(link.pathname)) {
+    link.className = "missing";
+    link.textContent += " (no build here)";
+  }
+</script>
