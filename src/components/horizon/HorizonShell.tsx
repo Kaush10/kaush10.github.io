@@ -6,7 +6,6 @@ import { Arrow } from "@/components/Arrow";
 import { useCrossed } from "@/components/Crossing";
 import { ScrollRail } from "@/components/ScrollRail";
 import { useReducedMotion } from "@/components/useReducedMotion";
-import { spring } from "@/components/room/MorphLink";
 import { warmHero } from "@/components/room/UnicornHero";
 import { useOrdered, useShown } from "@/components/useShown";
 import { lockRoute } from "@/lib/site-auth";
@@ -17,6 +16,7 @@ import { RoomLink, useLand, visibilityOf } from "./HorizonBar";
 import { HorizonCanvas } from "./HorizonCanvas";
 import { ECLIPSE, INK, NARROWEST, PAPER_INK, darknessAt, frameWidth, litDistance, poseAt } from "./horizon-pose";
 import { PreviewStrip } from "./PreviewStrip";
+import { SubtitleTurn } from "./SubtitleTurn";
 
 const INK_SOFT = "#7f7e79";
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -343,9 +343,9 @@ function Subtitle({ progress, opacity, reduceMotion }: ActProps & { opacity: Mot
   const pointerEvents = useTransform(opacity, (o) => (o > 0.6 ? "auto" : "none"));
   // Out of the tab order too.
   const visibility = useTransform(opacity, visibilityOf);
-  const transition = reduceMotion ? { duration: 0 } : spring;
 
   const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
   const pressedBy = useRef("");
   useEffect(() => {
     if (!pointed) return;
@@ -361,33 +361,21 @@ function Subtitle({ progress, opacity, reduceMotion }: ActProps & { opacity: Mot
     <motion.span
       ref={ref}
       tabIndex={0}
-      initial="rest"
-      animate={pointed ? "open" : "rest"}
-      whileFocus="open"
       // Not on enter, which a pointer that was here before the page woke up has already done.
       onPointerMove={(e) => { if (e.pointerType !== "touch") setPointed(true); }}
       onPointerLeave={(e) => { if (e.pointerType !== "touch") setPointed(false); }}
       onPointerDown={(e) => { pressedBy.current = e.pointerType; }}
       onClick={() => { if (pressedBy.current === "touch") setPointed(!pointed); }}
-      onBlur={() => setPointed(false)}
+      onFocus={(e) => setFocused(e.currentTarget.matches(":focus-visible"))}
+      onBlur={() => {
+        setFocused(false);
+        setPointed(false);
+      }}
       style={{ color, pointerEvents, visibility }}
       className="subtitle"
     >
       <span className="sr-only">product design &amp; hci (human computer interaction)</span>
-      <motion.span
-        aria-hidden
-        variants={{ rest: { opacity: 1, scaleX: 1, filter: "blur(0px)" }, open: { opacity: 0, scaleX: 0.3, filter: "blur(3px)" } }}
-        transition={transition}
-      >
-        product design &amp; hci
-      </motion.span>
-      <motion.span
-        aria-hidden
-        variants={{ rest: { opacity: 0, scale: 0.4, filter: "blur(3px)" }, open: { opacity: 1, scale: 1, filter: "blur(0px)" } }}
-        transition={transition}
-      >
-        human computer interaction
-      </motion.span>
+      <SubtitleTurn open={pointed || focused} reduceMotion={reduceMotion} />
     </motion.span>
   );
 }

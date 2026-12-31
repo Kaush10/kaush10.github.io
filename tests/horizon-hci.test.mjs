@@ -39,18 +39,22 @@ async function open(t, options = DESKTOP, from = browser) {
   });
   // In the page, because the tests need it on every frame.
   await page.addInitScript(() => {
+    window.nextFrame = requestAnimationFrame.bind(window);
     /** What is drawn of the heading, in px: the name, the box that is pointed at, and the two lines that share it. */
     window.readHeading = () => {
       const rect = ({ left, top, right, bottom }) => ({ left, top, right, bottom });
       const line = el => {
-        const { opacity, transform, filter } = getComputedStyle(el);
         const range = document.createRange();
         range.selectNodeContents(el);
-        return { text: el.textContent, ...rect(el.getBoundingClientRect()), end: range.getBoundingClientRect().right, opacity: Number(opacity), scale: new DOMMatrix(transform).a, blur: parseFloat(filter.slice(5)) };
+        return { text: el.textContent, ...rect(el.getBoundingClientRect()), end: range.getBoundingClientRect().right, shown: shown(el) };
       };
+      const shown = el => el.style.visibility !== "hidden";
       const [name, subtitle] = document.querySelector("h1").children;
-      const [short, full] = [...subtitle.querySelectorAll("[aria-hidden]")].map(line);
-      return { name: rect(name.getBoundingClientRect()), box: rect(subtitle.getBoundingClientRect()), short, full, overflow: document.documentElement.scrollWidth - innerWidth };
+      const [short, full, turning] = subtitle.querySelectorAll(":scope > [aria-hidden]");
+      const letters = !shown(turning) ? null : [...turning.querySelectorAll(":scope > span > span"), turning.querySelector("path")]
+        .map(el => ({ text: el.textContent, ...rect(el.getBoundingClientRect()), hinge: el.matches("path") }))
+        .filter(({ text, hinge, left, right }) => hinge ? right - left > .3 : text.trim());
+      return { name: rect(name.getBoundingClientRect()), box: rect(subtitle.getBoundingClientRect()), short: line(short), full: line(full), letters, overflow: document.documentElement.scrollWidth - innerWidth };
     };
   });
   await page.goto(origin, { waitUntil: "networkidle" });
@@ -59,9 +63,9 @@ async function open(t, options = DESKTOP, from = browser) {
 }
 
 const read = page => page.evaluate(() => window.readHeading());
-const shows = (line, other) => line.opacity === 1 && line.scale === 1 && line.blur === 0 && other.opacity === 0;
-const isOpen = ({ short, full }) => shows(full, short);
-const isClosed = ({ short, full }) => shows(short, full);
+const isOpen = ({ short, full, letters }) => full.shown && !short.shown && !letters;
+const isClosed = ({ short, full, letters }) => short.shown && !full.shown && !letters;
+const endOf = ({ short, full, letters, name }) => letters ? Math.max(...letters.filter(({ top }) => top < name.bottom + 20).map(({ right }) => right)) : (full.shown ? full : short).end;
 /** Waits until it is `is`, isOpen or isClosed, and still. Half of it runs outside the browser's own animations, so that is when it has been drawn the same six times over. */
 async function settled(page, is) {
   const deadline = Date.now() + PATIENCE;
@@ -103,32 +107,104 @@ async function filmed(page, is, act) {
 
 /** Nothing around the two lines moves, and both of them stay on the name's left edge. */
 function staysPut(film, rest) {
-  for (const { name, box, short, full, overflow } of film) {
+  for (const { name, box, short, full, letters, overflow } of film) {
+    assert.equal([short.shown, full.shown, letters?.length > 12].filter(Boolean).length, 1, `${short.shown} ${full.shown} ${letters?.length}`);
     assert.deepEqual([name, box, overflow], [rest.name, rest.box, 0]);
     for (const { left } of [short, full]) assert.ok(Math.abs(left - rest.name.left) < .05, `a line is at ${left}, the name at ${rest.name.left}`);
   }
 }
 
-describe("The snap", () => {
-  for (const name of ["Chromium", "WebKit"]) test(`one line folds away as the other springs out, both ways, in under 450ms in ${name}`, async t => {
+async function stopClock(page) {
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 60_000);
+}
+async function step(page) {
+  await page.clock.runFor(16);
+  await page.evaluate(() => new Promise(done => window.nextFrame(() => window.nextFrame(done))));
+}
+
+describe("The turn", () => {
+  for (const name of ["Chromium", "WebKit"]) test(`the letters flip one after the other on a "p" that becomes the "h", both ways, in about half a second in ${name}`, async t => {
     const page = await open(t, DESKTOP, engine(name));
     const rest = await read(page);
     assert.deepEqual([rest.short.text, rest.full.text], ["product design & hci", "human computer interaction"]);
     // A busy machine can stall a frame, which only ever adds to the time. The best of three is the morph's own.
     const took = { open: Infinity, close: Infinity };
-    for (let n = 0; n < 3 && Math.max(took.open, took.close) >= 450; n++) for (const [side, to, is] of [["open", inLine(rest, .3), isOpen], ["close", [700, 700], isClosed]]) {
+    let drawn = 0;
+    for (let n = 0; n < 3 && (drawn < 4 || Math.max(took.open, took.close) >= 520); n++) for (const [side, to, is] of [["open", inLine(rest, .3), isOpen], ["close", [700, 700], isClosed]]) {
       const film = await filmed(page, is, () => page.mouse.move(...to));
       staysPut(film, rest);
-      const end = film.at(-1);
-      const near = frame => ["short", "full"].every(line => ["opacity", "scale"].every(key => Math.abs(frame[line][key] - end[line][key]) <= .01));
-      const first = film.findIndex(({ short }) => short.opacity !== film[0].short.opacity);
-      const last = film.findLastIndex(frame => !near(frame)) + 1;
-      took[side] = Math.min(took[side], film[last].at - film[first - 1].at);
-      const halfway = film.slice(first, last).filter(({ short, full }) => short.opacity > .02 && full.opacity > .02 && short.scale < 1 && full.scale < 1 && short.blur > 0 && full.blur > 0);
-      assert.ok(halfway.length, `it jumped to ${side}: ${JSON.stringify(film.slice(first, last))}`);
+      const turn = film.filter(({ letters }) => letters);
+      drawn = Math.max(drawn, turn.length);
+      if (!turn.length) continue;
+      took[side] = Math.min(took[side], film[film.findLastIndex(({ letters }) => letters) + 1].at - turn[0].at);
+      for (const { letters } of turn) {
+        const line = letters.filter(({ hinge, left, right }) => !hinge && right - left > .3).sort((a, b) => a.left + a.right - b.left - b.right);
+        line.forEach((letter, i) => assert.ok(!i || letter.left > line[i - 1].right - 1.5, `"${letter.text}" is drawn over "${line[i - 1]?.text}"`));
+        for (const { left } of letters.filter(({ hinge }) => hinge)) assert.ok(Math.abs(left - rest.name.left - 1.5) < 2, `the first letter is at ${left}`);
+      }
+      if (turn.length > 3) assert.ok(turn.some(({ letters }) => letters.some(({ hinge }) => hinge)), "no letter turned into the other");
+      const ends = film.map(endOf);
+      const way = side === "open" ? 1 : -1;
+      ends.forEach((end, i) => assert.ok(!i || (end - ends[i - 1]) * way > -2.5, `the line's end went back from ${ends[i - 1]} to ${end}`));
     }
     t.diagnostic(`opens in ${Math.round(took.open)}ms, closes in ${Math.round(took.close)}ms`);
-    assert.ok(took.open < 450 && took.close < 450, JSON.stringify(took));
+    assert.ok(drawn > 3 && took.open < 520 && took.close < 520, JSON.stringify({ ...took, drawn }));
+  });
+
+  test("turning back halfway goes back over the same letters, without a jump", async t => {
+    const page = await open(t);
+    const rest = await read(page);
+    await stopClock(page);
+    const film = [];
+    for (const [to, steps] of [[inLine(rest, .3), 14], [[700, 700], 6], [inLine(rest, .3), 9], [[700, 700], 40]]) {
+      await page.mouse.move(...to);
+      for (let n = 0; n < steps; n++) {
+        await step(page);
+        film.push(await read(page));
+      }
+    }
+    staysPut(film, rest);
+    const ends = film.map(endOf);
+    ends.forEach((end, n) => assert.ok(!n || Math.abs(end - ends[n - 1]) < 24, `it jumped from ${ends[n - 1]} to ${end}`));
+    assert.ok(film[13].letters && film[19].letters && film[28].letters);
+    assert.deepEqual(film.at(-1), rest);
+  });
+
+  test("a window made narrower halfway has the letters on their new lines at once", async t => {
+    const page = await open(t);
+    const rest = await read(page);
+    await stopClock(page);
+    await page.mouse.move(...inLine(rest, .3));
+    for (let n = 0; n < 14; n++) await step(page);
+    assert.ok((await read(page)).letters);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { letters, box } = await read(page);
+    assert.ok(letters.every(({ right }) => right < box.right + 2), `${Math.max(...letters.map(({ right }) => right))} is past ${box.right}`);
+    assert.ok(new Set(letters.filter(({ hinge }) => !hinge).map(({ top }) => Math.round(top))).size === 2);
+  });
+
+  test("it turns before its own font has come, and lands on it once it has", async t => {
+    const page = await open(t);
+    let arrive;
+    const late = new Promise(resolve => { arrive = resolve; });
+    await page.route("**/*.woff2", async route => {
+      await late;
+      await route.continue();
+    });
+    await page.reload({ waitUntil: "commit" });
+    await awake(page);
+    const rest = await read(page);
+    const film = await filmed(page, isOpen, () => page.mouse.move(...inLine(rest, .3)));
+    assert.ok(film.some(({ letters }) => letters) && film.every(({ letters }) => !letters?.some(({ hinge }) => hinge)));
+    await page.mouse.move(700, 700);
+    await page.waitForFunction(() => window.readHeading().letters);
+    arrive();
+    await page.evaluate(() => document.fonts.ready);
+    await settled(page, isClosed);
+    const { full } = await read(page);
+    await page.mouse.move(...inLine(rest, .3));
+    assert.equal((await settled(page, isOpen)).full.end, full.end);
   });
 });
 
@@ -151,7 +227,7 @@ describe("At every size", { concurrency: 3 }, () => {
       // Clear of the rail in the right margin, the names of the rooms and the scroll cue.
       const met = await page.evaluate(() => {
         const box = document.querySelector("h1 [tabindex]").getBoundingClientRect();
-        return [...document.querySelectorAll("[data-scroll-rail], .horizon-header nav a, .scroll-cue")].filter(el => {
+        return [...document.querySelectorAll("[data-scroll-rail], .site-header nav a, .scroll-cue")].filter(el => {
           const range = document.createRange();
           range.selectNodeContents(el);
           const other = (el.matches("a") ? range : el).getBoundingClientRect();
@@ -168,7 +244,10 @@ describe("At every size", { concurrency: 3 }, () => {
 
 describe("Under a pointer", { concurrency: 3 }, () => {
   /** Once it starts to open it never turns back. */
-  const opensOnce = film => film.forEach(({ full }, n) => assert.ok(!n || full.opacity >= film[n - 1].full.opacity - .001, `it flickered: ${film.map(({ full }) => full.opacity)}`));
+  const opensOnce = film => {
+    const turned = film.map(({ short, full }) => short.shown ? 0 : full.shown ? 2 : 1);
+    turned.forEach((at, n) => assert.ok(!n || at >= turned[n - 1], `it flickered: ${turned}`));
+  };
 
   for (const share of [0, .5, 1]) test(`one that stops ${share * 100}% of the way along opens it once and for all`, async t => {
     const page = await open(t);
@@ -218,10 +297,10 @@ describe("Under a pointer", { concurrency: 3 }, () => {
     const rest = await read(page);
     const film = await filmed(page, isClosed, async () => {
       await page.mouse.move(...inLine(rest, .3));
-      await page.waitForFunction(() => window.readHeading().full.opacity > .2);
+      await page.waitForFunction(() => window.readHeading().letters);
       await page.mouse.move(700, 700);
     });
-    assert.ok(film.some(({ full }) => full.opacity > .2));
+    assert.ok(film.some(({ letters }) => letters));
     assert.deepEqual(await read(page), rest);
   });
 });

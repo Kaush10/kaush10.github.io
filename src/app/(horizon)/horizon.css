@@ -177,11 +177,27 @@ html:has(.acts) .site-header > div {
   font-size: 1px;
   letter-spacing: 0;
 }
-/* They fold at their first line, and never take the pointer from the box as they do. */
 .subtitle > [aria-hidden] {
   grid-area: 1 / 1;
-  transform-origin: 0 0.46em;
+  justify-self: start;
   pointer-events: none;
+}
+.subtitle > .subtitle-turn {
+  position: absolute;
+  user-select: none;
+}
+.subtitle-turn > span > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.subtitle-turn > svg {
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  overflow: visible;
+  fill: currentColor;
+  vertical-align: baseline;
 }
 
 /* One narrow column in the middle of the dark. */
