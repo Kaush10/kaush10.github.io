@@ -41,7 +41,7 @@ describe("take format", () => {
       "another format": { format: "x" }, "an unknown game": { game: "constructor" }, "no steps": { rows: [] },
       "a short step": { rows: [[3, 1]] }, "a count of zero": { rows: [[0, 1, 0, 0, 0, 0, 0]] },
       "no last checkpoint": { marks: [[0, 1, 2]] }, "a checkpoint past the end": { marks: [[0, 1, 2], [9, 3, 4]] },
-      "a save that is not text": { save: { a: 1 } }, "no setup": { start: null },
+      "a cue the game has no name for": { cues: [[1, "jump"]] }, "a save that is not text": { save: { a: 1 } }, "no setup": { start: null },
     };
     for (const [name, change] of Object.entries(broken)) assert.throws(() => parseTake(JSON.stringify({ ...sample(), ...change })), undefined, name);
   });
@@ -70,12 +70,30 @@ describe("recorder server", () => {
   });
 
   test("gives the page nowhere to send anything", async () => {
-    for (const path of ["/", ...served.games]) {
-      const { headers } = await ask(path);
+    for (const path of ["/", ...served.games, ...served.games.map(address => new URL("manifest.webmanifest", served.origin + address).pathname)]) {
+      const { status, headers } = await ask(path);
+      assert.equal(status, 200, path);
       assert.match(headers["content-security-policy"], /^default-src 'self' blob: data:/);
       assert.doesNotMatch(headers["content-security-policy"], /https?:|\*/);
     }
     assert.equal((await ask("/take/frame", { method: "POST" })).status, 405);
+  });
+
+  test("records however the game is opened", async () => {
+    for (const address of served.games) {
+      const plain = address.split("?")[0];
+      for (const path of [`${plain}index.html`, `${plain}?from=home`]) assert.equal((await ask(path)).headers.location, address, path);
+      assert.match((await ask(address)).text, /\/take\/page\.mjs/);
+    }
+  });
+
+  test("takes frames from its own page only", async () => {
+    const frames = [], { server, origin } = await serveTakes({ folder, onFrame: async parts => frames.push(...parts) });
+    const send = headers => fetch(`${origin}/take/frame`, { method: "POST", body: "x", headers }).then(({ status }) => status);
+    assert.deepEqual([await send({}), await send({ origin: "https://example.com" }), await send({ origin })], [403, 403, 204]);
+    assert.equal(frames.length, 1);
+    server.closeAllConnections();
+    server.close();
   });
 
   test("tells how to race a ghost, show the Gold Line and boost", async () => {
@@ -183,27 +201,57 @@ describe("Wirt Dash", { concurrency: true }, () => {
     assert.equal((await render(browser, folder, take, {})).worst, 0);
   });
 
+  test("Lessons and Settings, opened from pause, keep the run going", async () => {
+    const page = await browser.newPage();
+    await page.goto(`${served.origin}/wirt-dash/`);
+    await page.waitForFunction(() => window.take.deck);
+    const mode = name => page.waitForFunction(name => take.engine.S.mode === name && !take.engine.S.held, name);
+    const ticks = () => page.evaluate(() => take.engine.S.attemptTicks);
+    await page.keyboard.press("Enter");
+    await mode("play");
+    await page.keyboard.press("ArrowRight", { delay: 200 });
+    await page.keyboard.press("Escape");
+    for (const [menu, steps] of [["lessons", 3], ["settings", 1]]) {
+      await mode("pause");
+      for (let i = 0; i < steps; i++) await page.keyboard.press("ArrowDown", { delay: 60 });
+      await page.keyboard.press("Enter");
+      await mode(menu);
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Escape");
+    }
+    await mode("pause");
+    const paused = await ticks();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(least => take.engine.S.attemptTicks > least, paused + 120);
+    const least = await ticks();
+    await page.keyboard.press("KeyR");
+    await page.waitForFunction(() => window.take.deck.takes.length);
+    const take = await saveTake(page);
+    await page.close();
+    assert.equal(take.outcome, "restarted");
+    assert.ok(paused > 0 && lengthOf(take.rows) >= least, `${lengthOf(take.rows)} of ${least} steps`);
+    assert.equal((await render(browser, folder, take, {})).worst, 0);
+  });
+
   test("a live run holds only the controls and films the same twice", async () => {
     const page = await browser.newPage();
     await page.goto(`${served.origin}/wirt-dash/`);
     await page.waitForFunction(() => window.take.deck);
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => take.engine.S.mode === "play" && !take.engine.S.held);
-    await page.keyboard.down("ArrowRight");
-    await page.keyboard.type("hunter2", { delay: 20 });
-    for (let i = 0; i < 4; i++) {
-      await page.keyboard.press("Space", { delay: 90 });
-      await page.keyboard.press("KeyX", { delay: 60 });
-    }
-    await page.waitForTimeout(600);
-    await page.keyboard.up("ArrowRight");
+    await page.keyboard.press("ArrowRight", { delay: 200 });
+    await page.keyboard.type("hollybook1", { delay: 20 });
+    for (let i = 0; i < 3; i++) await page.keyboard.press("Space", { delay: 90 });
+    await page.keyboard.press("KeyX", { delay: 60 });
+    await page.waitForFunction(() => take.engine.S.attemptTicks > 240);
     await page.keyboard.press("KeyR");
     await page.waitForFunction(() => window.take.deck.takes.length);
     const take = await saveTake(page);
     await page.close();
     assert.deepEqual(Object.keys(take).sort(), ["at", "build", "cues", "format", "game", "marks", "outcome", "rows", "save", "start"]);
     assert.ok(take.rows.flat().every(Number.isFinite));
-    assert.doesNotMatch(JSON.stringify(take), /hunter/);
+    assert.deepEqual(take.cues, []);
+    assert.ok(take.rows.some(row => row[3]) && take.rows.some(row => row[4]), "jump and dash");
     await proves(browser, take);
   });
 });

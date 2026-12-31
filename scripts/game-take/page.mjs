@@ -4,6 +4,7 @@ const { take } = window;
 const { key, rate } = GAMES[take.game];
 const SEED = 90;
 const SKY = 36;
+const LONGEST_GHOST = 28800, REBUILT_PER_FRAME = 384;
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const saved = () => Object.fromEntries(Object.entries(localStorage).filter(([name]) => name.startsWith(key)));
 
@@ -75,7 +76,14 @@ async function wirtDash(deck) {
     return { x, y, jump: !!jump, dash: !!dash, jumpPressed: !!jumpPressed, dashPressed: !!dashPressed };
   };
   return {
-    over: () => S.mode === "win" ? "finished" : S.out ? "fell" : S.mode !== "play" && S.mode !== "pause" ? "left" : !S.attemptTicks && "restarted",
+    over() {
+      const { mode, previous } = S;
+      if (mode === "win") return "finished";
+      if (S.out) return "fell";
+      if (previous === "pause" && (mode === "settings" || mode === "lessons")) return;
+      if (S.lesson || mode !== "play" && mode !== "pause") return "left";
+      if (!S.attemptTicks) return "restarted";
+    },
     step() {
       if (!take.pump()) throw new Error("The game stopped drawing");
     },
@@ -92,7 +100,7 @@ async function wirtDash(deck) {
       } while (S.held);
       S.t = 0;
       start(track, section, gold);
-      for (let i = 0; i < 30; i++) take.pump();
+      for (let i = 0; i <= LONGEST_GHOST / REBUILT_PER_FRAME; i++) take.pump();
     },
   };
 }

@@ -56,7 +56,7 @@ export function parseTake(text) {
   if (!Array.isArray(rows) || !rows.length || !rows.every(row => isRow(row, game.width))) throw new Error("The controls in this take are damaged");
   const end = lengthOf(rows);
   if (!Array.isArray(marks) || marks[0]?.[0] !== 0 || marks.at(-1)[0] !== end - 1 || !marks.every(mark => isMark(mark, end))) throw new Error("The checkpoints in this take are damaged");
-  if (!Array.isArray(cues) || !cues.every(cue => Array.isArray(cue) && Number.isInteger(cue[0]) && typeof cue[1] === "string")) throw new Error("The cues in this take are damaged");
+  if (!Array.isArray(cues) || !cues.every(cue => Array.isArray(cue) && Number.isInteger(cue[0]) && ["flash", "camera"].includes(cue[1]))) throw new Error("The cues in this take are damaged");
   if (typeof build !== "string" || !isRecord(start) || !isRecord(save) || !Object.values(save).every(value => typeof value === "string")) throw new Error("The setup in this take is damaged");
   return take;
 }

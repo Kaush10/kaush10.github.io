@@ -8,7 +8,7 @@ import { FORMAT, GAMES } from "./tape.mjs";
 
 const here = import.meta.dirname;
 const GUARD = "default-src 'self' blob: data: 'unsafe-inline' 'unsafe-eval'; form-action 'none'; frame-ancestors 'none'";
-const HTML = { "content-type": "text/html; charset=utf-8", "content-security-policy": GUARD, "cache-control": "no-store", "x-recorder": FORMAT };
+const HTML = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-recorder": FORMAT };
 
 export const gamesFolder = given => resolve(given ?? [join(here, "games"), join(here, "../../public")].find(existsSync));
 export const hasGame = (folder, game) => existsSync(join(folder, game, "index.html"));
@@ -48,20 +48,26 @@ for(const type of ["pointerdown","pointermove","pointerup"])addEventListener(typ
 }
 
 export async function serveTakes({ folder, port = 0, onFrame }) {
-  const pages = new Map();
-  for (const game of Object.keys(GAMES)) if (hasGame(folder, game)) pages.set(`/${game}/`, served(folder, game));
+  const pages = new Map(), moved = new Map();
+  for (const [game, { address }] of Object.entries(GAMES)) if (hasGame(folder, game)) {
+    pages.set(address, served(folder, game));
+    for (const name of ["", "index.html"]) moved.set(`/${game}/${name}`, address);
+  }
   const files = new Map([["/take/page.mjs", "page.mjs"], ["/take/tape.mjs", "tape.mjs"]]);
   const menu = readFileSync(join(here, "index.html"), "utf8").replace("{games}", [...pages.keys()].join(" "));
   const server = createServer(async (req, res) => {
     if (req.headers.host !== `127.0.0.1:${server.address().port}`) return res.writeHead(403).end();
+    res.setHeader("content-security-policy", GUARD);
     const path = req.url.split(/[?#]/, 1)[0];
     if (path === "/take/frame" && req.method === "POST" && onFrame) {
+      if (req.headers.origin !== `http://${req.headers.host}`) return res.writeHead(403).end();
       const parts = [];
       for await (const part of req) parts.push(part);
       return onFrame(parts).then(() => res.writeHead(204).end(), error => res.writeHead(500).end(String(error)));
     }
     if (path === "/") return res.writeHead(200, HTML).end(menu);
-    if (pages.has(path)) return res.writeHead(200, HTML).end(pages.get(path));
+    if (pages.has(req.url)) return res.writeHead(200, HTML).end(pages.get(req.url));
+    if (moved.has(path)) return res.writeHead(302, { location: moved.get(path) }).end();
     if (files.has(path)) return res.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(readFileSync(join(here, files.get(path))));
     const { status, headers, body } = staticResponse(folder, req.url, req.method, req.headers.range);
     res.writeHead(status, headers).end(body);

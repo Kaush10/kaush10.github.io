@@ -35,7 +35,7 @@
 <a href="/nightline-90/?qa=held">Record NIGHTLINE 90</a>
 <script>
   const games = document.body.dataset.games.split(" ");
-  for (const link of document.querySelectorAll("a")) if (!games.includes(link.pathname)) {
+  for (const link of document.querySelectorAll("a")) if (!games.includes(link.getAttribute("href"))) {
     link.className = "missing";
     link.textContent += " (no build here)";
   }
