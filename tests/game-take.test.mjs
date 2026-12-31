@@ -143,6 +143,11 @@ const saveTake = async page => {
   const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#take li button").first().click()]);
   return parseTake(readFileSync(await file.path(), "utf8"));
 };
+const setOff = async page => {
+  await page.keyboard.down("ArrowRight");
+  await page.waitForFunction(() => take.engine.S.attemptTicks > 20);
+  await page.keyboard.up("ArrowRight");
+};
 const shifted = take => {
   const changed = structuredClone(take);
   changed.marks.at(-1)[2] += .01;
@@ -209,7 +214,7 @@ describe("Wirt Dash", { concurrency: true }, () => {
     const ticks = () => page.evaluate(() => take.engine.S.attemptTicks);
     await page.keyboard.press("Enter");
     await mode("play");
-    await page.keyboard.press("ArrowRight", { delay: 200 });
+    await setOff(page);
     await page.keyboard.press("Escape");
     for (const [menu, steps] of [["lessons", 3], ["settings", 1]]) {
       await mode("pause");
@@ -239,7 +244,7 @@ describe("Wirt Dash", { concurrency: true }, () => {
     await page.waitForFunction(() => window.take.deck);
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => take.engine.S.mode === "play" && !take.engine.S.held);
-    await page.keyboard.press("ArrowRight", { delay: 200 });
+    await setOff(page);
     await page.keyboard.type("hollybook1", { delay: 20 });
     for (let i = 0; i < 3; i++) await page.keyboard.press("Space", { delay: 90 });
     await page.keyboard.press("KeyX", { delay: 60 });
