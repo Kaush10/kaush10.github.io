@@ -3,6 +3,7 @@ import { fontVariables } from "@/app/fonts";
 import { Crossing } from "@/components/Crossing";
 import { CrossFade } from "@/app/CrossFade";
 import { SecretAdminEntrance } from "@/components/auth/SecretAdminEntrance";
+import { HorizonBar } from "@/components/horizon/HorizonBar";
 import "../fade.css";
 import "./shared.css";
 import "./horizon.css";
@@ -27,7 +28,7 @@ export default function HorizonLayout({ children }: { children: React.ReactNode 
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning className={`${fontVariables} antialiased`}>
       <CrossFade />
       <body>
-        <Crossing>{children}</Crossing>
+        <Crossing><HorizonBar>{children}</HorizonBar></Crossing>
         <SecretAdminEntrance />
       </body>
     </html>

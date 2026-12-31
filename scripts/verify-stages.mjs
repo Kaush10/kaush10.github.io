@@ -80,9 +80,9 @@ async function open([width, height, touch = false], scale = 1) {
 
 /** The rooms' links are words on the page and nothing else: no fill, blur, shadow or corner on them or around them. */
 async function bare(page, at) {
-  const links = await page.locator(".paper-nav nav a").evaluateAll((all) => all.map((link) => {
+  const links = await page.locator(".site-header nav a").evaluateAll((all) => all.map((link) => {
     const dressed = [];
-    for (let el = link; !el.matches(".paper-page"); el = el.parentElement) {
+    for (let el = link; !el.matches("body"); el = el.parentElement) {
       const { backgroundColor, backgroundImage, backdropFilter, boxShadow, borderRadius, borderTopWidth } = getComputedStyle(el);
       if ([backgroundColor, backgroundImage, backdropFilter, boxShadow, borderRadius, borderTopWidth].join() !== "rgba(0, 0, 0, 0),none,none,none,0px,0px") dressed.push(el.tagName);
     }
@@ -114,9 +114,9 @@ async function seek(film, moment, opacity) {
 
 /** Reads the links against what is really behind them. A film is read at six moments. */
 async function readable(page, slug, at) {
-  const nav = page.locator(".paper-nav nav");
+  const nav = page.locator(".site-header nav");
   const { x, y, width, height } = await nav.boundingBox();
-  const inks = await nav.locator("li > *").evaluateAll((all) => [...new Set(all.filter((el) => el.matches("a")).map((el) => getComputedStyle(el).color))]);
+  const inks = await nav.locator("a").evaluateAll((all) => [...new Set(all.map((el) => getComputedStyle(el).color.replace("rgb(", "rgba(").replace(")", `, ${getComputedStyle(el).opacity})`)))]);
   const film = page.locator("li[data-active=true] video");
   const moments = !slug || stills.includes(slug) ? [null] : [0, 0.17, 0.34, 0.5, 0.67, 0.84];
   await nav.evaluate((el) => { el.style.visibility = "hidden"; });
@@ -278,8 +278,8 @@ async function pointer(view) {
     });
     await page.waitForTimeout(450);
     const tone = await li.getAttribute("data-stage-tone");
-    const ink = await page.locator(".paper-nav nav a").evaluateAll((all) => all.map((link) => getComputedStyle(link).color));
-    assert.deepEqual([...new Set(ink)], tone === "dark" ? ["rgb(244, 243, 239)", "rgba(244, 243, 239, 0.74)"] : ["rgb(20, 20, 19)", "rgb(74, 74, 69)"], at);
+    const ink = await page.locator(".site-header nav a").evaluateAll((all) => all.map((link) => getComputedStyle(link).color));
+    assert.deepEqual([...new Set(ink)], [tone === "dark" ? "rgb(244, 243, 239)" : "rgb(20, 20, 19)"], at);
     await bare(page, at);
     if (devices.includes(slug)) await whole(cover, at);
     if (showcases.includes(slug)) await filled(cover, at);

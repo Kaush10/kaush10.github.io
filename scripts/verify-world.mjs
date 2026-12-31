@@ -101,7 +101,7 @@ async function assertFits(page, label) {
     const visible = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
     const note = (what, el) => found.push(`${what}: ${el.outerHTML.slice(0, 90)}`);
     const flat = document.querySelector(".directory");
-    for (const el of document.querySelectorAll("body, header, header *, .rail, .rail *, .hint, .plaque, article, article *, .directory *")) {
+    for (const el of document.querySelectorAll("body, header, header *, .top, .top *, .rail, .rail *, .hint, .plaque, article, article *, .directory *")) {
       if (!visible(el)) continue;
       // A strip of covers or tabs slides sideways, so what is in it may lie past the edge.
       if (el.closest(".strip") && el.closest(".strip").scrollWidth > el.closest(".strip").clientWidth) continue;
@@ -114,7 +114,7 @@ async function assertFits(page, label) {
     if (flat) return found;
     const card = document.querySelector(".plaque");
     if (card.scrollHeight > card.clientHeight + 1) note("plaque scrolls", card);
-    const parts = [".back", ".mood", "header nav", ".rail", ".plaque", ".hint"]
+    const parts = ["[data-home-mark]", ".mood", "header nav", ".rail", ".plaque", ".hint"]
       .map((name) => document.querySelector(name))
       .filter((el) => el && visible(el) && el.getBoundingClientRect().height > 0);
     parts.forEach((a, i) =>
@@ -137,7 +137,7 @@ async function assertFits(page, label) {
 /** The view, header, rail and plaque, in the order `coverFor` takes them. */
 const interfaceBoxes = (page) =>
   page.evaluate(() =>
-    [".studio", "header", ".rail", ".plaque"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()),
+    [".studio", ".top", ".rail", ".plaque"].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()),
   );
 
 /** The stage's camera at a stop, as a function from a point in the room to a point on the page. `near` is the library shelf. */

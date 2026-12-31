@@ -46,10 +46,6 @@ function RoomContent() {
 
         <HeroOverlay />
 
-        <div className="room-chrome absolute left-[var(--frame-x)] z-10 flex h-[max(44px,var(--frame-top))] items-center">
-          <HomeMark as={CrossingLink} />
-        </div>
-
         <h1 className="hero-title horizon-display">
           About <span>&amp;</span> Resume
         </h1>

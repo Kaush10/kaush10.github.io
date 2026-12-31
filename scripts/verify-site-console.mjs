@@ -461,7 +461,7 @@ async function visibility() {
   // Rooms leave the nav, there and on the front page.
   await toggle("Show World in Nav", true).click();
   await told("World is hidden from Nav.");
-  await guest.locator('.paper-nav a[href="/world/"]').waitFor({ state: "detached" });
+  await guest.locator('.site-header a[href="/world/"]').waitFor({ state: "detached" });
   await guest.goto(site + "/");
   await guest.waitForFunction(() => document.querySelectorAll(".preview-link").length === 9 && !document.querySelector('header a[href="/world/"]'));
 

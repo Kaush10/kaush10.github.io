@@ -126,14 +126,14 @@ for (const options of [DESKTOP, PHONE, { ...PHONE, viewport: { width: 320, heigh
     const rooms = page.getByRole("navigation", { name: "Rooms" });
     // By role, so a link that is hidden, and out of the tab order with it, isn't counted.
     const shows = async names => {
-      await page.waitForFunction(count => [...document.querySelectorAll(".horizon-header nav a")].filter(a => a.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length === count, names.length);
+      await page.waitForFunction(count => [...document.querySelectorAll(".site-header nav a")].filter(a => a.checkVisibility({ visibilityProperty: true, opacityProperty: true })).length === count, names.length);
       assert.deepEqual(await rooms.getByRole("link").allInnerTexts(), names);
     };
     const all = ["work", "about", "world", "links"];
     const right = name => rooms.getByText(name, { exact: true }).evaluate(el => el.getBoundingClientRect().right);
     await shows(all);
     const [home, corner] = [await right("work"), await right("links")];
-    const workAt = place => page.waitForFunction(place => Math.abs(document.querySelector(".horizon-header nav a").getBoundingClientRect().right - place) < 1, place);
+    const workAt = place => page.waitForFunction(place => Math.abs(document.querySelector(".site-header nav a").getBoundingClientRect().right - place) < 1, place);
 
     await page.keyboard.press("PageDown");
     await shows(["work"]);
@@ -908,7 +908,7 @@ for (const engine of ["Chromium", "WebKit"]) test(`/work/'s stage doesn't move, 
   // It is still a link, under the rooms.
   const hit = (x, y) => page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest("a")?.className ?? "", [x, y]);
   assert.equal(await hit(1040, 600), "specimen-preview");
-  const { x, y, width, height } = await page.locator(".paper-nav nav").getByRole("link", { name: "about" }).boundingBox();
+  const { x, y, width, height } = await page.locator(".site-header nav").getByRole("link", { name: "about" }).boundingBox();
   assert.notEqual(await hit(x + width / 2, y + height / 2), "specimen-preview");
   await page.mouse.click(1040, 600);
   await page.waitForURL(/\/work\/.+\/$/);

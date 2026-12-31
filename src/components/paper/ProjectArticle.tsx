@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Arrow } from "@/components/Arrow";
 import type { Project } from "@/content/projects";
 import { mergeArticleCopy } from "@/lib/world-data";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
@@ -21,7 +20,6 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
   const details = { Role: role, Scope: specs.scope, Year: year };
   const short = !unwritten && closing?.heading === "";
 
-  const back = <a className="article-back" href="/work/"><Arrow direction="left" /> work</a>;
   const heading = <h1 className="paper-title font-serif"><span>{title}</span></h1>;
   const byline = (
     <p className="font-mono text-xs tracking-tight text-[#555550]">
@@ -47,7 +45,6 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
   if (unwritten) return (
     <article className="unwritten">
       <header className="article-header">
-        {back}
         {heading}
         <p className="unwritten-summary">{summary}</p>
         <div className="unwritten-strip paper-rule">{byline}{outside}</div>
@@ -60,7 +57,6 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
     <article>
       <header className="article-header">
         <div>
-          {back}
           {heading}
           <div className="mt-6">{byline}</div>
         </div>

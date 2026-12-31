@@ -39,13 +39,13 @@ async function open(t, options = DESKTOP, from = browser) {
       const box = el => { const { left, right, top, bottom } = el.getBoundingClientRect(); return { left, right, top, bottom }; };
       const [open, al, close, last] = [...name.children].map(el => ({ ...box(el), shown: Number(getComputedStyle(el).opacity) }));
       const mark = document.querySelector("[data-home-mark]");
-      const nav = document.querySelector(".horizon-header nav");
+      const nav = document.querySelector(".site-header nav");
       const rests = getComputedStyle(name.lastChild).transform === "none";
       const shape = [open, al, close].map(({ shown }) => shown > .995 ? 1 : shown).join();
       return {
         at: performance.now(),
         place: (parseFloat(document.querySelector(".rail-pill").style.transform.match(/[-\d.]+(?=%)/)) || 0) / 100,
-        visible: getComputedStyle(mark.parentElement).visibility === "visible" && getComputedStyle(mark.closest("header")).opacity > 0,
+        visible: getComputedStyle(mark.parentElement).visibility === "visible" && getComputedStyle(name).opacity > 0,
         shape: { "0,0,0": rests ? "kaush rajesh" : "between", "0,1,0": "kaushal rajesh", "1,1,1": "kaush(al) rajesh" }[shape] ?? "between",
         kaush: box(range), open, al, close, last,
         still: [box(mark), nav.offsetLeft, nav.offsetWidth, document.documentElement.scrollWidth - innerWidth],
@@ -237,7 +237,7 @@ describe("The name in the header", { concurrency: 2 }, () => {
     await page.keyboard.press("PageDown");
     await during(page, "kaush(al) rajesh");
     const { last, still } = await read(page);
-    const work = await page.locator('.horizon-header a[href="/work/"]').boundingBox();
+    const work = await page.locator('.site-header a[href="/work/"]').boundingBox();
     assert.ok(last.right < work.x, `${last.right} meets ${work.x}`);
     assert.equal(still.at(-1), 0);
   });

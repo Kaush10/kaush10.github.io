@@ -5,5 +5,3 @@ export const ROOMS = [
   { href: "/world/", label: "world" },
   { href: "/links/", label: "links" },
 ] as const;
-
-export type RoomHref = (typeof ROOMS)[number]["href"];

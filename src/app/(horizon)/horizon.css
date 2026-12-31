@@ -9,14 +9,8 @@
   --ink-soft: #7f7e79;
   --paper-ink: #f4f3ef;
   --paper-soft: #8e8d89;
-  /* One margin for every edge. The act rail lives inside the right one, so
-     content can run right up to it. A phone on its side keeps clear of its
-     notch and corners. */
-  --m: max(clamp(20px, 2.85vw, 56px), env(safe-area-inset-left), env(safe-area-inset-right));
   /* The act rail's height. The scroll cue hangs from its foot. */
   --act-rail: clamp(88px, 13svh, 128px);
-  /* The header sits in the band of night that hangs at the top of act 3. */
-  --header: 6lvh;
   /* How far the scroll travels from one act to the next. A finger moves the
      scene one to one. A wheel gets more room, so an ordinary flick lands on
      the next act instead of flying past it. */
@@ -88,7 +82,7 @@ body:has(.acts) {
   display: none;
   position: fixed;
   inset-inline: 0;
-  z-index: 4;
+  z-index: 202;
   height: 8px;
   background: var(--bone);
 }
@@ -106,7 +100,7 @@ body:has(.acts) {
     display: block;
   }
   /* In act 3 the sky over the rim is already blue. It comes out of the bar's night, not out from under it. */
-  .horizon-header[data-tone="night"]::before {
+  .site-header[data-tone="night"]::before {
     content: "";
     position: absolute;
     inset: 0 0 30%;
@@ -136,29 +130,11 @@ body:has(.acts) {
   color: var(--ink-soft);
 }
 
-.horizon-header {
-  /* On a phone on its side the band of night is thinner than the face. */
-  --face: clamp(20px, calc(var(--header) - 3px), 32px);
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: var(--header);
-  padding-inline: var(--m);
-  font-size: 13px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  /* On a tall screen the band reaches down over act 1's heading. Only its links are in the way. */
-  pointer-events: none;
+html:has(.acts) .site-header {
+  position: fixed;
 }
-.horizon-header a {
-  pointer-events: auto;
-}
-.horizon-header > div {
-  /* The name goes first where there is no room for it beside the nav. */
-  display: flex;
+html:has(.acts) .site-header > div {
+  visibility: hidden;
 }
 @media (max-width: 429px) {
   .horizon-name {
@@ -172,34 +148,6 @@ body:has(.acts) {
 .horizon-name > :not(:last-child) {
   position: absolute;
 }
-.horizon-header nav > span {
-  display: flex;
-}
-.horizon-header nav {
-  --gap: min(10px, 2.6vw);
-  display: flex;
-  margin-right: calc(-1 * var(--gap));
-}
-.horizon-header nav a {
-  position: relative;
-  padding: 14px var(--gap);
-  opacity: 0.72;
-  transition: opacity 0.25s;
-}
-.horizon-header nav :is(a + a, a + span > a:first-child)::before {
-  content: "·";
-  position: absolute;
-  left: 0;
-  translate: -50%;
-  opacity: 0.55;
-}
-.horizon-header nav a:is(:hover, :focus-visible) {
-  opacity: 1;
-}
-.horizon-header nav a:focus-visible {
-  outline-offset: -8px;
-}
-
 .act-one {
   position: absolute;
   z-index: 1;

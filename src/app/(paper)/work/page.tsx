@@ -19,7 +19,7 @@ function WorkContent() {
   }));
 
   return (
-    <PaperFrame current="/work/">
+    <PaperFrame>
       <main className="projects">
         <ProjectIndex entries={entries} />
       </main>

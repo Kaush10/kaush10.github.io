@@ -51,7 +51,7 @@ export default function Links() {
 
 function LinksContent() {
   return (
-    <PaperFrame current="/links/">
+    <PaperFrame>
       <main className="pt-9 pb-4 lg:pt-[9vh] lg:pb-16">
         <h1 className="paper-title font-serif text-[clamp(3.625rem,7vw,5.5rem)] leading-none tracking-tight">
           <span>Links</span>

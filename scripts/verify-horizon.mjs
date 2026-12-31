@@ -246,9 +246,7 @@ async function checkRooms(page, size) {
   const hrefs = await nav.locator("a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
   const path = new URL(page.url()).pathname;
   if (hrefs.join() !== "/work/,/about/,/world/,/links/") problems.push(`${size} ${path} rooms: ${hrefs}`);
-  if (path === VINSKAL) {
-    if (!await page.locator('.article-back[href="/work/"]').isVisible()) problems.push(`${size} missing project index link`);
-  } else if (path !== "/" && !(await nav.locator(`a[href="/${path.split("/")[1]}/"][aria-current]`).isVisible()))
+  if (path !== "/" && !(await nav.locator(`a[href="/${path.split("/")[1]}/"][aria-current]`).isVisible()))
     problems.push(`${size} ${path} missing active room`);
 }
 
@@ -309,7 +307,7 @@ async function checkProjects(page, size) {
     await entry.locator(".specimen-preview").tap();
   }
   await page.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
-  await page.locator(".article-back").click();
+  await page.getByRole("navigation", { name: "Rooms" }).getByRole("link", { name: "work" }).click();
   await page.waitForURL(origin + "/work/", { waitUntil: "networkidle" });
   console.log(`${label} ${size === "desktop" ? "keyboard and hover film" : "inline touch preview"}, Vinskal and back, overflow ${overflow}px`);
 }
@@ -885,7 +883,7 @@ async function checkRoomPages(browser, origin, size, horizon) {
   await horizon.locator(`.previews a[href="${VINSKAL}"]`).click();
   await horizon.waitForURL(origin + VINSKAL, { waitUntil: "networkidle" });
   await checkVinskal(horizon, size);
-  await horizon.locator(".article-back").click();
+  await horizon.getByRole("navigation", { name: "Rooms" }).getByRole("link", { name: "work" }).click();
   await horizon.waitForURL(origin + "/work/", { waitUntil: "networkidle" });
   await checkProjects(horizon, size);
   await horizon.close();

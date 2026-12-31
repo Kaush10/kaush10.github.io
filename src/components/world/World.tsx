@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Arrow } from "@/components/Arrow";
-import { HomeMark } from "@/components/HomeMark";
-import { useRooms, useShown } from "@/components/useShown";
+import { useShown } from "@/components/useShown";
 import { createGameThemes } from "./artifacts/game-themes";
 import { clipsOf, useCatalog, type Disc, type Entry, type Game } from "./catalog";
 import { Action, CdRack, GameList, GamesWall, Label, NowPlaying, Playlists, Projects, Specs, type Music } from "./labels";
@@ -132,22 +131,6 @@ function MoodSwitch({ mood, onPick }: { mood: Mood; onPick(mood: Mood): void }) 
   );
 }
 
-function Header({ ref, children }: { ref?: React.Ref<HTMLElement>; children?: React.ReactNode }) {
-  return (
-    <header ref={ref}>
-      <HomeMark className="back" />
-      {children}
-      <nav aria-label="Rooms">
-        {useRooms().map(({ href, label }) => (
-          <a key={href} href={href} aria-current={href === "/world/" ? "page" : undefined}>
-            {label}
-          </a>
-        ))}
-      </nav>
-    </header>
-  );
-}
-
 /** Every label on one page, for a browser that cannot draw the room. */
 function Directory({ entries, games, discs, music }: Content) {
   const stations: Record<ArtifactId, React.ReactNode> = {
@@ -173,7 +156,6 @@ function Directory({ entries, games, discs, music }: Content) {
   };
   return (
     <main className="directory">
-      <Header />
       <h1>{page.fallbackHeading}</h1>
       <p className="note">{page.fallbackNote}</p>
       {STOPS.filter((id) => id !== "overview").map((id) => (
@@ -194,7 +176,7 @@ const slides = (target: EventTarget) => {
 function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (lost?: HTMLCanvasElement) => void }) {
   const view = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const header = useRef<HTMLElement>(null);
+  const header = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const chip = useRef<HTMLParagraphElement>(null);
@@ -405,7 +387,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
     >
       <canvas ref={canvas} aria-hidden className={stage && "ready"} />
       <h1 className="unseen">{page.title}</h1>
-      <Header ref={header}>
+      <div ref={header} className="top">
         <MoodSwitch
           mood={mood}
           onPick={(next) => {
@@ -413,7 +395,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
             setPicked(next);
           }}
         />
-      </Header>
+      </div>
       {!stage && (
         <p className="loading" role="status">
           {page.loading}

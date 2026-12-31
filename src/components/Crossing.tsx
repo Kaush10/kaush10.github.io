@@ -65,6 +65,7 @@ export function Crossing({ children }: { children: ReactNode }) {
 /** A link between the two rooms. `leave` takes the current one into the dark first. */
 export function CrossingLink({ leave, href, ...props }: Omit<ComponentProps<typeof Link>, "href"> & { href: string; leave?: Leave }) {
   const { cross } = useContext(CrossingContext);
+  const path = usePathname();
   const reduceMotion = useReducedMotion();
   return (
     <Link
@@ -73,7 +74,7 @@ export function CrossingLink({ leave, href, ...props }: Omit<ComponentProps<type
       // The export writes prefetched segments where the router doesn't look for them, which 404s.
       prefetch={false}
       onNavigate={(e) => {
-        if (reduceMotion) return;
+        if (reduceMotion || href === path) return;
         e.preventDefault();
         cross(href, leave);
       }}

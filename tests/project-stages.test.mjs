@@ -367,7 +367,7 @@ describe("Project index", { concurrency: 2 }, () => {
 
   test("the rooms are written on the stage's top right corner, in an ink that suits every project", async t => {
     const page = await open(t, "/work/", { reduced: true });
-    const covered = () => page.locator(".paper-nav nav a").evaluateAll(links => links.filter(link => {
+    const covered = () => page.locator(".site-header nav a").evaluateAll(links => links.filter(link => {
       const { x, y, width, height } = link.getBoundingClientRect();
       return document.elementFromPoint(x + width / 2, y + height / 2) !== link;
     }).map(link => link.textContent));
@@ -376,15 +376,20 @@ describe("Project index", { concurrency: 2 }, () => {
       await page.waitForFunction(slug => document.querySelector('li[data-active="true"] a').getAttribute("href") === `/work/${slug}/`, slug);
       assert.deepEqual(await covered(), [], slug);
       const dark = await page.locator('li[data-active="true"]').getAttribute("data-stage-tone") === "dark";
-      assert.deepEqual(await page.locator(".paper-nav nav a").evaluateAll(links => [...new Set(links.map(link => getComputedStyle(link).color))]),
-        dark ? ["rgb(244, 243, 239)", "rgba(244, 243, 239, 0.74)"] : ["rgb(20, 20, 19)", "rgb(74, 74, 69)"], slug);
+      assert.deepEqual(await page.locator(".site-header nav a").evaluateAll(links => [...new Set(links.map(link => getComputedStyle(link).color))]),
+        [dark ? "rgb(244, 243, 239)" : "rgb(20, 20, 19)"], slug);
     }
     for (const [width, height] of [[900, 640], [1280, 520], [1920, 1080]]) {
       await page.setViewportSize({ width, height });
       const stage = await box(page.locator('li[data-active="true"] .specimen-preview'));
       assert.deepEqual([stage[1], stage[0] + stage[2], stage[3]], [0, width, height]);
-      const nav = await box(page.locator(".paper-nav nav"));
-      assert.ok(nav[0] > stage[0] && nav[0] + nav[2] < width && nav[1] > 0, `${width}×${height}: ${nav}`);
+      const words = await page.locator(".site-header nav a").evaluateAll(links => links.map(link => {
+        const range = document.createRange();
+        range.selectNodeContents(link);
+        const { left, top, right, bottom } = range.getBoundingClientRect();
+        return [left, top, right, bottom];
+      }));
+      assert.ok(words.every(([left, top, right, bottom]) => left > stage[0] && right < width - 16 && top > 4 && bottom < stage[3]), `${width}×${height}: ${words}`);
     }
   });
 
@@ -605,7 +610,7 @@ describe("Touch targets", { concurrency: 2 }, () => {
   for (const mobile of [false, true]) test(`index, stage and header controls take a 44px touch at ${mobile ? 390 : 1440}`, async t => {
     for (const path of ["/work/", ...articles.map(slug => `/work/${slug}/`)]) {
       const page = await open(t, path, { mobile, reduced: true });
-      const small = await page.locator(".category-trigger, header > a[aria-label='Home'], .film-stage :is(a, button), .ridu-player :is(button, input), .article-header a")
+      const small = await page.locator(".category-trigger, header a[aria-label='Home'], .film-stage :is(a, button), .ridu-player :is(button, input), .article-header a")
         .evaluateAll(controls => controls.filter(el => el.checkVisibility()).flatMap(el => {
           el.scrollIntoView({ block: "center", behavior: "instant" });
           const { left, top, width, height } = el.getBoundingClientRect();

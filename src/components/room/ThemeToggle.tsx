@@ -132,9 +132,9 @@ export function ThemeToggle() {
         theme === "light" ? "Switch to dark mode" : "Switch to light mode"
       }
       title={theme === "light" ? "Dark mode" : "Light mode"}
-      className="theme-lamp fixed top-0 right-3 z-[60] h-[calc(env(safe-area-inset-top)+3rem)] w-9 focus-visible:outline-none md:right-5"
+      className="theme-lamp fixed right-0 z-[60] size-11 focus-visible:outline-none"
     >
-      <span aria-hidden className="room-chrome absolute inset-0 [--chrome-delay:0.9s]">
+      <span aria-hidden className="room-chrome pointer-events-none absolute inset-0 [--chrome-delay:0.9s]">
         <span key={pulls} className={`theme-lamp-hang ${pulls ? "is-pulled" : ""}`}>
           <span className="theme-lamp-cord" />
           <span className="theme-lamp-bulb" />

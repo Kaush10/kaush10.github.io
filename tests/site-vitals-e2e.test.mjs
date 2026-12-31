@@ -453,7 +453,7 @@ describe("PreviewStrip and lifecycle leak guards", { concurrency: 2 }, () => {
   test("crossing home releases an unfinished paper without waiting for the shader", async t => {
     const { page, errors } = await openTracked(t, "/about/");
     await interruptShader(page, false);
-    await page.locator('.room-chrome a[href="/"]').click();
+    await page.locator('.site-header a[href="/"]').click();
     await page.locator(".acts").waitFor();
     await page.waitForFunction(() => window.released);
     assert.deepEqual(errors, []);

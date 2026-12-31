@@ -48,13 +48,6 @@ body {
   color: var(--paper);
 }
 
-.paper-nav li a {
-  position: relative;
-  padding-block: 15px;
-  margin-block: -15px;
-}
-
-.paper-nav li a::after,
 .paper-rule::before,
 .paper-rule::after {
   content: "";
@@ -63,17 +56,6 @@ body {
   height: 1px;
   background: var(--rule);
   transform-origin: left;
-}
-
-.paper-nav li a::after {
-  top: auto;
-  bottom: 10px;
-  background: currentColor;
-  transform: scaleX(0);
-}
-
-.paper-nav li a:is([aria-current], :focus-visible)::after {
-  transform: scaleX(1);
 }
 
 .paper-title {
@@ -111,7 +93,6 @@ body {
 
 @media (hover: hover) {
   .plate:hover { border-color: var(--ink); }
-  .paper-nav li a:hover::after { transform: scaleX(1); }
   .paper-links:has(a:hover) li > :not(:hover, :focus-visible) { opacity: .38; }
   .paper-links a:hover .paper-arrow { transform: translateX(5px); }
   .paper-links a:hover span span { transform: translate(2px, -2px); }
@@ -120,7 +101,6 @@ body {
 .paper-links:has(:focus-visible) li > :not(:focus-visible) { opacity: .38; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .paper-nav li a::after,
   .paper-arrow,
   .paper-links a span span {
     transition: transform .4s var(--paper-ease);
@@ -168,6 +148,9 @@ body {
   from { clip-path: inset(0 0 8%); transform: scale(1.025); opacity: .72; }
   to { clip-path: inset(0); transform: scale(1); opacity: 1; }
 }
+
+.paper-page { padding-top: calc(clamp(16px, 2vw, 28px) + 32px); }
+body:has(.corp-stage.expanded) > .site-header { display: none; }
 
 /* ---- The index ---------------------------------------------------------
  * A title, the category beside it, and the list. With room and a pointer, the
@@ -316,7 +299,6 @@ body {
     overscroll-behavior: none;
   }
   .paper-page:has(> .projects) {
-    --margin: clamp(16px, 2.85vw, 48px);
     --gutter: clamp(20px, 2.6vw, 44px);
     --rail: 44vw;
     /* Where the stage's hairlines run: in from its edges, and under the rooms. */
@@ -330,24 +312,7 @@ body {
     padding: 0;
     overflow: clip;
   }
-  /* The way home stays over the rail, and the rooms over the picture. Between them it is the page's to point at. */
-  .paper-page:has(> .projects) > .paper-nav {
-    --room: #4a4a45;
-    --room-now: #141413;
-    position: absolute;
-    z-index: 3;
-    inset: 0 0 auto;
-    padding-inline: var(--margin) calc(var(--inset) + 10px);
-    pointer-events: none;
-  }
-  .paper-page:has(> .projects) > .paper-nav > * { pointer-events: auto; }
-  /* The rooms are written straight onto the stage, in an ink that shows on what is up. */
-  .paper-page:has(> .projects) > .paper-nav li > * { color: var(--room); }
-  .paper-page:has(> .projects) > .paper-nav li > :is([aria-current], a:hover) { color: var(--room-now); }
-  .paper-page:has(> .projects) > .paper-nav[data-nav-tone=dark] {
-    --room: rgb(244 243 239 / .74);
-    --room-now: #f4f3ef;
-  }
+  .site-header:has(~ .paper-page > .projects > .specimens > [data-active=true][data-stage-tone=dark]) nav { color: #f4f3ef; }
   .projects { height: 100%; padding: 0; }
 
   /* Where the paper ends. */
@@ -368,7 +333,7 @@ body {
     z-index: 2;
     inset: 0 auto auto 0;
     width: var(--rail);
-    padding-inline: var(--margin) var(--gutter);
+    padding-inline: var(--m) var(--gutter);
     height: var(--top);
     padding-bottom: calc(.3 * var(--title));
     align-content: end;
@@ -410,7 +375,7 @@ body {
   .specimens li { display: contents; }
   /* A row that is filtered out leaves its picture behind, to be covered. */
   .specimens li[aria-hidden=true] .specimen-label { display: none; }
-  .specimen-label { margin-inline: var(--margin) var(--gutter); }
+  .specimen-label { margin-inline: var(--m) var(--gutter); }
   .specimens li:has(~ li[aria-hidden=false]) .specimen-label::after { display: none; }
 
   /* All the pictures share the stage. The one asked for last is drawn across the
@@ -472,6 +437,7 @@ body {
     .specimens li:hover .specimen-arrow, .specimen-label:focus-visible .specimen-arrow { translate: 4px; }
     .specimen-arrow { translate: -4px; }
 
+    .specimen-preview { animation: none; }
     /* The picture is drawn across the stage and settles. Its film waits for it to land. */
     .specimen-preview > :first-child { transition: clip-path .62s var(--paper-ease); }
     .specimen-preview[data-up=false] { transition: visibility 0s .62s; }
@@ -489,8 +455,8 @@ body {
     [data-active=true] .stage-scene > img:only-child { animation: lean 14s ease-in-out infinite alternate; }
 
     /* The ink turns as the picture passes under the rooms: at once from above, later from below. */
-    .paper-page:has(> .projects) > .paper-nav li > * { transition: color .22s ease-out; }
-    .paper-page:has(> .projects) > .paper-nav[data-nav-down=true] li > * { transition-delay: .14s; }
+    .site-header:has(~ .paper-page > .projects) nav { transition: color .22s ease-out; }
+    .site-header:has(~ .paper-page > .projects > .specimens[data-down=true]) nav { transition-delay: .14s; }
   }
 }
 
@@ -584,18 +550,6 @@ html:has(.inspector[open]) { overflow: hidden; }
   gap: 24px;
   padding-block: clamp(40px, 5vw, 76px);
 }
-/* On a case study the way back to the index sits beside the way home, and leaves the nav. */
-.article-back {
-  position: absolute;
-  left: calc(clamp(16px, 2.85vw, 48px) + 44px);
-  top: clamp(16px, 2vw, 28px);
-  padding-block: 12px;
-  margin: -6px 0;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.article-back:hover { text-decoration: underline; }
-.paper-nav:has(+ main .article-header) :is(li:first-child, li:nth-child(2) > span) { display: none; }
 /* One link per destination: the stage below already goes there. */
 article:has(#demo) .article-header a:is([href="/work/corp/demo/"], [href="/wirt-dash/"]),
 article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) { display: none; }
@@ -632,14 +586,13 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
 .plate-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(16px, 2vw, 28px); }
 @media (max-width: 899px) {
   .plate-row {
-    --edge: clamp(16px, 2.85vw, 48px);
     grid: auto / auto-flow min(74vw, 320px);
-    margin-inline: calc(-1 * var(--edge));
-    padding-inline: var(--edge);
+    margin-inline: calc(-1 * var(--m));
+    padding-inline: var(--m);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
-    scroll-padding-inline: var(--edge);
+    scroll-padding-inline: var(--m);
     scrollbar-width: none;
   }
   .plate-row > * { scroll-snap-align: start; }

@@ -8,7 +8,10 @@ export const crossfades = () => "CSSViewTransitionRule" in window && !CSS.suppor
 
 /** Fades in what is about to be on the page, over the page's own ground. */
 export function appear() {
-  if (!still()) document.body.animate({ opacity: [0, 1] }, { duration: 280, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  if (still()) return;
+  for (const part of document.querySelectorAll("body > :not(.site-header, .veil)")) {
+    part.animate({ opacity: [0, 1] }, { duration: 280, easing: "cubic-bezier(0.4, 0, 0.2, 1)" });
+  }
 }
 
 /** Leaves by a veil in the next page's colour, for a page load that can't cross-fade. `paper` is for a page that leads to both. */

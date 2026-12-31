@@ -74,25 +74,6 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
   const playing = pointed ?? focused;
   const shown = pile.up.at(-1);
   const activeIndex = shown ? entries.findIndex(({ slug }) => slug === shown) : -1;
-  const activeTone = activeIndex >= 0 ? entries[activeIndex].stageTone : undefined;
-
-  // Scope stage-tone and direction attributes directly to `.paper-nav` instead of `:has()` on `.paper-page`.
-  useLayoutEffect(() => {
-    const nav = list.current?.closest(".paper-page")?.querySelector<HTMLElement>(":scope > .paper-nav");
-    if (!nav) return;
-    if (activeTone) nav.dataset.navTone = activeTone;
-    else delete nav.dataset.navTone;
-    nav.dataset.navDown = String(pile.down);
-  }, [activeTone, pile.down]);
-
-  useEffect(() => {
-    const nav = list.current?.closest(".paper-page")?.querySelector<HTMLElement>(":scope > .paper-nav");
-    return () => {
-      if (!nav) return;
-      delete nav.dataset.navTone;
-      delete nav.dataset.navDown;
-    };
-  }, []);
   // The Console can take away the last project of a category, or the one on the stage.
   if (filter !== "All" && !total) {
     setFilter("All");

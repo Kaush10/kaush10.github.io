@@ -102,9 +102,9 @@ export function Studio({ projects }: { projects: string[] }) {
   }
 
   return <>
-    {!siteApi ? <AuthFrame path="/admin" title="Site Console" tone="off" status="Not connected"
+    {!siteApi ? <AuthFrame home path="/admin" title="Site Console" tone="off" status="Not connected"
       note="This build has no Worker. Set NEXT_PUBLIC_SITE_ADMIN_API_URL and rebuild." />
-      : (!session || expired) && <AuthCard path="/admin" title="Site Console" note="Locks, passkeys and content for kaushrajesh.com."
+      : (!session || expired) && <AuthCard home path="/admin" title="Site Console" note="Locks, passkeys and content for kaushrajesh.com."
         state={auth} verb="Sign in" retry={() => setAuth("checking")}
         signIn={async secret => {
           setSession(await load(await signIn(secret)));

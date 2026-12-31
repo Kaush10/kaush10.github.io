@@ -11,14 +11,15 @@ type FrameProps = {
   path: string; title: string; note?: ReactNode; tone: Tone; status: string; alert?: boolean;
   /** Sits opposite the status. The card's controls then open below them both. */
   aside?: ReactNode;
+  home?: boolean;
   children?: ReactNode;
 };
 
 /** The locked door: one card on a hairline grid. Its note and status lines are always there, so nothing that arrives moves anything. */
-export function AuthFrame({ path, title, note, tone, status, alert, aside, children }: FrameProps) {
+export function AuthFrame({ path, title, note, tone, status, alert, aside, home, children }: FrameProps) {
   const body = children && <div className={styles.body}>{children}</div>;
   return <div className={cx(scope, styles.screen)} data-door>
-    <HomeMark className={styles.home} />
+    {home && <HomeMark className={styles.home} />}
     <section className={styles.card} aria-labelledby="auth-title">
       <div className={styles.head}>
         <span className={styles.glyph}><Icon name="lock" /></span>
@@ -37,7 +38,7 @@ export function AuthFrame({ path, title, note, tone, status, alert, aside, child
 }
 
 export type AuthState = "checking" | "offline" | { hasPasskeys: boolean };
-type Props = Pick<FrameProps, "path" | "title" | "note"> & {
+type Props = Pick<FrameProps, "path" | "title" | "note" | "home"> & {
   state: AuthState;
   verb: "Unlock" | "Sign in";
   signIn(secret?: string): Promise<void>;
