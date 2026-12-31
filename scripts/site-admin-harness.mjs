@@ -82,7 +82,7 @@ export function doorLight(page) {
     return {
       ground: style(door).backgroundColor, ink: style(door).color, controls: style(door).colorScheme,
       dot: style(door.querySelector("[data-tone]")).backgroundColor,
-      filters: [document.documentElement, door, door.querySelector("a[href='/'] img")].map(el => style(el).filter).join(),
+      filters: [document.documentElement, door, document.querySelector("[data-home-mark] img")].map(el => style(el).filter).join(),
     };
   });
 }
