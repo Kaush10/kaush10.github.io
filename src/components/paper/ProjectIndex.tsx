@@ -189,13 +189,27 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
     stood.current = new Map();
     list.current!.scrollTop = listed.open ? 0 : scrolled.current;
     if (reduced) return;
-    const moves = rowsOf(list.current!).map((row, i) => {
+    const rows = rowsOf(list.current!);
+    const deltas = rows.map((row) => {
       const from = before.get(row);
-      return from === undefined
-        ? row.animate({ opacity: [0, 1], translate: ["0 14px", "0 0"] }, { duration: 420, delay: 40 + i * 22, easing: EASE, fill: "backwards" })
-        : row.animate({ translate: [`0 ${from - row.getBoundingClientRect().top}px`, "0 0"], zIndex: [1, 1], background: ["var(--paper)", "var(--paper)"] }, { duration: GLIDE_MS, easing: EASE });
+      return from === undefined ? null : from - row.getBoundingClientRect().top;
     });
-    return () => moves.forEach((move) => move.cancel());
+    const gliding: HTMLElement[] = [];
+    const moves = rows.map((row, i) => {
+      const delta = deltas[i];
+      if (delta === null) {
+        return row.animate({ opacity: [0, 1], translate: ["0 14px", "0 0"] }, { duration: 420, delay: 40 + i * 22, easing: EASE, fill: "backwards" });
+      }
+      row.dataset.gliding = "";
+      gliding.push(row);
+      const move = row.animate({ translate: [`0 ${delta}px`, "0 0"] }, { duration: GLIDE_MS, easing: EASE });
+      void move.finished.then(() => { delete row.dataset.gliding; }, () => {});
+      return move;
+    });
+    return () => {
+      moves.forEach((move) => move.cancel());
+      gliding.forEach((row) => { delete row.dataset.gliding; });
+    };
   }, [listed, reduced]);
 
   return (

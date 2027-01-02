@@ -129,7 +129,7 @@ export function bakeLut(): Uint8Array<ArrayBuffer> {
 }
 
 /** The thin line of light sitting on the limb. */
-export const GLINT: Hex = "#d9f9ff";
+const GLINT: Hex = "#d9f9ff";
 
 /**
  * The same light as a CSS gradient, without the bell or any motion. Given in

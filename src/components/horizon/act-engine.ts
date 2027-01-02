@@ -45,12 +45,12 @@ const BOUNCE_DAMPING = 0.55;
 const clamp = (n: number) => Math.min(LAST_ACT, Math.max(0, n));
 
 /** The first act past a place in a direction. */
-export function nextAct(place: number, direction: number): Act {
+function nextAct(place: number, direction: number): Act {
   return clamp(direction > 0 ? Math.floor(place + ARRIVED) + 1 : Math.ceil(place - ARRIVED) - 1) as Act;
 }
 
 /** The act nearest a place, except that a decisive move always reaches at least the next one. */
-export function restingAct(from: number, to: number, decisive: number): Act {
+function restingAct(from: number, to: number, decisive: number): Act {
   const nearest = Math.round(to);
   if (Math.abs(to - from) < decisive) return clamp(nearest) as Act;
   const next = nextAct(from, to - from);

@@ -1,6 +1,6 @@
 @import "tailwindcss" source(none);
-@source "./";
-@source "../../components/paper";
+@source "./layout.tsx";
+@source "../../components/paper/PaperPage.tsx";
 
 :root {
   --paper: #eeeeea;
@@ -74,28 +74,7 @@ body {
   bottom: 0;
 }
 
-.paper-links li:not(:last-child)::after {
-  display: none;
-}
-
-.paper-links a:focus-visible .paper-arrow {
-  transform: translateX(5px);
-}
-
-@media (hover: hover) {
-  .paper-links:has(a:hover) li > :not(:hover, :focus-visible) { opacity: .38; }
-  .paper-links a:hover .paper-arrow { transform: translateX(5px); }
-  .paper-links a:hover span span { transform: translate(2px, -2px); }
-}
-
-.paper-links:has(:focus-visible) li > :not(:focus-visible) { opacity: .38; }
-
 @media (prefers-reduced-motion: no-preference) {
-  .paper-arrow,
-  .paper-links a span span {
-    transition: transform .4s var(--paper-ease);
-  }
-
   .paper-title > span { animation: lift .6s var(--paper-ease) both; }
   .paper-title > span + span { animation-delay: 80ms; }
 
@@ -105,9 +84,6 @@ body {
   }
 
   .paper-rule::after { --rule-delay: 180ms; }
-
-  .paper-links li { animation: lift .6s var(--paper-ease) both; }
-  .paper-links li > * { transition: opacity .25s; }
 }
 
 @keyframes lift {

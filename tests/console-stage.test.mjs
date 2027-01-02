@@ -36,6 +36,8 @@ test("stages nested export records and only their assets with the console origin
   assert.equal(read("_redirects").trim(), "/ https://kaushrajesh.com/ 302");
   assert.match(read("_headers"), /X-Content-Type-Options: nosniff/);
   assert.match(read("_headers"), /frame-ancestors 'none'/);
+  assert.match(read("_headers"), /\/_next\/static\/\*\s+Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(read("_headers"), /\/admin\/\*\s+Cache-Control: no-cache/);
 });
 
 test("a missing dependency or failed rename leaves the previous stage intact", t => {

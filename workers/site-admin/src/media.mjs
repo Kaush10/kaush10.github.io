@@ -1,7 +1,19 @@
+import { createHash } from "node:crypto";
+
 const types = new Set(["image/webp", "image/png", "image/jpeg", "audio/mpeg", "audio/ogg", "audio/webm", "audio/mp4"]);
 const limit = 5 * 1024 * 1024;
 export const contentType = request => request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
 export const mediaKey = /^media\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
+
+export function strongEtag(body) {
+  return '"' + createHash("sha256").update(body).digest("base64url").slice(0, 32) + '"';
+}
+
+export function matchesEtag(header, etag) {
+  if (!header) return false;
+  const tags = header.split(",").map(tag => tag.trim().replace(/^W\//, ""));
+  return tags.includes("*") || (Boolean(etag) && tags.includes(etag));
+}
 
 // Only files issued by the game editor on this Worker are automatic candidates.
 export function uploads(games, origin) {
@@ -18,8 +30,8 @@ export function uploads(games, origin) {
   return keys;
 }
 
-export function error(status, message) {
-  return Response.json({ error: message }, { status });
+export function error(status, message, headers) {
+  return Response.json({ error: message }, { status, headers });
 }
 
 export async function readBytes(request, max) {
@@ -57,17 +69,20 @@ export async function media(kv, key) {
   return new Response(value, { headers: {
     ...(metadata.version && { ETag: '"' + metadata.version + '"' }),
     "Content-Type": metadata.type, "Content-Length": String(metadata.size),
-    "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=300",
+    "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=300, stale-while-revalidate=60",
     "X-Content-Type-Options": "nosniff",
   } });
 }
 
 export async function partial(response, request) {
   const etag = response.headers.get("ETag");
-  const matches = request.headers.get("If-None-Match")?.split(",").map(tag => tag.trim().replace(/^W\//, ""));
-  if (matches?.includes("*") || (etag && matches?.includes(etag))) {
-    void response.body.cancel().catch(() => {});
+  if (matchesEtag(request.headers.get("If-None-Match"), etag)) {
+    void response.body?.cancel().catch(() => {});
     return new Response(null, { status: 304, headers: response.headers });
+  }
+  if (request.method === "HEAD") {
+    void response.body?.cancel().catch(() => {});
+    return new Response(null, { status: response.status, headers: response.headers });
   }
   const range = request.headers.get("Range");
   const resume = request.headers.get("If-Range");

@@ -1,6 +1,6 @@
 export { SiteAccess } from "./access.mjs";
 import { content, contentKey } from "./content.mjs";
-import { error, media, mediaKey, partial, writeMedia } from "./media.mjs";
+import { error, matchesEtag, media, mediaKey, partial, strongEtag, writeMedia } from "./media.mjs";
 
 const origins = list => list.split(",").map(item => item.trim()).filter(item => item.startsWith("https://"));
 
@@ -45,7 +45,7 @@ async function admin(request, env, key) {
 let mediaRevision = 0;
 
 async function read(request, env, key, ctx) {
-  if (request.method !== "GET") return error(405, "Method not allowed.");
+  if (request.method !== "GET" && request.method !== "HEAD") return error(405, "Method not allowed.", { Allow: "GET, HEAD" });
   // Sent with no-store, as the locks are. A cached copy would hide an edit made in the Console.
   if (key === "content") return readContent(request, env);
   if (!mediaKey.test(key)) return error(404, "Unknown resource.");
@@ -64,18 +64,43 @@ async function read(request, env, key, ctx) {
   return partial(response, request);
 }
 
+function conditionalJson(request, bodyText, headers) {
+  const etag = strongEtag(bodyText);
+  headers.set("Content-Type", "application/json");
+  headers.set("ETag", etag);
+  headers.set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, ETag");
+  if (matchesEtag(request.headers.get("If-None-Match"), etag)) {
+    return new Response(null, { status: 304, headers });
+  }
+  if (request.method === "HEAD") {
+    headers.set("Content-Length", String(new TextEncoder().encode(bodyText).byteLength));
+    return new Response(null, { status: 200, headers });
+  }
+  return new Response(bodyText, { status: 200, headers });
+}
+
 function access(env, request) {
   return env.SITE_ACCESS.getByName("kaush").fetch(request);
 }
 
 const worker = {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    const headers = new Headers({
+      Vary: "Origin",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+    });
+    let url;
+    try {
+      url = new URL(request.url);
+    } catch {
+      return new Response(null, { status: 400, headers });
+    }
     const adminRoute = url.pathname.startsWith("/admin/");
     const privateRoute = adminRoute || url.pathname.startsWith("/auth/");
     const key = url.pathname.slice(adminRoute ? 7 : 1);
-    const origin = request.headers.get("Origin");
-    const headers = new Headers({ Vary: "Origin", "Cache-Control": "no-store" });
     const adminOrigins = origins(env.ADMIN_ORIGINS ?? "https://admin.kaushrajesh.com");
     const local = env.ALLOW_LOCALHOST === "true" && origin === "http://localhost:3000";
     const adminOrigin = local || adminOrigins.includes(origin);
@@ -90,25 +115,36 @@ const worker = {
     }
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
     if (request.method === "OPTIONS") {
-      headers.set("Access-Control-Allow-Methods", privateRoute ? "GET, PUT, DELETE, POST, PATCH" : "GET");
+      headers.set("Access-Control-Allow-Methods", privateRoute ? "GET, PUT, DELETE, POST, PATCH" : "GET, HEAD");
       headers.set("Access-Control-Allow-Headers", "Content-Type, Range, If-Range, If-None-Match");
+      headers.set("Access-Control-Max-Age", "86400");
       return new Response(null, { status: 204, headers });
     }
     try {
-      const accessRoute = url.pathname === "/locks" && request.method === "GET" || url.pathname.startsWith("/auth/")
+      const publicLocks = url.pathname === "/locks" && (request.method === "GET" || request.method === "HEAD");
+      const accessRoute = publicLocks || url.pathname.startsWith("/auth/")
         || adminRoute && (/^(session$|logout$|locks$|passkeys|sessions\/)/.test(key)
           || request.method === "PUT" && contentKey.test(key)
           || request.method === "DELETE" && mediaKey.test(key));
-      const response = accessRoute ? await access(env, request)
+      const accessRequest = publicLocks && request.method === "HEAD"
+        ? new Request(request.url, { method: "GET", headers: request.headers })
+        : request;
+      const response = accessRoute ? await access(env, accessRequest)
         : adminRoute ? await admin(request, env, key) : await read(request, env, key, ctx);
       if (mediaKey.test(key) && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {
         const address = url.origin + "/" + key;
         mediaRevision++;
         ctx.waitUntil(caches.default.delete(address).catch(() => {}));
       }
-      if (url.pathname === "/locks" && response.ok && origin && !adminOrigin) {
-        if (!adminOrigins.length) return new Response(null, { status: 503, headers });
-        return Response.json({ ...await response.json(), adminOrigin: adminOrigins[0] }, { headers });
+      if (publicLocks && response.ok) {
+        if (origin && !adminOrigin) {
+          if (!adminOrigins.length) return new Response(null, { status: 503, headers });
+          return conditionalJson(request, JSON.stringify({ ...await response.json(), adminOrigin: adminOrigins[0] }), headers);
+        }
+        return conditionalJson(request, await response.text(), headers);
+      }
+      if (url.pathname === "/content" && response.ok) {
+        return conditionalJson(request, await response.text(), headers);
       }
       response.headers.forEach((value, name) => headers.set(name, value));
       if (!privateRoute) headers.set("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, ETag");

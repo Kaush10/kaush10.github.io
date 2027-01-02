@@ -8,7 +8,7 @@ import { useWorldContent } from "@/components/useWorldContent";
 import { useUnwritten } from "@/components/useShown";
 
 const CorpStage = dynamic(() => import("@/components/paper/CorpStage").then((m) => m.CorpStage));
-const GameStage = dynamic(() => import("@/components/paper/LiveStages").then((m) => m.GameStage));
+const GameStage = dynamic(() => import("@/components/paper/GameStage").then((m) => m.GameStage));
 const RiduPhoneStage = dynamic(() => import("@/components/paper/RiduPhoneStage").then((m) => m.RiduPhoneStage));
 const DeviceStage = dynamic(() => import("@/components/paper/DeviceStage").then((m) => m.DeviceStage));
 

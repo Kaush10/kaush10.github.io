@@ -31,7 +31,10 @@ const sessionKey = (secret, id) => createHmac("sha256", secret).update(id).diges
 
 /** Each change names only the settings and lists it changes. The rest stay as they were saved. */
 function updateLocks(current, body) {
-  const { routes = {}, order = {} } = body ?? {};
+  if (!body || typeof body !== "object" || Array.isArray(body)) return;
+  if (Object.keys(body).some(key => !["routes", "order", "expected"].includes(key))) return;
+  if (body.expected !== undefined && body.expected !== null && typeof body.expected !== "string") return;
+  const { routes = {}, order = {} } = body;
   if (!routes || typeof routes !== "object" || Array.isArray(routes) || !validOrder(order, current.routes)
     || !Object.keys({ ...routes, ...order }).length) return;
   const next = { ...current.routes };
@@ -49,9 +52,12 @@ function updateLocks(current, body) {
   return { updatedAt, routes: next, order: { ...current.order, ...order } };
 }
 
+const TOO_LARGE = Symbol("too-large");
+
 async function body(request) {
   const bytes = await readBytes(request, 64 * 1024);
-  return bytes && new Response(bytes).json().catch(() => null);
+  if (!bytes) return TOO_LARGE;
+  return new Response(bytes).json().catch(() => null);
 }
 
 // One coordinator for the single account. KV alone cannot atomically consume
@@ -165,7 +171,9 @@ export class SiteAccess {
     if (!secret) return error(503, "Admin access is not configured.");
     const epoch = await this.get("auth_epoch", 0);
     if (action === "POST /auth/recovery") {
-      const passphrase = (await body(request))?.passphrase;
+      const payload = await body(request);
+      if (payload === TOO_LARGE) return error(413, "Request body exceeds 64 KiB.");
+      const passphrase = payload?.passphrase;
       if (typeof passphrase !== "string" || !timingSafeEqual(hash(passphrase), hash(secret))) {
         return error(401, "Check your passphrase.");
       }
@@ -210,6 +218,11 @@ export class SiteAccess {
     if (action === "PUT /admin/locks") {
       const current = await this.get("locks", null);
       const change = await body(request);
+      if (change === TOO_LARGE) return error(413, "Request body exceeds 64 KiB.");
+      if (change && typeof change === "object" && !Array.isArray(change)
+        && change.expected !== undefined && change.expected !== null && typeof change.expected !== "string") {
+        return error(400, "Invalid route, lock or order settings.");
+      }
       if (change?.expected !== undefined && change.expected !== current.updatedAt) return error(409, "The site changed.");
       const locks = updateLocks(current, change);
       if (!locks) return error(400, "Invalid route, lock or order settings.");
@@ -228,7 +241,9 @@ export class SiteAccess {
         const sessions = await this.storage.get("sessions");
         await this.storage.put("sessions", sessions.filter(s => s.info.credentialId !== edit[2]));
       } else {
-        const name = label((await body(request))?.label);
+        const payload = await body(request);
+        if (payload === TOO_LARGE) return error(413, "Request body exceeds 64 KiB.");
+        const name = label(payload?.label);
         if (!name) return error(400, "Enter a device name.");
         keys[index].label = name;
       }
@@ -258,6 +273,7 @@ export class SiteAccess {
       return error(404, "Unknown resource.");
     }
     const credential = await body(request);
+    if (credential === TOO_LARGE) return error(413, "Request body exceeds 64 KiB.");
     const invalid = () => error(400, "Passkey verification failed. Try again.");
     let client;
     try {

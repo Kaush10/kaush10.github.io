@@ -717,3 +717,64 @@ test("an HTTP-date rate limit is preserved", async t => {
   assert.equal(response.headers.get("Retry-After"), retry);
   assert.equal(response.headers.get("Access-Control-Expose-Headers"), "Retry-After");
 });
+
+test("supports strong ETag revalidation, HEAD, cache headers, and playlist ID bounds", async (t) => {
+  const store = new Map();
+  const previous = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      async match(req) { return store.get(req.url)?.clone(); },
+      async put(req, res) { store.set(req.url, res.clone()); },
+    },
+  };
+  t.after(() => { globalThis.caches = previous; });
+
+  const list = { public: true, owner: { id: "me" }, id: "abc", name: "Rain", items: { total: 1 } };
+  const mock = t.mock.method(globalThis, "fetch", async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/api/token") return Response.json({ access_token: "tok", expires_in: 3600 });
+    if (pathname === "/v1/me") return Response.json({ id: "me" });
+    if (pathname === "/v1/me/playlists") return Response.json({ items: [list] });
+    return Response.json({ item: song, is_playing: true, progress_ms: 10 });
+  });
+
+  const first = await query();
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(first.headers.get("Cache-Control"), "public, max-age=15");
+  assert.equal(first.headers.get("Access-Control-Expose-Headers"), "ETag");
+  const etag = first.headers.get("ETag");
+  assert.match(etag, /^"[0-9a-f]{32}"$/);
+
+  const cached304 = await worker.fetch(
+    new Request("https://worker.example/", { headers: { Origin: origin, "If-None-Match": etag } }),
+    env,
+  );
+  assert.equal(cached304.status, 304);
+  assert.equal(cached304.body, null);
+  assert.equal(cached304.headers.get("ETag"), etag);
+  assert.equal(cached304.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(mock.mock.calls.length, 2);
+
+  const cachedHead = await query(origin, { method: "HEAD" });
+  assert.equal(cachedHead.status, 200);
+  assert.equal(cachedHead.body, null);
+  assert.equal(cachedHead.headers.get("ETag"), etag);
+  assert.equal(mock.mock.calls.length, 2);
+
+  const pl = await query(origin, { path: "/playlists" });
+  assert.equal(pl.status, 200);
+  assert.equal(pl.headers.get("Cache-Control"), "public, max-age=120, stale-while-revalidate=60");
+  assert.ok(pl.headers.get("ETag"));
+
+  const preflight = await query(origin, { method: "OPTIONS" });
+  assert.equal(preflight.headers.get("Access-Control-Allow-Methods"), "GET");
+  assert.equal(preflight.headers.get("Access-Control-Allow-Headers"), "If-None-Match");
+  assert.equal(preflight.headers.get("Access-Control-Max-Age"), "86400");
+
+  const denied = await query(origin, { method: "POST" });
+  assert.equal(denied.status, 405);
+  assert.equal(denied.headers.get("Allow"), "GET, HEAD, OPTIONS");
+
+  assert.equal((await query(origin, { path: `/playlists/${"a".repeat(65)}/tracks` })).status, 404);
+});

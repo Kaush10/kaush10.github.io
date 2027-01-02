@@ -70,11 +70,15 @@ describe("Route health, overflow, CLS and media integrity", { concurrency: 3 }, 
           const brokenVideos = [...document.querySelectorAll("video")]
             .filter((v) => v.error !== null)
             .map((v) => v.getAttribute("src"));
+          const imgsMissingHints = imgs
+            .filter((img) => !img.hasAttribute("width") || !img.hasAttribute("height") || img.getAttribute("decoding") !== "async")
+            .map((img) => img.getAttribute("src"));
           return {
             overflow: document.documentElement.scrollWidth - window.innerWidth,
             cls: window.__e2e.cls,
             brokenImgs,
             brokenVideos,
+            imgsMissingHints,
           };
         });
 
@@ -83,6 +87,14 @@ describe("Route health, overflow, CLS and media integrity", { concurrency: 3 }, 
         assert.ok(state.cls <= 0.01, `${mode} ${route} CLS ${state.cls} exceeded 0.01`);
         assert.deepEqual(state.brokenImgs, [], `${mode} ${route} broken images`);
         assert.deepEqual(state.brokenVideos, [], `${mode} ${route} broken videos`);
+        assert.deepEqual(state.imgsMissingHints, [], `${mode} ${route} images missing width/height/decoding=async`);
+
+        if (route === "/about/") {
+          const footerImg = await page.locator(".frame-boba img").getAttribute("loading");
+          const bobaPreload = await page.locator('link[rel="preload"][href*="boba"]').count();
+          assert.equal(footerImg, "lazy", "/about/ footer mark should lazy-load");
+          assert.equal(bobaPreload, 0, "/about/ should not preload below-the-fold footer image");
+        }
 
         if (route === "/work/corp/" && mode === "mobile") {
           const posterSrc = await page.locator("#demo img").evaluate((img) => new URL(img.currentSrc).pathname);

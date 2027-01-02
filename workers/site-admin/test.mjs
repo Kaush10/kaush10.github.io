@@ -826,3 +826,84 @@ test("only usable passkey records are copied from KV into durable storage", asyn
   await kv.put("passkeys", JSON.stringify([key]));
   assert.equal((await (await fresh.query("/locks")).json()).hasPasskeys, true);
 });
+
+test("public read routes expose strong ETags, 304 revalidation, HEAD and hardened headers", async () => {
+  const admin = "https://admin.kaushrajesh.com";
+  const { query } = fixture({ ALLOWED_ORIGINS: site, ADMIN_ORIGINS: admin });
+  const auth = cookie(await query("/auth/recovery", {
+    method: "POST", origin: admin, auth: null, body: JSON.stringify({ passphrase: token }),
+  }));
+
+  const locksSite = await query("/locks", { origin: site });
+  const locksAdmin = await query("/locks", { origin: admin });
+  assert.equal(locksSite.status, 200);
+  assert.equal(locksSite.headers.get("Cache-Control"), "no-store");
+  assert.equal(locksSite.headers.get("X-Content-Type-Options"), "nosniff");
+  assert.equal(locksSite.headers.get("Referrer-Policy"), "no-referrer");
+  const siteTag = locksSite.headers.get("ETag");
+  const adminTag = locksAdmin.headers.get("ETag");
+  assert.ok(siteTag && adminTag);
+  assert.notEqual(siteTag, adminTag);
+
+  const locks304 = await query("/locks", { origin: site, headers: { "If-None-Match": siteTag } });
+  assert.equal(locks304.status, 304);
+  assert.equal(locks304.body, null);
+  assert.equal(locks304.headers.get("ETag"), siteTag);
+
+  const locksHead = await query("/locks", { method: "HEAD", origin: site });
+  assert.equal(locksHead.status, 200);
+  assert.equal(locksHead.body, null);
+  assert.equal(locksHead.headers.get("ETag"), siteTag);
+  assert.ok(Number(locksHead.headers.get("Content-Length")) > 0);
+
+  const content = await query("/content", { origin: site });
+  const contentTag = content.headers.get("ETag");
+  assert.ok(contentTag);
+  assert.equal((await query("/content", { origin: site, headers: { "If-None-Match": contentTag } })).status, 304);
+  const contentHead = await query("/content", { method: "HEAD", origin: site });
+  assert.equal(contentHead.status, 200);
+  assert.equal(contentHead.body, null);
+  assert.equal(contentHead.headers.get("ETag"), contentTag);
+
+  assert.equal((await query("/admin/media/ping", {
+    method: "PUT", origin: admin, auth, body: "hello", headers: { "Content-Type": "image/png" },
+  })).status, 200);
+  const mediaHead = await query("/media/ping", { method: "HEAD", origin: site });
+  assert.equal(mediaHead.status, 200);
+  assert.equal(mediaHead.body, null);
+  assert.equal(mediaHead.headers.get("Content-Length"), "5");
+  assert.equal(mediaHead.headers.get("Cache-Control"), "public, max-age=300, stale-while-revalidate=60");
+
+  const preflight = await query("/content", { method: "OPTIONS", origin: site });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("Access-Control-Max-Age"), "86400");
+
+  const methodNotAllowed = await query("/content", { method: "POST", origin: site });
+  assert.equal(methodNotAllowed.status, 405);
+  assert.equal(methodNotAllowed.headers.get("Allow"), "GET, HEAD");
+
+  const badUrl = await worker.fetch({ url: "://bad", method: "GET", headers: new Headers() }, fixture().env);
+  assert.equal(badUrl.status, 400);
+  assert.equal(badUrl.headers.get("X-Content-Type-Options"), "nosniff");
+
+  assert.equal((await query("/admin/locks", {
+    method: "PUT", origin: admin, auth, body: JSON.stringify({ routes: { about: { locked: true } } }),
+    headers: { "Content-Type": "application/json" },
+  })).status, 200);
+  const refreshed = await query("/locks", { origin: site, headers: { "If-None-Match": siteTag } });
+  assert.equal(refreshed.status, 200);
+  assert.notEqual(refreshed.headers.get("ETag"), siteTag);
+});
+
+test("rejects unknown lock keys, invalid expected types, and oversized control bodies with 413", async () => {
+  const { query, put } = fixture();
+  assert.equal((await put("locks", { routes: { about: { locked: true } }, unexpected: true })).status, 400);
+  assert.equal((await put("locks", { routes: { about: { locked: true } }, expected: 42 })).status, 400);
+  const huge = JSON.stringify({ routes: { about: { locked: true, note: "x".repeat(70 * 1024) } } });
+  assert.equal((await query("/admin/locks", {
+    method: "PUT", body: huge, headers: { "Content-Type": "application/json" },
+  })).status, 413);
+  assert.equal((await query("/auth/recovery", {
+    method: "POST", auth: null, body: JSON.stringify({ passphrase: "x".repeat(70 * 1024) }),
+  })).status, 413);
+});
