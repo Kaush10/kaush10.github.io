@@ -3,6 +3,7 @@ import { HorizonShell } from "@/components/horizon/HorizonShell";
 import { JsonLd } from "@/components/JsonLd";
 import { person } from "@/content/person";
 import { listPreviews } from "@/content/previews";
+import "./horizon.css";
 
 export const metadata: Metadata = {
   title: person.name,

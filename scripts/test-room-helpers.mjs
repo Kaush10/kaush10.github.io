@@ -187,12 +187,18 @@ describe("ThemeToggle and room hardening guards", () => {
     assert.match(timelineSource, /observer\?\.observe\(node\)/);
     assert.match(timelineSource, /reduceMotion \?/);
 
+    const hoverSource = readFileSync(
+      resolve(repoRoot, "src/components/useCanHover.ts"),
+      "utf8",
+    );
+    assert.match(hoverSource, /\(hover: hover\) and \(pointer: fine\)/);
+    assert.match(hoverSource, /function subscribeFineHover\(/);
+
     const morphSource = readFileSync(
       resolve(repoRoot, "src/components/room/MorphLink.tsx"),
       "utf8",
     );
-    assert.match(morphSource, /\(hover: hover\) and \(pointer: fine\)/);
-    assert.match(morphSource, /function subscribeFineHover\(/);
+    assert.match(morphSource, /useCanHover/);
     assert.match(morphSource, /whileHover=\{canHover \? "hover" : undefined\}/);
   });
 });

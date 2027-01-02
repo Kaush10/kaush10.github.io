@@ -35,7 +35,10 @@ export function error(status, message, headers) {
 }
 
 export async function readBytes(request, max) {
-  if (Number(request.headers.get("Content-Length")) > max) return null;
+  if (Number(request.headers.get("Content-Length")) > max) {
+    void request.body?.cancel().catch(() => {});
+    return null;
+  }
   const chunks = [];
   let size = 0;
   if (request.body) {
@@ -78,7 +81,9 @@ export async function partial(response, request) {
   const etag = response.headers.get("ETag");
   if (matchesEtag(request.headers.get("If-None-Match"), etag)) {
     void response.body?.cancel().catch(() => {});
-    return new Response(null, { status: 304, headers: response.headers });
+    const headers = new Headers(response.headers);
+    headers.delete("Content-Length");
+    return new Response(null, { status: 304, headers });
   }
   if (request.method === "HEAD") {
     void response.body?.cancel().catch(() => {});

@@ -7,8 +7,6 @@ import { HorizonBar } from "@/components/horizon/HorizonBar";
 import { MotionRoot } from "@/components/horizon/MotionRoot";
 import "../fade.css";
 import "./shared.css";
-import "./horizon.css";
-import "./about/room.css";
 
 export const viewport: Viewport = {
   themeColor: "#eeeeea",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Arrow } from "@/components/Arrow";
 import { useShown } from "@/components/useShown";
 import { createGameThemes } from "./artifacts/game-themes";
@@ -180,6 +180,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
   const rail = useRef<HTMLElement>(null);
   const card = useRef<HTMLElement>(null);
   const chip = useRef<HTMLParagraphElement>(null);
+  const pointer = useRef<{ x: number; y: number } | null>(null);
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
   const [turnWheel] = useState(wheelSteps);
   const [themes] = useState(() => createGameThemes(clipsOf(games)));
@@ -350,11 +351,24 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(neighbour(stop, dx < 0 ? 1 : -1));
   }
 
+  const showChip = hovered !== null && hovered !== stop;
+
+  function positionChip(x: number, y: number) {
+    const el = chip.current;
+    if (!el) return;
+    const flip = x > window.innerWidth * 0.75;
+    el.style.transform =
+      `translate(${x + (flip ? -14 : 14)}px, ${y - 56}px)` + (flip ? " translateX(-100%)" : "");
+  }
+
+  useLayoutEffect(() => {
+    if (showChip && pointer.current) positionChip(pointer.current.x, pointer.current.y);
+  }, [showChip, hovered]);
+
   function onPointerMove({ clientX, clientY, pointerType }: React.PointerEvent) {
     if (pointerType === "touch") return;
-    const flip = clientX > window.innerWidth * 0.75;
-    chip.current!.style.transform =
-      `translate(${clientX + (flip ? -14 : 14)}px, ${clientY - 56}px)` + (flip ? " translateX(-100%)" : "");
+    pointer.current = { x: clientX, y: clientY };
+    if (showChip) positionChip(clientX, clientY);
   }
 
   const stations: Record<ArtifactId, React.ReactNode> = {
@@ -458,7 +472,7 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
           </article>
         )}
       </section>
-      <p ref={chip} aria-hidden className={hovered && hovered !== stop ? "chip shown" : "chip"}>
+      <p ref={chip} aria-hidden className={showChip ? "chip shown" : "chip"}>
         {hovered && (
           <>
             {stopLabel(hovered)} <span className="eyebrow">{hud.inspect}</span>

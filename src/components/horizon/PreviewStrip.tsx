@@ -2,7 +2,7 @@ import { type MotionValue, useMotionValueEvent } from "motion/react";
 import { Arrow } from "@/components/Arrow";
 import { useWarmImages } from "@/components/paper/LiveStages";
 import { ProjectStage } from "@/components/paper/ProjectStage";
-import { useCanHover } from "@/components/room/MorphLink";
+import { useCanHover } from "@/components/useCanHover";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Preview } from "@/content/previews";

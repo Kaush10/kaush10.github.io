@@ -10,6 +10,7 @@ const API = "https://api.spotify.com/v1/";
 
 let cachedToken = null;
 let pendingToken = null;
+let cachedOwner = null;
 
 class SpotifyError extends Error {
   constructor(message, { status = 502, retryAfter = null } = {}) {
@@ -22,6 +23,7 @@ class SpotifyError extends Error {
 export function resetTokenCache() {
   cachedToken = null;
   pendingToken = null;
+  cachedOwner = null;
 }
 
 function credentialKey(env) {
@@ -185,7 +187,7 @@ async function lookup(env, path, playlistId) {
     }
   }
 
-  if (path !== "/") return playlists(get, env.SPOTIFY_USER_ID, playlistId);
+  if (path !== "/") return playlists(get, env.SPOTIFY_USER_ID, entry.key, playlistId);
   const current = await get("me/player/currently-playing");
   if (current !== null && typeof current.is_playing !== "boolean") throw new SpotifyError("Invalid playback");
   if (current?.is_playing === true && current.item?.type === "track") {
@@ -206,14 +208,24 @@ function pageItems(page) {
   return page.items;
 }
 
-async function playlists(get, userId, id) {
-  const owner = userId || (await get("me"))?.id;
-  if (typeof owner !== "string" || !owner.trim()) throw new SpotifyError("Missing profile");
-  const visible = (p) => p?.public === true && p.owner?.id === owner;
+async function resolveOwner(get, userId, credKey) {
+  if (userId) return userId;
+  if (cachedOwner?.key === credKey) return cachedOwner.id;
+  const id = (await get("me"))?.id;
+  if (typeof id !== "string" || !id.trim()) throw new SpotifyError("Missing profile");
+  cachedOwner = { key: credKey, id };
+  return id;
+}
 
+async function playlists(get, userId, credKey, id) {
   if (id) {
-    const info = await get("playlists/" + id + "?fields=public,owner(id)");
-    if (!visible(info)) throw new SpotifyError("Playlist not found", { status: 404 });
+    const [owner, info] = await Promise.all([
+      resolveOwner(get, userId, credKey),
+      get("playlists/" + id + "?fields=public,owner(id)"),
+    ]);
+    if (info?.public !== true || info.owner?.id !== owner) {
+      throw new SpotifyError("Playlist not found", { status: 404 });
+    }
     const page = await get("playlists/" + id + "/items?limit=20");
     const tracks = [];
     for (const entry of pageItems(page)) {
@@ -226,6 +238,9 @@ async function playlists(get, userId, id) {
     }
     return { tracks };
   }
+
+  const owner = await resolveOwner(get, userId, credKey);
+  const visible = (p) => p?.public === true && p.owner?.id === owner;
 
   const result = [];
   const links = new Set();
@@ -277,6 +292,13 @@ function matchesEtag(header, etag) {
   return tags.includes("*") || tags.includes(etag);
 }
 
+function errorResponse(payload, status, headers, head) {
+  const body = JSON.stringify(payload);
+  headers.set("Content-Type", "application/json");
+  headers.set("Content-Length", String(new TextEncoder().encode(body).byteLength));
+  return new Response(head ? null : body, { status, headers });
+}
+
 const worker = {
   async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin");
@@ -284,6 +306,7 @@ const worker = {
       Vary: "Origin",
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
     });
     if (origin !== null && !origins.has(origin)) return new Response(null, { status: 403, headers });
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
@@ -317,6 +340,7 @@ const worker = {
           const cachedHeaders = new Headers(cached.headers);
           cachedHeaders.set("Vary", "Origin");
           cachedHeaders.set("X-Content-Type-Options", "nosniff");
+          cachedHeaders.set("Referrer-Policy", "no-referrer");
           if (origin) {
             cachedHeaders.set("Access-Control-Allow-Origin", origin);
             if (cachedHeaders.has("ETag")) cachedHeaders.set("Access-Control-Expose-Headers", "ETag");
@@ -326,6 +350,7 @@ const worker = {
           }
           if (matchesEtag(request.headers.get("If-None-Match"), cachedHeaders.get("ETag"))) {
             void cancelBody(cached);
+            cachedHeaders.delete("Content-Length");
             return new Response(null, { status: 304, headers: cachedHeaders });
           }
           if (head) {
@@ -348,6 +373,7 @@ const worker = {
       const body = JSON.stringify(data);
       const etag = await strongEtag(body);
       headers.set("Content-Type", "application/json");
+      headers.set("Content-Length", String(new TextEncoder().encode(body).byteLength));
       headers.set("ETag", etag);
       headers.set(
         "Cache-Control",
@@ -364,6 +390,7 @@ const worker = {
         else await put;
       }
       if (matchesEtag(request.headers.get("If-None-Match"), etag)) {
+        headers.delete("Content-Length");
         return new Response(null, { status: 304, headers });
       }
       return new Response(head ? null : body, { status: 200, headers });
@@ -373,16 +400,18 @@ const worker = {
           headers.set("Retry-After", error.retryAfter);
           if (origin) headers.set("Access-Control-Expose-Headers", "Retry-After");
         }
-        return Response.json({ error: "Rate limited" }, { status: 429, headers });
+        return errorResponse({ error: "Rate limited" }, 429, headers, head);
       }
       if (path !== "/") {
-        if (error.status === 403) {
-          return Response.json({ error: "Spotify denied playlist access. Check the token scopes and app permissions.", code: "playlist_access_denied" }, { status: 403, headers });
+        if (error instanceof SpotifyError && error.status === 403) {
+          return errorResponse({ error: "Spotify denied playlist access. Check the token scopes and app permissions.", code: "playlist_access_denied" }, 403, headers, head);
         }
-        if (error.status === 404) return Response.json({ error: "Playlist not found" }, { status: 404, headers });
-        return Response.json({ error: "Playlists unavailable" }, { status: 502, headers });
+        if (error instanceof SpotifyError && error.status === 404) {
+          return errorResponse({ error: "Playlist not found" }, 404, headers, head);
+        }
+        return errorResponse({ error: "Playlists unavailable" }, 502, headers, head);
       }
-      return Response.json({ error: "Playback unavailable" }, { status: 502, headers });
+      return errorResponse({ error: "Playback unavailable" }, 502, headers, head);
     }
   },
 };

@@ -1,7 +1,7 @@
 import { articles } from "@/content/article-copy.mjs";
 import { lockPath, type ListOrder, type Lock } from "@/lib/site-auth";
 import { parseWorldContent, type Game, type Rack, type WorldContent } from "@/lib/world-data";
-import { valid, validOrder } from "../../../workers/site-admin/src/content.mjs";
+import { valid, validOrder } from "../../../workers/site-admin/src/validation.mjs";
 import { analyzeArticle, sameArticle, withArticle, withDefaults } from "./article-diff";
 import { placesOf, recordLimit, routeTitle, standing, timestamp } from "./format";
 import type { ArticleCopy, FullArticle } from "./github-publish";
