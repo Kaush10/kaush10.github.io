@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { StageTone } from "@/content/projects";
 import { devices, ProjectStage } from "./ProjectStage";
+import "./device-stage.css";
 
 /** The device from the project's stage, across the page with its film running. A game has none: its own pictures fill the page. */
 export function DeviceStage({ slug, title, stageTone }: { slug: string; title: string; stageTone: StageTone }) {

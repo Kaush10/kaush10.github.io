@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "./paper-theme.css";
 @source "./layout.tsx";
 @source "../../components/paper/PaperPage.tsx";
 
@@ -8,16 +9,6 @@
   --ink-soft: #8a8984;
   --rule: rgb(20 20 19 / 0.12);
   --paper-ease: cubic-bezier(.22, 1, .36, 1);
-}
-
-@theme inline {
-  --color-paper: var(--paper);
-  --color-ink: var(--ink);
-  --color-ink-soft: var(--ink-soft);
-  --color-rule: var(--rule);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-eb-garamond);
 }
 
 html {

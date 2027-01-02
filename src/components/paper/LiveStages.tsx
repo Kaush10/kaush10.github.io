@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-export { useWarmImages } from "./useWarmImages";
-
 function release(video: HTMLVideoElement) {
   if (!video.hasAttribute("src")) return;
   video.pause();
@@ -75,7 +73,7 @@ export function Film({ src, active, focus, shape }: { src: string; active: boole
   return (
     <video
       ref={ref}
-      className="absolute -inset-px size-[calc(100%+2px)] max-w-none object-cover opacity-0 motion-safe:transition-opacity motion-safe:duration-300 motion-safe:data-[playing=true]:opacity-100"
+      className="stage-film"
       style={{ objectPosition: focus }}
       muted loop playsInline preload="metadata"
       aria-hidden

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useWorldContent } from "@/components/useWorldContent";
 import seed from "@/content/games.json";
 import { fetchPublicPlaylists, mergeGamesWithOverrides, siteApi, type Game, type Playlist, type Rack } from "@/lib/world-data";
+import { clipsOf, previewDiscs } from "./defaults";
 import { createTimeoutSignal, hasFeed } from "./music";
-import { artifacts } from "./plaques";
 
+export { clipsOf, previewDiscs };
 export type { Game };
 
 /** What the monitor shows for one project. Built on the server, so the room does not ship every case study. */
@@ -33,11 +34,6 @@ export type Disc = {
 };
 
 export const RACK_SLOTS = 8;
-
-/** Blank discs for a build without a playlist feed. They say so, and claim nothing. */
-export const previewDiscs: Disc[] = artifacts.music.previews.map(({ id, name, description }) => ({
-  id, name, description, count: null, cover: null, url: null,
-}));
 
 /** Paper, lettering and two inks for each pressing in the series. */
 const PRESSINGS = [
@@ -146,10 +142,6 @@ export function useCatalog() {
   const discs = useMemo(() => discsFor(lists, rack), [lists, rack]);
   return { games, discs };
 }
-
-/** The clips a visitor can hear, by the mark on the case. */
-export const clipsOf = (games: Game[]) =>
-  Object.fromEntries(games.flatMap(({ mark, audioSrc }) => (audioSrc ? [[mark, audioSrc]] : []))) as Record<string, string>;
 
 /** First, second and third place. */
 export const topThree = (games: Game[]) =>

@@ -57,10 +57,12 @@ function lay({ width, ratio, radius, perspective, x, y, turn }: Screen): CSSProp
 }
 
 /** `first` is the one that shows on arrival. The rest load right behind it, whether or not they are on screen. */
-export const ProjectStage = memo(function ProjectStage({ slug, title, active, first, sizes }: { slug: string; title: string; active: boolean; first?: boolean; sizes: string }) {
+export const ProjectStage = memo(function ProjectStage({ slug, title, active, first, eager = false, sizes }: { slug: string; title: string; active: boolean; first?: boolean; eager?: boolean; sizes: string }) {
   const device = devices[slug];
-  const load = { loading: "eager", decoding: "async", fetchPriority: first ? "high" : "low" } as const;
-  const secondary = { loading: "eager", decoding: "async", fetchPriority: "low" } as const;
+  const loading = first || eager ? "eager" : "lazy";
+  const load = { loading, decoding: "async", fetchPriority: first ? "high" : "low" } as const;
+  const secondary = { loading, decoding: "async", fetchPriority: "low" } as const;
+  const markLoad = { loading: eager ? "eager" : "lazy", decoding: "async", fetchPriority: "low" } as const;
   const showcase = device && "across" in device;
   const { film, focus } = scenes[slug] ?? {};
   const mark = MARKS[slug];
@@ -117,7 +119,7 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
         </span>
       )}
       {mark ? (
-        <img {...secondary} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={mark[1]} height={mark[2]} style={{ "--mark": mark[0] } as CSSProperties} />
+        <img {...markLoad} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={mark[1]} height={mark[2]} style={{ "--mark": mark[0] } as CSSProperties} />
       ) : (
         <span aria-hidden className="stage-mark">{title}</span>
       )}

@@ -214,7 +214,7 @@ export function HorizonCanvas({ progress, reduceMotion }: { progress: MotionValu
   return (
     <>
       {!live && <CssLight progress={progress} />}
-      <canvas ref={canvasRef} aria-hidden data-live={live} className="horizon-light block data-[live=false]:invisible" />
+      <canvas ref={canvasRef} aria-hidden data-live={live} className="horizon-light" />
     </>
   );
 }

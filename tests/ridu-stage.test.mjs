@@ -16,21 +16,15 @@ after(async () => {
   server?.close();
 });
 
-async function supportRanges(page) {
-  // The static export helper serves whole files. Chrome needs byte ranges for MP4 seeking.
-  await page.route("**/*.mp4", async route => {
-    const response = await route.fetch();
-    const bytes = await response.body();
-    const start = Number(route.request().headers().range?.match(/^bytes=(\d+)-/)?.[1] ?? 0);
-    await route.fulfill({
-      status: 206,
-      headers: {
-        "Content-Type": "video/mp4",
-        "Accept-Ranges": "bytes",
-        "Content-Range": `bytes ${start}-${bytes.length - 1}/${bytes.length}`,
-      },
-      body: bytes.subarray(start),
-    });
+async function disableRanges(page) {
+  await page.route("**/ridu-iphone-walkthrough.mp4", async route => {
+    if (route.request().resourceType() !== "media") return route.fallback();
+    const headers = { ...route.request().headers() };
+    delete headers.range;
+    const response = await route.fetch({ headers });
+    const responseHeaders = { ...response.headers() };
+    delete responseHeaders["accept-ranges"];
+    await route.fulfill({ status: 200, headers: responseHeaders, body: await response.body() });
   });
 }
 
@@ -70,7 +64,7 @@ async function article(t, slug, { mobile = false, ranges = !mobile && slug === "
     await page.close();
     assert.deepEqual(errors, []);
   });
-  if (ranges) await supportRanges(page);
+  if (!ranges && slug === "ridu-station") await disableRanges(page);
   if (failStream) await page.route("**/ridu-iphone-walkthrough.mp4", route =>
     route.request().resourceType() === "media" ? route.abort() : route.fallback());
   await page.goto(`http://127.0.0.1:${server.address().port}/work/${slug}/`);

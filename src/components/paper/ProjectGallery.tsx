@@ -9,7 +9,7 @@ import { useViewportVideo } from "./motion";
 
 const GalleryInspector = dynamic(() => import("./GalleryInspector"), { ssr: false });
 
-type Props = Pick<Project, "title" | "hero" | "frames" | "plates" | "lead" | "closing" | "demo"> & { unwritten?: boolean; children?: ReactNode };
+type Props = Pick<Project, "title" | "hero" | "frames" | "plates" | "lead" | "closing" | "demo"> & { unwritten?: boolean; hasStage?: boolean; children?: ReactNode };
 
 const NARROW = "(max-width: 699px)";
 
@@ -36,7 +36,7 @@ function Clip({ video, image, alt }: ProductScreen) {
   );
 }
 
-export function ProjectGallery({ title, hero, frames, plates = [], lead, closing, demo, unwritten, children }: Props) {
+export function ProjectGallery({ title, hero, frames, plates = [], lead, closing, demo, unwritten, hasStage = Boolean(demo), children }: Props) {
   const readingLine = useRef<HTMLDivElement>(null);
   const picturesList = useRef<HTMLUListElement>(null);
   const screens = [...(hero ? [{ ...hero, caption: title }] : []), ...frames, ...plates];
@@ -92,8 +92,15 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
 
   function plate({ image, narrow, alt, video }: ProductScreen, position: number) {
     if (video) return <Clip {...{ video, image, alt }} />;
-    const aboveFold = position === 0 && !demo;
-    if (aboveFold && !narrow) preload(image.src, { as: "image", fetchPriority: "high" });
+    const aboveFold = position === 0 && !hasStage;
+    if (aboveFold) {
+      if (narrow) {
+        preload(narrow.src, { as: "image", media: NARROW, fetchPriority: "high" });
+        preload(image.src, { as: "image", media: "(min-width: 700px)", fetchPriority: "high" });
+      } else {
+        preload(image.src, { as: "image", fetchPriority: "high" });
+      }
+    }
     return (
       <button
         type="button"

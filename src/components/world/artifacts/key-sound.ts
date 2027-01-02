@@ -1,4 +1,4 @@
-export type Strike = {
+type Strike = {
   /** Peak level of the whole strike, 0..1. */
   level: number;
   pan: number;

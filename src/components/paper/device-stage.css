@@ -1,0 +1,23 @@
+@import "./stage.css";
+
+.device-stage { position: relative; }
+.device-stage .project-cover { aspect-ratio: 16 / 10; }
+.device-stage button {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  bottom: 14px;
+  min-width: 72px;
+  min-height: 44px;
+  font: 12px/1 var(--font-geist-mono), monospace;
+  cursor: pointer;
+}
+.device-stage[data-stage-tone=dark] button { color: #f4f3ef; }
+.device-stage button:hover { text-decoration: underline; }
+.device-stage button:focus-visible { outline: 1px solid; outline-offset: -4px; }
+@media (max-width: 699px) {
+  .device-stage .project-cover { aspect-ratio: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .device-stage button { display: none; }
+}

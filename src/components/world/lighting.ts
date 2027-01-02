@@ -71,7 +71,7 @@ export const lights: Record<Mood, Light> = {
 };
 
 /** How much of each mood is in the room. The shares add up to one. */
-export type Shares = Record<Mood, number>;
+type Shares = Record<Mood, number>;
 
 /** The light at one moment, written into `out`. */
 export function blend(shares: Shares, out: Light) {

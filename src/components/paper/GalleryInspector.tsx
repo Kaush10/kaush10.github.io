@@ -4,8 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
 import type { ProductScreen } from "@/content/projects";
 import { EASE } from "./motion";
+import "./gallery-inspector.css";
 
-export type InspectorScreen = ProductScreen & { caption: string };
+type InspectorScreen = ProductScreen & { caption: string };
 
 const NARROW = "(max-width: 699px)";
 const number = (n: number) => String(n).padStart(2, "0");

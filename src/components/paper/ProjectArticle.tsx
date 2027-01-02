@@ -13,7 +13,7 @@ const RiduPhoneStage = dynamic(() => import("@/components/paper/RiduPhoneStage")
 const DeviceStage = dynamic(() => import("@/components/paper/DeviceStage").then((m) => m.DeviceStage));
 
 /** The case study. An unwritten one has the same pictures and none of the text around them. */
-export function ProjectArticle({ project, slug }: { project: Project; slug: string }) {
+export function ProjectArticle({ project, slug, hasDevice = false }: { project: Project; slug: string; hasDevice?: boolean }) {
   const copy = useWorldContent()?.articles[slug];
   const unwritten = useUnwritten(slug);
   const { title, role, year, summary, links, specs, hero, frames, plates, draft, demo, lead, closing, stageTone } = mergeArticleCopy(project, copy);
@@ -50,7 +50,7 @@ export function ProjectArticle({ project, slug }: { project: Project; slug: stri
         <div className="unwritten-strip paper-rule">{byline}{outside}</div>
       </header>
       {demo ? stage : <DeviceStage {...{ slug, title, stageTone }} />}
-      <ProjectGallery unwritten {...{ hero, frames, plates, title }} />
+      <ProjectGallery unwritten hasStage={Boolean(demo || hasDevice)} {...{ hero, frames, plates, title }} />
     </article>
   );
   return (

@@ -9,7 +9,7 @@ import type { Preview } from "@/content/previews";
 import { daylightGradient } from "./print-light";
 
 const ProjectStage = dynamic(
-  () => import("@/components/paper/ProjectStage").then((m) => m.ProjectStage),
+  () => import("./PreviewStage").then((m) => m.ProjectStage),
   { ssr: false },
 );
 
@@ -82,7 +82,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
               >
                 <span className="preview-card" data-active={slug === playing} style={night ? undefined : { background: daylightGradient(daylight.indexOf(slug), daylight.length) }}>
                   <img className="preview-print" src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading="eager" decoding="async" fetchPriority="low" />
-                  {canHover && <ProjectStage slug={slug} title={title} active={slug === playing} sizes="(orientation: portrait) 74vw, 36vw" />}
+                  {canHover && <ProjectStage slug={slug} title={title} active={slug === playing} eager sizes="(orientation: portrait) 74vw, (min-width: 1280px) calc(12vw + 307px), 36vw" />}
                 </span>
                 <span className="preview-caption">
                   <span>{title}</span> <span><Arrow /></span>

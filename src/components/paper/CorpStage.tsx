@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { preload } from "react-dom";
 import { Arrow } from "@/components/Arrow";
+import "./corp-stage.css";
 
 const scenes = [
   { name: "Chat", route: "S59" },

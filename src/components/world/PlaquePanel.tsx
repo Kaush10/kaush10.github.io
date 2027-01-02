@@ -5,6 +5,7 @@ import type { GameThemes, ThemeState } from "./artifacts/game-themes";
 import { fetchTracks, pressing, requestList, topThree, type Disc, type Entry, type Game, type Track } from "./catalog";
 import { Action, GameRow, Label, NowPlaying, Specs, type Music } from "./labels";
 import { artifacts, hud, type ArtifactId } from "./plaques";
+import "./plaque-panel.css";
 
 type Choice = { id: string; face: React.ReactNode; name?: string };
 
@@ -204,7 +205,7 @@ function GamesWall({ games, themes, open, onOpen, sound }: {
   );
 }
 
-export type PlaquePanelProps = {
+type PlaquePanelProps = {
   stop: ArtifactId;
   entries: Entry[];
   games: Game[];

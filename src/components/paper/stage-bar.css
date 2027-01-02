@@ -1,0 +1,23 @@
+#demo { scroll-margin-top: 12px; }
+.stage-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 10px;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+}
+.stage-bar :is(a, button) { padding: 10px 14px; border-radius: 40px; cursor: pointer; }
+.stage-bar :is(a, button):hover { background: #deded9; }
+.stage-bar [aria-pressed=true], .stage-bar [aria-pressed=true]:hover { color: var(--paper); background: var(--ink); }
+.stage-note { font-size: 13px; color: #555550; margin-top: 12px; }
+@media (max-width: 580px) {
+  .stage-bar :is(a, button) { padding: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage-bar :is(button, a) { transition: background-color .25s, color .25s; }
+}
+@media (pointer: coarse) {
+  .stage-bar :is(a, button) { padding-block: 12.5px; }
+}
