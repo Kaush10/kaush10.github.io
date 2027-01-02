@@ -5,6 +5,7 @@
 @source "../../../components/paper/CorpStage.tsx";
 @source "../../../components/paper/DeviceStage.tsx";
 @source "../../../components/paper/DraftCover.tsx";
+@source "../../../components/paper/GalleryInspector.tsx";
 @source "../../../components/paper/GameStage.tsx";
 @source "../../../components/paper/LiveStages.tsx";
 @source "../../../components/paper/Neighbours.tsx";

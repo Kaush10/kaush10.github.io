@@ -1,10 +1,11 @@
 import type seed from "@/content/games.json";
 import { validLinks } from "@/content/article-links.mjs";
-import type { Project } from "@/content/projects";
 import type { ArticleCopy } from "@/components/admin/github-publish";
 
-export const siteApi = process.env.NEXT_PUBLIC_SITE_ADMIN_API_URL?.replace(/\/+$/, "");
-const spotifyApi = process.env.NEXT_PUBLIC_SPOTIFY_API_URL?.replace(/\/+$/, "");
+import { siteApi, spotifyApi } from "./site-api";
+
+export { mergeArticleCopy } from "./article-merge";
+export { siteApi };
 
 export type Game = Omit<(typeof seed)[number], "featuredRank"> & {
   featuredRank: 1 | 2 | 3 | null;
@@ -29,22 +30,6 @@ export type WorldContent = {
 
 export function mergeGamesWithOverrides(games: Game[] = []): Game[] {
   return [...games].sort((a, b) => a.order - b.order);
-}
-
-export function mergeArticleCopy(project: Project, copy?: ArticleCopy): Project {
-  if (!copy) return project;
-  const { title, summary, lead } = copy;
-  return {
-    ...project, title, summary, lead,
-    links: copy.links ?? project.links,
-    closing: copy.closing ?? project.closing,
-    // A frame added to the site after the copy was saved keeps the repository's words.
-    frames: project.frames.map((frame, i) => {
-      if (i >= copy.frames.length) return frame;
-      const { caption, heading, paragraphs } = copy.frames[i];
-      return { ...frame, caption, heading, paragraphs };
-    }),
-  };
 }
 
 const strings = (values: unknown) => Array.isArray(values) && values.every(value => typeof value === "string");

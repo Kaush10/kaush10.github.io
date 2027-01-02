@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { Project } from "@/content/projects";
-import { mergeArticleCopy } from "@/lib/world-data";
+import { mergeArticleCopy } from "@/lib/article-merge";
 import { ProjectGallery } from "@/components/paper/ProjectGallery";
 import { useWorldContent } from "@/components/useWorldContent";
 import { useUnwritten } from "@/components/useShown";

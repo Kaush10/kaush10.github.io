@@ -32,7 +32,7 @@ function client(env, jar, origin) {
     return response;
   }
 
-  const modules = { "@/content/article-copy.mjs": { articles }, "@/content/article-limits.mjs": articleLimits, "@/content/article-links.mjs": articleLinks, "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
+  const modules = { "@/content/article-copy.mjs": { articles }, "@/content/article-limits.mjs": articleLimits, "@/content/article-links.mjs": articleLinks, "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./site-api": { siteApi }, "@/lib/site-api": { siteApi }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
   function load(file) {
     const source = readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {

@@ -5,12 +5,14 @@ import { after, before, test } from "node:test";
 import ts from "typescript";
 import { launchChrome } from "./launch-chrome.mjs";
 
-// Mount the component in a real dialog without building the site or loading project images.
-const source = readFileSync(new URL("../src/components/paper/ProjectGallery.tsx", import.meta.url), "utf8");
-const gallery = ts.transpileModule(source, {
-  fileName: "ProjectGallery.tsx",
+const gallerySource = readFileSync(new URL("../src/components/paper/ProjectGallery.tsx", import.meta.url), "utf8");
+const inspectorSource = readFileSync(new URL("../src/components/paper/GalleryInspector.tsx", import.meta.url), "utf8");
+const transpile = (code, fileName) => ts.transpileModule(code, {
+  fileName,
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
 }).outputText;
+const gallery = transpile(gallerySource, "ProjectGallery.tsx");
+const inspector = transpile(inspectorSource, "GalleryInspector.tsx");
 
 // Inline the installed CommonJS entry points and their dependencies for the blank page.
 const moduleIds = new Map();
@@ -42,7 +44,16 @@ const runtime = `
     return cache[id].exports;
   }
   const React = ${react};
-  const modules = { react: React, "motion/react": ${motion}, "next/image": { default: "img" }, "@/components/Arrow": { Arrow: () => null }, "./motion": { glide: {} } };
+  const modules = {
+    react: React,
+    "react-dom": { preload() {} },
+    "next/dynamic": { default: () => inspectorMod.default },
+    "motion/react": ${motion},
+    "next/image": { default: "img" },
+    "@/components/Arrow": { Arrow: () => null },
+    "./DraftCover": { DraftCover: () => null },
+    "./motion": { EASE: "cubic-bezier(0.22, 1, 0.36, 1)", useViewportVideo: () => ({ pause() {}, toggle() {} }) },
+  };
   const require = name => modules[name];
 `;
 
@@ -66,10 +77,16 @@ async function openInspector(t, reducedMotion = "reduce") {
   await page.addScriptTag({ content: `
     const pending = new Map();
     let id = 0;
+    const inspectorMod = {};
     const gallery = {};
+    const raf = callback => { pending.set(++id, callback); return id; };
+    const caf = key => pending.delete(key);
+    (function(exports, requestAnimationFrame, cancelAnimationFrame) {
+      ${inspector}
+    })(inspectorMod, raf, caf);
     (function(exports, requestAnimationFrame, cancelAnimationFrame) {
       ${gallery}
-    })(gallery, callback => { pending.set(++id, callback); return id; }, key => pending.delete(key));
+    })(gallery, raf, caf);
     const root = ${dom}.createRoot(document.body);
     root.render(React.createElement(gallery.ProjectGallery, {
       title: "Example", hero: { image: { src: "" }, alt: "First" },

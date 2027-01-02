@@ -1,6 +1,6 @@
 import { lockedByDefault, routeDefaults } from "@/content/locks.mjs";
 import { crossfades, leave } from "./fade";
-import { parseWorldContent, siteApi } from "./world-data";
+import { siteApi } from "./site-api";
 
 if (typeof window !== "undefined") {
   for (const [store, key] of [
@@ -86,7 +86,7 @@ export async function request(path: string, options: RequestInit = {}) {
     const Failure = response.status === 409 && path === "/admin/locks" ? LockConflict : Error;
     throw new Failure(typeof data?.error === "string" && data.error ? data.error : "Request failed.");
   }
-  if (path === "/admin/content") return parseWorldContent(data);
+  if (path === "/admin/content") return (await import("./world-data")).parseWorldContent(data);
   if (path === "/locks" || path === "/admin/locks") checkLocks(data);
   return data;
 }

@@ -15,7 +15,7 @@ export default function Horizon() {
   return (
     <main>
       <JsonLd data={person} />
-      <HorizonShell previews={listPreviews()} />
+      <HorizonShell previews={listPreviews()} fullName={person.name} />
     </main>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchWorldContent, siteApi, type WorldContent } from "@/lib/world-data";
+import { siteApi } from "@/lib/site-api";
+import type { WorldContent } from "@/lib/world-data";
 
 /** Keep the last good read while a returning window checks for edits. */
 export function useWorldContent() {
@@ -11,7 +12,7 @@ export function useWorldContent() {
     let latest = 0;
     const refresh = () => {
       const read = ++latest;
-      fetchWorldContent().then((content) => {
+      import("@/lib/world-data").then(({ fetchWorldContent }) => fetchWorldContent()).then((content) => {
         if (read !== latest) return;
         // A focus check alone shouldn't rebuild the game covers or restock the rack.
         setSaved(previous => previous ? {

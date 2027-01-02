@@ -171,7 +171,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
           </Field>
         </div>
         {media.map(({ key, label, accept, note }) => <div className="media" key={key}>
-          {key === "coverUrl" && (game.coverUrl ? <img width={48} height={58} src={game.coverUrl} alt="Game cover" decoding="async" /> : <Mark game={game} />)}
+          {key === "coverUrl" && (game.coverUrl ? <img width={48} height={58} src={game.coverUrl} alt="Game cover" loading="lazy" decoding="async" /> : <Mark game={game} />)}
           <Field label={label}>
             <input type="file" accept={accept} disabled={!!uploading} onChange={event => {
               void upload(key, event.target.files?.[0]);
