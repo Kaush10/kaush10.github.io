@@ -5,6 +5,7 @@ import { PaperFrame } from "@/components/paper/PaperPage";
 import { GITHUB_PATH, LINKEDIN_PATH, STEAM_PATH } from "@/components/room/glyphs";
 import { profiles } from "@/content/person";
 import { publicPage } from "@/lib/site-auth";
+import "./links.css";
 
 export const metadata: Metadata = {
   title: "Links · Kaush Rajesh",

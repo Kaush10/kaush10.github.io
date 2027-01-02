@@ -1,7 +1,6 @@
 "use client";
 
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { useViewportVideo } from "./motion";
 
 function release(video: HTMLVideoElement) {
   if (!video.hasAttribute("src")) return;
@@ -12,7 +11,7 @@ function release(video: HTMLVideoElement) {
 
 const LIGHT_WIDTH = 1200;
 
-function lightestSharp(video: HTMLVideoElement, src: string, shape: number) {
+export function lightestSharp(video: HTMLVideoElement, src: string, shape: number) {
   const shown = Math.max(video.clientWidth, video.clientHeight * shape) * devicePixelRatio;
   return shown <= LIGHT_WIDTH ? src.replace(".mp4", `-${LIGHT_WIDTH}.mp4`) : src;
 }
@@ -111,44 +110,4 @@ export function useWarmImages(root: RefObject<HTMLElement | null>, content?: unk
       else globalThis.clearTimeout(idle);
     };
   }, [root, content]);
-}
-
-export function GameStage() {
-  const player = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const { toggle } = useViewportVideo(player);
-
-  useEffect(() => {
-    const video = player.current!;
-    video.src = lightestSharp(video, "/previews/wirt-dash.mp4", 16 / 9);
-  }, []);
-
-  useEffect(() => {
-    // The standalone game doesn't opt in to cross-document fades.
-    const skipGame = ({ activation, viewTransition }: PageSwapEvent) => {
-      if (activation?.entry.url === location.origin + "/wirt-dash/") viewTransition?.skipTransition();
-    };
-    window.addEventListener("pageswap", skipGame);
-    return () => window.removeEventListener("pageswap", skipGame);
-  }, []);
-
-  return (
-    <section id="demo" className="film-stage" aria-label="Wirt Dash preview">
-      <div className="stage-bar">
-        <button type="button" aria-label={`${playing ? "Pause" : "Play"} gameplay preview`} onClick={toggle}>{playing ? "Pause" : "Play"}</button>
-        <span className="mr-auto font-mono text-xs">Gameplay preview</span>
-        <a href="/wirt-dash/">Play Wirt Dash ↗</a>
-      </div>
-      <video
-        ref={player}
-        muted loop playsInline preload="none"
-        poster="/prints/wirt-dash-alt.webp"
-        aria-label="Wirt Dash gameplay racing the Gold ghost through After Hours"
-        onClick={toggle}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onError={() => setPlaying(false)}
-      />
-    </section>
-  );
 }

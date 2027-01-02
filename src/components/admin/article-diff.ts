@@ -23,7 +23,7 @@ export type TextField = {
   fieldKey: FieldKey;
 };
 
-export type ArticleSection = { name?: string; texts: TextField[] };
+type ArticleSection = { name?: string; texts: TextField[] };
 
 export type ArticleAnalysis = {
   sections: ArticleSection[];
@@ -34,7 +34,7 @@ export type ArticleAnalysis = {
 };
 
 export type MarkedSlices = [prefix: string, changed: string, suffix: string];
-export type MarkedDiff = { repo: MarkedSlices | null; draft: MarkedSlices | null };
+type MarkedDiff = { repo: MarkedSlices | null; draft: MarkedSlices | null };
 
 function sameStrings(a: readonly string[], b: readonly string[]): boolean {
   if (a === b) return true;

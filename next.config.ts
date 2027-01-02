@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   trailingSlash: true,
   experimental: {
     cssChunking: "graph",
-    optimizePackageImports: ["motion/react"],
+    optimizePackageImports: ["motion/react", "motion/react-m"],
   },
 };
 

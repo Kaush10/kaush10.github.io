@@ -123,7 +123,7 @@ export function RackEditor({ session, actions, mark }: { session: Session; actio
         const pinned = rack.pinned.includes(id);
         const hidden = rack.hidden.includes(id);
         return <li className="playlist" key={id} data-hidden={hidden || undefined}>
-          {playlist?.coverUrl ? <img width={44} height={44} src={playlist.coverUrl} alt="" /> : <b className="mark"><Icon name="disc" /></b>}
+          {playlist?.coverUrl ? <img width={44} height={44} src={playlist.coverUrl} alt="" loading="lazy" decoding="async" /> : <b className="mark"><Icon name="disc" /></b>}
           <a href={"https://open.spotify.com/playlist/" + id} target="_blank" rel="noreferrer"><strong>{name}</strong><code>{playlist ? playlist.trackCount + " tracks" : "Saved playlist"}</code></a>
           <Button aria-pressed={pinned} onClick={() => toggle(id, "pinned")}>{pinned ? "Pinned" : "Pin"}</Button>
           <Button aria-pressed={!hidden} onClick={() => toggle(id, "hidden")}>{hidden ? "Hidden" : "Visible"}</Button>

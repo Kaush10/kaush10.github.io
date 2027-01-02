@@ -1,3 +1,17 @@
+@reference "../paper.css";
+@import "tailwindcss/utilities" source(none);
+@source "./[slug]/page.tsx";
+@source "./corp/demo/page.tsx";
+@source "../../../components/paper/CorpStage.tsx";
+@source "../../../components/paper/DeviceStage.tsx";
+@source "../../../components/paper/DraftCover.tsx";
+@source "../../../components/paper/GameStage.tsx";
+@source "../../../components/paper/LiveStages.tsx";
+@source "../../../components/paper/Neighbours.tsx";
+@source "../../../components/paper/ProjectArticle.tsx";
+@source "../../../components/paper/ProjectGallery.tsx";
+@source "../../../components/paper/ProjectStage.tsx";
+@source "../../../components/paper/RiduPhoneStage.tsx";
 @import "../../../components/paper/stage.css";
 
 .inspector-view {

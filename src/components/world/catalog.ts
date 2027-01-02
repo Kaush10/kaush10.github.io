@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useWorldContent } from "@/components/useWorldContent";
+import seed from "@/content/games.json";
 import { fetchPublicPlaylists, mergeGamesWithOverrides, siteApi, type Game, type Playlist, type Rack } from "@/lib/world-data";
 import { createTimeoutSignal, hasFeed } from "./music";
 import { artifacts } from "./plaques";
@@ -112,7 +113,7 @@ export async function fetchTracks(id: string, signal: AbortSignal): Promise<Trac
     ? [{ title: track.title, artist: track.artist }] : []);
 }
 
-const bundledGames = mergeGamesWithOverrides();
+const bundledGames = mergeGamesWithOverrides(seed as Game[]);
 
 /** Both the rack and a disc's songs belong to the view that requested them. */
 export function requestList<T>(read: (signal: AbortSignal) => Promise<T[]>, show: (rows: T[]) => void) {

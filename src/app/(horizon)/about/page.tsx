@@ -132,7 +132,7 @@ function RoomContent() {
             label={`© ${new Date().getFullYear()}`}
             position="bottom"
           />
-          <HomeMark as={CrossingLink} face="/brand/boba.webp" className="frame-boba" />
+          <HomeMark as={CrossingLink} face="/brand/boba.webp" loading="lazy" className="frame-boba" />
         </footer>
       </div>
 

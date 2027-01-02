@@ -1,4 +1,4 @@
-import seed from "@/content/games.json";
+import type seed from "@/content/games.json";
 import { validLinks } from "@/content/article-links.mjs";
 import type { Project } from "@/content/projects";
 import type { ArticleCopy } from "@/components/admin/github-publish";
@@ -27,8 +27,8 @@ export type WorldContent = {
   playlistsConfig: Rack;
 };
 
-export function mergeGamesWithOverrides(games?: Game[]): Game[] {
-  return [...(games ?? seed as Game[])].sort((a, b) => a.order - b.order);
+export function mergeGamesWithOverrides(games: Game[] = []): Game[] {
+  return [...games].sort((a, b) => a.order - b.order);
 }
 
 export function mergeArticleCopy(project: Project, copy?: ArticleCopy): Project {
@@ -92,8 +92,9 @@ export async function fetchWorldContent(): Promise<WorldContent> {
     }
     return parseWorldContent(await response.json());
   }
+  const { default: seed } = await import("@/content/games.json");
   return {
-    updatedAt: null, games: mergeGamesWithOverrides(), articles: {},
+    updatedAt: null, games: mergeGamesWithOverrides(seed as Game[]), articles: {},
     playlistsConfig: { pinned: [], hidden: [], order: [] },
   };
 }

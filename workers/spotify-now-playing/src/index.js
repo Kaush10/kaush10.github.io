@@ -262,10 +262,29 @@ function edgeCacheKey(requestUrl, origin) {
   return new Request(url.toString(), { method: "GET" });
 }
 
+async function strongEtag(body) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  let hex = "";
+  for (const byte of new Uint8Array(digest).subarray(0, 16)) {
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return `"${hex}"`;
+}
+
+function matchesEtag(header, etag) {
+  if (!header || !etag) return false;
+  const tags = header.split(",").map((tag) => tag.trim().replace(/^W\//, ""));
+  return tags.includes("*") || tags.includes(etag);
+}
+
 const worker = {
   async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin");
-    const headers = new Headers({ Vary: "Origin", "Cache-Control": "no-store" });
+    const headers = new Headers({
+      Vary: "Origin",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
     if (origin !== null && !origins.has(origin)) return new Response(null, { status: 403, headers });
     if (origin) headers.set("Access-Control-Allow-Origin", origin);
     let requestUrl;
@@ -275,13 +294,19 @@ const worker = {
       return new Response(null, { status: 400, headers });
     }
     const path = requestUrl.pathname;
-    const tracks = /^\/playlists\/([a-zA-Z0-9]+)\/tracks$/.exec(path);
+    const tracks = /^\/playlists\/([a-zA-Z0-9]{1,64})\/tracks$/.exec(path);
     if (path !== "/" && path !== "/playlists" && !tracks) return new Response(null, { status: 404, headers });
     if (request.method === "OPTIONS") {
       headers.set("Access-Control-Allow-Methods", "GET");
+      headers.set("Access-Control-Allow-Headers", "If-None-Match");
+      headers.set("Access-Control-Max-Age", "86400");
       return new Response(null, { status: 204, headers });
     }
-    if (request.method !== "GET") return new Response(null, { status: 405, headers });
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      headers.set("Allow", "GET, HEAD, OPTIONS");
+      return new Response(null, { status: 405, headers });
+    }
+    const head = request.method === "HEAD";
 
     const cache = getEdgeCache();
     const cacheKey = cache ? edgeCacheKey(requestUrl, origin) : null;
@@ -291,8 +316,22 @@ const worker = {
         if (cached) {
           const cachedHeaders = new Headers(cached.headers);
           cachedHeaders.set("Vary", "Origin");
-          if (origin) cachedHeaders.set("Access-Control-Allow-Origin", origin);
-          else cachedHeaders.delete("Access-Control-Allow-Origin");
+          cachedHeaders.set("X-Content-Type-Options", "nosniff");
+          if (origin) {
+            cachedHeaders.set("Access-Control-Allow-Origin", origin);
+            if (cachedHeaders.has("ETag")) cachedHeaders.set("Access-Control-Expose-Headers", "ETag");
+          } else {
+            cachedHeaders.delete("Access-Control-Allow-Origin");
+            cachedHeaders.delete("Access-Control-Expose-Headers");
+          }
+          if (matchesEtag(request.headers.get("If-None-Match"), cachedHeaders.get("ETag"))) {
+            void cancelBody(cached);
+            return new Response(null, { status: 304, headers: cachedHeaders });
+          }
+          if (head) {
+            void cancelBody(cached);
+            return new Response(null, { status: cached.status, statusText: cached.statusText, headers: cachedHeaders });
+          }
           return new Response(cached.body, {
             status: cached.status,
             statusText: cached.statusText,
@@ -307,9 +346,14 @@ const worker = {
     try {
       const data = await lookup(env, path, tracks?.[1]);
       const body = JSON.stringify(data);
+      const etag = await strongEtag(body);
       headers.set("Content-Type", "application/json");
-      headers.set("Cache-Control", `public, max-age=${path === "/" ? EDGE_CACHE_SECONDS : 120}`);
-      const response = new Response(body, { status: 200, headers });
+      headers.set("ETag", etag);
+      headers.set(
+        "Cache-Control",
+        path === "/" ? `public, max-age=${EDGE_CACHE_SECONDS}` : "public, max-age=120, stale-while-revalidate=60",
+      );
+      if (origin) headers.set("Access-Control-Expose-Headers", "ETag");
       if (cache && cacheKey) {
         const cacheHeaders = new Headers(headers);
         cacheHeaders.delete("Vary");
@@ -319,7 +363,10 @@ const worker = {
         if (typeof ctx?.waitUntil === "function") ctx.waitUntil(put);
         else await put;
       }
-      return response;
+      if (matchesEtag(request.headers.get("If-None-Match"), etag)) {
+        return new Response(null, { status: 304, headers });
+      }
+      return new Response(head ? null : body, { status: 200, headers });
     } catch (error) {
       if (error instanceof SpotifyError && error.status === 429) {
         if (error.retryAfter) {

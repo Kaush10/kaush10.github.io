@@ -14,8 +14,15 @@ export function ProjectDetails({ slug, role, scope, category, year, summary }: P
   useLayoutEffect(() => {
     const body = text.current!;
     const list = body.closest("ol")!;
+    let lastW = -1;
+    let lastH = -1;
     const fit = () => {
-      list.removeAttribute("data-overflows");
+      const w = list.clientWidth;
+      const h = list.clientHeight;
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      if (list.hasAttribute("data-overflows")) list.removeAttribute("data-overflows");
       const size = TYPE_SIZES.find((size) => {
         body.dataset.size = size;
         return body.scrollHeight <= body.clientHeight;
@@ -25,7 +32,10 @@ export function ProjectDetails({ slug, role, scope, category, year, summary }: P
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(list);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      list.removeAttribute("data-overflows");
+    };
   }, [summary]);
 
   return (

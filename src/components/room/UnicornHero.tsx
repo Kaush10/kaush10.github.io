@@ -2,9 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { loadSdk, prepareScene, warmHero, type Scene } from "./hero-warm";
-
-export { warmHero };
+import { loadSdk, prepareScene, type Scene } from "./hero-warm";
 
 /** If the scene hasn't painted by now, stop waiting and show the still fallback. */
 const GIVE_UP_MS = 10_000;

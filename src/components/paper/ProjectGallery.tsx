@@ -354,7 +354,7 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
             >
               <picture className="contents">
                 {screen.narrow && <source media={NARROW} srcSet={screen.narrow.src} width={screen.narrow.width} height={screen.narrow.height} />}
-                <img src={screen.image.src} width={screen.image.width} height={screen.image.height} alt={screen.alt} loading="eager" draggable={false} />
+                <img src={screen.image.src} width={screen.image.width} height={screen.image.height} alt={screen.alt} loading="eager" decoding="async" draggable={false} />
               </picture>
             </div>
             <div className="inspector-bar">

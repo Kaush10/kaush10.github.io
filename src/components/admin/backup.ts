@@ -98,7 +98,7 @@ export function parseBackup(text: string, known: Routes): Backup {
 
 export const sections = { pages: "Pages", articles: "Articles", games: "World Games", rack: "CD Rack" } as const;
 export type Section = keyof typeof sections;
-export type FieldChange = { label: string; live: string; next: string };
+type FieldChange = { label: string; live: string; next: string };
 export type Row = { title: string; path?: string; verdict: string; settings: FieldChange[]; texts: FieldChange[] };
 /**
  * One write to the Worker, and the rows that show it. The games are saved together, and so is the rack.
@@ -106,7 +106,7 @@ export type Row = { title: string; path?: string; verdict: string; settings: Fie
  */
 export type Change = { id: string; section: Section; title: string; rows: Row[] }
   & ({ route: string; lock: Partial<Lock> } | { order: Partial<ListOrder> } | { data: unknown; apply(content: WorldContent): WorldContent });
-export type Plan = { changes: Change[]; same: { pages: number; articles: number; games: number; rack: boolean }; absent: number };
+type Plan = { changes: Change[]; same: { pages: number; articles: number; games: number; rack: boolean }; absent: number };
 
 export const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const onOff = (value?: boolean) => value ? "On" : "Off";

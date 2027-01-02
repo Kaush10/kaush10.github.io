@@ -23,8 +23,16 @@ const scenes: Record<string, Scene> = {
 };
 
 /** How much of the stage's width each wordmark takes. The rest are set in type. */
-const MARKS: Record<string, number> = {
-  vinskal: 22, "ridu-station": 28, "rr-custom-homes": 11, "thock-co": 26, cyberworlds: 28, "nightline-90": 25, "wirt-dash": 21, kslop: 17, fuhdev: 20,
+const MARKS: Record<string, readonly [pct: number, width: number, height: number]> = {
+  vinskal: [22, 560, 107],
+  "ridu-station": [28, 560, 86],
+  "rr-custom-homes": [11, 560, 403],
+  "thock-co": [26, 560, 80],
+  cyberworlds: [28, 560, 81],
+  "nightline-90": [25, 560, 174],
+  "wirt-dash": [21, 560, 321],
+  kslop: [17, 560, 165],
+  fuhdev: [20, 560, 364],
 };
 
 const share = (value: number) => `${(100 * value).toFixed(3)}cqw`;
@@ -105,11 +113,11 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
         </span>
       ) : (
         <span className="stage-scene">
-          <img {...load} alt="" src={`/stages/${slug}.webp`} width={1240} height={800} style={{ objectPosition: focus }} />
+          <img {...load} alt="" src={`/stages/${slug}.webp`} width={1500} height={1690} style={{ objectPosition: focus }} />
         </span>
       )}
       {mark ? (
-        <img {...secondary} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={528} height={100} style={{ "--mark": mark } as CSSProperties} />
+        <img {...secondary} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={mark[1]} height={mark[2]} style={{ "--mark": mark[0] } as CSSProperties} />
       ) : (
         <span aria-hidden className="stage-mark">{title}</span>
       )}

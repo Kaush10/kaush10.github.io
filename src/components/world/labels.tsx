@@ -83,7 +83,7 @@ export function NowPlaying({ track, art, onArtError }: Music) {
   return (
     <div className="track">
       {/* The feed supplies remote, changing image URLs and the site is a static export. */}
-      <img src={art} alt="" width="64" height="64" onError={onArtError} />
+      <img src={art} alt="" width="64" height="64" decoding="async" onError={onArtError} />
       <div>
         <p className="eyebrow">{artifacts.music.states[track.state]}</p>
         <h3>{track.title}</h3>
@@ -117,7 +117,7 @@ function DiscCover({ disc: { id, name, cover } }: { disc: Disc }) {
       </span>
     );
   }
-  return <img src={cover} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  return <img src={cover} alt="" width={76} height={76} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }
 
 export function CdRack({ discs, picked, loaded, onPick, onLoad }: {
