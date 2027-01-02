@@ -1,5 +1,6 @@
 import games from "../../../src/content/games.json" with { type: "json" };
 import { articles } from "../../../src/content/article-copy.mjs";
+import { summaryLimit } from "../../../src/content/article-limits.mjs";
 import { validLinks } from "../../../src/content/article-links.mjs";
 import { routeDefaults } from "../../../src/content/locks.mjs";
 import { contentType, error, readBytes, uploads } from "./media.mjs";
@@ -151,7 +152,7 @@ export function valid(key, value) {
   const slug = key.slice("articles/".length);
   const base = slugs.includes(slug) && articles[slug];
   return base && (value === null || (only(value, Object.keys(base))
-    && text(value.title, 200) && text(value.summary, 1500) && text(value.lead, 5000)
+    && text(value.title, 200) && text(value.summary, summaryLimit) && text(value.lead, 5000)
     // Articles saved before links could be edited have none, and keep the repository's.
     && (value.links === undefined || validLinks(value.links))
     // One saved before the site had all of its frames keeps the repository's for the rest.

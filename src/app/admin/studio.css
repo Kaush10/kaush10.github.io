@@ -265,6 +265,7 @@ main .tally li { display: flex; gap: 7px; border: 0; }
 .meter { margin-left: auto; color: var(--c-faint); font: 400 12px/1.5 var(--c-mono); letter-spacing: 0; white-space: nowrap; }
 .meter[data-tone="amber"] { color: var(--c-amber); }
 .meter[data-tone="red"] { color: var(--c-red); }
+.hint { margin-top: 7px; color: var(--c-soft); font-size: 12px; line-height: 1.5; text-wrap: pretty; }
 .default { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .default p { min-width: 0; padding-block: calc((var(--c-control) - 20px) / 2); color: var(--c-faint); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .default p > span { margin-right: 8px; color: var(--c-soft); }

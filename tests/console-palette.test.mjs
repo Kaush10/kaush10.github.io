@@ -187,7 +187,7 @@ test("the editor enforces required fields, exact empty headings and Worker lengt
   const { page } = await signedIn(t);
   await show(page, "articles");
   const save = page.getByRole("button", { name: "Save article" });
-  for (const [label, limit] of [["Headline", 200], ["Summary", 1500], ["Lead", 5000], ["Section 1 caption", 1000],
+  for (const [label, limit] of [["Headline", 200], ["Summary", 800], ["Lead", 5000], ["Section 1 caption", 1000],
     ["Section 1 heading", 300], ["Closing heading", 300], ["Closing paragraph 1", 5000]]) {
     const field = page.getByLabel(label, { exact: true });
     for (const invalid of [" ", "x".repeat(limit + 1)]) {
@@ -707,10 +707,23 @@ test("each article field counts against its limit, warns near it and turns red p
     await meter.getByText(`${length} / 200`, { exact: true }).waitFor();
     assert.equal(await meter.evaluate(el => getComputedStyle(el).color), color, String(length));
   }
+  const summary = page.getByLabel("Summary", { exact: true });
+  const save = page.getByRole("button", { name: "Save article" });
+  assert.equal(await summary.evaluate(el => document.getElementById(el.getAttribute("aria-describedby")).textContent),
+    "Up to 800 characters fit in Work on a 14-inch MacBook without scrolling.");
+  await field.fill("Corp, edited");
+  for (const [length, tone] of [[679, null], [680, "amber"], [800, "amber"], [801, "red"]]) {
+    await summary.fill("x".repeat(length));
+    const count = page.locator(".copy").filter({ has: summary }).locator(".meter");
+    await count.getByText(`${length} / 800`, { exact: true }).waitFor();
+    assert.equal(await count.getAttribute("data-tone"), tone);
+    assert.equal(await save.isDisabled(), length > 800);
+  }
+  await page.getByText("Shorten the field to 800 characters").waitFor();
   const limits = await page.locator(".copy").evaluateAll(all => Object.fromEntries(all.map(el =>
     [el.querySelector("textarea").ariaLabel, el.querySelector(".meter").textContent.split(" / ")[1]])));
   assert.deepEqual(["Summary", "Lead", "Section 1 caption", "Section 1 heading", "Section 1 paragraph 1", "Closing heading", "Closing paragraph 1"]
-    .map(label => limits[label]), ["1500", "5000", "1000", "300", "5000", "300", "5000"]);
+    .map(label => limits[label]), ["800", "5000", "1000", "300", "5000", "300", "5000"]);
 });
 
 test("the changes panel shows what differs, and a revert takes back one field and keeps the rest", async t => {
