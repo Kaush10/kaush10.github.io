@@ -26,7 +26,10 @@ export function CategoryMenu<T extends string>({ options, value, onPick }: {
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === "Escape") return close();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      return close();
+    }
     if (moveFocus(event, "button", "y") || event.key.length > 1 || event.key === " " || event.metaKey || event.ctrlKey || event.altKey) return;
     // A letter goes to the next option that starts with it.
     const items = [...event.currentTarget.querySelectorAll("button")];

@@ -30,6 +30,11 @@ export function useUnwritten(slug: string) {
   return !!(live ?? defaults)["project:" + slug]?.unwritten;
 }
 
+export function useLocked(slug: string) {
+  const live = useSyncExternalStore(followRoutes, liveRoutes, none);
+  return !!(live ?? defaults)["project:" + slug]?.locked;
+}
+
 export function useRooms() {
   const shown = useShown("showInNav");
   return ROOMS.filter(({ href }) => shown(lockRoute(href)!));

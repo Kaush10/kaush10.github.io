@@ -142,7 +142,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 48px 32px;
   }
-  .specimens li[aria-hidden=true], .specimen-label::after { display: none; }
+  .specimens li[aria-hidden=true], .specimen-label::after, .specimen-close { display: none; }
 }
 @media (min-width: 700px) and (max-width: 899px), (min-width: 700px) and (hover: none) {
   .specimens { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -230,8 +230,12 @@
   .specimens::-webkit-scrollbar { display: none; }
   .specimens li { display: contents; }
   /* A row that is filtered out leaves its picture behind, to be covered. */
-  .specimens li[aria-hidden=true] .specimen-label { display: none; }
-  .specimen-label { margin-inline: var(--m) var(--gutter); }
+  .specimens li[aria-hidden=true] .specimen-row { display: none; }
+  .specimen-row {
+    --type: clamp(26px, 2.65vw, 40px);
+    position: relative;
+    margin-inline: var(--m) var(--gutter);
+  }
   .specimens li:has(~ li[aria-hidden=false]) .specimen-label::after { display: none; }
 
   /* All the pictures share the stage. The one asked for last is drawn across the
@@ -265,9 +269,130 @@
 
   .specimen-caption { display: none; }
 
+  .specimens:has(.project-details):not([data-overflows]) {
+    grid-template-rows: minmax(0, 1fr);
+    align-content: stretch;
+    overflow: clip;
+  }
+  .projects:has(> .specimens:not([data-overflows]) .project-details)::after { opacity: 0; }
+  .specimens:has([data-open=true]) li[aria-hidden=true] .specimen-row {
+    display: block;
+    position: absolute;
+    visibility: hidden;
+  }
+  .specimen-row:has(.project-details) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .specimen-row:has(.project-details) .specimen-meta, .specimen-row:has(.project-details) .specimen-label::after { display: none; }
+
+  .specimen-close {
+    position: absolute;
+    top: calc(.855 * var(--type) - 10px);
+    left: -15px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    cursor: pointer;
+    visibility: hidden;
+  }
+  .specimen-close::before {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    background: rgb(20 20 19 / .07);
+    scale: 0;
+  }
+  .specimen-close svg {
+    position: relative;
+    width: 15px;
+    height: 15px;
+    rotate: -90deg;
+    scale: .2;
+    opacity: 0;
+  }
+  .specimen-close:hover::before { scale: 1; }
+  .specimen-close:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -5px;
+  }
+  [data-open=true] .specimen-close { visibility: visible; }
+  [data-open=true] .specimen-close svg { rotate: 0deg; scale: 1; opacity: 1; }
+
+  .project-details {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .project-facts {
+    display: grid;
+    grid-template-columns: 2.4rem 1fr auto;
+    align-content: start;
+    gap: 5px 0;
+    padding-block: 15px 16px;
+    font-size: 13px;
+    line-height: 1.45;
+    letter-spacing: -.01em;
+  }
+  .project-facts > div { display: contents; }
+  .project-facts dt, .project-facts > :nth-child(even) dd {
+    font: 10px/1.9 var(--font-geist-mono), monospace;
+    letter-spacing: -.02em;
+    color: #686862;
+  }
+  .project-facts > :nth-child(even) dd {
+    padding-left: 24px;
+    font-size: 11px;
+    line-height: 1.72;
+    text-align: right;
+  }
+  .project-summary {
+    margin: 26px 0 20px 2.4rem;
+    text-wrap: pretty;
+  }
+  .project-summary p + p { margin-top: .7em; }
+  .project-summary[data-size=lead] {
+    font: clamp(22px, 1.9vw, 30px)/1.28 var(--font-eb-garamond), serif;
+    letter-spacing: -.018em;
+  }
+  .project-summary[data-size=text] { font-size: 15px; line-height: 1.5; letter-spacing: -.01em; }
+  .project-summary[data-size=note] { font-size: 12px; line-height: 1.4; }
+
+  .project-actions {
+    display: flex;
+    align-items: center;
+    padding: 8px 0 calc(var(--inset) + 5px) 2.4rem;
+  }
+  .project-actions::after { display: none; }
+  .project-lock {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font: 11px/1 var(--font-geist-mono), monospace;
+    color: #686862;
+  }
+  .project-lock svg { width: 12px; height: 12px; }
+  .project-open {
+    display: flex;
+    align-items: center;
+    gap: .45em;
+    min-height: 48px;
+    margin: 0 -16px 0 auto;
+    padding-inline: 12px;
+    border-radius: 8px;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -.03em;
+  }
+  .project-open span { background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1.5px no-repeat; padding-bottom: 3px; }
+  .project-open:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+
   .specimen-label > * { color: #686862; }
   .specimen-arrow { opacity: .55; }
   .specimens li:is([data-active=true], :hover) .specimen-label > *, .specimen-label:focus-visible > * { color: var(--ink); opacity: 1; }
+  .specimens li[data-open=true] .specimen-label > :not(.specimen-title) { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -292,6 +417,22 @@
     .specimens li:hover .specimen-label > :is(.specimen-title, .specimen-meta), .specimen-label:focus-visible > :is(.specimen-title, .specimen-meta) { translate: 10px; }
     .specimens li:hover .specimen-arrow, .specimen-label:focus-visible .specimen-arrow { translate: 4px; }
     .specimen-arrow { translate: -4px; }
+    .specimens li[data-open=true] .specimen-label > .specimen-title { translate: none; }
+    .specimens li[data-open=true] .specimen-label > .specimen-arrow { translate: 14px; }
+    .specimen-number { transition-property: color, opacity, scale, rotate; }
+    .specimens li[data-open=true] .specimen-number { scale: .4; rotate: 90deg; }
+
+    .specimen-close { transition: visibility 0s .3s; }
+    .specimen-close svg, .specimen-close::before { transition: rotate .5s var(--paper-ease), scale .5s var(--paper-ease), opacity .2s; }
+    [data-open=true] .specimen-close { transition: none; }
+    .specimen-close:active svg { scale: .86; }
+
+    .project-facts > div > *, .project-summary, .project-actions > * { animation: lift .6s var(--paper-ease) .12s backwards; }
+    .project-summary { animation-delay: .19s; }
+    .project-actions > * { animation-delay: .28s; }
+    .project-open svg { transition: translate .4s var(--paper-ease); }
+    .project-open span { transition: background-size .4s var(--paper-ease); }
+    .project-open:hover svg { translate: 3px -3px; }
 
     .specimen-preview { animation: none; }
     /* The picture is drawn across the stage and settles. Its film waits for it to land. */

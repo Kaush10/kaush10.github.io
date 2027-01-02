@@ -17,8 +17,8 @@ export default function Work() {
 }
 
 function WorkContent() {
-  const entries = listProjects().map(({ slug, title, summary, category, year, draft, stageTone }) => ({
-    slug, title, summary, category, year, draft, stageTone,
+  const entries = listProjects().map(({ slug, title, summary, category, year, role, specs, draft, stageTone }) => ({
+    slug, title, summary, category, year, role, scope: specs.scope, draft, stageTone,
   }));
 
   return (
