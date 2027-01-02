@@ -1,18 +1,19 @@
 "use client";
 
-import { lazy, Suspense } from "react";
+import dynamic from "next/dynamic";
 import type { LockViewProps } from "./LockView";
 import styles from "./checking.module.css";
 
-const LockView = lazy(() => import("./LockView"));
+const LockView = dynamic(() => import("./LockView"), {
+  ssr: false,
+  loading: () => <div role="status" className={styles.checking}>Checking access…</div>,
+});
 
 export function LazyLockView(props: LockViewProps) {
   return (
     <>
       <meta name="robots" content="noindex" />
-      <Suspense fallback={<div role="status" className={styles.checking}>Checking access…</div>}>
-        <LockView {...props} />
-      </Suspense>
+      <LockView {...props} />
     </>
   );
 }

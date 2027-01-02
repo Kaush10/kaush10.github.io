@@ -18,7 +18,7 @@ type FrameProps = {
 /** The locked door: one card on a hairline grid. Its note and status lines are always there, so nothing that arrives moves anything. */
 export function AuthFrame({ path, title, note, tone, status, alert, aside, home, children }: FrameProps) {
   const body = children && <div className={styles.body}>{children}</div>;
-  return <div className={cx(scope, styles.screen)} data-door>
+  return <div role="main" className={cx(scope, styles.screen)} data-door>
     {home && <HomeMark className={styles.home} />}
     <section className={styles.card} aria-labelledby="auth-title">
       <div className={styles.head}>

@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   // resolve on Pages without rewrites.
   output: "export",
   trailingSlash: true,
+  experimental: {
+    cssChunking: "graph",
+    optimizePackageImports: ["motion/react"],
+  },
 };
 
 export default nextConfig;

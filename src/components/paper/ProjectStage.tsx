@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { memo, type CSSProperties } from "react";
 import { preload } from "react-dom";
 import { Film } from "./LiveStages";
@@ -52,8 +51,8 @@ function lay({ width, ratio, radius, perspective, x, y, turn }: Screen): CSSProp
 /** `first` is the one that shows on arrival. The rest load right behind it, whether or not they are on screen. */
 export const ProjectStage = memo(function ProjectStage({ slug, title, active, first, sizes }: { slug: string; title: string; active: boolean; first?: boolean; sizes: string }) {
   const device = devices[slug];
-  const load = { loading: "eager", decoding: "async", fetchPriority: first ? "high" : "low", unoptimized: true } as const;
-  const secondary = { loading: "eager", decoding: "async", fetchPriority: "low", unoptimized: true } as const;
+  const load = { loading: "eager", decoding: "async", fetchPriority: first ? "high" : "low" } as const;
+  const secondary = { loading: "eager", decoding: "async", fetchPriority: "low" } as const;
   const showcase = device && "across" in device;
   const { film, focus } = scenes[slug] ?? {};
   const mark = MARKS[slug];
@@ -73,14 +72,14 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
 
   return (
     <span className="project-cover">
-      {device && !showcase && <Image {...secondary} alt="" className="stage-light" src={`/stages/light/${slug}.webp`} width={480} height={480} />}
+      {device && !showcase && <img {...secondary} alt="" className="stage-light" src={`/stages/light/${slug}.webp`} width={480} height={480} />}
       <span aria-hidden className="stage-frame"><i /><i /><i /><i /></span>
       {showcase ? (
         <span className="stage-device stage-showcase" style={{ "--across": device.across, "--down": device.down } as CSSProperties}>
           <picture>
             {/* The widths are of the part that shows. */}
             <source srcSet={srcSet} sizes={sizes} />
-            <Image {...load} alt="" src={`/stages/${slug}.webp`} width={SQUARE} height={SQUARE} />
+            <img {...load} alt="" src={`/stages/${slug}.webp`} width={SQUARE} height={SQUARE} />
           </picture>
           <Film src={`/stages/${slug}.mp4`} active={active} />
         </span>
@@ -88,7 +87,7 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
         <span className={`stage-device${AFLOAT.includes(slug) ? " stage-afloat" : ""}`} style={{ "--ratio": device.ratio, "--shift": device.shift } as CSSProperties}>
           <picture>
             <source srcSet={srcSet} sizes={sizes} />
-            <Image {...load} alt="" src={`/stages/${slug}.webp`} width={2000} height={Math.round(2000 / device.ratio)} />
+            <img {...load} alt="" src={`/stages/${slug}.webp`} width={2000} height={Math.round(2000 / device.ratio)} />
           </picture>
           {device.film && (
             <span className="stage-screen" style={lay(device.film)}>
@@ -100,17 +99,17 @@ export const ProjectStage = memo(function ProjectStage({ slug, title, active, fi
         <span className="stage-scene">
           <picture>
             <source srcSet={srcSet} sizes={sizes} />
-            <Image {...load} alt="" src={`/stages/${slug}.webp`} {...GAME} style={{ objectPosition: focus }} />
+            <img {...load} alt="" src={`/stages/${slug}.webp`} {...GAME} style={{ objectPosition: focus }} />
           </picture>
           <Film src={`/stages/${slug}.mp4`} active={active} focus={focus} shape={GAME.width / GAME.height} />
         </span>
       ) : (
         <span className="stage-scene">
-          <Image {...load} alt="" src={`/stages/${slug}.webp`} width={1240} height={800} style={{ objectPosition: focus }} />
+          <img {...load} alt="" src={`/stages/${slug}.webp`} width={1240} height={800} style={{ objectPosition: focus }} />
         </span>
       )}
       {mark ? (
-        <Image {...secondary} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={528} height={100} style={{ "--mark": mark } as CSSProperties} />
+        <img {...secondary} alt="" className="stage-mark" src={`/stages/marks/${slug}.webp`} width={528} height={100} style={{ "--mark": mark } as CSSProperties} />
       ) : (
         <span aria-hidden className="stage-mark">{title}</span>
       )}

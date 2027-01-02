@@ -1,4 +1,4 @@
-// Cuts the site's icons and marks from the two full-size drawings in public/brand/:
+// Cuts the site's icons and marks from the two full-size drawings in assets/brand/:
 //
 //   node scripts/render-brand.mjs
 //
@@ -16,7 +16,7 @@ const TILE = "#f6f5f0";
 
 /** The drawing alone, with its empty border cut off. */
 async function trimmed(name) {
-  const { data, info } = await sharp(join(ROOT, `public/brand/${name}.png`)).trim({ threshold: 24 }).png().toBuffer({ resolveWithObject: true });
+  const { data, info } = await sharp(join(ROOT, `assets/brand/${name}.png`)).trim({ threshold: 24 }).png().toBuffer({ resolveWithObject: true });
   return { data, width: info.width, height: info.height };
 }
 

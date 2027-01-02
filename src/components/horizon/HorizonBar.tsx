@@ -3,7 +3,7 @@
 import { type MotionValue, animate, easeInOut, useMotionValue, useTransform } from "motion/react";
 import { type ComponentProps, type ReactNode, createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CrossingLink } from "@/components/Crossing";
-import { warmHero } from "@/components/room/UnicornHero";
+import { warmHero } from "@/components/room/hero-warm";
 import { SiteHeader } from "@/components/SiteHeader";
 import { useReducedMotion } from "@/components/useReducedMotion";
 
@@ -53,7 +53,7 @@ function mark(link?: HTMLElement) {
 
 export function RoomLink({ href, ...props }: ComponentProps<"a"> & { href: string }) {
   const { leave, visit } = useContext(BarContext);
-  if (href === "/" || href === "/about/") return <CrossingLink {...props} href={href} leave={leave} onPointerEnter={warmHero} />;
+  if (href === "/" || href === "/about/") return <CrossingLink {...props} href={href} leave={leave} onPointerEnter={href === "/about/" ? warmHero : undefined} />;
   return (
     <a
       {...props}

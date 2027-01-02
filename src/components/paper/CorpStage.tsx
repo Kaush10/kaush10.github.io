@@ -3,7 +3,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { preload } from "react-dom";
 import { Arrow } from "@/components/Arrow";
-import Image from "next/image";
 
 const scenes = [
   { name: "Chat", route: "S59" },
@@ -51,10 +50,9 @@ function WorkspacePoster() {
     >
       <picture>
         <source srcSet={POSTER_SRCSET} sizes={POSTER_SIZES} />
-        <Image
+        <img
           src="/stages/corp.webp"
           alt=""
-          unoptimized
           loading="eager"
           decoding="async"
           fetchPriority="high"

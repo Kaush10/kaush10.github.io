@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import Image from "next/image";
 import { ConfirmButton } from "@/components/console/ConfirmButton";
 import { Badge, Button, Card, Count, Field, Input, Search, Select, Status, Textarea } from "@/components/console/ui";
 import { request, SignedOut } from "@/lib/site-auth";
@@ -172,7 +171,7 @@ export function GameEditor({ initial, actions, mark }: { initial: Game[]; action
           </Field>
         </div>
         {media.map(({ key, label, accept, note }) => <div className="media" key={key}>
-          {key === "coverUrl" && (game.coverUrl ? <Image unoptimized width={48} height={58} src={game.coverUrl} alt="Game cover" /> : <Mark game={game} />)}
+          {key === "coverUrl" && (game.coverUrl ? <img width={48} height={58} src={game.coverUrl} alt="Game cover" /> : <Mark game={game} />)}
           <Field label={label}>
             <input type="file" accept={accept} disabled={!!uploading} onChange={event => {
               void upload(key, event.target.files?.[0]);

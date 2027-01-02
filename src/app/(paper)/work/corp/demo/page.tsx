@@ -1,4 +1,5 @@
 import { CorpStage } from "@/components/paper/CorpStage";
+import "../../article.css";
 
 export const metadata = { title: "Corp demo · Kaush Rajesh", robots: { index: false } };
 

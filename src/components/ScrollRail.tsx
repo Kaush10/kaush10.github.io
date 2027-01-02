@@ -1,4 +1,5 @@
-import { type MotionValue, motion, useMotionValueEvent, useSpring, useTransform, useVelocity } from "motion/react";
+import { type MotionValue, useMotionValueEvent, useSpring, useTransform, useVelocity } from "motion/react";
+import * as m from "motion/react-m";
 import type { ComponentProps } from "react";
 
 /** Scroll speed, in rail lengths per second, that stretches the pill from a square on its tick to twice its height. */
@@ -28,7 +29,7 @@ function MovingThumb({ progress }: { progress: MotionValue<number> }) {
     const stretch = 1 - (1 - Math.min(1, Math.abs(v) / FULL_SPEED)) ** 2;
     return `inset(${(1 - stretch) * 3.5}px ${stretch * 2}px round 1px)`;
   });
-  return <motion.span data-rail-thumb style={{ clipPath }} />;
+  return <m.span data-rail-thumb style={{ clipPath }} />;
 }
 
 /**
@@ -36,7 +37,7 @@ function MovingThumb({ progress }: { progress: MotionValue<number> }) {
  * it, evenly spaced, and a pill that rides the scroll. A tap on a stop goes
  * there. Dragging along it is up to the room (it sets `data-scrubbing`).
  */
-export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = "", ...props }: ComponentProps<typeof motion.nav> & {
+export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = "", ...props }: ComponentProps<typeof m.nav> & {
   stops: readonly Stop[];
   /** 0..1 along the rail. */
   progress: MotionValue<number>;
@@ -48,7 +49,7 @@ export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = 
   const at = (stop: number) => ({ top: `${(stop / gaps) * 100}%` });
 
   return (
-    <motion.nav {...props} data-scroll-rail className={`scroll-rail ${className}`}>
+    <m.nav {...props} data-scroll-rail className={`scroll-rail ${className}`}>
       {/* Whole pixels between stops: a tick is drawn on one, and the pill, which can be between two, would rest beside it. */}
       <div className="rail-track" style={{ height: `round(down, 100% - 1px, ${gaps}px)` }}>
         <span aria-hidden className="rail-lines">
@@ -59,10 +60,10 @@ export function ScrollRail({ stops, progress, reduceMotion, onSeek, className = 
             <span aria-hidden>{name}</span>
           </button>
         ))}
-        <motion.span aria-hidden style={{ y }} className="rail-pill">
+        <m.span aria-hidden style={{ y }} className="rail-pill">
           {reduceMotion ? <span data-rail-thumb style={{ clipPath: "inset(3.5px 0px round 1px)" }} /> : <MovingThumb progress={progress} />}
-        </motion.span>
+        </m.span>
       </div>
-    </motion.nav>
+    </m.nav>
   );
 }

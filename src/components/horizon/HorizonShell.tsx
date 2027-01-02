@@ -1,12 +1,13 @@
 "use client";
 
-import { type MotionValue, animate, motion, transform, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
+import { type MotionValue, animate, transform, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
+import * as m from "motion/react-m";
 import { type Ref, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Arrow } from "@/components/Arrow";
 import { useCrossed } from "@/components/Crossing";
 import { ScrollRail } from "@/components/ScrollRail";
 import { useReducedMotion } from "@/components/useReducedMotion";
-import { warmHero } from "@/components/room/UnicornHero";
+import { warmHero } from "@/components/room/hero-warm";
 import { useOrdered, useShown } from "@/components/useShown";
 import { person } from "@/content/person";
 import { lockRoute } from "@/lib/site-auth";
@@ -188,7 +189,7 @@ type NameFoldProps = { ref?: Ref<HTMLSpanElement>; open: MotionValue<number>; x?
 function NameFold({ ref, open, x, children }: NameFoldProps) {
   const filter = useTransform(open, [0, 1], ["blur(2px)", "blur(0px)"]);
   const visibility = useTransform(open, (o) => (o > 0 ? "inherit" : "hidden"));
-  return <motion.span ref={ref} style={{ x, scaleX: open, opacity: open, filter, visibility }}>{children}</motion.span>;
+  return <m.span ref={ref} style={{ x, scaleX: open, opacity: open, filter, visibility }}>{children}</m.span>;
 }
 
 function HomeName({ progress, presence, reduceMotion }: ActProps & PresenceProps) {
@@ -246,14 +247,14 @@ function HomeName({ progress, presence, reduceMotion }: ActProps & PresenceProps
   }, [al, parens, presence, progress, reduceMotion]);
 
   return (
-    <motion.span aria-hidden style={{ opacity: presence }} className="horizon-name">
+    <m.span aria-hidden style={{ opacity: presence }} className="horizon-name">
       kaush
       <NameFold ref={parenRef} open={parens}>(</NameFold>
       <NameFold ref={alRef} open={al} x={alX}>al</NameFold>
       <NameFold open={parens} x={closeX}>)</NameFold>
       {" "}
-      <motion.span style={{ x: lastX }}>rajesh</motion.span>
-    </motion.span>
+      <m.span style={{ x: lastX }}>rajesh</m.span>
+    </m.span>
   );
 }
 
@@ -315,7 +316,7 @@ function ScrollCue({ progress, width, presence, reduceMotion }: InkProps & Prese
     };
   }, [near, presence, second]);
 
-  return <motion.span aria-hidden style={{ color, opacity }} className="scroll-cue">scroll</motion.span>;
+  return <m.span aria-hidden style={{ color, opacity }} className="scroll-cue">scroll</m.span>;
 }
 
 /**
@@ -326,10 +327,10 @@ function ActOne({ progress, reduceMotion }: ActProps) {
   const opacity = useTransform(progress, [0.36, 0.4], [1, 0]);
   const ref = useReleaseFocus<HTMLHeadingElement>(opacity);
   return (
-    <motion.h1 ref={ref} data-act="1" style={{ opacity }} className="horizon-display act-one">
+    <m.h1 ref={ref} data-act="1" style={{ opacity }} className="horizon-display act-one">
       <span>Kaush Rajesh<span className="sr-only"> ({person.name})</span></span>
       <Subtitle progress={progress} opacity={opacity} reduceMotion={reduceMotion} />
-    </motion.h1>
+    </m.h1>
   );
 }
 
@@ -359,7 +360,7 @@ function Subtitle({ progress, opacity, reduceMotion }: ActProps & { opacity: Mot
   }, [pointed]);
 
   return (
-    <motion.span
+    <m.span
       ref={ref}
       tabIndex={0}
       // Not on enter, which a pointer that was here before the page woke up has already done.
@@ -377,7 +378,7 @@ function Subtitle({ progress, opacity, reduceMotion }: ActProps & { opacity: Mot
     >
       <span className="sr-only">product design &amp; hci (human computer interaction)</span>
       <SubtitleTurn open={pointed || focused} reduceMotion={reduceMotion} />
-    </motion.span>
+    </m.span>
   );
 }
 
@@ -418,12 +419,12 @@ function ActTwo({ progress, presence, reduceMotion, onFocusLink }: ActProps & Pr
   const shown = useShown("showInNav");
 
   return (
-    <motion.div ref={ref} data-act="2" style={{ opacity, y: reduceMotion ? 0 : y }} className="act-two">
+    <m.div ref={ref} data-act="2" style={{ opacity, y: reduceMotion ? 0 : y }} className="act-two">
       <h2 className="horizon-display">
         <span>Brain &amp; cognitive science at UIUC.</span>
         <span>Founding designer at Vinskal.</span>
       </h2>
-      <motion.nav aria-label="About and work" style={{ pointerEvents }}>
+      <m.nav aria-label="About and work" style={{ pointerEvents }}>
         <ul>
           {INDEX.filter(({ href }) => shown(lockRoute(href)!)).map(({ title, note, href }, i) => (
             <li key={href}>
@@ -436,8 +437,8 @@ function ActTwo({ progress, presence, reduceMotion, onFocusLink }: ActProps & Pr
             </li>
           ))}
         </ul>
-      </motion.nav>
-    </motion.div>
+      </m.nav>
+    </m.div>
   );
 }
 
@@ -451,7 +452,7 @@ function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & 
   const ordered = useOrdered("home", previews);
 
   return (
-    <motion.div ref={ref} data-act="3" style={{ opacity, y: reduceMotion ? 0 : y, pointerEvents }} className="act-three" onFocus={onFocusLink}>
+    <m.div ref={ref} data-act="3" style={{ opacity, y: reduceMotion ? 0 : y, pointerEvents }} className="act-three" onFocus={onFocusLink}>
       <PreviewStrip previews={ordered.filter(({ slug }) => shown(`project:${slug}`))} progress={progress} />
       <div className="act-three-footer">
         <h2 className="horizon-display">
@@ -459,6 +460,6 @@ function ActThree({ progress, reduceMotion, previews, onFocusLink }: ActProps & 
         </h2>
         <a href="/links/">View links</a>
       </div>
-    </motion.div>
+    </m.div>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  motion,
   useMotionValue,
   useScroll,
   useSpring,
   useTransform,
   type MotionValue,
 } from "motion/react";
+import * as m from "motion/react-m";
 import {
   useEffect,
   useRef,
@@ -176,7 +176,7 @@ export function SpineNode({ className = "" }: { className?: string }) {
       aria-hidden
       className={`absolute top-1.5 left-[calc(var(--spine)-4px)] size-[9px] border border-white/25 bg-black ${className}`}
     >
-      <motion.span
+      <m.span
         style={{
           opacity: lit,
           scale: lit,
@@ -224,11 +224,11 @@ function TimelineSpine({ progress }: { progress: MotionValue<number> }) {
       aria-hidden
       className="absolute inset-y-0 left-[var(--spine)] w-px from-white/10 via-white/[0.06] to-transparent md:left-1/2 md:bg-gradient-to-b"
     >
-      <motion.span
+      <m.span
         style={{ clipPath: filled }}
         className="absolute inset-0 will-change-[clip-path] bg-[linear-gradient(to_bottom,rgb(255_255_255/0.7),rgb(255_255_255/0.35)_45%,rgb(92_92_98/0.3))]"
       />
-      <motion.span
+      <m.span
         style={{
           y: beadY,
           opacity: beadOpacity,
