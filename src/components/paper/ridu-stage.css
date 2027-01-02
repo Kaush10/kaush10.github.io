@@ -1,3 +1,8 @@
+@reference "../../app/(paper)/paper-theme.css";
+@import "tailwindcss/utilities" source(none);
+@import "./stage-bar.css";
+@source inline("font-mono text-xs tabular-nums");
+
 .ridu-player { scrollbar-width: none; -ms-overflow-style: none; }
 .ridu-player::-webkit-scrollbar { display: none; }
 .ridu-player .stage-bar { flex-wrap: nowrap; gap: 8px; }

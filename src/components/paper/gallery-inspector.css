@@ -1,0 +1,82 @@
+@reference "../../app/(paper)/paper-theme.css";
+@import "tailwindcss/utilities" source(none);
+@source inline("flex items-center justify-between font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper contents");
+
+.inspector-view {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.inspector-view::-webkit-scrollbar {
+  display: none;
+}
+@keyframes arrive {
+  from { translate: var(--from); opacity: 0; }
+}
+html:has(.inspector[open]) { overflow: hidden; }
+.inspector {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  color: var(--paper);
+  background: transparent;
+  margin: auto;
+}
+.inspector::backdrop { background: transparent; }
+.inspector-sheet {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  padding: max(8px, env(safe-area-inset-top)) clamp(12px, 2.85vw, 48px) max(8px, env(safe-area-inset-bottom));
+  background: #10100f;
+  font-size: 14px;
+  overflow: clip;
+}
+.inspector-view {
+  --from: 0 .42em;
+  min-width: 0;
+  display: flex;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.inspector-view[data-step="1"] { --from: 36px; }
+.inspector-view[data-step="-1"] { --from: -36px; }
+.inspector-view img {
+  width: auto;
+  height: auto;
+  flex: none;
+  margin: auto;
+  max-height: 100%;
+  cursor: zoom-in;
+  outline: 1px solid rgb(255 255 255 / .12);
+  outline-offset: -1px;
+}
+.inspector-view[data-zoom="true"] img {
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+.inspector-bar {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: center;
+  column-gap: 8px;
+}
+.inspector button {
+  cursor: pointer;
+  min-width: 44px;
+  min-height: 48px;
+}
+.inspector button:not([aria-label]) { padding-inline: 10px; margin-inline: -10px; }
+.inspector button[aria-label] { font-size: 22px; }
+.inspector button:not([aria-label]) { font-family: var(--font-geist-mono); font-size: 12px; }
+.inspector button:hover { text-decoration: underline; }
+.inspector button:focus-visible { outline: 1px solid; outline-offset: -3px; }
+@media (max-width: 640px) {
+  .inspector-bar p { grid-column: 1 / -1; padding-block: 12px; font-size: 13px; }
+  .inspector-bar button:first-of-type { justify-self: start; text-align: left; }
+  .inspector-bar { grid-template-columns: 1fr auto auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .inspector-view { animation: arrive .36s var(--paper-ease); }
+}

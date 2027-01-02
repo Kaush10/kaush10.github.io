@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
 import { lightestSharp } from "./LiveStages";
 import { useViewportVideo } from "./motion";
+import "./game-stage.css";
 
 export function GameStage() {
   const player = useRef<HTMLVideoElement>(null);

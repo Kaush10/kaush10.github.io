@@ -10,7 +10,7 @@ import type { Category, Project } from "@/content/projects";
 import { CategoryMenu } from "./CategoryMenu";
 import { DraftCover } from "./DraftCover";
 import { moveFocus } from "./keyboard";
-import { useWarmImages } from "./LiveStages";
+import { useWarmImages } from "./useWarmImages";
 import { EASE } from "./motion";
 import { ProjectDetails } from "./ProjectDetails";
 import { ProjectStage } from "./ProjectStage";
@@ -314,7 +314,7 @@ export function ProjectIndex({ entries: all }: { entries: Entry[] }) {
             </div>
             <a href={href} tabIndex={-1} aria-hidden="true" className="specimen-preview" data-up={pile.up.includes(slug)} data-below={activeIndex >= 0 && index > activeIndex} style={{ zIndex: pile.height[slug] }}>
               {draft ? <DraftCover /> : (
-                <ProjectStage slug={slug} title={title} active={wide && playing === slug} first={index === 0}
+                <ProjectStage slug={slug} title={title} active={wide && playing === slug} first={index === 0} eager={wide}
                   sizes="(min-width: 900px) and (hover: hover) 56vw, (min-width: 700px) 47vw, 93vw" />
               )}
               <span className="specimen-caption">{summary}</span>

@@ -37,9 +37,16 @@ async function open(t, path, { mobile = false, reduced = false, copies } = {}) {
     await page.close();
     assert.deepEqual(errors, []);
   });
-  // The export helper has no byte ranges, so the first jump downloads a local copy through this route.
-  if (copies) await page.route("**/ridu-iphone-walkthrough.mp4", route =>
-    route.request().resourceType() === "fetch" ? copies(route) : route.fallback());
+  if (copies) await page.route("**/ridu-iphone-walkthrough.mp4", async route => {
+    if (route.request().resourceType() === "fetch") return copies(route);
+    if (route.request().resourceType() !== "media") return route.fallback();
+    const headers = { ...route.request().headers() };
+    delete headers.range;
+    const response = await route.fetch({ headers });
+    const responseHeaders = { ...response.headers() };
+    delete responseHeaders["accept-ranges"];
+    await route.fulfill({ status: 200, headers: responseHeaders, body: await response.body() });
+  });
   await page.goto(`http://127.0.0.1:${server.address().port}${path}`);
   return page;
 }

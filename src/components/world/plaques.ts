@@ -1,7 +1,7 @@
 import copy from "./plaques.json";
 
 type Action = { label: string; href: string };
-export type Plaque = {
+type Plaque = {
   eyebrow: string;
   title: string;
   caption: string;

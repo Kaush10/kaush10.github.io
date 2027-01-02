@@ -2,6 +2,7 @@ import { PasskeyLockGate } from "@/components/auth/PasskeyLockGate";
 import type { Metadata } from "next";
 import { Neighbours } from "@/components/paper/Neighbours";
 import { ProjectArticle } from "@/components/paper/ProjectArticle";
+import stages from "@/components/paper/stages.json";
 import { notFound } from "next/navigation";
 import { PaperFrame } from "@/components/paper/PaperPage";
 import { getProjectBySlug, listProjects } from "@/content/projects";
@@ -34,7 +35,7 @@ export default async function ProjectPage({ params }: Props) {
     <PasskeyLockGate route={`project:${slug}`} title={project.title} links={project.links}>
       <PaperFrame>
         <main className="mx-auto w-full max-w-[1160px]">
-          <ProjectArticle key={slug} project={project} slug={slug} />
+          <ProjectArticle key={slug} project={project} slug={slug} hasDevice={Object.hasOwn(stages, slug)} />
           <Neighbours slug={slug} projects={listProjects().map(({ slug, title }) => ({ slug, title }))} />
         </main>
       </PaperFrame>

@@ -1,0 +1,26 @@
+@reference "../../app/(paper)/paper-theme.css";
+@import "tailwindcss/utilities" source(none);
+@import "./stage-bar.css";
+@source inline("mr-auto font-mono text-xs");
+
+.film-stage a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.unwritten .article-header:has(+ .film-stage) { padding-bottom: 0; }
+.unwritten .film-stage .stage-bar { border-top: 0; }
+.film-stage .stage-bar a {
+  color: var(--paper);
+  background: var(--ink);
+}
+.film-stage .stage-bar a:hover { background: #444440; }
+.film-stage .stage-bar button { width: 66px; margin-right: 6px; }
+.film-stage .stage-bar :is(a, button) { display: grid; place-items: center; min-height: 45px; }
+.film-stage .stage-bar button:focus-visible { outline: 2px solid; outline-offset: -2px; }
+.film-stage video {
+  cursor: pointer;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: #141413;
+}

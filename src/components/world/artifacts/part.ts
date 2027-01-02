@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { ArtifactId, StopId } from "../plaques";
 
-export type Tick = {
+type Tick = {
   /** Seconds since mount. Frozen under reduced motion. */
   time: number;
   /** Seconds since the last frame, at most 0.05. Infinity means settle at once (reduced motion). */

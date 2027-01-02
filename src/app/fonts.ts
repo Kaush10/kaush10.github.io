@@ -16,6 +16,7 @@ const geistMono = Geist_Mono({
 const ebGaramond = EB_Garamond({
   variable: "--font-eb-garamond",
   subsets: ["latin"],
+  weight: "400",
 });
 
 /** Put on `<html>`: exposes `--font-geist-sans`, `--font-geist-mono` and `--font-eb-garamond`. */

@@ -1,27 +1,10 @@
-@reference "../paper.css";
+@reference "../paper-theme.css";
 @import "tailwindcss/utilities" source(none);
 @source "./[slug]/page.tsx";
-@source "./corp/demo/page.tsx";
-@source "../../../components/paper/CorpStage.tsx";
-@source "../../../components/paper/DeviceStage.tsx";
 @source "../../../components/paper/DraftCover.tsx";
-@source "../../../components/paper/GalleryInspector.tsx";
-@source "../../../components/paper/GameStage.tsx";
-@source "../../../components/paper/LiveStages.tsx";
 @source "../../../components/paper/Neighbours.tsx";
 @source "../../../components/paper/ProjectArticle.tsx";
 @source "../../../components/paper/ProjectGallery.tsx";
-@source "../../../components/paper/ProjectStage.tsx";
-@source "../../../components/paper/RiduPhoneStage.tsx";
-@import "../../../components/paper/stage.css";
-
-.inspector-view {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.inspector-view::-webkit-scrollbar {
-  display: none;
-}
 
 .plate:focus-visible {
   outline: 1px solid currentColor;
@@ -32,7 +15,7 @@
   .plate:hover { border-color: var(--ink); }
 }
 
-.film-stage a:focus-visible, .article-header a:focus-visible {
+.article-header a:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -44,10 +27,7 @@
   }
 
   .plate.revealed img { animation: aperture .6s var(--paper-ease) both; }
-}
-
-@keyframes arrive {
-  from { translate: var(--from); opacity: 0; }
+  .plate { transition: border-color .25s; }
 }
 
 @keyframes aperture {
@@ -55,102 +35,14 @@
   to { clip-path: inset(0); transform: scale(1); opacity: 1; }
 }
 
-body:has(.corp-stage.expanded) > .site-header { display: none; }
-
-html:has(.inspector[open]) { overflow: hidden; }
-
-.inspector {
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  color: var(--paper);
-  background: transparent;
-  margin: auto;
-}
-
-.inspector::backdrop { background: transparent; }
-
-.inspector-sheet {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  height: 100%;
-  padding: max(8px, env(safe-area-inset-top)) clamp(12px, 2.85vw, 48px) max(8px, env(safe-area-inset-bottom));
-  background: #10100f;
-  font-size: 14px;
-  overflow: clip;
-}
-
-.inspector-view {
-  --from: 0 .42em;
-  min-width: 0;
-  display: flex;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.inspector-view[data-step="1"] { --from: 36px; }
-.inspector-view[data-step="-1"] { --from: -36px; }
-
-.inspector-view img {
-  width: auto;
-  height: auto;
-  flex: none;
-  margin: auto;
-  max-height: 100%;
-  cursor: zoom-in;
-  outline: 1px solid rgb(255 255 255 / .12);
-  outline-offset: -1px;
-}
-
-.inspector-view[data-zoom="true"] img {
-  max-width: none;
-  max-height: none;
-  cursor: zoom-out;
-}
-
-.inspector-bar {
-  display: grid;
-  grid-template-columns: 1fr auto auto auto;
-  align-items: center;
-  column-gap: 8px;
-}
-
-.inspector button {
-  cursor: pointer;
-  min-width: 44px;
-  min-height: 48px;
-}
-/* The focus ring clears the label while the label keeps the sheet's edge. */
-.inspector button:not([aria-label]) { padding-inline: 10px; margin-inline: -10px; }
-
-.inspector button[aria-label] { font-size: 22px; }
-.inspector button:not([aria-label]) { font-family: var(--font-geist-mono); font-size: 12px; }
-.inspector button:hover { text-decoration: underline; }
-.inspector button:focus-visible { outline: 1px solid; outline-offset: -3px; }
-
-@media (max-width: 640px) {
-  .inspector-bar p { grid-column: 1 / -1; padding-block: 12px; font-size: 13px; }
-  .inspector-bar button:first-of-type { justify-self: start; text-align: left; }
-  .inspector-bar { grid-template-columns: 1fr auto auto; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .inspector-view { animation: arrive .36s var(--paper-ease); }
-  .plate { transition: border-color .25s; }
-}
-
-
 .article-header {
   display: grid;
   align-items: end;
   gap: 24px;
   padding-block: clamp(40px, 5vw, 76px);
 }
-/* One link per destination: the stage below already goes there. */
 article:has(#demo) .article-header a:is([href="/work/corp/demo/"], [href="/wirt-dash/"]),
 article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) { display: none; }
-/* The underline stays tight to the words. The touch target does not. */
 .article-links a { position: relative; }
 .article-links a::after { content: ""; position: absolute; inset: -9px 0; }
 .article-header h1 {
@@ -176,7 +68,6 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
   z-index: 4;
 }
 .portrait, .portrait + figcaption { max-width: 360px; margin-inline: auto; }
-/* A film stands by itself. The rest are side by side, and on a narrow page they pass under a thumb. */
 .more-plates { display: grid; gap: clamp(56px, 6vw, 88px); margin-top: clamp(56px, 8vw, 116px); }
 .more-plates > *, .plate-row > * { min-width: 0; }
 .more-plates figcaption { margin-top: 12px; font-size: 14px; line-height: 1.45; color: #555550; }
@@ -234,10 +125,6 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
   .chapter-copy.revealed { animation: lift .65s var(--paper-ease) both; }
 }
 
-
-/* ---- An unwritten project ---------------------------------------------
- * Its name, a line about it, and the pictures: one across, then two side by
- * side, and so on. One left over at the end goes across as well. */
 .unwritten .article-header {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -260,118 +147,11 @@ article:has(#demo) .article-header div:has(> a[href="/wirt-dash/"]:only-child) {
   margin-top: clamp(24px, 2.6vw, 38px);
   padding-block: 16px;
 }
-/* A film's own bar carries on from the strip. */
-.unwritten .article-header:has(+ .film-stage) { padding-bottom: 0; }
-.unwritten .film-stage .stage-bar { border-top: 0; }
-.device-stage { position: relative; }
-.device-stage .project-cover { aspect-ratio: 16 / 10; }
-.device-stage button {
-  position: absolute;
-  z-index: 3;
-  right: 14px;
-  bottom: 14px;
-  min-width: 72px;
-  min-height: 44px;
-  font: 12px/1 var(--font-geist-mono), monospace;
-  cursor: pointer;
-}
-.device-stage[data-stage-tone=dark] button { color: #f4f3ef; }
-.device-stage button:hover { text-decoration: underline; }
-.device-stage button:focus-visible { outline: 1px solid; outline-offset: -4px; }
 .pictures { display: grid; gap: clamp(28px, 3.4vw, 48px) clamp(16px, 1.8vw, 24px); }
 .unwritten > :is(.device-stage, #demo) + .pictures { margin-top: clamp(28px, 3.4vw, 48px); }
 .pictures figcaption { margin-top: 12px; font-size: 13px; line-height: 1.45; color: #555550; text-wrap: pretty; }
-@media (max-width: 699px) {
-  .device-stage .project-cover { aspect-ratio: 1; }
-}
 @media (min-width: 700px) {
   .pictures { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .pictures li:is(:nth-child(3n+1), :nth-child(3n+2):last-child) { grid-column: 1 / -1; }
   .pictures figcaption { font-size: 14px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  /* The film stays on its first frame. */
-  .device-stage button { display: none; }
-}
-
-
-#demo { scroll-margin-top: 12px; }
-.stage-bar, .scene-buttons {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.stage-bar {
-  padding-block: 10px;
-  border-top: 1px solid var(--rule);
-  font-size: 13px;
-}
-.scene-buttons { margin-right: auto; }
-.stage-bar :is(a, button) { padding: 10px 14px; border-radius: 40px; cursor: pointer; }
-.stage-bar :is(a, button):hover { background: #deded9; }
-.stage-bar [aria-pressed=true], .stage-bar [aria-pressed=true]:hover { color: var(--paper); background: var(--ink); }
-.stage-note { font-size: 13px; color: #555550; margin-top: 12px; }
-.corp-viewport {
-  overflow: hidden;
-  position: relative;
-  height: clamp(520px, 70svh, 830px);
-  background: #060606;
-  border-radius: 8px;
-}
-.corp-stage.expanded {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  background: var(--paper);
-  overflow: auto;
-}
-.expanded .corp-viewport { flex: 1; min-height: 0; border-radius: 0; }
-.corp-viewport iframe {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  transform-origin: top left;
-}
-@media (min-width: 760px) {
-  .corp-viewport iframe {
-    width: 125%;
-    height: 125%;
-    max-width: none;
-    transform: scale(.8);
-  }
-}
-@media (max-width: 759px) {
-  .corp-stage .scene-buttons { gap: 0; flex-wrap: nowrap; overflow-x: auto; }
-  .corp-stage .scene-buttons button { padding-inline: 5px; white-space: nowrap; font-size: 12px; }
-}
-.expanded .stage-bar { padding-inline: 12px; }
-.film-stage .stage-bar a {
-  color: var(--paper);
-  background: var(--ink);
-}
-.film-stage .stage-bar a:hover { background: #444440; }
-/* Play and Pause share a width, so the bar holds still when one replaces the other. */
-.film-stage .stage-bar button { width: 66px; margin-right: 6px; }
-.film-stage .stage-bar :is(a, button) { display: grid; place-items: center; min-height: 45px; }
-.film-stage .stage-bar button:focus-visible { outline: 2px solid; outline-offset: -2px; }
-.film-stage video {
-  cursor: pointer;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: 8px;
-  background: #141413;
-}
-@media (max-width: 580px) {
-  .stage-bar :is(a, button) { padding: 10px; }
-  .scene-buttons { width: 100%; justify-content: space-between; }
-  .scene-buttons + button { margin-right: auto; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .stage-bar :is(button, a) { transition: background-color .25s, color .25s; }
-}
-
-@media (pointer: coarse) {
-  .stage-bar :is(a, button) { padding-block: 12.5px; }
 }

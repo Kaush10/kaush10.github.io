@@ -1,8 +1,6 @@
 @import "tailwindcss" source(none);
 @source "./layout.tsx";
-@source "../../components/Crossing.tsx";
-@source "../../components/ScrollRail.tsx";
-@source "../../components/horizon/HorizonBar.tsx";
+@source inline("sr-only");
 
 /* What `/` and `/about/` share. They are one document, and moving between them
    loads nothing, so both rooms' sheets are always present. Each one's page-wide

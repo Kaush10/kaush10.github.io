@@ -1,12 +1,7 @@
-@reference "../paper.css";
+@reference "../paper-theme.css";
 @import "tailwindcss/utilities" source(none);
-@source "./page.tsx";
-@source "../../../components/paper/CategoryMenu.tsx";
 @source "../../../components/paper/DraftCover.tsx";
-@source "../../../components/paper/LiveStages.tsx";
-@source "../../../components/paper/ProjectDetails.tsx";
-@source "../../../components/paper/ProjectIndex.tsx";
-@source "../../../components/paper/ProjectStage.tsx";
+@source inline("font-serif sr-only focus-visible:z-10 font-mono text-xs tracking-normal");
 @import "../../../components/paper/stage.css";
 
 @keyframes lean {

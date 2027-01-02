@@ -22,9 +22,6 @@
   --c-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --c-control: 36px;
   --container-palette: 640px;
-  --breakpoint-iphone: 390px;
-  --breakpoint-ipad: 1194px;
-  --breakpoint-desktop: 1440px;
   color: var(--c-text);
   color-scheme: dark;
   font: 400 14px/1.5 var(--font-geist-sans), system-ui, sans-serif;

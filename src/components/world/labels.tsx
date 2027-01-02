@@ -18,7 +18,7 @@ export function Action({ href, children }: { href: string; children: React.React
 export function NowPlaying({ track, art, onArtError }: Music) {
   return (
     <div className="track">
-      <img src={art} alt="" width="64" height="64" decoding="async" onError={onArtError} />
+      <img src={art} alt="" width="64" height="64" loading="lazy" decoding="async" onError={onArtError} />
       <div>
         <p className="eyebrow">{artifacts.music.states[track.state]}</p>
         <h3>{track.title}</h3>

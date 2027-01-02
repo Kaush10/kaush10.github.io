@@ -1,7 +1,8 @@
 @reference "../shared.css";
 @import "tailwindcss/utilities" source(none);
-@source "./";
-@source "../../../components/room";
+@source "./page.tsx";
+@source "./layout.tsx";
+@source "../../../components/room/*.tsx";
 
 :root {
   /* The page is two planes: the hero and the margins, and the well below them
