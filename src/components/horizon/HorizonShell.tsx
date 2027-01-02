@@ -9,7 +9,6 @@ import { ScrollRail } from "@/components/ScrollRail";
 import { useReducedMotion } from "@/components/useReducedMotion";
 import { warmHero } from "@/components/room/hero-warm";
 import { useOrdered, useShown } from "@/components/useShown";
-import { person } from "@/content/person";
 import { lockRoute } from "@/lib/site-auth";
 import type { Preview } from "@/content/previews";
 import type { Act } from "./act-engine";
@@ -34,7 +33,7 @@ const STOPS = [
  * rising under the name, act 2 the eclipse with who he is and where to go, act 3
  * the light hanging from above with the work and the links.
  */
-export function HorizonShell({ previews }: { previews: Preview[] }) {
+export function HorizonShell({ previews, fullName }: { previews: Preview[]; fullName: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
   // From /about/ the horizon opens in its own eclipse, and the words wait for the light.
@@ -92,7 +91,7 @@ export function HorizonShell({ previews }: { previews: Preview[] }) {
     <div ref={trackRef} className="acts">
       <div className="stage">
         <HorizonCanvas progress={progress} reduceMotion={reduceMotion} />
-        <ActOne progress={progress} reduceMotion={reduceMotion} />
+        <ActOne progress={progress} reduceMotion={reduceMotion} fullName={fullName} />
         {/* Focus on a link in a hidden act brings that act into view. */}
         <ActTwo progress={progress} presence={presence} reduceMotion={reduceMotion} onFocusLink={() => goTo(1)} />
         <ActThree previews={previews} progress={progress} reduceMotion={reduceMotion} onFocusLink={() => goTo(2)} />
@@ -323,12 +322,12 @@ function ScrollCue({ progress, width, presence, reduceMotion }: InkProps & Prese
  * The name never fades: it stands still in ink while the light passes behind
  * it, and the dark body swallows it. It is only hidden once it is out of sight.
  */
-function ActOne({ progress, reduceMotion }: ActProps) {
+function ActOne({ progress, reduceMotion, fullName }: ActProps & { fullName: string }) {
   const opacity = useTransform(progress, [0.36, 0.4], [1, 0]);
   const ref = useReleaseFocus<HTMLHeadingElement>(opacity);
   return (
     <m.h1 ref={ref} data-act="1" style={{ opacity }} className="horizon-display act-one">
-      <span>Kaush Rajesh<span className="sr-only"> ({person.name})</span></span>
+      <span>Kaush Rajesh<span className="sr-only"> ({fullName})</span></span>
       <Subtitle progress={progress} opacity={opacity} reduceMotion={reduceMotion} />
     </m.h1>
   );

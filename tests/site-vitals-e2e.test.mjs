@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { launchChrome } from "../scripts/launch-chrome.mjs";
 import { serve } from "../scripts/serve-export.mjs";
 
-const ROUTES = ["/", "/work/", "/work/vinskal/", "/work/corp/", "/work/ridu-station/", "/about/", "/links/", "/admin/"];
+const ROUTES = ["/", "/work/", "/work/vinskal/", "/work/corp/", "/work/ridu-station/", "/about/", "/links/", "/world/", "/admin/"];
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const MOBILE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 

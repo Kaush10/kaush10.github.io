@@ -12,7 +12,8 @@
     "take": "node scripts/game-take/record.mjs",
     "scene:pull": "node scripts/pull-hero-scene.mjs",
     "verify:horizon": "node --experimental-strip-types --no-warnings scripts/verify-horizon.mjs",
-    "verify:world": "node scripts/verify-world.mjs"
+    "verify:world": "node scripts/verify-world.mjs",
+    "check:budgets": "node scripts/check-bundle-budgets.mjs"
   },
   "dependencies": {
     "motion": "^13.4.6",

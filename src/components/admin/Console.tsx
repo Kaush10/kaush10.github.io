@@ -115,7 +115,7 @@ function diagnostics({ auth, content, devices, locks }: Session, health: Health,
 }
 
 /** What is saved on the site, to keep a copy of. It is picked by name, so nothing about passkeys or the session can come along. */
-export function snapshot({ content, locks }: Session) {
+function snapshot({ content, locks }: Session) {
   return {
     version: 1,
     exportedAt: new Date().toISOString(),

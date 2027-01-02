@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { routeDefaults } from "@/content/locks.mjs";
 import { appear } from "@/lib/fade";
 import { invalidateLocks, liveRoutes, readLocks, request, signIn, SignedOut, verifySession } from "@/lib/site-auth";
-import { siteApi } from "@/lib/world-data";
+import { siteApi } from "@/lib/site-api";
 import type { ArticleLink } from "@/components/admin/github-publish";
 import type { AuthState } from "./AuthCard";
 import { LazyLockView } from "./LazyLockView";

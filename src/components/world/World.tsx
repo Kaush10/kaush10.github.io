@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Arrow } from "@/components/Arrow";
 import { useShown } from "@/components/useShown";
-import { createGameThemes } from "./artifacts/game-themes";
-import { clipsOf, useCatalog, type Disc, type Entry, type Game } from "./catalog";
-import { Action, CdRack, GameList, GamesWall, Label, NowPlaying, Playlists, Projects, Specs, type Music } from "./labels";
+import type { GameThemes } from "./artifacts/game-themes";
+import type { Disc, Entry, Game } from "./catalog";
+import { bundledGames, clipsOf, hasFeed, hasSiteApi, previewDiscs, restingDeck, sleeve } from "./defaults";
+import { Action, GameList, Label, NowPlaying, Playlists, Specs, type Music } from "./labels";
 import { MOODS, moodLabel, recallMood, rememberMood, type Mood } from "./mood";
-import { sleeve, useMusic } from "./music";
+import type { Deck } from "./music";
 import { STOPS, hud, page, stopFromHash, stopLabel, type ArtifactId, type StopId } from "./plaques";
 import type { Cover } from "./shots";
 import type { Stage } from "./stage";
@@ -183,8 +184,13 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const swipe = useRef<{ id: number; x: number; y: number } | null>(null);
   const [turnWheel] = useState(wheelSteps);
-  const [themes] = useState(() => createGameThemes(clipsOf(games)));
+  const gamesRef = useRef(games);
+  useEffect(() => {
+    gamesRef.current = games;
+  }, [games]);
+  const [themes, setThemes] = useState<GameThemes>();
   const [stage, setStage] = useState<Stage>();
+  const [Plaque, setPlaque] = useState<typeof import("./PlaquePanel").default>();
   const [hovered, setHovered] = useState<ArtifactId | null>(null);
   const [toured, setToured] = useState(false);
   const [project, setProject] = useState(0);
@@ -200,6 +206,15 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
   const pickDisc = useCallback((id: string) => setPickedDisc((now) => (now === id ? null : id)), []);
 
   useEffect(() => {
+    if (stop === "overview" || Plaque) return;
+    let active = true;
+    void import("./PlaquePanel").then((mod) => {
+      if (active) setPlaque(() => mod.default);
+    });
+    return () => { active = false; };
+  }, [stop, Plaque]);
+
+  useEffect(() => {
     const element = canvas.current!;
     const controller = new AbortController();
     const { signal } = controller;
@@ -211,14 +226,30 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
     async function start() {
       context = element.getContext("webgl2", { alpha: false, antialias: false });
       if (!context) return fail();
-      const { mount } = await import("./stage");
-      const events = { pick: go, hover: setHovered, project: setProject, visit, pickDisc, loadDisc: setLoadedDisc, browse: setLibrary, themes, fail };
-      const ready = await mount(element, context, events, entries, signal);
-      if (!signal.aborted) setStage(ready);
+      const [{ mount }, { createGameThemes }] = await Promise.all([
+        import("./stage"),
+        import("./artifacts/game-themes"),
+      ]);
+      if (signal.aborted) return;
+      const nextThemes = createGameThemes(clipsOf(gamesRef.current));
+      const events = { pick: go, hover: setHovered, project: setProject, visit, pickDisc, loadDisc: setLoadedDisc, browse: setLibrary, themes: nextThemes, fail };
+      let ready: Stage;
+      try {
+        ready = await mount(element, context, events, entries, signal);
+      } catch (error) {
+        nextThemes.dispose();
+        throw error;
+      }
+      if (signal.aborted) {
+        nextThemes.dispose();
+        ready.dispose();
+        return;
+      }
+      setThemes(nextThemes);
+      setStage(ready);
     }
     element.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
-      // The directory owns recovery now, even if the context returns before cleanup.
       context = null;
       controller.abort();
       onFail(element);
@@ -234,10 +265,10 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
         context.getExtension("WEBGL_lose_context")?.loseContext();
       }
     };
-  }, [entries, onFail, pickDisc, themes]);
+  }, [entries, onFail, pickDisc]);
 
   useEffect(() => {
-    // `go` announces a stop inside the click or key press that asked for it, in time to unlock audio.
+    if (!themes) return;
     const unlock = () => !document.hidden && stopFromHash(location.hash) === "games" && themes.unlock();
     const hush = () => document.hidden && themes.dispose();
     const gestures = ["hashchange", "click", "keydown"];
@@ -254,36 +285,33 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
   useEffect(() => {
     if (stop !== "games") return;
     return () => {
-      themes.leave();
+      themes?.leave();
       setLibrary(false);
     };
   }, [stop, themes]);
 
   useEffect(() => {
-    if (!stage) return;
+    if (!stage || (stop !== "overview" && !Plaque)) return;
     const parts = [view, header, rail, card].map((ref) => ref.current!);
-    // Observing also reports once at the start, so this is the only call to `focus`.
     const observer = new ResizeObserver(() => {
       const [viewBox, headerBox, railBox, cardBox] = parts.map((part) => part.getBoundingClientRect());
       stage.focus(stop, coverFor(viewBox, headerBox, railBox, cardBox));
     });
     parts.forEach((part) => observer.observe(part));
     return () => observer.disconnect();
-  }, [stage, stop]);
+  }, [stage, stop, Plaque]);
   useEffect(() => stage?.light(mood), [stage, mood]);
   useEffect(() => {
-    // The browser's own bars take the colour of the room.
     const room = getComputedStyle(view.current!).getPropertyValue("--room");
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", room);
   }, [mood]);
   useEffect(() => stage?.listen(music.track, music.art), [stage, music.track, music.art]);
   useEffect(() => stage?.project(project), [stage, project]);
   useEffect(() => stage?.rack(discs), [stage, discs]);
-  // The disc goes back into the rack when the visitor walks away. The one in the player stays.
   const inHand = stop === "music" ? pickedDisc : null;
   useEffect(() => stage?.disc(inHand, loadedDisc), [stage, discs, inHand, loadedDisc]);
   useEffect(() => {
-    themes.stock(clipsOf(games), games.map(({ mark }) => mark));
+    themes?.stock(clipsOf(games), games.map(({ mark }) => mark));
     stage?.library(games);
   }, [stage, themes, games]);
   useEffect(() => stage?.browse(library), [stage, library]);
@@ -371,21 +399,6 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
     if (showChip) positionChip(clientX, clientY);
   }
 
-  const stations: Record<ArtifactId, React.ReactNode> = {
-    projects: <Projects entries={entries} index={project} onPick={setProject} />,
-    keyboard: null,
-    rig: <Specs />,
-    music: (
-      <>
-        <NowPlaying {...music} />
-        <CdRack discs={discs} picked={pickedDisc} loaded={loadedDisc} onPick={pickDisc} onLoad={setLoadedDisc} />
-      </>
-    ),
-    games: (
-      <GamesWall games={games} themes={themes} open={library} onOpen={setLibrary} sound={games.some(({ audioSrc }) => audioSrc)} />
-    ),
-  };
-
   return (
     <main
       ref={view}
@@ -455,21 +468,27 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
         </div>
       </nav>
       <section ref={card} className="plaque" aria-live="polite">
-        {stop !== "overview" && (
-          <article key={stop}>
-            <Label id={stop}>{stations[stop]}</Label>
-            <button
-              type="button"
-              className="close"
-              aria-label={hud.controls.closeButtonAria}
-              onClick={() => {
-                go("overview");
-                focusRail(rail.current!, "overview");
-              }}
-            >
-              <span aria-hidden>×</span>
-            </button>
-          </article>
+        {stop !== "overview" && Plaque && (
+          <Plaque
+            stop={stop}
+            entries={entries}
+            games={games}
+            discs={discs}
+            music={music}
+            themes={themes}
+            project={project}
+            onProject={setProject}
+            pickedDisc={pickedDisc}
+            loadedDisc={loadedDisc}
+            onPickDisc={pickDisc}
+            onLoadDisc={setLoadedDisc}
+            library={library}
+            onLibrary={setLibrary}
+            onClose={() => {
+              go("overview");
+              focusRail(rail.current!, "overview");
+            }}
+          />
         )}
       </section>
       <p ref={chip} aria-hidden className={showChip ? "chip shown" : "chip"}>
@@ -483,22 +502,30 @@ function Studio({ entries, games, discs, music, onFail }: Content & { onFail: (l
   );
 }
 
+const initialCatalog = { games: bundledGames, discs: previewDiscs };
+
 export function World({ entries: all }: { entries: Entry[] }) {
   const shown = useShown("showInProjects");
-  // The room is built around these, so they stay as they were on the way in.
   const [entries] = useState(() => all.filter(({ slug }) => shown(`project:${slug}`)));
-  const deck = useMusic();
-  const catalog = useCatalog();
+  const [deck, setDeck] = useState<Deck>(restingDeck);
+  const [catalog, setCatalog] = useState(initialCatalog);
+  const [Feeds, setFeeds] = useState<typeof import("./LiveFeeds").default>();
   const [failedArt, setFailedArt] = useState<string | null>(null);
   const [fallback, setFallback] = useState<boolean | HTMLCanvasElement>(false);
   const fail = useCallback((lost?: HTMLCanvasElement) => setFallback(lost ?? true), []);
   useEffect(() => {
+    if (!hasFeed && !hasSiteApi) return;
+    let active = true;
+    void import("./LiveFeeds").then((mod) => {
+      if (active) setFeeds(() => mod.default);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
     if (typeof fallback === "boolean") return;
-    // Keep the directory usable until the browser can draw the room again.
     const context = fallback.getContext("webgl2");
     const restore = () => {
       setFallback(false);
-      // The remounted room gets a fresh canvas.
       context?.getExtension("WEBGL_lose_context")?.loseContext();
     };
     fallback.addEventListener("webglcontextrestored", restore);
@@ -513,9 +540,17 @@ export function World({ entries: all }: { entries: Entry[] }) {
     },
   };
   const content = { entries, music, ...catalog };
-  if (fallback) return <Directory {...content} />;
+  if (fallback) {
+    return (
+      <>
+        {Feeds && <Feeds onDeck={setDeck} onCatalog={setCatalog} />}
+        <Directory {...content} />
+      </>
+    );
+  }
   return (
     <>
+      {Feeds && <Feeds onDeck={setDeck} onCatalog={setCatalog} />}
       <Studio {...content} onFail={fail} />
       <noscript>
         <Directory {...content} />

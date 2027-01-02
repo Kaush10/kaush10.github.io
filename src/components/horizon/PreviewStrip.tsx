@@ -1,12 +1,17 @@
 import { type MotionValue, useMotionValueEvent } from "motion/react";
+import dynamic from "next/dynamic";
 import { Arrow } from "@/components/Arrow";
-import { useWarmImages } from "@/components/paper/LiveStages";
-import { ProjectStage } from "@/components/paper/ProjectStage";
+import { useWarmImages } from "@/components/paper/useWarmImages";
 import { useCanHover } from "@/components/useCanHover";
 import { useScrollEdges } from "@/components/useScrollEdges";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Preview } from "@/content/previews";
 import { daylightGradient } from "./print-light";
+
+const ProjectStage = dynamic(
+  () => import("@/components/paper/ProjectStage").then((m) => m.ProjectStage),
+  { ssr: false },
+);
 
 /** Every card rests on its print. Its stage from /work/ fades in over it, and plays, while the card is pointed at or has keyboard focus. */
 export function PreviewStrip({ previews, progress }: { previews: Preview[]; progress: MotionValue<number> }) {

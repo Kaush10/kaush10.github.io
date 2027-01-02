@@ -6,8 +6,6 @@ import { useCanHover } from "@/components/useCanHover";
 import { useReducedMotion } from "@/components/useReducedMotion";
 import type { ReactNode } from "react";
 
-export { useCanHover };
-
 export const spring: Transition = { type: "spring", stiffness: 400, damping: 30 };
 const EXTERNAL_HREF = /^https?:\/\//i;
 
