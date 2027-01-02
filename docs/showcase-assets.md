@@ -52,16 +52,18 @@ Keep the category selector beside the title as text with a chevron.
 
 ### Layout and motion
 
-Read `ProjectIndex.tsx`, `CategoryMenu.tsx`, `ProjectStage.tsx` and `LiveStages.tsx` in `src/components/paper/`.
+Read `ProjectIndex.tsx`, `ProjectDetails.tsx`, `CategoryMenu.tsx`, `ProjectStage.tsx` and `LiveStages.tsx` in `src/components/paper/`.
 
 | Input and width | Composition | Interaction |
 | --- | --- | --- |
-| Hover at 900px or wider | 44vw scrolling list, full-height stage on the right | Mouse settles for 60ms. Keyboard focus selects immediately. Keep the old picture underneath until covered. |
+| Hover at 900px or wider | 44vw scrolling list, full-height stage on the right | Mouse settles for 60ms. Keyboard focus selects immediately. Keep the old picture underneath until covered. A click, Enter or Space opens the row's details in place, and **Open article** leaves for the page. |
 | 700 to 899px, plus larger screens without hover | Two columns of square covers, captions below | Tap through. Keep the subject legible without playback or a wordmark. |
 | Below 700px | One column of square covers | Keep the entire device visible. Check the game's focal point in the square crop. |
 
 Keep arrow navigation, menu typeahead and Escape returning focus to the trigger.
 With `prefers-reduced-motion: reduce`, show the still immediately and leave the film source unset.
+Opened details must fit the list without scrolling at 1312×870 and 1512×870, a browser with and without
+a sidebar on a 14-inch MacBook Pro. `src/content/article-limits.mjs` holds the longest summary that does.
 `Film` plays only while active, visible and allowed to move. The poster stays if playback fails.
 
 ## Choose the stage

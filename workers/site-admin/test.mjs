@@ -216,7 +216,8 @@ test("each article and rack saves independently, with text-only fields and reset
   for (const bad of [{ ...rack, order: ["B", "B"] }, { ...rack, hidden: ["B"] }]) {
     assert.equal((await put("playlists", bad)).status, 400);
   }
-  for (const patch of [{ frames: [...articles.corp.frames, articles.corp.frames[0]] }, { title: "" }, { hero: "untrusted" }]) {
+  assert.equal((await put("articles/corp", { ...articles.corp, title: "Revised", summary: "x".repeat(800) })).status, 200);
+  for (const patch of [{ frames: [...articles.corp.frames, articles.corp.frames[0]] }, { title: "" }, { summary: "x".repeat(801) }, { hero: "untrusted" }]) {
     assert.equal((await put("articles/corp", { ...articles.corp, ...patch })).status, 400);
   }
   assert.equal((await put("articles/unknown", articles.corp)).status, 400);

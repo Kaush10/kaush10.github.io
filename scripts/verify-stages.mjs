@@ -359,6 +359,9 @@ async function sweep(view) {
   await up(page, "corp");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
+  await page.getByRole("link", { name: "Open article", exact: true }).waitFor();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
   await page.waitForURL("**/work/cyberworlds/");
   assert.deepEqual(errors, [], size);
   await page.close();

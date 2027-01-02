@@ -1,3 +1,4 @@
+import { summaryLimit } from "@/content/article-limits.mjs";
 import type { ArticleCopy, ArticleLink, FullArticle } from "./github-publish";
 
 type Section = NonNullable<ArticleCopy["closing"]>;
@@ -16,6 +17,7 @@ export type TextField = {
   value: string;
   repo?: string;
   limit: number;
+  hint?: string;
   optional?: boolean;
   prose?: boolean;
   fieldKey: FieldKey;
@@ -175,7 +177,14 @@ export function analyzeArticle(draft: FullArticle, base: FullArticle): ArticleAn
   };
 
   const title = track({ label: "Headline", value: draft.title, repo: base.title, limit: 200, fieldKey: "title" });
-  const summary = track({ label: "Summary", value: draft.summary, repo: base.summary, limit: 1500, fieldKey: "summary" });
+  const summary = track({
+    label: "Summary",
+    value: draft.summary,
+    repo: base.summary,
+    limit: summaryLimit,
+    hint: `Up to ${summaryLimit} characters fit in Work on a 14-inch MacBook without scrolling.`,
+    fieldKey: "summary",
+  });
   totalFields++;
   if (!sameLinks(draft.links, base.links)) edited.push({ label: "Links", value: linkText(draft.links), repo: linkText(base.links) });
   const lead = track({ label: "Lead", value: draft.lead, repo: base.lead, limit: 5000, prose: true, fieldKey: "lead" });

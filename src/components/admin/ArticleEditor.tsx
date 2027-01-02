@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useMemo, useOptimistic, useState } from "react";
+import { Fragment, memo, useCallback, useId, useMemo, useOptimistic, useState } from "react";
 import { articles } from "@/content/article-copy.mjs";
 import { validLinks } from "@/content/article-links.mjs";
 import { Icon } from "@/components/console/icons";
@@ -56,20 +56,22 @@ const ChangesPanel = memo(function ChangesPanel({ edited, dirty }: { edited: Art
 });
 
 const ArticleField = memo(function ArticleField({
-  label, value, repo, limit, prose, fieldKey, unwritten, onFieldChange,
+  label, value, repo, limit, hint, prose, fieldKey, unwritten, onFieldChange,
 }: {
-  label: string; value: string; repo?: string; limit: number; prose?: boolean;
+  label: string; value: string; repo?: string; limit: number; hint?: string; prose?: boolean;
   fieldKey: FieldKey; unwritten: boolean; onFieldChange(fieldKey: FieldKey, text: string): void;
 }) {
   const changed = value !== repo;
+  const hintId = useId();
   return <div className="copy">
     <Field label={<>
       {label}{changed && <Badge>Edited</Badge>}{prose && unwritten && <Badge>Not on the page</Badge>}
       <small className="meter" data-tone={value.length > limit ? "red" : value.length >= limit * 0.85 ? "amber" : undefined}>{value.length} / {limit}</small>
     </>}>
-      <Textarea aria-label={label} rows={Math.max(1, Math.ceil(value.length / 80))} value={value}
+      <Textarea aria-label={label} aria-describedby={hint && hintId} rows={Math.max(1, Math.ceil(value.length / 80))} value={value}
         onChange={event => onFieldChange(fieldKey, event.target.value)} />
     </Field>
+    {hint && <p className="hint" id={hintId}>{hint}</p>}
     {changed && repo !== undefined && <div className="default">
       <p><span>Default</span>{repo}</p>
       <Button variant="ghost" title={"Revert " + label} onClick={event => {
@@ -178,7 +180,7 @@ export function ArticleEditor({ slug, target, saved, routes, place, actions, mar
 
   const renderField = (item: TextField) => (
     <ArticleField key={item.label} label={item.label} value={item.value} repo={item.repo}
-      limit={item.limit} prose={item.prose} fieldKey={item.fieldKey} unwritten={unwritten} onFieldChange={onFieldChange} />
+      limit={item.limit} hint={item.hint} prose={item.prose} fieldKey={item.fieldKey} unwritten={unwritten} onFieldChange={onFieldChange} />
   );
 
   const visibility = known && standing("project:" + slug, routes["project:" + slug]);

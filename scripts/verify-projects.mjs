@@ -29,6 +29,29 @@ async function checkFrame(frame) {
   assert.deepEqual(result, { overflow: 0, broken: 0, missing: false }, frame.url());
 }
 
+async function expansions(width) {
+  const page = await browser.newPage({ viewport: { width, height: 870 }, deviceScaleFactor: 2 });
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(origin + "/work/", { waitUntil: "networkidle" });
+  for (const slug of slugs) {
+    await page.locator(`.specimen-label[href="/work/${slug}/"]`).click();
+    await page.locator(".project-details").waitFor();
+    await page.evaluate(() => Promise.all(document.querySelector(".specimens").getAnimations({ subtree: true })
+      .filter(({ effect }) => effect.getComputedTiming().endTime < 5000).map(({ finished }) => finished.catch(() => {}))));
+    assert.deepEqual(await page.evaluate(() => {
+      const list = document.querySelector(".specimens");
+      const link = document.querySelector(".project-open");
+      return [list.scrollHeight - list.clientHeight, link.getBoundingClientRect().bottom < innerHeight, link.getAttribute("href")];
+    }), [0, true, `/work/${slug}/`], `${slug} at ${width}×870`);
+    await checkFrame(page.mainFrame());
+    await page.screenshot({ path: resolve(shots, `qa-${width}-work-${slug}-open.png`) });
+    await page.keyboard.press("Escape");
+    await page.locator(".project-details").waitFor({ state: "detached" });
+  }
+  await page.close();
+  console.log(`${slugs.length} projects open in the list at ${width}×870 with nothing to scroll.`);
+}
+
 async function verify(mobile) {
   const size = mobile ? "mobile" : "desktop";
   const page = await browser.newPage({
@@ -187,7 +210,7 @@ async function redirects() {
 
 try {
   browser = await launchChrome();
-  await Promise.all([verify(false), verify(true), redirects()]);
+  await Promise.all([verify(false), verify(true), redirects(), expansions(1312), expansions(1512)]);
   assert.deepEqual(errors, []);
   console.log(`${2 * routes.length} route checks at 2x. No console, page, HTTP, image or overflow errors.`);
 } finally {

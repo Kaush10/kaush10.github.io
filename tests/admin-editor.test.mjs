@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
 import { articles } from "../src/content/article-copy.mjs";
+import * as articleLimits from "../src/content/article-limits.mjs";
 import * as articleLinks from "../src/content/article-links.mjs";
 import { lockedByDefault, routeDefaults } from "../src/content/locks.mjs";
 import { valid, validOrder } from "../workers/site-admin/src/content.mjs";
@@ -31,7 +32,7 @@ function client(env, jar, origin) {
     return response;
   }
 
-  const modules = { "@/content/article-copy.mjs": { articles }, "@/content/article-links.mjs": articleLinks, "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
+  const modules = { "@/content/article-copy.mjs": { articles }, "@/content/article-limits.mjs": articleLimits, "@/content/article-links.mjs": articleLinks, "@/content/locks.mjs": { lockedByDefault, routeDefaults }, "./world-data": { siteApi }, "@/lib/world-data": { siteApi } };
   function load(file) {
     const source = readFileSync(new URL("../src/" + file, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
@@ -217,7 +218,7 @@ test("article-diff helpers preserve structural sharing, validation and exact wor
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   });
   const diffMod = {};
-  new Function("exports", outputText)(diffMod);
+  new Function("exports", "require", outputText)(diffMod, () => articleLimits);
   const { analyzeArticle, diffMarked, sameArticle, setArticleField } = diffMod;
 
   const base = articles.corp;
@@ -384,7 +385,7 @@ test("an article is accepted exactly when the Worker would accept it", async () 
   const frame = (copy, change) => ({ ...copy, frames: copy.frames.map((item, i) => i ? item : { ...item, ...change }) });
   const edits = [
     copy => copy,
-    ...[["title", 200], ["summary", 1500], ["lead", 5000]].flatMap(([key, limit]) =>
+    ...[["title", 200], ["summary", 800], ["lead", 5000]].flatMap(([key, limit]) =>
       ["", " ", "x".repeat(limit), "x".repeat(limit + 1), 5, null].map(value => copy => ({ ...copy, [key]: value }))),
     ...[["heading", 300], ["caption", 1000]].flatMap(([key, limit]) =>
       ["", " ", "x".repeat(limit), "x".repeat(limit + 1)].map(value => copy => frame(copy, { [key]: value }))),
