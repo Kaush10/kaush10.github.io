@@ -907,3 +907,103 @@ test("rejects unknown lock keys, invalid expected types, and oversized control b
     method: "POST", auth: null, body: JSON.stringify({ passphrase: "x".repeat(70 * 1024) }),
   })).status, 413);
 });
+
+test("parallelizes /content reads, handles omitted ctx, invalidates media synchronously, normalizes origins and cleans 304/413", async t => {
+  const store = new Map();
+  const previous = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      async match(key) { return store.get(key)?.clone(); },
+      async put(key, res) { store.set(key, res.clone()); },
+      async delete(key) { store.delete(key); },
+    },
+  };
+  t.after(() => { globalThis.caches = previous; });
+
+  const { env, query } = fixture({
+    ALLOWED_ORIGINS: " https://kaushrajesh.com/ , https://bad.example/path , https:// ",
+    ADMIN_ORIGINS: "https://admin.kaushrajesh.com/",
+  });
+  assert.equal((await query("/locks", { origin: site })).status, 200);
+  assert.equal((await query("/locks", { origin: "https://bad.example" })).status, 403);
+  const auth = cookie(await query("/auth/recovery", {
+    method: "POST", origin: "https://admin.kaushrajesh.com", auth: null, body: JSON.stringify({ passphrase: token }),
+  }));
+
+  const putNoCtx = await worker.fetch(new Request("https://worker.example/admin/media/sync", {
+    method: "PUT",
+    headers: { Origin: "https://admin.kaushrajesh.com", Cookie: auth, "Content-Type": "image/png" },
+    body: "v1",
+  }), env);
+  assert.equal(putNoCtx.status, 200);
+
+  const first = await worker.fetch(new Request("https://worker.example/media/sync", {
+    headers: { Origin: site },
+  }), env);
+  assert.equal(first.status, 200);
+  assert.equal(await first.text(), "v1");
+  const etag = first.headers.get("ETag");
+
+  const revalidated = await worker.fetch(new Request("https://worker.example/media/sync", {
+    headers: { Origin: site, "If-None-Match": etag },
+  }), env);
+  assert.equal(revalidated.status, 304);
+  assert.equal(revalidated.body, null);
+  assert.equal(revalidated.headers.get("Content-Length"), null);
+
+  const replace = await worker.fetch(new Request("https://worker.example/admin/media/sync", {
+    method: "PUT",
+    headers: { Origin: "https://admin.kaushrajesh.com", Cookie: auth, "Content-Type": "image/png" },
+    body: "v2",
+  }), env);
+  assert.equal(replace.status, 200);
+  assert.equal(store.has("https://worker.example/media/sync"), false);
+  const afterReplace = await worker.fetch(new Request("https://worker.example/media/sync", {
+    headers: { Origin: site },
+  }), env);
+  assert.equal(await afterReplace.text(), "v2");
+
+  const locksGate = Promise.withResolvers();
+  const stub = env.SITE_ACCESS.getByName("kaush");
+  const origFetch = stub.fetch.bind(stub);
+  let kvStartedBeforeLocksResolved = false;
+  let locksResolved = false;
+  t.mock.method(stub, "fetch", async req => {
+    if (new URL(req.url).pathname === "/locks") {
+      await locksGate.promise;
+      locksResolved = true;
+    }
+    return origFetch(req);
+  });
+  const origGet = env.SITE_CONTENT.get.bind(env.SITE_CONTENT);
+  t.mock.method(env.SITE_CONTENT, "get", (keys, opts) => {
+    if (Array.isArray(keys) && keys.includes("games") && !locksResolved) {
+      kvStartedBeforeLocksResolved = true;
+      locksGate.resolve();
+    }
+    return origGet(keys, opts);
+  });
+  const parallel = await query("/content", { origin: site });
+  assert.equal(parallel.status, 200);
+  assert.equal(kvStartedBeforeLocksResolved, true);
+
+  let cancelled = false;
+  const stream = new ReadableStream({
+    pull() {},
+    cancel() { cancelled = true; },
+  });
+  const oversized = new Request("https://worker.example/admin/media/huge", {
+    method: "PUT",
+    headers: {
+      Origin: "https://admin.kaushrajesh.com",
+      Cookie: auth,
+      "Content-Type": "image/png",
+      "Content-Length": String(6 * 1024 * 1024),
+    },
+    body: stream,
+    duplex: "half",
+  });
+  const rejected = await worker.fetch(oversized, env);
+  assert.equal(rejected.status, 413);
+  assert.equal(cancelled, true);
+});

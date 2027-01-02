@@ -6,7 +6,7 @@ import { articles } from "../src/content/article-copy.mjs";
 import * as articleLimits from "../src/content/article-limits.mjs";
 import * as articleLinks from "../src/content/article-links.mjs";
 import { lockedByDefault, routeDefaults } from "../src/content/locks.mjs";
-import { valid, validOrder } from "../workers/site-admin/src/content.mjs";
+import { valid, validOrder } from "../workers/site-admin/src/validation.mjs";
 import worker from "../workers/site-admin/src/index.mjs";
 import { memoryEnv } from "../workers/site-admin/memory-kv.mjs";
 
@@ -46,7 +46,7 @@ function client(env, jar, origin) {
   modules["./world-data"].parseWorldContent = modules["@/lib/world-data"].parseWorldContent = load("lib/world-data.ts").parseWorldContent;
   const api = modules["@/lib/site-auth"] = load("lib/site-auth.ts");
   const { watchAccess } = load("components/auth/PasskeyLockGate.tsx");
-  modules["../../../workers/site-admin/src/content.mjs"] = { valid, validOrder };
+  modules["../../../workers/site-admin/src/validation.mjs"] = { valid, validOrder };
   modules["./article-diff"] = load("components/admin/article-diff.ts");
   modules["./format"] = load("components/admin/format.ts");
   return { api, watchAccess, stored, requests, document, diff: modules["./article-diff"], format: modules["./format"], backup: load("components/admin/backup.ts") };

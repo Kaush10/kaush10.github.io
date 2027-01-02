@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 import { lightestSharp } from "./LiveStages";
 import { useViewportVideo } from "./motion";
 
@@ -22,6 +23,8 @@ export function GameStage() {
     return () => window.removeEventListener("pageswap", skipGame);
   }, []);
 
+  preload("/prints/wirt-dash-alt.webp", { as: "image", fetchPriority: "high" });
+
   return (
     <section id="demo" className="film-stage" aria-label="Wirt Dash preview">
       <div className="stage-bar">
@@ -31,6 +34,8 @@ export function GameStage() {
       </div>
       <video
         ref={player}
+        width={2560}
+        height={1440}
         muted loop playsInline preload="none"
         poster="/prints/wirt-dash-alt.webp"
         aria-label="Wirt Dash gameplay racing the Gold ghost through After Hours"

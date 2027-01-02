@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { preload } from "react-dom";
 import topDrawer from "@/content/projects/ridu-station/screen-top-drawer.webp";
 import { moveFocus } from "./keyboard";
 import { useViewportVideo } from "./motion";
@@ -233,6 +234,8 @@ export function RiduPhoneStage() {
     else if (target !== current) seek(target);
   }
 
+  preload(topDrawer.src, { as: "image", fetchPriority: "high" });
+
   const end = (i: number) => chapters[i + 1]?.[0] ?? duration;
 
   return (
@@ -259,7 +262,7 @@ export function RiduPhoneStage() {
       <div className="ridu-theater">
         <div className="ridu-phone" aria-busy={loading && !failed}>
           <button onClick={toggle} aria-label={failed ? "Retry walkthrough" : playing ? "Pause walkthrough" : "Play walkthrough"}>
-            <video ref={attachPlayer} muted loop playsInline preload="metadata" poster={topDrawer.src}
+            <video ref={attachPlayer} width={topDrawer.width} height={topDrawer.height} muted loop playsInline preload="metadata" poster={topDrawer.src}
               src={walkthrough}
               onLoadedData={() => setLoading(false)} onSeeked={() => setLoading(false)}
               onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onError={() => setSource("failed")} />

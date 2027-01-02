@@ -61,7 +61,7 @@ const projects: Record<string, Project> = {
   fuhdev,
 };
 
-export function includeProjectDrafts() {
+function includeProjectDrafts() {
   return process.env.NODE_ENV === "development" || process.env.SHOW_PROJECT_DRAFTS === "1";
 }
 

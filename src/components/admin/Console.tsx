@@ -9,7 +9,7 @@ import { articles } from "@/content/article-copy.mjs";
 import {
   explain, logout, request, saveLocks, send, sessionEnded, SignedOut, unreachable, type ListOrder, type LockChanges, type RouteLocks,
 } from "@/lib/site-auth";
-import { valid } from "../../../workers/site-admin/src/content.mjs";
+import { valid } from "../../../workers/site-admin/src/validation.mjs";
 import { Access, deviceList } from "./Access";
 import { ArticleEditor, revealArticle } from "./ArticleEditor";
 import { dateTime, routeKey, snapshotText, timestamp } from "./format";

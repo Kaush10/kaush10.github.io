@@ -1,5 +1,7 @@
-/* /about/. It shares a document with the horizon, so page-wide rules are kept
-   to this room with `:has(.room)` (see shared.css). */
+@reference "../shared.css";
+@import "tailwindcss/utilities" source(none);
+@source "./";
+@source "../../../components/room";
 
 :root {
   /* The page is two planes: the hero and the margins, and the well below them

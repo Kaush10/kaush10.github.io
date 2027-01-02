@@ -1,8 +1,19 @@
 export { SiteAccess } from "./access.mjs";
-import { content, contentKey } from "./content.mjs";
+import { content, contentKey, itemKeys } from "./content.mjs";
 import { error, matchesEtag, media, mediaKey, partial, strongEtag, writeMedia } from "./media.mjs";
 
-const origins = list => list.split(",").map(item => item.trim()).filter(item => item.startsWith("https://"));
+const origins = list => list.split(",").flatMap(item => {
+  const raw = item.trim();
+  if (!raw.startsWith("https://") || !URL.canParse(raw)) return [];
+  const url = new URL(raw);
+  return url.pathname === "/" && !url.search && !url.hash ? [url.origin] : [];
+});
+
+function schedule(ctx, task) {
+  const settled = Promise.resolve(task).catch(() => {});
+  if (typeof ctx?.waitUntil === "function") ctx.waitUntil(settled);
+  else return settled;
+}
 
 async function publish(token) {
   if (!token) return Response.json({ configured: false });
@@ -22,10 +33,12 @@ async function publish(token) {
 }
 
 async function readContent(request, env) {
+  const kvRead = env.SITE_CONTENT.get(itemKeys, { type: "json" });
+  kvRead.catch(() => {});
   const response = await access(env, new Request(new URL("/locks", request.url)));
   if (!response.ok) return response;
-  const { routes, updatedAt, order } = await response.json();
-  return Response.json(await content(env.SITE_CONTENT, { routes, updatedAt, order }));
+  const [{ routes, updatedAt, order }, records] = await Promise.all([response.json(), kvRead]);
+  return Response.json(await content(env.SITE_CONTENT, { routes, updatedAt, order }, records));
 }
 
 async function admin(request, env, key) {
@@ -57,9 +70,12 @@ async function read(request, env, key, ctx) {
     const revision = mediaRevision;
     response = await media(env.SITE_CONTENT, key);
     if (!response.ok) return response;
-    if (cache && revision === mediaRevision) ctx.waitUntil(cache.put(url.href, response.clone()).then(() => {
-      if (revision !== mediaRevision) return cache.delete(url.href);
-    }).catch(() => {}));
+    if (cache && revision === mediaRevision) {
+      const fill = schedule(ctx, cache.put(url.href, response.clone()).then(() => {
+        if (revision !== mediaRevision) return cache.delete(url.href);
+      }));
+      if (fill) await fill;
+    }
   }
   return partial(response, request);
 }
@@ -131,10 +147,11 @@ const worker = {
         : request;
       const response = accessRoute ? await access(env, accessRequest)
         : adminRoute ? await admin(request, env, key) : await read(request, env, key, ctx);
-      if (mediaKey.test(key) && response.ok && ["PUT", "DELETE"].includes(request.method) && globalThis.caches) {
+      const cache = globalThis.caches?.default;
+      if (mediaKey.test(key) && response.ok && (request.method === "PUT" || request.method === "DELETE") && cache) {
         const address = url.origin + "/" + key;
         mediaRevision++;
-        ctx.waitUntil(caches.default.delete(address).catch(() => {}));
+        await cache.delete(address).catch(() => {});
       }
       if (publicLocks && response.ok) {
         if (origin && !adminOrigin) {

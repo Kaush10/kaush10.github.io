@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JsonLd } from "@/components/JsonLd";
 import { ThemeScript, ThemeToggle } from "@/components/room/ThemeToggle";
 import { person } from "@/content/person";
+import "./room.css";
 
 // /about/ shares its document with the horizon. Its sheet, its lamp and the
 // page-wide invert filter all hang off this `.room`, so they leave with it.

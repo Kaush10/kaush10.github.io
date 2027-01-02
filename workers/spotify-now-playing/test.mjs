@@ -778,3 +778,92 @@ test("supports strong ETag revalidation, HEAD, cache headers, and playlist ID bo
 
   assert.equal((await query(origin, { path: `/playlists/${"a".repeat(65)}/tracks` })).status, 404);
 });
+
+test("sets Referrer-Policy and Content-Length, handles HEAD errors, caches owner profile, and isolates non-Spotify errors", async (t) => {
+  const store = new Map();
+  const previous = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      async match(req) { return store.get(req.url)?.clone(); },
+      async put(req, res) { store.set(req.url, res.clone()); },
+    },
+  };
+  t.after(() => { globalThis.caches = previous; });
+
+  const list = { public: true, owner: { id: "me" }, id: "abc", name: "Rain", items: { total: 1 } };
+  let meCalls = 0;
+  let infoStartedBeforeMeResolved = false;
+  let meResolved = false;
+  const meGate = Promise.withResolvers();
+  let gateActive = true;
+
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const { pathname } = new URL(url);
+    if (pathname === "/api/token") return Response.json({ access_token: "tok", expires_in: 3600 });
+    if (pathname === "/v1/me") {
+      meCalls++;
+      if (gateActive) {
+        await meGate.promise;
+        meResolved = true;
+      }
+      return Response.json({ id: "me" });
+    }
+    if (pathname === "/v1/playlists/abc") {
+      if (gateActive && !meResolved) {
+        infoStartedBeforeMeResolved = true;
+        meGate.resolve();
+      }
+      return Response.json(list);
+    }
+    if (pathname === "/v1/playlists/abc/items") return Response.json({ items: [{ item: song }] });
+    if (pathname === "/v1/me/playlists") return Response.json({ items: [list] });
+    return Response.json({ item: song, is_playing: true, progress_ms: 10 });
+  });
+
+  const tracks = await query(origin, { path: "/playlists/abc/tracks" });
+  assert.equal(tracks.status, 200);
+  assert.equal(infoStartedBeforeMeResolved, true);
+  assert.equal(tracks.headers.get("Referrer-Policy"), "no-referrer");
+  const tracksText = await tracks.text();
+  assert.equal(tracks.headers.get("Content-Length"), String(Buffer.byteLength(tracksText)));
+
+  gateActive = false;
+  const playlistsRes = await query(origin, { path: "/playlists" });
+  assert.equal(playlistsRes.status, 200);
+  assert.equal(meCalls, 1);
+
+  const etag = playlistsRes.headers.get("ETag");
+  const revalidated = await worker.fetch(
+    new Request("https://worker.example/playlists", { headers: { Origin: origin, "If-None-Match": etag } }),
+    env,
+  );
+  assert.equal(revalidated.status, 304);
+  assert.equal(revalidated.headers.get("Referrer-Policy"), "no-referrer");
+  assert.equal(revalidated.headers.get("Content-Length"), null);
+
+  const headHit = await query(origin, { path: "/playlists", method: "HEAD" });
+  assert.equal(headHit.status, 200);
+  assert.equal(headHit.body, null);
+  assert.equal(headHit.headers.get("Referrer-Policy"), "no-referrer");
+  assert.ok(Number(headHit.headers.get("Content-Length")) > 0);
+
+  resetTokenCache();
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (new URL(url).pathname === "/api/token") return Response.json({ access_token: "tok", expires_in: 3600 });
+    return new Response("limited", { status: 429, headers: { "Retry-After": "30" } });
+  });
+  const head429 = await query(origin, { path: "/playlists/missing/tracks", method: "HEAD" });
+  assert.equal(head429.status, 429);
+  assert.equal(head429.body, null);
+  assert.equal(head429.headers.get("Referrer-Policy"), "no-referrer");
+  assert.equal(head429.headers.get("Retry-After"), "30");
+  assert.ok(Number(head429.headers.get("Content-Length")) > 0);
+
+  resetTokenCache();
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (new URL(url).pathname === "/api/token") return Response.json({ access_token: "tok", expires_in: 3600 });
+    throw Object.assign(new Error("boom"), { status: 404 });
+  });
+  const nonSpotify = await query(origin, { path: "/playlists/other/tracks" });
+  assert.equal(nonSpotify.status, 502);
+});

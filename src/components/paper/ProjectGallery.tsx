@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { preload } from "react-dom";
 import { Arrow } from "@/components/Arrow";
 import type { Project, ProductScreen } from "@/content/projects";
 import { DraftCover } from "./DraftCover";
@@ -198,6 +199,7 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
   function plate({ image, narrow, alt, video }: ProductScreen, position: number) {
     if (video) return <Clip {...{ video, image, alt }} />;
     const aboveFold = position === 0 && !demo;
+    if (aboveFold && !narrow) preload(image.src, { as: "image", fetchPriority: "high" });
     return (
       <button
         type="button"

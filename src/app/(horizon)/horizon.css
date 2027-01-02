@@ -1,12 +1,14 @@
-/* The horizon at `/`: no theme filter, no grain, nothing from the other rooms.
-   It shares a document with /about/, so page-wide rules are kept to `/` with
-   `:has(.acts)` (see shared.css). */
+@reference "./shared.css";
+@import "tailwindcss/utilities" source(none);
+@import "../../components/paper/stage.css";
+@source "./page.tsx";
+@source "../../components/horizon";
+@source "../../components/paper/LiveStages.tsx";
+@source "../../components/paper/ProjectStage.tsx";
 
 :root {
   --bone: #eeeeea;
   --midnight: #090810;
-  --ink: #141413;
-  --ink-soft: #7f7e79;
   --paper-ink: #f4f3ef;
   --paper-soft: #8e8d89;
   /* The act rail's height. The scroll cue hangs from its foot. */
@@ -114,20 +116,6 @@ body:has(.acts) {
   inset: 0 0 auto;
   width: 100%;
   height: 100lvh;
-}
-
-/* The serif headings in every act: two lines, the second quieter. */
-.horizon-display {
-  font-family: var(--font-serif), Georgia, serif;
-  font-weight: 400;
-  letter-spacing: -0.03em;
-  line-height: 0.92;
-}
-.horizon-display > span {
-  display: block;
-}
-.horizon-display > span + span {
-  color: var(--ink-soft);
 }
 
 html:has(.acts) .site-header {

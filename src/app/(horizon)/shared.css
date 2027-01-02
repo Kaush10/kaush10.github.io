@@ -1,10 +1,8 @@
 @import "tailwindcss" source(none);
-@import "../../components/paper/stage.css";
-@source "./";
-@source "../../components/horizon";
+@source "./layout.tsx";
+@source "../../components/Crossing.tsx";
 @source "../../components/ScrollRail.tsx";
-@source "../../components/room";
-@source "../../components/paper/LiveStages.tsx";
+@source "../../components/horizon/HorizonBar.tsx";
 
 /* What `/` and `/about/` share. They are one document, and moving between them
    loads nothing, so both rooms' sheets are always present. Each one's page-wide
@@ -23,6 +21,21 @@
 
 :root {
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ink: #141413;
+  --ink-soft: #7f7e79;
+}
+
+.horizon-display {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 0.92;
+}
+.horizon-display > span {
+  display: block;
+}
+.horizon-display > span + span {
+  color: var(--ink-soft);
 }
 
 /* Everything still scrolls. The bars just don't show. */

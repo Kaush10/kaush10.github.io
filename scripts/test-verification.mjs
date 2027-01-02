@@ -40,7 +40,9 @@ test("browser options cannot override silent headless launches", async t => {
     t.mock.method(engine, "launch", async options => options);
     const options = await launch([], { headless: false });
     assert.equal(options.headless, true);
-    assert.ok(options.args.includes("--mute-audio"));
+    if (engine === chromium || process.platform !== "linux") {
+      assert.ok(options.args.includes("--mute-audio"));
+    }
   }
 });
 

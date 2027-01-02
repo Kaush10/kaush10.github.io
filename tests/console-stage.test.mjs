@@ -35,8 +35,10 @@ test("stages nested export records and only their assets with the console origin
   assert.equal(fs.existsSync(join(stage, "previous")), false);
   assert.equal(read("_redirects").trim(), "/ https://kaushrajesh.com/ 302");
   assert.match(read("_headers"), /X-Content-Type-Options: nosniff/);
+  assert.match(read("_headers"), /Cross-Origin-Opener-Policy: same-origin/);
   assert.match(read("_headers"), /frame-ancestors 'none'/);
   assert.match(read("_headers"), /\/_next\/static\/\*\s+Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(read("_headers"), /\/brand\/\*\s+Cache-Control: public, max-age=86400, stale-while-revalidate=604800/);
   assert.match(read("_headers"), /\/admin\/\*\s+Cache-Control: no-cache/);
 });
 

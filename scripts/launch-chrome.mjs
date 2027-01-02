@@ -16,6 +16,6 @@ export function launchWebKit(args = [], options = {}) {
     ...(process.env.WEBKIT_PATH ? { executablePath: process.env.WEBKIT_PATH } : {}),
     ...options,
     headless: true,
-    args: ["--mute-audio", ...args],
+    args: process.platform === "linux" ? [...args] : ["--mute-audio", ...args],
   });
 }
