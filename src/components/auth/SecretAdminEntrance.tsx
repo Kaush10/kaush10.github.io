@@ -1,11 +1,12 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useEffectEvent, useState } from "react";
 import { usePathname } from "next/navigation";
 import { openConsole, savedToken } from "@/lib/site-auth";
 import "./entrance.css";
 
-const QuickSheet = lazy(() => import("./QuickSheet"));
+const QuickSheet = dynamic(() => import("./QuickSheet"), { ssr: false });
 
 /** How long a still press takes to open. The ring in entrance.css is drawn over the last 550ms of it. */
 const HOLD_MS = 900;
@@ -113,6 +114,6 @@ export function SecretAdminEntrance() {
     {press && <svg className="entrance-ring" viewBox="0 0 72 72" style={{ left: press.x, top: press.y }} aria-hidden>
       <circle cx="36" cy="36" r="34" /><circle cx="36" cy="36" r="34" pathLength="1" />
     </svg>}
-    {open && <Suspense fallback={null}><QuickSheet close={() => setOpen(false)} /></Suspense>}
+    {open && <QuickSheet close={() => setOpen(false)} />}
   </>;
 }

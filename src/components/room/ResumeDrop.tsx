@@ -85,12 +85,6 @@ export function ResumeDrop({ href }: { href: string }) {
     let modulePromise: Promise<typeof import("@/components/room/paper-fall")> | null = null;
     const warmModule = () => (modulePromise ??= import("@/components/room/paper-fall"));
 
-    // Preload and parse the three.js module while idle so scrolling to the history section never stalls on script evaluation.
-    const hasIdle = typeof window.requestIdleCallback === "function";
-    const idleWarm = hasIdle
-      ? window.requestIdleCallback(() => { if (!signal.aborted) void warmModule().catch(() => {}); }, { timeout: 350 })
-      : window.setTimeout(() => { if (!signal.aborted) void warmModule().catch(() => {}); }, 250);
-
     let pending: Promise<PaperScene | null> | null = null;
     const load = () => {
       if (pending) return pending;
@@ -189,8 +183,16 @@ export function ResumeDrop({ href }: { href: string }) {
       else finish();
     };
 
-    // Load three.js a screen early. The light comes on once the stage is all
-    // but fully in view, which is the bottom of the page.
+    const warm = new IntersectionObserver(
+      (entries) => {
+        if (!entries.at(-1)!.isIntersecting) return;
+        warm.disconnect();
+        void warmModule().catch(() => {});
+      },
+      {
+        rootMargin: "200% 0px",
+      },
+    );
     const near = new IntersectionObserver(
       (entries) => {
         if (!entries.at(-1)!.isIntersecting) return;
@@ -216,6 +218,7 @@ export function ResumeDrop({ href }: { href: string }) {
         threshold: [0, 0.5, 0.85, 1],
       },
     );
+    warm.observe(stage);
     near.observe(stage);
     inView.observe(stage);
     // Short viewports can skip straight to the link without seeing 85% of the stage.
@@ -239,10 +242,9 @@ export function ResumeDrop({ href }: { href: string }) {
     return () => {
       controller.abort();
       clearTimeout(fallback);
-      if (hasIdle) window.cancelIdleCallback(idleWarm as number);
-      else window.clearTimeout(idleWarm);
       cancelAnimationFrame(raf);
       raf = 0;
+      warm.disconnect();
       near.disconnect();
       inView.disconnect();
       canvas.style.filter = "";

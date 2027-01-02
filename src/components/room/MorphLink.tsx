@@ -1,6 +1,7 @@
 "use client";
 
-import { motion, type Transition } from "motion/react";
+import type { Transition } from "motion/react";
+import * as m from "motion/react-m";
 import { useReducedMotion } from "@/components/useReducedMotion";
 import { useSyncExternalStore, type ReactNode } from "react";
 
@@ -67,7 +68,7 @@ export function MorphLink({
   const external = isExternalHref(href);
 
   return (
-    <motion.a
+    <m.a
       href={href}
       target={external ? "_blank" : undefined}
       rel={external ? "noopener noreferrer" : undefined}
@@ -76,7 +77,7 @@ export function MorphLink({
       whileHover={canHover ? "hover" : undefined}
       className="relative inline-grid cursor-pointer place-items-center rounded-sm text-white/90 underline decoration-white/20 underline-offset-4 transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] hover:text-white focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white/60 active:scale-[0.98]"
     >
-      <motion.span
+      <m.span
         className="[grid-area:1/1]"
         variants={{
           rest: { opacity: 1, scaleX: 1, filter: "blur(0px)" },
@@ -85,8 +86,8 @@ export function MorphLink({
         transition={transition}
       >
         {children}
-      </motion.span>
-      <motion.span
+      </m.span>
+      <m.span
         aria-hidden
         className="pointer-events-none [grid-area:1/1]"
         variants={{
@@ -96,7 +97,7 @@ export function MorphLink({
         transition={transition}
       >
         {glyph}
-      </motion.span>
-    </motion.a>
+      </m.span>
+    </m.a>
   );
 }

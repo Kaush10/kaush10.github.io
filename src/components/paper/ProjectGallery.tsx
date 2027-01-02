@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Arrow } from "@/components/Arrow";
 import type { Project, ProductScreen } from "@/content/projects";
@@ -212,10 +211,11 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
       >
         <picture>
           {narrow && <source media={NARROW} srcSet={narrow.src} width={narrow.width} height={narrow.height} />}
-          <Image
-            src={image}
+          <img
+            src={image.src}
+            width={image.width}
+            height={image.height}
             alt={alt}
-            unoptimized
             loading={aboveFold ? "eager" : "lazy"}
             decoding="async"
             fetchPriority={aboveFold ? "high" : "low"}
@@ -354,7 +354,7 @@ export function ProjectGallery({ title, hero, frames, plates = [], lead, closing
             >
               <picture className="contents">
                 {screen.narrow && <source media={NARROW} srcSet={screen.narrow.src} width={screen.narrow.width} height={screen.narrow.height} />}
-                <Image src={screen.image} alt={screen.alt} loading="eager" unoptimized draggable={false} />
+                <img src={screen.image.src} width={screen.image.width} height={screen.image.height} alt={screen.alt} loading="eager" draggable={false} />
               </picture>
             </div>
             <div className="inspector-bar">

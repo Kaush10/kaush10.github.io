@@ -10,7 +10,10 @@ const eslintConfig = defineConfig([
     // any other rooms is always a full page load. Plain <a> says so, and
     // avoids <Link> prefetching segment files that the static export writes
     // somewhere other than where the client asks (404s on GitHub Pages).
-    rules: { "@next/next/no-html-link-for-pages": "off" },
+    rules: {
+      "@next/next/no-html-link-for-pages": "off",
+      "@next/next/no-img-element": "off",
+    },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

@@ -5,7 +5,6 @@ import styles from "./home-mark.module.css";
 export function HomeMark({ as: Tag = "a", face = "/brand/face.webp", className = "", children, ...props }: ComponentProps<"a"> & { as?: ElementType; face?: string }) {
   return (
     <Tag href="/" aria-label="Home" data-home-mark {...props} className={`${styles.mark} ${className}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={face} alt="" width={32} height={32} draggable={false} />
       {children}
     </Tag>

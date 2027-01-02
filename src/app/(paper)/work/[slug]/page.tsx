@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { PaperFrame } from "@/components/paper/PaperPage";
 import { getProjectBySlug, listProjects } from "@/content/projects";
 import { publicPage } from "@/lib/site-auth";
+import "../article.css";
 
 export const dynamicParams = false;
 

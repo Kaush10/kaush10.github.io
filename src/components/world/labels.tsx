@@ -83,7 +83,6 @@ export function NowPlaying({ track, art, onArtError }: Music) {
   return (
     <div className="track">
       {/* The feed supplies remote, changing image URLs and the site is a static export. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={art} alt="" width="64" height="64" onError={onArtError} />
       <div>
         <p className="eyebrow">{artifacts.music.states[track.state]}</p>
@@ -118,7 +117,6 @@ function DiscCover({ disc: { id, name, cover } }: { disc: Disc }) {
       </span>
     );
   }
-  // eslint-disable-next-line @next/next/no-img-element
   return <img src={cover} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 

@@ -4,6 +4,7 @@ import { PaperFrame } from "@/components/paper/PaperPage";
 import { ProjectIndex } from "@/components/paper/ProjectIndex";
 import { listProjects } from "@/content/projects";
 import { publicPage } from "@/lib/site-auth";
+import "./work.css";
 
 export const metadata: Metadata = {
   title: "Work · Kaush Rajesh",

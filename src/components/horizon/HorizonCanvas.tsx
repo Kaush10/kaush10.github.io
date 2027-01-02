@@ -1,6 +1,7 @@
 "use client";
 
-import { type MotionValue, motion, useTransform } from "motion/react";
+import { type MotionValue, useTransform } from "motion/react";
+import * as m from "motion/react-m";
 import { useEffect, useRef, useState } from "react";
 import { observeCanvasSize } from "@/components/observeCanvasSize";
 import { LUT_ROWS, LUT_WIDTH, bakeLut, cssHorizon } from "./horizon-optics";
@@ -222,5 +223,5 @@ const ONE_HEIGHT_ACROSS = `min(100lvh, ${(100 / NARROWEST).toFixed(3)}dvw)`;
 
 function CssLight({ progress }: { progress: MotionValue<number> }) {
   const background = useTransform(progress, (p) => cssHorizon(poseAt(p), ONE_HEIGHT_ACROSS));
-  return <motion.div aria-hidden data-css-light style={{ background }} className="horizon-light" />;
+  return <m.div aria-hidden data-css-light style={{ background }} className="horizon-light" />;
 }

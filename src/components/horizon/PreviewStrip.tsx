@@ -1,5 +1,4 @@
 import { type MotionValue, useMotionValueEvent } from "motion/react";
-import Image from "next/image";
 import { Arrow } from "@/components/Arrow";
 import { useWarmImages } from "@/components/paper/LiveStages";
 import { ProjectStage } from "@/components/paper/ProjectStage";
@@ -77,7 +76,7 @@ export function PreviewStrip({ previews, progress }: { previews: Preview[]; prog
                 onBlur={() => setFocused(undefined)}
               >
                 <span className="preview-card" data-active={slug === playing} style={night ? undefined : { background: daylightGradient(daylight.indexOf(slug), daylight.length) }}>
-                  <Image className="preview-print" src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading="eager" decoding="async" fetchPriority="low" unoptimized />
+                  <img className="preview-print" src={`/prints/${slug}.webp`} width={850} height={548} alt="" loading="eager" decoding="async" fetchPriority="low" />
                   {canHover && <ProjectStage slug={slug} title={title} active={slug === playing} sizes="(orientation: portrait) 74vw, 36vw" />}
                 </span>
                 <span className="preview-caption">
